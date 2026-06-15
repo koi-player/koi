@@ -1,0 +1,25 @@
+[package]
+name = "api"
+edition.workspace = true
+version.workspace = true
+authors.workspace = true
+description = "Jellyfin HTTP client adapter for JellyRS (DTOs, async reqwest client, MediaBrowser auth)."
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+percent-encoding.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+wiremock.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# Build `json!(…)` request-body matchers in integration tests.
+serde_json.workspace = true

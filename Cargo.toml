@@ -1,0 +1,79 @@
+# JellyRS — Cargo workspace root.
+#
+# Layout & rationale: docs/02 §2.2 (crate layout) and docs/11 (code organization).
+# We start with the MVP 2-crate shortcut (`api` + `app`); `core`/`player`/`ui`
+# are split out at later milestones, not scaffolded empty up front.
+#
+# Dependencies are single-sourced here in [workspace.dependencies]; members opt
+# in with `dep.workspace = true`. Lints are single-sourced in [workspace.lints];
+# members opt in with `[lints] workspace = true`. See docs/03 (tech stack) and
+# docs/06 §6.2 (linting).
+
+[workspace]
+resolver = "3"
+members = ["crates/api", "crates/app"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+authors = ["JellyRS contributors"]
+# No `rust-version` floor on purpose: we ride the newest stable toolchain
+# (docs/06 §6.1). License is a pending decision (docs/09 §9.1, docs/10 §10.6).
+
+[workspace.dependencies]
+# --- shared runtime deps (added as the code that needs them lands) ---
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+url = "2.5.8"
+# Percent-encode the values in the `Authorization: MediaBrowser …` header
+# (docs/04 §4.1). Tiny, C-dep-free, maintained by the `url` authors (already a
+# transitive dep of `url`); the canonical tool vs. hand-rolling an encoder.
+percent-encoding = "2.3.2"
+# HTTP client (async). default-features = false keeps `default-tls` (= aws-lc-rs)
+# out; we bring our own provider via `rustls-no-provider` + the `rustls` dep below.
+reqwest = { version = "0.13.4", default-features = false, features = ["json", "rustls-no-provider"] }
+# Pinned to reqwest's rustls major (0.23). `ring` provider only — its defaults
+# would pull `aws_lc_rs` + `prefer-post-quantum`, both needing cmake/NASM, which
+# we avoid on the windows-gnu toolchain (ADR-0003, docs/14 §14.1).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# Async runtime owned by `app`; `api`'s async I/O runs on it. Features per-crate
+# (the app enables the multi-thread runtime; api's tests enable macros).
+tokio = { version = "1.52.3", default-features = false }
+thiserror = "2.0.18"               # typed errors in library crates
+anyhow = "1.0.102"                 # ergonomic top-level errors, `app` only
+
+# GUI: eframe with the glow (OpenGL) backend — the default is wgpu, but MPV's
+# render API needs an OpenGL context (docs/03 Decision A, docs/05).
+eframe = { version = "0.34.3", default-features = false, features = ["glow", "default_fonts"] }
+
+# Diagnostics: structured logging + a log file.
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tracing-appender = "0.2"           # non-rolling file appender for the cache-dir log
+
+# Persistence & identity.
+uuid = { version = "1.23.3", features = ["v4"] }
+directories = "6.0.0"              # per-OS config/cache/data dirs
+toml = "1.1"                       # config file format (docs/02 §2.6)
+# OS keychain for the access token. keyring 3.x is the mature, batteries-included
+# crate; v4 is sample-only (see ADR-0004). Platform store feature set per-OS in
+# each consuming crate; windows-native = windows-sys + byteorder (no cmake).
+keyring = { version = "3.6.3", default-features = false }
+
+# --- dev-only ---
+# Async HTTP mocking — the gold standard for reqwest/tokio (docs/12 §12.4).
+wiremock = "0.6.5"
+
+[workspace.lints.rust]
+unsafe_code = "warn"                  # only ever allowed in the future `player` FFI, with justification (docs/06 §6.6)
+missing_debug_implementations = "warn"
+rust_2018_idioms = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = "warn"
+pedantic = "warn"                     # curated: #[allow] the noisy ones per-crate with a reason (docs/06 §6.2)
+unwrap_used = "warn"                  # banned in non-test code (docs/06 §6.3); tests opt out via cfg_attr
+expect_used = "warn"
+todo = "warn"
+mod_module_files = "warn"             # enforce `module.rs` + `module/` dir style, never `mod.rs` (docs/11 §11.1)

@@ -1,0 +1,26 @@
+//! `api` — the Jellyfin HTTP client adapter for JellyRS.
+//!
+//! Owns the wire DTOs, the async [`reqwest`] client, and the
+//! `Authorization: MediaBrowser …` header that every request carries
+//! (see `docs/04-JELLYFIN-API.md`). Targets Jellyfin 10.11.x.
+//!
+//! Async is confined to this layer (`docs/02 §2.7`); the UI crate stays
+//! synchronous and only ever polls for results.
+
+// Tests legitimately use `unwrap`/`expect`; the ban applies to non-test code
+// only (docs/06 §6.3). Opt out for the unit-test cfg.
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+// `must_use_candidate` (pedantic) flags virtually every `&self -> T` getter and
+// builder — noise for this API surface. Opt out crate-wide (docs/06 §6.2).
+#![allow(clippy::must_use_candidate)]
+
+mod auth;
+mod client;
+mod error;
+mod models;
+mod server_url;
+
+pub use auth::{AccessToken, AuthContext};
+pub use client::{Client, connect};
+pub use error::{Error, Result};
+pub use models::{AuthenticationResult, PublicSystemInfo, UserDto};

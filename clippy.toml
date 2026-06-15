@@ -1,0 +1,8 @@
+# Clippy configuration, workspace-wide (applies to all member crates).
+#
+# `doc_markdown` (pedantic) is kept ON so it nudges us to backtick real Jellyfin
+# type names in doc comments (e.g. `PublicSystemInfo`, `BaseItemDto`). We only
+# whitelist brand / scheme / header *names* that are not code identifiers, so the
+# lint stops flagging them. Extend this list as new such names recur.
+# `..` keeps clippy's built-in default identifier list.
+doc-valid-idents = ["JellyRS", "MediaBrowser", "DeviceId", ".."]

@@ -1,0 +1,8 @@
+# Pin the toolchain channel for reproducibility while we ride newest stable
+# (docs/06 §6.1). `channel = "stable"` is host-portable: it resolves to the
+# stable toolchain for each machine's rustup default-host. On the Windows dev
+# box that default-host is set to `x86_64-pc-windows-gnu` (MinGW, no Visual
+# Studio — ADR-0003); see docs/13 (L-0002) for why that alignment matters.
+[toolchain]
+channel = "stable"
+components = ["clippy", "rustfmt"]

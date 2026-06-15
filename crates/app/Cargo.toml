@@ -1,0 +1,27 @@
+[package]
+name = "jellyrs"
+edition.workspace = true
+version.workspace = true
+authors.workspace = true
+description = "JellyRS — a native Rust desktop Jellyfin client."
+
+[lints]
+workspace = true
+
+[dependencies]
+api = { path = "../api" }
+anyhow.workspace = true
+directories.workspace = true
+eframe.workspace = true
+serde.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+# OS keychain for the access token. M0 is Windows-primary; `windows-native` is
+# pure FFI (windows-sys + byteorder, no cmake). macOS/Linux store features are an
+# M4 (cross-platform packaging) task. See ADR-0004.
+keyring = { workspace = true, features = ["windows-native"] }
