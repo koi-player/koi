@@ -49,29 +49,26 @@ By default the assistant should:
 
 The assistant drives the **running RustRover instance** through JetBrains' built-in MCP server (`com.intellij.mcpserver`), so it can open files, read diagnostics, and run actions in the IDE rather than editing blind.
 
-**Server:** `rustrover`, configured in **`.mcp.json`** at the repo root. It launches RustRover's bundled JBR `java` against the `mcpserver-frontend` classpath and connects to the IDE over the port in `IJ_MCP_SERVER_PORT`.
-
-**Prerequisites to use it:**
-- RustRover is **running with this project open**, and the **MCP Server plugin/setting is enabled** (Settings → Tools → **MCP Server**).
-- The port in `.mcp.json` (`IJ_MCP_SERVER_PORT`, currently **64342**) **matches** RustRover's MCP Server port — re-check that setting if connections fail.
-- Claude Code loads MCP servers at **session start** and asks to **approve** new ones once. So the `rustrover` server becomes available in a **fresh session** after approval — not necessarily the session that just added it.
-
-**`.mcp.json` is gitignored** (machine-specific absolute path + port). Recreate it from this template, substituting your RustRover install path (the full literal classpath lives in the local file):
+**Server:** `rustrover`, configured in **`.mcp.json`** at the repo root. RustRover's built-in MCP server exposes a standard **MCP HTTP+SSE** endpoint, and Claude Code connects to it **directly by URL** — no helper process:
 ```json
 {
   "mcpServers": {
     "rustrover": {
-      "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\RustRover\\jbr\\bin\\java",
-      "args": [
-        "-classpath",
-        "<RustRover>\\plugins\\mcpserver\\lib\\mcpserver-frontend.jar;<…RustRover \\lib\\ jars…>",
-        "com.intellij.mcpserver.stdio.McpStdioRunnerKt"
-      ],
-      "env": { "IJ_MCP_SERVER_PORT": "64342" }
+      "type": "sse",
+      "url": "http://127.0.0.1:64342/sse"
     }
   }
 }
 ```
+
+**Prerequisites to use it:**
+- RustRover is **running with this project open**, and the **MCP Server plugin/setting is enabled** (Settings → Tools → **MCP Server**).
+- The port in the URL (**64342**) **matches** RustRover's MCP Server port (Settings → Tools → MCP Server) — re-check that setting if it won't connect. Verify quickly with `curl http://127.0.0.1:64342/sse` → it should stream `event: endpoint`.
+- Claude Code loads MCP servers at **session start** and asks to **approve** new ones once. So `rustrover` becomes available in a **fresh session** after approval — **not** the session that just edited `.mcp.json`. Restart Claude Code after changing it.
+
+**`.mcp.json` is gitignored** (machine-specific port). Recreate it from the snippet above.
+
+> **⚠️ Do not use the `McpStdioRunnerKt` stdio-bridge config** (the older approach: launch the bundled JBR `java` against the `mcpserver-frontend` classpath with `IJ_MCP_SERVER_PORT`). On this machine that bridge dies at startup with `java.io.IOException: Unable to establish loopback connection` — a freshly-spawned JBR `java` can't create the loopback self-pipe its NIO selector needs (independent of the selector provider, IPv4/IPv6, and the Claude Code sandbox; security/firewall software blocking the JVM's loopback self-connection is the likely cause). The bridge then hangs "connecting" forever and no tools appear. The SSE URL above sidesteps the JVM entirely. See [docs/13 L-0003](13-LESSONS-LEARNED.md).
 
 **Once connected, the assistant uses it to:** open files/lines in the IDE so the user follows along; read the IDE's diagnostics/inspections; run build/run/test actions; and navigate the project — mapping results back to concrete fixes (see [§14.5](#145-how-the-assistant-should-work-with-the-editor-conventions)). Exact tool names appear under the `rustrover` server once it's loaded.
 
