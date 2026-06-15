@@ -1,0 +1,56 @@
+# 13 — Lessons Learned (mistakes & course-corrections log)
+
+A running, append-only log of **mistakes, anti-patterns, and reversed decisions** — what went wrong, *why*, how we fixed it, and the guard that stops it recurring. The point is institutional memory: a future session (human or AI) can skim this and **not repeat a known mistake**.
+
+> This is distinct from the [ADRs](decisions/) (which record *decisions* and their rationale) and from [`features/`](../features/) (which track *work in progress*). This log records **errors and their corrections.**
+
+## How this log is used (the policy)
+
+This project is a non-production, vibe-coded experiment that nonetheless holds a **high quality bar** (see the README). Two rules make that work over time:
+
+1. **Fix retroactively.** When we learn that some pattern, assumption, dependency, or API usage was wrong, we don't just do better *going forward* — we **sweep the existing codebase and fix every occurrence**, in the same change or a fast follow-up. A lesson half-applied is a lesson not learned.
+2. **Document it here, then encode a guard.** Every lesson gets an entry below *and*, where possible, a **mechanical guard** so it can't silently come back: a Clippy lint, a unit/integration test, a CI check, or a rule added to [doc 06](06-RUST-GUIDELINES.md)/[doc 11](11-CODE-ORGANIZATION.md). Docs alone are weak; a failing build is strong.
+
+**Session checklist hooks** (also in [AGENTS.md](../AGENTS.md)):
+- **At session start:** skim this log so you inherit past lessons.
+- **When you hit/▲cause a bug or realize a past choice was wrong:** add an entry, apply the retroactive fix, and add the guard.
+
+## Entry format
+
+Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
+
+```markdown
+### L-NNNN — <short title>
+- **Date:** YYYY-MM-DD · **Type:** bug | anti-pattern | reversed-decision | dependency · **Severity:** low | med | high
+- **What happened:** the symptom / what was wrong.
+- **Root cause:** *why* it happened (the real reason, not just the surface).
+- **Fix:** what we changed. **Applied retroactively?** yes/no — where (files/crates swept).
+- **Guard against recurrence:** the lint / test / CI check / guideline added, with a link. (Or "none — accepted risk because …".)
+- **Refs:** ADRs, feature files, commits, issues.
+```
+
+---
+
+## Log
+
+### L-0002 — `rust-toolchain.toml` `channel = "stable"` selected the linker-less MSVC toolchain
+- **Date:** 2026-06-15 · **Type:** bug (config) · **Severity:** med (caught at scaffold, before it broke a build)
+- **What happened:** The M0 scaffold called for pinning `channel = "stable"`. On this machine a bare `channel = "stable"` resolved to **`stable-x86_64-pc-windows-msvc`**, *not* the intended GNU toolchain — even though `rustup`'s **default toolchain** was `stable-x86_64-pc-windows-gnu`. The MSVC toolchain has no linker installed here (the entire reason for [ADR-0003](decisions/0003-windows-toolchain.md)), so taking the instruction literally would have failed every build with ``linker `link.exe` not found``.
+- **Root cause:** `rustup` tracks two independent settings — the **default toolchain** (set to GNU by the env setup) and the **default host triple** (left at the install default, `…-msvc`). A bare channel name in `rust-toolchain.toml` resolves against the **default host**, not the default toolchain, so it picked MSVC. Verified empirically before writing the file.
+- **Fix:** Aligned the host with ADR-0003 via `rustup set default-host x86_64-pc-windows-gnu`, so the portable `channel = "stable"` now resolves to GNU here — and still resolves correctly per-OS for future macOS/Linux contributors and CI, unlike hard-coding `stable-x86_64-pc-windows-gnu` in the committed file. **Applied retroactively?** n/a (first code). Verified: bare `channel = "stable"` → `stable-x86_64-pc-windows-gnu`; the workspace builds, links, and runs its tests with no MSVC tooling (ring TLS included).
+- **Guard against recurrence:** documented in [docs/14 §14.1](14-DEV-ENVIRONMENT.md) (the Windows default-host must be GNU); the committed `rust-toolchain.toml` carries a comment pointing here. A wrong host re-surfaces immediately as a hard linker error on the first build — it cannot pass silently.
+- **Refs:** [ADR-0003](decisions/0003-windows-toolchain.md), [docs/14](14-DEV-ENVIRONMENT.md), [features/0001](../features/0001-server-connection-and-login.md).
+
+### L-0001 — Initial "no async runtime" choice was reversed
+- **Date:** 2026-06-15 · **Type:** reversed-decision · **Severity:** med (caught at planning, before code)
+- **What happened:** Planning first chose **no async runtime** (blocking `ureq` + threads); on review it was reversed to **Tokio + `reqwest`**. *The decision and its full rationale live in [ADR-0002](decisions/0002-async-runtime.md) — not repeated here.*
+- **Retroactive fix (what this log uniquely records):** the reversal was swept across **all** docs (02, 03, 04, 06, 07, 09, 10, 12, AGENTS.md, features/0001, README) so no stale `ureq`/no-runtime references survive as the current plan — only deliberate rejected-alternative framing.
+- **Guard against recurrence:** the [dependency budget](03-TECH-STACK.md#38-dependency-budget--what-each-major-choice-costs) now frames runtime/dep choices on multiple axes.
+
+> **Meta-lesson (the generalizable takeaway — the reason this is a *lesson* and not just an ADR):** weigh a dependency/architecture decision on *all* the axes that will matter later — ecosystem fit, cancellation/lifecycle, future features — not just the one salient today (here, dep count). Pressure-test load-bearing choices against the roadmap before committing.
+
+<!-- Add new entries ABOVE this line, newest first. -->
+
+---
+
+*See also: [ADRs](decisions/) (decisions), [09 — Project Rules §9.12](09-PROJECT-RULES.md) (the retroactive-fix + stay-current policy this log implements), [AGENTS.md](../AGENTS.md) (session hooks).*

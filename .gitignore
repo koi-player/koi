@@ -1,0 +1,49 @@
+# ─── Rust / Cargo ────────────────────────────────────────────────
+/target/
+**/target/
+**/*.rs.bk
+*.pdb
+
+# NOTE: Cargo.lock IS committed — this is an application, not a library.
+# Do not add it to this file. (See docs/09 §9.1.)
+
+# ─── Bundled native libraries ────────────────────────────────────
+# libmpv and other native libs are fetched/produced at build/packaging time,
+# never committed (see docs/03 §3.6 and docs/05 §5.7). Vendored copies, if any,
+# live under /vendor/ or /native/ and are ignored:
+/vendor/
+/native/
+libmpv-2.dll
+mpv-2.dll
+libmpv*.dylib
+libmpv.so*
+
+# ─── Packaging / release output ──────────────────────────────────
+/dist/
+*.msi
+*.dmg
+*.AppImage
+
+# ─── Editors / IDEs ──────────────────────────────────────────────
+# RustRover / JetBrains. To share specific run configs, force-add them: `git add -f .idea/runConfigurations/...`
+.idea/
+*.iml
+# VS Code (fallback editor)
+.vscode/
+*.code-workspace
+# misc editor scratch
+*.swp
+*~
+
+# ─── OS cruft ────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ─── Local env / secrets / tooling ───────────────────────────────
+.env
+.env.*
+# Claude Code local (machine-specific) settings; the shared .claude/settings.json IS committed.
+.claude/settings.local.json
+# RustRover MCP config — machine-specific (absolute install path + port). Recreate from docs/14 §14.3.
+.mcp.json
