@@ -1,0 +1,17 @@
+<svg width="300" height="96" viewBox="0 0 300 96" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="JellyRS">
+  <defs>
+    <linearGradient id="jellyGradW" x1="10" y1="18" x2="74" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a988ff"></stop>
+      <stop offset="0.5" stop-color="#7c5cff"></stop>
+      <stop offset="1" stop-color="#6a45f0"></stop>
+    </linearGradient>
+    <linearGradient id="jellySheenW" x1="16" y1="20" x2="42" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.5"></stop>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"></stop>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="16" width="64" height="64" rx="21" fill="url(#jellyGradW)"></rect>
+  <rect x="6" y="16" width="64" height="64" rx="21" fill="url(#jellySheenW)"></rect>
+  <path d="M31 38c0-2.05 2.24-3.31 3.99-2.25l16.2 9.88c1.67 1.02 1.67 3.45 0 4.47l-16.2 9.88C33.24 60.92 31 59.66 31 57.6V38z" fill="#ffffff"></path>
+  <text x="86" y="59" font-family="Sora, system-ui, sans-serif" font-size="34" font-weight="800" letter-spacing="-1" fill="#f3f5fc">Jelly<tspan fill="#a988ff">RS</tspan></text>
+</svg>

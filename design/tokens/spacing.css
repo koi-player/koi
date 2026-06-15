@@ -1,0 +1,88 @@
+/* ============================================================
+   JellyRS — Spacing, Radii, Elevation, Blur & Motion
+   "Jelly" physics: generous rounding + springy, overshooting easing.
+   ============================================================ */
+
+:root {
+  /* --- Spacing scale (4px base) --- */
+  --space-0:  0;
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  20px;
+  --space-6:  24px;
+  --space-7:  32px;
+  --space-8:  40px;
+  --space-9:  48px;
+  --space-10: 64px;
+  --space-11: 80px;
+  --space-12: 96px;
+
+  /* Layout rhythm */
+  --gutter:        24px;   /* page padding */
+  --row-gap:       40px;   /* between media rows */
+  --card-gap:      14px;   /* between posters in a row */
+  --sidebar-w:     248px;
+  --topbar-h:      64px;
+  --player-bar-h:  84px;
+
+  /* --- Radii (jelly = soft, generous) --- */
+  --r-xs:   6px;
+  --r-sm:   10px;
+  --r-md:   14px;   /* default control radius */
+  --r-lg:   18px;   /* cards, posters */
+  --r-xl:   24px;   /* panels, dialogs */
+  --r-2xl:  32px;   /* hero, large glass */
+  --r-pill: 999px;
+
+  /* --- Elevation (soft, diffuse, cool-tinted) --- */
+  --shadow-xs:  0 1px 2px rgba(5,5,9,0.4);
+  --shadow-sm:  0 2px 8px rgba(5,5,9,0.45);
+  --shadow-md:  0 8px 24px rgba(5,5,9,0.5);
+  --shadow-lg:  0 18px 48px rgba(5,5,9,0.6);
+  --shadow-xl:  0 32px 80px rgba(5,5,9,0.7);
+  /* Lifted poster on hover — slight violet bloom */
+  --shadow-pop: 0 20px 50px rgba(5,5,9,0.7), 0 0 0 1px var(--border-glass);
+  /* Violet glow for active/focus/now-playing */
+  --glow-brand: 0 0 0 4px var(--brand-soft), 0 12px 36px rgba(124,92,255,0.4);
+  --glow-soft:  0 8px 30px rgba(124,92,255,0.3);
+  /* Inner top highlight that sells the "glass" look */
+  --inset-glass: inset 0 1px 0 var(--glass-edge);
+
+  /* --- Backdrop blur (glass) --- */
+  --blur-sm:  blur(8px) saturate(140%); /* @kind other */
+  --blur-md:  blur(18px) saturate(160%); /* @kind other */
+  --blur-lg:  blur(40px) saturate(180%); /* @kind other */
+
+  /* --- Motion --- */
+  --dur-instant: 90ms; /* @kind other */
+  --dur-fast:    150ms; /* @kind other */
+  --dur-base:    240ms; /* @kind other */
+  --dur-slow:    400ms; /* @kind other */
+  --dur-slower:  640ms; /* @kind other */
+
+  /* Springy overshoot — the signature JellyRS feel */
+  --ease-jelly:  cubic-bezier(0.34, 1.56, 0.64, 1); /* @kind other */
+  --ease-out:    cubic-bezier(0.16, 1, 0.30, 1); /* @kind other */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* @kind other */
+  --ease-linear: linear; /* @kind other */
+
+  /* Z-index ladder */
+  --z-base:   0; /* @kind other */
+  --z-raised: 10; /* @kind other */
+  --z-sticky: 100; /* @kind other */
+  --z-overlay:1000; /* @kind other */
+  --z-modal:  2000; /* @kind other */
+  --z-toast:  3000; /* @kind other */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 0ms; /* @kind other */
+    --dur-fast: 0ms; /* @kind other */
+    --dur-base: 0ms; /* @kind other */
+    --dur-slow: 0ms; /* @kind other */
+    --dur-slower: 0ms; /* @kind other */
+  }
+}

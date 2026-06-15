@@ -16,6 +16,7 @@ This file tells any agent (or human) picking up JellyRS how to get oriented fast
    - Touching video? → [05 MPV Integration](docs/05-MPV-INTEGRATION.md).
    - Writing tests? → [12 Testing](docs/12-TESTING.md).
    - Setting up the machine / building / the editor? → [14 Dev Environment](docs/14-DEV-ENVIRONMENT.md).
+   - Styling / building UI? → [15 Design System](docs/15-DESIGN-SYSTEM.md) (egui translation) + the source of truth in [`design/`](design/).
 5. Confirm where we are in the [Roadmap](docs/07-ROADMAP.md). **Do not build ahead of the current milestone.**
 
 ## 2. The non-negotiable decisions (don't silently reverse these)

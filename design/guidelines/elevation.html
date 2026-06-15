@@ -1,0 +1,24 @@
+<!-- @dsCard group="Spacing" viewport="700x200" name="Elevation & Glow" subtitle="Soft diffuse shadows + violet bloom" -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  body { margin: 0; background: var(--bg-app); padding: 30px 24px; }
+  .row { display: flex; gap: 22px; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .box { width: 92px; height: 64px; background: var(--surface-2); border-radius: var(--r-md); }
+  .lab { font: var(--text-label); color: var(--text-secondary); }
+</style>
+</head>
+<body>
+  <div class="row">
+    <div class="col"><div class="box" style="box-shadow:var(--shadow-sm)"></div><span class="lab">sm</span></div>
+    <div class="col"><div class="box" style="box-shadow:var(--shadow-md)"></div><span class="lab">md</span></div>
+    <div class="col"><div class="box" style="box-shadow:var(--shadow-lg)"></div><span class="lab">lg</span></div>
+    <div class="col"><div class="box" style="box-shadow:var(--shadow-xl)"></div><span class="lab">xl</span></div>
+    <div class="col"><div class="box" style="box-shadow:var(--glow-brand)"></div><span class="lab">glow-brand</span></div>
+  </div>
+</body>
+</html>

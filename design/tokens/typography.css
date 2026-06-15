@@ -1,0 +1,58 @@
+/* ============================================================
+   JellyRS — Typography
+   Sora for display (geometric, cinematic), Plus Jakarta Sans for
+   UI/body (friendly, rounded — the "jelly" warmth), JetBrains Mono
+   for technical readouts (bitrate, codec, timecode, resolution).
+   Fonts loaded from Google Fonts CDN — see readme (font substitution).
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  /* Families */
+  --font-display: 'Sora', system-ui, -apple-system, sans-serif;
+  --font-sans:    'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* Weights */
+  --fw-regular: 400; /* @kind font */
+  --fw-medium:  500; /* @kind font */
+  --fw-semibold:600; /* @kind font */
+  --fw-bold:    700; /* @kind font */
+  --fw-extra:   800; /* @kind font */
+
+  /* Type scale (desktop client — generous, cinematic) */
+  --fs-display:  44px;   /* hero titles, now-playing */
+  --fs-h1:       32px;   /* page titles */
+  --fs-h2:       24px;   /* section / row headers */
+  --fs-h3:       19px;   /* card titles, dialog titles */
+  --fs-lead:     17px;   /* lead paragraph */
+  --fs-body:     15px;   /* default UI text */
+  --fs-sm:       13.5px; /* secondary, captions */
+  --fs-xs:       12px;   /* labels, metadata */
+  --fs-micro:    10.5px; /* eyebrow / pill text */
+
+  /* Line heights */
+  --lh-tight:   1.08; /* @kind font */
+  --lh-snug:    1.28; /* @kind font */
+  --lh-normal:  1.5; /* @kind font */
+  --lh-relaxed: 1.65; /* @kind font */
+
+  /* Letter spacing */
+  --ls-tighter: -0.03em; /* @kind font */
+  --ls-tight:   -0.015em; /* @kind font */
+  --ls-normal:  0; /* @kind font */
+  --ls-wide:    0.04em; /* @kind font */
+  --ls-wider:   0.14em; /* @kind font */
+
+  /* Semantic roles */
+  --text-display:  var(--fw-extra) var(--fs-display)/var(--lh-tight) var(--font-display);
+  --text-h1:       var(--fw-bold)  var(--fs-h1)/var(--lh-tight) var(--font-display);
+  --text-h2:       var(--fw-bold)  var(--fs-h2)/var(--lh-snug) var(--font-display);
+  --text-h3:       var(--fw-semibold) var(--fs-h3)/var(--lh-snug) var(--font-sans);
+  --text-body:     var(--fw-regular) var(--fs-body)/var(--lh-normal) var(--font-sans);
+  --text-body-strong: var(--fw-semibold) var(--fs-body)/var(--lh-normal) var(--font-sans);
+  --text-sm:       var(--fw-regular) var(--fs-sm)/var(--lh-normal) var(--font-sans);
+  --text-label:    var(--fw-semibold) var(--fs-xs)/1 var(--font-sans);
+  --text-mono:     var(--fw-medium) var(--fs-xs)/1 var(--font-mono);
+}

@@ -12,9 +12,11 @@
 
 mod app;
 mod config;
+mod motion;
 mod secrets;
 mod session;
 mod tasks;
+mod theme;
 
 use std::path::Path;
 

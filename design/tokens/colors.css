@@ -1,0 +1,112 @@
+/* ============================================================
+   JellyRS — Color System
+   Cinematic dark UI. Cool near-black neutrals let poster art
+   and the violet "jelly" accent glow. Light is the exception,
+   not the rule: JellyRS is dark-first.
+   ============================================================ */
+
+:root {
+  /* --- Neutral ink scale (cool, blue-leaning charcoals) --- */
+  --ink-1000: #050509;   /* true void — behind glass, scrims */
+  --ink-950:  #0a0b12;   /* app background base */
+  --ink-900:  #0f111b;   /* app background / chrome */
+  --ink-850:  #14161f;   /* sunken wells, track backgrounds */
+  --ink-800:  #1a1d2a;   /* surface — cards, panels */
+  --ink-750:  #20232f;   /* surface raised / hover */
+  --ink-700:  #282c3b;   /* strong hairline / divider */
+  --ink-600:  #343a4d;   /* border */
+  --ink-500:  #475063;   /* disabled fills, faint strokes */
+  --ink-400:  #626c84;   /* faint text, placeholder */
+  --ink-300:  #8a93ad;   /* muted text */
+  --ink-200:  #b6bdd2;   /* secondary text */
+  --ink-100:  #d9deed;   /* default text */
+  --ink-50:   #f3f5fc;   /* strong text / headings */
+  --white:    #ffffff;
+
+  /* --- Brand: grape-jelly violet --- */
+  --violet-50:  #f1ecff;
+  --violet-100: #e3d8ff;
+  --violet-200: #c8b2ff;
+  --violet-300: #a988ff;
+  --violet-400: #9069ff;
+  --violet-500: #7c5cff;   /* PRIMARY brand */
+  --violet-600: #6a45f0;
+  --violet-700: #5733d4;
+  --violet-800: #4527a3;
+  --violet-900: #2f1c6e;
+
+  /* --- Secondary: raspberry (likes, live, hot) --- */
+  --berry-300: #ff9bbd;
+  --berry-400: #ff6f9c;
+  --berry-500: #ff4d83;
+  --berry-600: #e6356d;
+
+  /* --- Accent: gold (ratings, premium) --- */
+  --gold-400: #ffd95e;
+  --gold-500: #f5c518;
+  --gold-600: #d9a900;
+
+  /* --- Semantic hues --- */
+  --green-500: #2ed47f;   --green-600: #1faa64;
+  --amber-500: #ffb020;   --amber-600: #e0930a;
+  --red-500:   #ff5a5f;   --red-600:   #e23b40;
+  --blue-500:  #38bdf8;   --blue-600:  #1aa0e0;
+
+  /* ============================================================
+     Semantic aliases — reach for these in components, not raw scale
+     ============================================================ */
+
+  /* Backgrounds & surfaces */
+  --bg-app:        var(--ink-950);
+  --bg-chrome:     var(--ink-900);
+  --bg-well:       var(--ink-850);
+  --surface-1:     var(--ink-800);
+  --surface-2:     var(--ink-750);
+  --surface-3:     var(--ink-700);
+  --surface-hover: var(--ink-750);
+
+  /* Translucent "jelly" glass — sits over poster art / backdrops */
+  --glass-1:       rgba(20, 22, 31, 0.62);
+  --glass-2:       rgba(26, 29, 42, 0.78);
+  --glass-edge:    rgba(255, 255, 255, 0.08);   /* inner top highlight */
+  --scrim:         rgba(5, 5, 9, 0.72);          /* modal/player backdrop */
+  --scrim-soft:    rgba(5, 5, 9, 0.38);
+
+  /* Text */
+  --text-strong:   var(--ink-50);
+  --text-default:  var(--ink-100);
+  --text-secondary:var(--ink-200);
+  --text-muted:    var(--ink-300);
+  --text-faint:    var(--ink-400);
+  --text-on-accent:#ffffff;
+
+  /* Brand / interactive */
+  --brand:         var(--violet-500);
+  --brand-hover:   var(--violet-400);
+  --brand-press:   var(--violet-600);
+  --brand-soft:    rgba(124, 92, 255, 0.16);   /* tinted fills */
+  --brand-soft-2:  rgba(124, 92, 255, 0.28);
+  --focus-ring:    rgba(124, 92, 255, 0.55);
+
+  /* Borders */
+  --border:        var(--ink-600);
+  --border-soft:   var(--ink-700);
+  --border-strong: var(--ink-500);
+  --border-glass:  rgba(255, 255, 255, 0.10);
+
+  /* Status */
+  --success: var(--green-500);
+  --warning: var(--amber-500);
+  --danger:  var(--red-500);
+  --info:    var(--blue-500);
+  --live:    var(--berry-500);
+  --rating:  var(--gold-500);
+
+  /* Signature gradients */
+  --grad-brand:    linear-gradient(135deg, #9069ff 0%, #7c5cff 45%, #6a45f0 100%); /* @kind color */
+  --grad-jelly:    linear-gradient(135deg, #a988ff 0%, #7c5cff 50%, #ff4d83 130%); /* @kind color */
+  --grad-sheen:    linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0) 60%); /* @kind color */
+  /* Bottom-up readability scrim for poster/backdrop overlays */
+  --grad-poster:   linear-gradient(0deg, rgba(5,5,9,0.92) 0%, rgba(5,5,9,0.55) 32%, rgba(5,5,9,0) 70%); /* @kind color */
+  --grad-backdrop: linear-gradient(90deg, rgba(10,11,18,0.96) 0%, rgba(10,11,18,0.7) 38%, rgba(10,11,18,0.1) 100%); /* @kind color */
+}

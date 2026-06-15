@@ -37,6 +37,9 @@ impl JellyrsApp {
         paths: AppPaths,
         config: Config,
     ) -> Self {
+        // Apply the JellyRS design system (brand fonts + dark cool-ink style) before
+        // any UI is drawn (docs/15, features/0002).
+        crate::theme::apply(&cc.egui_ctx);
         let (events_tx, events_rx) = std::sync::mpsc::channel();
         let mut app = Self {
             runtime,

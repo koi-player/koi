@@ -9,10 +9,11 @@ _Last updated: 2026-06-15_
 | # | Feature | Milestone | File | State |
 | --- | --- | --- | --- | --- |
 | 0001 | Server connection & username/password login | M0 | [0001-server-connection-and-login.md](0001-server-connection-and-login.md) | **Code-complete; awaiting live sign-off.** Both crates built; fmt/clippy/test green (20 tests). Remaining: owner runs the app against a real 10.11 server (login → restart-restore → distinct errors) + first CI run. |
+| 0002 | Design system — egui theme, motion, widgets | M1 | [0002-design-system.md](0002-design-system.md) | **Theme foundation done + green** (build/clippy/test/fmt). `design/` vendored; [docs/15](../docs/15-DESIGN-SYSTEM.md) maps it to egui; `theme`+`motion` modules + self-hosted brand fonts applied at startup. Next (M1): widget layer (`jellyrs-ui`) + screens. |
 
 ## 📋 Planned (next up)
 
-- _(none — M1 features get files once M0 lands)_
+- _(none — M1 widgets/screens tracked under 0002 until the `jellyrs-ui` split)_
 
 ## ✅ Done
 

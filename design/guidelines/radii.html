@@ -1,0 +1,25 @@
+<!-- @dsCard group="Spacing" viewport="700x170" name="Corner Radii" subtitle="Generous rounding — the jelly softness" -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  body { margin: 0; background: var(--bg-chrome); padding: 24px; }
+  .row { display: flex; gap: 16px; align-items: flex-end; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 9px; }
+  .box { width: 76px; height: 76px; background: var(--surface-2);
+    border: 1px solid var(--border); box-shadow: var(--inset-glass); }
+  .n { font: var(--text-mono); color: var(--text-faint); font-size: 10px; }
+  .lab { font: var(--text-label); color: var(--text-secondary); }
+</style>
+</head>
+<body>
+  <div class="row" id="r"></div>
+  <script>
+    const s=[['xs',6],['sm',10],['md',14],['lg',18],['xl',24],['2xl',32],['pill',38]];
+    document.getElementById('r').innerHTML=s.map(([n,px])=>
+      `<div class="col"><div class="box" style="border-radius:${px}px"></div><span class="lab">${n}</span><span class="n">${px==38?'999':px}px</span></div>`).join('');
+  </script>
+</body>
+</html>

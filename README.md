@@ -64,6 +64,7 @@ Read in order if you're new to the project:
 | 12 | [Testing](docs/12-TESTING.md) | Right-sized unit/integration testing strategy |
 | 13 | [Lessons Learned](docs/13-LESSONS-LEARNED.md) | Log of mistakes & course-corrections, fixed retroactively so they don't recur |
 | 14 | [Dev Environment](docs/14-DEV-ENVIRONMENT.md) | Prerequisites, the RustRover editor + MCP build integration, standard commands |
+| 15 | [Design System](docs/15-DESIGN-SYSTEM.md) | The brand/visual system and its egui translation (source of truth in [`design/`](design/)) |
 
 **For contributors & AI agents:** [AGENTS.md](AGENTS.md) is the session-handoff guide (read it first), and [`features/`](features/) holds per-feature working docs so any session can pick up where the last left off. There is also an [Architecture Decision Records](docs/decisions/) folder, with a [template](docs/decisions/0000-template.md), [ADR-0001](docs/decisions/0001-record-architecture-decisions.md) (why we keep ADRs), [ADR-0002](docs/decisions/0002-async-runtime.md) (Tokio + reqwest), and [ADR-0003](docs/decisions/0003-windows-toolchain.md) (Windows = MinGW, no Visual Studio).
 
