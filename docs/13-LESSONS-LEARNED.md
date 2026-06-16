@@ -33,6 +33,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0004 — RustRover's Cargo run failed to link (`cannot find -lshlwapi`) — wrong MinGW on the IDE's PATH
+- **Date:** 2026-06-16 · **Type:** bug (toolchain/config) · **Severity:** med (blocked running from the IDE; the CLI build was fine)
+- **What happened:** `cargo build`/`clippy`/`test` from the shell were all green, but launching the app from RustRover's Cargo **run configuration** failed at link time: ``ld: cannot find -lshlwapi`` (a Windows import lib pulled in by `arboard`/`eframe`).
+- **Root cause:** the `x86_64-pc-windows-gnu` target drives linking through `x86_64-w64-mingw32-gcc`, resolved from the **invoking process' PATH**. The shell resolves the **WinLibs** gcc (complete — it has `libshlwapi.a`); RustRover's process PATH resolves a *different, incomplete* MinGW that lacks the Windows import libs. Same project, same toolchain target — links from the CLI, not from the IDE.
+- **Fix:** pin the linker to the known-good WinLibs gcc in **`.cargo/config.toml`** (`[target.x86_64-pc-windows-gnu] linker = "…/winlibs/mingw64/bin/x86_64-w64-mingw32-gcc.exe"`). cargo reads it on every invocation, so the shell and RustRover now link against the same complete toolchain. **Confirmed:** the app builds and launches from the "Run jellyrs" config. **Applied retroactively?** n/a. Machine-specific (absolute path) ⇒ **gitignored** (like `.mcp.json`).
+- **Guard against recurrence:** documented in [docs/14 §14.1](14-DEV-ENVIRONMENT.md); a wrong/missing import lib re-surfaces as an immediate, explicit ``cannot find -l…`` error, so it can't pass silently. Alternative real fix: ensure WinLibs is first on RustRover's PATH (relaunch the IDE from an environment that has it).
+- **Refs:** [ADR-0003](decisions/0003-windows-toolchain.md), [docs/14 §14.1](14-DEV-ENVIRONMENT.md).
+
 ### L-0003 — RustRover MCP never connected: the stdio bridge can't open a loopback NIO selector
 - **Date:** 2026-06-15 · **Type:** bug (tooling) · **Severity:** med (blocked the IDE/MCP integration; not the build)
 - **What happened:** The `rustrover` MCP server (configured in `.mcp.json`) showed as "connecting" at session start but its tools never appeared. The config looked correct — paths valid, RustRover running, the MCP server listening on the configured port 64342.

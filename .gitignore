@@ -47,3 +47,5 @@ desktop.ini
 .claude/settings.local.json
 # RustRover MCP config — machine-specific (absolute install path + port). Recreate from docs/14 §14.3.
 .mcp.json
+# Machine-specific cargo config (absolute WinLibs MinGW linker path). See docs/14 §14.1 / docs/13 L-0004.
+/.cargo/config.toml
