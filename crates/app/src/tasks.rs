@@ -3,8 +3,9 @@
 //! These run on the tokio runtime and return their result as an [`AppEvent`].
 //! Async stays confined here; the egui code is synchronous (`docs/06 §6.4`).
 
-use api::{AccessToken, AuthContext, Client, UserDto};
+use api::{AccessToken, AuthContext, BaseItemDto, Client, UserDto};
 
+use crate::media::HomeData;
 use crate::secrets;
 use crate::session::AppEvent;
 
@@ -16,13 +17,18 @@ pub(crate) async fn login(
     password: String,
     auth: AuthContext,
 ) -> AppEvent {
-    let client = match api::connect(&server, auth).await {
-        Ok((client, _info)) => client,
+    let (client, info) = match api::connect(&server, auth).await {
+        Ok(pair) => pair,
         Err(error) => return AppEvent::LoginFailed(user_message(&error)),
     };
     match client.authenticate_by_name(&username, &password).await {
         Ok(result) => match result.access_token {
-            Some(token) => connected_event(client.base_url().to_owned(), result.user, token),
+            Some(token) => connected_event(
+                client.base_url().to_owned(),
+                info.server_name,
+                result.user,
+                token,
+            ),
             None => AppEvent::LoginFailed("the server did not return an access token".to_owned()),
         },
         Err(error) => AppEvent::LoginFailed(user_message(&error)),
@@ -32,8 +38,12 @@ pub(crate) async fn login(
 /// Validate a saved token against `server` to restore a session without a fresh
 /// login. A 401 means the token expired (so it's cleared); any other failure
 /// keeps it and simply falls back to the login form.
-pub(crate) async fn restore(server: String, auth_base: AuthContext) -> AppEvent {
-    let Some(token) = secrets::load_token() else {
+pub(crate) async fn restore(
+    server: String,
+    account_id: String,
+    auth_base: AuthContext,
+) -> AppEvent {
+    let Some(token) = secrets::load_token(&account_id) else {
         return AppEvent::RestoreFailed;
     };
     let auth = auth_base.with_token(token.clone());
@@ -41,24 +51,63 @@ pub(crate) async fn restore(server: String, auth_base: AuthContext) -> AppEvent 
         return AppEvent::RestoreFailed;
     };
     match client.current_user().await {
-        Ok(user) => connected_event(server, Some(user), token),
+        Ok(user) => connected_event(server, None, Some(user), token),
         Err(api::Error::Unauthorized) => {
             // Token is stale — drop it so we don't keep retrying with it.
-            let _ = secrets::delete_token();
+            let _ = secrets::delete_token(&account_id);
             AppEvent::RestoreFailed
         }
         Err(_) => AppEvent::RestoreFailed,
     }
 }
 
-fn connected_event(server_url: String, user: Option<UserDto>, token: AccessToken) -> AppEvent {
-    let (user_id, user_name) = user
-        .map(|u| (u.id.unwrap_or_default(), u.name.unwrap_or_default()))
-        .unwrap_or_default();
+/// Load everything the home screen shows, in one shot. The four browse calls run
+/// concurrently; a failed row degrades to empty rather than failing the page, so
+/// a partial outage still renders what it can.
+pub(crate) async fn load_home(client: Client, user_id: String) -> AppEvent {
+    let (resume, next_up, latest, libraries) = tokio::join!(
+        client.resume_items(&user_id, 12),
+        client.next_up(&user_id, 16),
+        client.latest_items(&user_id, 18),
+        client.user_views(&user_id),
+    );
+    let data = HomeData::build(
+        &row("continue watching", resume),
+        &row("next up", next_up),
+        &row("recently added", latest),
+        &row("libraries", libraries),
+    );
+    AppEvent::HomeData(data)
+}
+
+/// Unwrap one home row, logging (but swallowing) a failure as an empty row.
+fn row(label: &str, result: api::Result<Vec<BaseItemDto>>) -> Vec<BaseItemDto> {
+    result.unwrap_or_else(|error| {
+        tracing::warn!(row = label, %error, "home row failed to load");
+        Vec::new()
+    })
+}
+
+fn connected_event(
+    server_url: String,
+    server_name: Option<String>,
+    user: Option<UserDto>,
+    token: AccessToken,
+) -> AppEvent {
+    let mut user_id = String::new();
+    let mut user_name = String::new();
+    let mut avatar_tag = None;
+    if let Some(user) = user {
+        user_id = user.id.unwrap_or_default();
+        user_name = user.name.unwrap_or_default();
+        avatar_tag = user.primary_image_tag;
+    }
     AppEvent::Connected {
         server_url,
+        server_name,
         user_id,
         user_name,
+        avatar_tag,
         token,
     }
 }

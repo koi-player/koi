@@ -60,6 +60,12 @@ toml = "1.1"                       # config file format (docs/02 §2.6)
 # each consuming crate; windows-native = windows-sys + byteorder (no cmake).
 keyring = { version = "3.6.3", default-features = false }
 
+# Image decoding for poster/backdrop art fetched from Jellyfin. default-features
+# off keeps the codec set to what Jellyfin actually serves (JPEG/PNG/WebP) — all
+# pure-Rust decoders, so no cmake/C build deps on the windows-gnu toolchain
+# (ADR-0003).
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+
 # --- dev-only ---
 # Async HTTP mocking — the gold standard for reqwest/tokio (docs/12 §12.4).
 wiremock = "0.6.5"

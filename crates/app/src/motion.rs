@@ -10,6 +10,8 @@
               not every curve is wired into a caller yet."
 )]
 
+use eframe::egui::{self, Id};
+
 /// Animation durations in seconds — the design tokens `fast / base / slow`.
 pub(crate) const DUR_FAST: f32 = 0.15;
 pub(crate) const DUR_BASE: f32 = 0.24;
@@ -38,6 +40,46 @@ pub(crate) fn ease_jelly(t: f32) -> f32 {
 #[must_use]
 pub(crate) fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
+}
+
+#[derive(Clone, Copy)]
+struct SpringState {
+    pos: f32,
+    vel: f32,
+}
+
+/// Step an underdamped spring one frame (the signature "jelly" feel): eases the
+/// value stored under `id` toward `target`, overshooting slightly before it
+/// settles. State lives in egui memory keyed by `id`; a repaint is requested
+/// until it settles, so callers just read the returned value each frame.
+///
+/// Reusable for hover-lift, press-shrink, poster focus, toggle thumbs, and the
+/// scrubber bloom. Reduced-motion is the caller's job (skip the spring, use the
+/// target directly).
+pub(crate) fn spring(ctx: &egui::Context, id: Id, target: f32) -> f32 {
+    // Angular frequency (stiffness) and damping ratio (< 1 ⇒ overshoot). Tuned
+    // snappy but calm: a small (~2%) overshoot that settles cleanly, so motion
+    // reads as "buttery" rather than bouncy.
+    const OMEGA: f32 = 30.0;
+    const ZETA: f32 = 0.82;
+
+    let dt = ctx.input(|i| i.stable_dt).clamp(0.0, 1.0 / 30.0);
+    let mut s = ctx
+        .data_mut(|d| d.get_temp::<SpringState>(id))
+        .unwrap_or(SpringState {
+            pos: target,
+            vel: 0.0,
+        });
+    if dt > 0.0 {
+        let accel = OMEGA * OMEGA * (target - s.pos) - 2.0 * ZETA * OMEGA * s.vel;
+        s.vel += accel * dt;
+        s.pos += s.vel * dt;
+        ctx.data_mut(|d| d.insert_temp(id, s));
+        if (s.pos - target).abs() > 1e-3 || s.vel.abs() > 1e-3 {
+            ctx.request_repaint();
+        }
+    }
+    s.pos
 }
 
 #[cfg(test)]

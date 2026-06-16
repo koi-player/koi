@@ -1,41 +1,60 @@
 //! Access-token storage in the OS keychain (`docs/02 §2.6`, `docs/06 §6.8`).
 //!
-//! The token is the one real secret; it never touches the config file or logs.
-//! Keychain failures degrade gracefully — a missing or unavailable keychain just
-//! means "not signed in", so the user logs in again.
+//! Tokens are the one real secret; they never touch the config file or logs. Each
+//! account's token is stored under that account's stable id (see
+//! [`crate::config::Account`]), so multiple signed-in accounts coexist. Keychain
+//! failures degrade gracefully — a missing/unavailable token just means "not
+//! signed in", so the user logs in again.
 
 use anyhow::Result;
 use api::AccessToken;
 
 const SERVICE: &str = "JellyRS";
-const ACCOUNT: &str = "access-token";
+/// The pre-multi-account fixed key; read only during one-time migration.
+const LEGACY_ACCOUNT: &str = "access-token";
 
-fn entry() -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new(SERVICE, ACCOUNT)
+fn entry(account_id: &str) -> keyring::Result<keyring::Entry> {
+    keyring::Entry::new(SERVICE, account_id)
 }
 
-/// Store the access token in the OS keychain.
-pub(crate) fn store_token(token: &AccessToken) -> Result<()> {
-    entry()?.set_password(token.expose_secret())?;
-    Ok(())
-}
-
-/// Load the access token, or `None` if it's absent or the keychain is unavailable.
-pub(crate) fn load_token() -> Option<AccessToken> {
-    match entry().and_then(|e| e.get_password()) {
+fn read(account_id: &str) -> Option<AccessToken> {
+    match entry(account_id).and_then(|e| e.get_password()) {
         Ok(secret) => Some(AccessToken::new(secret)),
         Err(keyring::Error::NoEntry) => None,
         Err(error) => {
-            tracing::warn!(%error, "could not read the access token from the keychain");
+            tracing::warn!(%error, "could not read a token from the keychain");
             None
         }
     }
 }
 
-/// Delete the stored token (on logout). An already-absent token counts as success.
-pub(crate) fn delete_token() -> Result<()> {
-    match entry()?.delete_credential() {
+/// Store `token` for the account keyed by `account_id`.
+pub(crate) fn store_token(account_id: &str, token: &AccessToken) -> Result<()> {
+    entry(account_id)?.set_password(token.expose_secret())?;
+    Ok(())
+}
+
+/// Load `account_id`'s token, or `None` if it's absent or the keychain is down.
+pub(crate) fn load_token(account_id: &str) -> Option<AccessToken> {
+    read(account_id)
+}
+
+/// Delete `account_id`'s token (on logout). An already-absent token is success.
+pub(crate) fn delete_token(account_id: &str) -> Result<()> {
+    match entry(account_id)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(error.into()),
+    }
+}
+
+/// Read the legacy single-account token (pre-multi-account) for migration.
+pub(crate) fn load_legacy_token() -> Option<AccessToken> {
+    read(LEGACY_ACCOUNT)
+}
+
+/// Best-effort removal of the legacy token once it has been migrated.
+pub(crate) fn delete_legacy_token() {
+    if let Ok(entry) = entry(LEGACY_ACCOUNT) {
+        let _ = entry.delete_credential();
     }
 }

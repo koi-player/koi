@@ -12,11 +12,16 @@
 
 mod app;
 mod config;
+mod home;
+mod images;
+mod media;
 mod motion;
 mod secrets;
 mod session;
+mod shell;
 mod tasks;
 mod theme;
+mod widgets;
 
 use std::path::Path;
 

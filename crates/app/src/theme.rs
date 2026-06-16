@@ -29,6 +29,24 @@ const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
     )
 }
 
+/// Linearly blend two (premultiplied) colours; `t` is clamped to `0..=1`. Used by
+/// widgets/shell for smooth hover colour glides.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "each channel is a rounded 0..=255 value, so the u8 cast cannot truncate or wrap"
+)]
+pub(crate) fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let c = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
+    Color32::from_rgba_premultiplied(
+        c(a.r(), b.r()),
+        c(a.g(), b.g()),
+        c(a.b(), b.b()),
+        c(a.a(), b.a()),
+    )
+}
+
 // ─── Neutrals — "Cool Ink" (blue-leaning charcoal) ───────────────────────────
 pub(crate) const INK_1000: Color32 = Color32::from_rgb(0x05, 0x05, 0x09);
 pub(crate) const INK_950: Color32 = Color32::from_rgb(0x0a, 0x0b, 0x12);
@@ -153,6 +171,12 @@ fn install_fonts(ctx: &egui::Context) {
             "../assets/fonts/JetBrainsMono-Medium.ttf"
         ))),
     );
+    fonts.font_data.insert(
+        "Lucide".to_owned(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/lucide.ttf"
+        ))),
+    );
 
     // Plus Jakarta Sans = default UI/body face; JetBrains Mono = monospace.
     // Insert at the front so they win over egui's bundled defaults (which remain
@@ -179,6 +203,11 @@ fn install_fonts(ctx: &egui::Context) {
             "PlusJakartaSans".to_owned(),
         ],
     );
+    // Lucide icon font — its own family, never a text fallback, so normal strings
+    // can't accidentally pull icon glyphs (widgets::icon, docs/15 §15.5).
+    fonts
+        .families
+        .insert(FontFamily::Name("icons".into()), vec!["Lucide".to_owned()]);
 
     ctx.set_fonts(fonts);
 }
