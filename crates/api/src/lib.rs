@@ -23,4 +23,7 @@ mod server_url;
 pub use auth::{AccessToken, AuthContext};
 pub use client::{Client, connect};
 pub use error::{Error, Result};
-pub use models::{AuthenticationResult, PublicSystemInfo, UserDto};
+pub use models::{
+    AuthenticationResult, BaseItemDto, ImageTags, ImageType, PublicSystemInfo, UserDto,
+    UserItemDataDto,
+};

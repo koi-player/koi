@@ -14,7 +14,9 @@ use url::Url;
 
 use crate::auth::AuthContext;
 use crate::error::{Error, Result};
-use crate::models::{AuthenticationResult, PublicSystemInfo, UserDto};
+use crate::models::{
+    AuthenticationResult, BaseItemDto, ImageType, PublicSystemInfo, QueryResult, UserDto,
+};
 use crate::server_url::{candidate_base_urls, endpoint_url};
 
 /// Connect timeout — short enough that an unreachable server surfaces an error
@@ -91,7 +93,24 @@ impl Client {
     /// Start a request to `path` (must start with `/`) with the `Authorization`
     /// header attached. Every request routes through here (`docs/04 §4.1`).
     fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
-        let url = endpoint_url(&self.base, path);
+        self.request_with_query(method, path, &[])
+    }
+
+    /// Like [`Client::request`] but appends percent-encoded `query` pairs to the
+    /// URL (via the `url` crate, so values are escaped correctly).
+    fn request_with_query(
+        &self,
+        method: Method,
+        path: &str,
+        query: &[(&str, &str)],
+    ) -> reqwest::RequestBuilder {
+        let mut url = endpoint_url(&self.base, path);
+        if !query.is_empty() {
+            let mut pairs = url.query_pairs_mut();
+            for (key, value) in query {
+                pairs.append_pair(key, value);
+            }
+        }
         self.http
             .request(method, url)
             .header(reqwest::header::AUTHORIZATION, self.auth.header_value())
@@ -149,6 +168,150 @@ impl Client {
     pub async fn current_user(&self) -> Result<UserDto> {
         let response = self.request(Method::GET, "/Users/Me").send().await?;
         read_json(response).await
+    }
+}
+
+/// Browse endpoints that feed the home screen (`docs/04`). Each is best-effort
+/// from the caller's view: an empty list is a valid, common result.
+impl Client {
+    /// `GET /UserViews` — the user's libraries ("Movies", "TV Shows", …). Each
+    /// returned [`BaseItemDto`] carries a `collection_type`.
+    ///
+    /// # Errors
+    /// [`Error::Unauthorized`] on 401, [`Error::Network`] if unreachable,
+    /// [`Error::Http`] / [`Error::Decode`] otherwise.
+    pub async fn user_views(&self, user_id: &str) -> Result<Vec<BaseItemDto>> {
+        let response = self
+            .request_with_query(Method::GET, "/UserViews", &[("userId", user_id)])
+            .send()
+            .await?;
+        let result: QueryResult = read_json(response).await?;
+        Ok(result.items)
+    }
+
+    /// `GET /UserItems/Resume` — "Continue Watching": in-progress video items,
+    /// most-recently-played first, capped at `limit`.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn resume_items(&self, user_id: &str, limit: u32) -> Result<Vec<BaseItemDto>> {
+        let limit = limit.to_string();
+        let response = self
+            .request_with_query(
+                Method::GET,
+                "/UserItems/Resume",
+                &[
+                    ("userId", user_id),
+                    ("limit", limit.as_str()),
+                    ("mediaTypes", "Video"),
+                ],
+            )
+            .send()
+            .await?;
+        let result: QueryResult = read_json(response).await?;
+        Ok(result.items)
+    }
+
+    /// `GET /Shows/NextUp` — the next unwatched episode for each in-progress
+    /// series, capped at `limit`.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn next_up(&self, user_id: &str, limit: u32) -> Result<Vec<BaseItemDto>> {
+        let limit = limit.to_string();
+        let response = self
+            .request_with_query(
+                Method::GET,
+                "/Shows/NextUp",
+                &[("userId", user_id), ("limit", limit.as_str())],
+            )
+            .send()
+            .await?;
+        let result: QueryResult = read_json(response).await?;
+        Ok(result.items)
+    }
+
+    /// `GET /Items/Latest` — recently-added items, newest first, capped at
+    /// `limit`. Unlike the others this returns a **bare array**, not a
+    /// `{ "Items": [...] }` envelope.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn latest_items(&self, user_id: &str, limit: u32) -> Result<Vec<BaseItemDto>> {
+        let limit = limit.to_string();
+        let response = self
+            .request_with_query(
+                Method::GET,
+                "/Items/Latest",
+                &[("userId", user_id), ("limit", limit.as_str())],
+            )
+            .send()
+            .await?;
+        read_json(response).await
+    }
+
+    /// `GET /Items/{item_id}/Images/{type}` — the encoded image bytes for an
+    /// item, scaled server-side to at most `max_width` px wide. `tag` is the
+    /// cache-busting image tag from the item's [`ImageTags`].
+    ///
+    /// Returns the raw bytes (JPEG/PNG/WebP); decoding and GPU upload happen
+    /// above this async layer (`docs/02 §2.7`).
+    ///
+    /// # Errors
+    /// [`Error::Http`] if the image is missing (404) or the server errors,
+    /// [`Error::Network`] if unreachable.
+    pub async fn image_bytes(
+        &self,
+        item_id: &str,
+        image_type: ImageType,
+        tag: Option<&str>,
+        max_width: u32,
+    ) -> Result<Vec<u8>> {
+        let path = format!("/Items/{item_id}/Images/{}", image_type.as_path());
+        let max_width = max_width.to_string();
+        let mut query = vec![("maxWidth", max_width.as_str())];
+        if let Some(tag) = tag {
+            query.push(("tag", tag));
+        }
+        let response = self
+            .request_with_query(Method::GET, &path, &query)
+            .send()
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(status_to_error(status));
+        }
+        Ok(response.bytes().await?.to_vec())
+    }
+
+    /// `GET /Users/{user_id}/Images/Primary` — the user's avatar bytes, scaled
+    /// server-side to at most `max_width` px. `tag` is the avatar's cache-busting
+    /// image tag (from [`UserDto::primary_image_tag`]).
+    ///
+    /// # Errors
+    /// [`Error::Http`] (notably 404 when the user has no avatar set),
+    /// [`Error::Network`] if unreachable.
+    pub async fn user_image_bytes(
+        &self,
+        user_id: &str,
+        tag: Option<&str>,
+        max_width: u32,
+    ) -> Result<Vec<u8>> {
+        let path = format!("/Users/{user_id}/Images/Primary");
+        let max_width = max_width.to_string();
+        let mut query = vec![("maxWidth", max_width.as_str())];
+        if let Some(tag) = tag {
+            query.push(("tag", tag));
+        }
+        let response = self
+            .request_with_query(Method::GET, &path, &query)
+            .send()
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(status_to_error(status));
+        }
+        Ok(response.bytes().await?.to_vec())
     }
 }
 

@@ -62,4 +62,102 @@ pub struct UserDto {
     pub id: Option<String>,
     /// The user's display name.
     pub name: Option<String>,
+    /// The user's avatar (`Primary` image) tag, if they've set one.
+    pub primary_image_tag: Option<String>,
+}
+
+/// The `{ "Items": [...] }` envelope most Jellyfin list endpoints return
+/// (`/UserViews`, `/UserItems/Resume`, `/Shows/NextUp`). We read only the page of
+/// items; the count/paging fields are ignored. (`/Items/Latest` is the exception —
+/// it returns a bare array, decoded straight into `Vec<BaseItemDto>`.)
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub(crate) struct QueryResult {
+    #[serde(default)]
+    pub(crate) items: Vec<BaseItemDto>,
+}
+
+/// A library item — a movie, series, episode, or a user view/library — as
+/// returned by the browse endpoints. Models only the fields JellyRS renders;
+/// serde ignores the rest (`docs/03 §3.3`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct BaseItemDto {
+    /// The item's stable id — used to build image URLs and to open the item.
+    pub id: Option<String>,
+    /// The display name (a movie/series title, or an episode title).
+    pub name: Option<String>,
+    /// The item kind, e.g. `"Movie"`, `"Series"`, `"Episode"` (JSON key `Type`).
+    #[serde(rename = "Type")]
+    pub item_type: Option<String>,
+    /// For episodes: the parent series' name.
+    pub series_name: Option<String>,
+    /// The release / production year.
+    pub production_year: Option<i32>,
+    /// For episodes: the episode number within its season.
+    pub index_number: Option<i32>,
+    /// For episodes: the season number.
+    pub parent_index_number: Option<i32>,
+    /// Total runtime in 100-ns "ticks" (10,000,000 per second).
+    pub run_time_ticks: Option<i64>,
+    /// The library kind for a user view, e.g. `"movies"`, `"tvshows"`.
+    pub collection_type: Option<String>,
+    /// Image tags keyed by kind; the `Primary` tag builds the poster URL.
+    pub image_tags: Option<ImageTags>,
+    /// Cache-busting tags for the item's backdrop (wide) images.
+    #[serde(default)]
+    pub backdrop_image_tags: Vec<String>,
+    /// Per-user playback state (resume position, played flag).
+    pub user_data: Option<UserItemDataDto>,
+}
+
+/// Cache-busting image tags for an item, keyed by image kind. Only the kinds
+/// JellyRS uses are modelled.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct ImageTags {
+    /// The primary image (poster) tag.
+    pub primary: Option<String>,
+    /// The thumb (landscape) image tag.
+    pub thumb: Option<String>,
+}
+
+/// Per-user state for an item — the bits the home screen needs to show
+/// "continue watching" progress.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct UserItemDataDto {
+    /// How far through the item the user is, as a server-computed 0–100 percent.
+    pub played_percentage: Option<f64>,
+    /// The resume position, in 100-ns ticks.
+    pub playback_position_ticks: Option<i64>,
+    /// Whether the item is marked fully played.
+    #[serde(default)]
+    pub played: bool,
+}
+
+/// The kinds of item image JellyRS requests from
+/// `GET /Items/{id}/Images/{type}` (`docs/04`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ImageType {
+    /// Poster / cover art (portrait).
+    Primary,
+    /// Backdrop / fanart (landscape).
+    Backdrop,
+    /// Thumb (landscape, often used for episodes).
+    Thumb,
+}
+
+impl ImageType {
+    /// The path segment Jellyfin expects (`Primary` / `Backdrop` / `Thumb`).
+    pub(crate) fn as_path(self) -> &'static str {
+        match self {
+            ImageType::Primary => "Primary",
+            ImageType::Backdrop => "Backdrop",
+            ImageType::Thumb => "Thumb",
+        }
+    }
 }
