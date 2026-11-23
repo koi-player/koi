@@ -138,6 +138,10 @@ pub(crate) mod family {
     pub(crate) const MEDIUM: &str = "ui-medium";
     pub(crate) const SEMIBOLD: &str = "ui-semibold";
     pub(crate) const BOLD: &str = "ui-bold";
+    /// The labels on controls — buttons, segmented controls. A family of
+    /// its own, so their typeface and weight can be chosen apart from the
+    /// rest of the text (the UI typeface's semibold unless told otherwise).
+    pub(crate) const CONTROL: &str = "ui-control";
 }
 
 /// Text styles. Sizes are ours; the weights follow Apple's habit of building
@@ -199,7 +203,7 @@ pub(crate) mod text {
     /// A control's label at `size` points.
     #[must_use]
     pub(crate) fn control(size: f32) -> FontId {
-        font(size, family::SEMIBOLD)
+        font(size, family::CONTROL)
     }
 
     /// Text the user types.

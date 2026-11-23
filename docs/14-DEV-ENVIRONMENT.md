@@ -135,6 +135,8 @@ One page showing every shared component in every state and every motion preset (
 - `JELLYRS_DEV_GALLERY=1` starts the app in it; `JELLYRS_DEV_GALLERY=slider` (a component's file name, or `motion`, `transitions`, `neighbours`, `stress`) also scrolls to that section — which is how to screenshot one section without a pointer.
 - `JELLYRS_MOTION=full|reduced|off|system` sets the motion policy for one run (it otherwise comes from `motion` in the config file, default `system`). **A test or a scenario should always set it**: with `system`, a machine with Windows animations switched off runs with motion off.
 - `JELLYRS_GLASS=0`…`1` sets how frosted the standard glass is for one run (it otherwise comes from `glass_intensity` in the config file, default `0`, clear). The gallery bar has the same control as a slider.
+- `JELLYRS_CONTROL_FONT=Geist:medium` (typeface, then weight) sets the font of button labels for one run, and `JELLYRS_TEXT=hinting=0,subpixel=0` how glyphs are fitted to pixels — the same switches the gallery's Typography page has, for screenshots and scenarios. Section names for `JELLYRS_DEV_GALLERY` now include `typography` and `icons`.
+- Candidate fonts are read from the app's cache folder, never from the repository: typefaces from `font-candidates/` (`Family-Weight.ttf`), the candidate icon set from `icon-candidates/` (`Phosphor.ttf`, `Phosphor-Bold.ttf`, `Phosphor-Fill.ttf`).
 - The bar at the top of the gallery acts on the whole app — motion policy, slow motion, pause and step, which spring the card zoom uses — so set it there, press F2, and the real screens run that way.
 
 ### Frame pacing — the model

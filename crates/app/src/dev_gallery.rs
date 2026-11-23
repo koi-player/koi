@@ -14,6 +14,7 @@
 #![cfg(debug_assertions)]
 
 mod backdrop;
+mod icons;
 mod motion_lab;
 mod specimens;
 mod typography;
@@ -44,6 +45,7 @@ const SPEEDS: [(&str, f32); 4] = [("1x", 1.0), ("1/2", 0.5), ("1/4", 0.25), ("1/
 const MOTION: &str = "motion";
 const TRANSITIONS: &str = "transitions";
 const TYPOGRAPHY: &str = "typography";
+const ICONS: &str = "icons";
 const NEIGHBOURS: &str = "neighbours";
 const STRESS: &str = "stress";
 
@@ -56,6 +58,7 @@ pub(crate) struct Gallery {
     demo: specimens::Demo,
     lab: motion_lab::Lab,
     typography: typography::Typography,
+    icons: icons::Icons,
     backdrop_index: usize,
 }
 
@@ -86,18 +89,19 @@ fn material_controls(ui: &mut egui::Ui, ctx: &egui::Context) {
 impl Gallery {
     /// Reads `JELLYRS_DEV_GALLERY`: set at all, the gallery starts open; set
     /// to a section's name, it also scrolls there. Loads the candidate
-    /// typefaces from `<cache_dir>/font-candidates/` — call it while the app
-    /// is being constructed, before the first frame (it reads files).
+    /// typefaces from `<cache_dir>/font-candidates/` and the candidate icon
+    /// fonts from `<cache_dir>/icon-candidates/` — call it while the app is
+    /// being constructed, before the first frame (it reads files).
     pub(crate) fn new(cache_dir: &Path, ctx: &egui::Context) -> Self {
         let requested = std::env::var("JELLYRS_DEV_GALLERY").ok();
-        Self::with(
-            ctx,
-            Some(&cache_dir.join("font-candidates")),
-            requested.as_deref(),
-        )
+        Self::with(ctx, Some(cache_dir), requested.as_deref())
     }
 
-    fn with(ctx: &egui::Context, candidates: Option<&Path>, requested: Option<&str>) -> Self {
+    /// `cache_dir` is where candidate fonts are looked for; `None` reads
+    /// nothing from disk (tests).
+    fn with(ctx: &egui::Context, cache_dir: Option<&Path>, requested: Option<&str>) -> Self {
+        let fonts = cache_dir.map(|dir| dir.join("font-candidates"));
+        let icon_fonts = cache_dir.map(|dir| dir.join("icon-candidates"));
         let jump_to = requested
             .map(str::trim)
             .filter(|name| !name.is_empty() && *name != "1")
@@ -108,7 +112,8 @@ impl Gallery {
             backdrop: backdrop::Backdrop::default(),
             demo: specimens::Demo::default(),
             lab: motion_lab::Lab::default(),
-            typography: typography::Typography::new(ctx, candidates),
+            typography: typography::Typography::new(ctx, fonts.as_deref()),
+            icons: icons::Icons::new(ctx, icon_fonts.as_deref()),
             backdrop_index: 0,
         }
     }
@@ -263,6 +268,7 @@ impl Gallery {
                         ui.add_space(space::M);
                         caption(ui, "FOUNDATIONS");
                         self.nav_link(ui, "Typography", TYPOGRAPHY);
+                        self.nav_link(ui, "Icons", ICONS);
                         ui.add_space(space::M);
                         caption(ui, "COMPONENTS");
                         for specimen in SPECIMENS {
@@ -319,6 +325,11 @@ impl Gallery {
                 anchor(ui, TYPOGRAPHY);
                 card(ui, "Typography", "ui/fonts.rs · ui/tokens.rs", |ui| {
                     self.typography.show(ui);
+                });
+
+                anchor(ui, ICONS);
+                card(ui, "Icons", "widgets/icon.rs — a candidate to replace Lucide", |ui| {
+                    self.icons.show(ui);
                 });
 
                 for specimen in SPECIMENS {

@@ -5,14 +5,22 @@
 //! [`tokens::family`](crate::ui::tokens::family), *alongside* egui's
 //! defaults: screens that have not moved onto the foundation yet keep their
 //! current look. The face is Inter — the owner's choice after comparing the
-//! candidates (features/0008 Appendix C). A [`Typeface`] can still be loaded
-//! from files at run time and switched in with [`use_as_ui`]: the gallery's
-//! typography page keeps the comparison available.
+//! candidates (features/0008 Appendix C).
+//!
+//! Three things can be chosen separately, which is what the gallery's
+//! typography page does: the typeface behind all text ([`use_as_ui`]), the
+//! typeface and weight of the labels on controls ([`use_for_controls`]),
+//! and how glyphs are fitted to the pixel grid ([`set_rendering`]).
+//!
+//! This module keeps its own list of what is installed and hands egui a
+//! complete set of font definitions whenever that changes. egui's
+//! `Context::add_font` cannot be used to *change* a binding: it ignores a
+//! font whose name it already knows (docs/13 L-0013).
 
 use std::path::Path;
+use std::sync::Arc;
 
-use eframe::egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
-use eframe::egui::{self, FontData, FontFamily};
+use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Id};
 
 use super::tokens::family;
 
@@ -33,7 +41,8 @@ pub(crate) enum Weight {
 impl Weight {
     pub(crate) const ALL: [Self; 4] = [Self::Regular, Self::Medium, Self::Semibold, Self::Bold];
 
-    fn index(self) -> usize {
+    #[must_use]
+    pub(crate) fn index(self) -> usize {
         match self {
             Self::Regular => 0,
             Self::Medium => 1,
@@ -42,7 +51,8 @@ impl Weight {
         }
     }
 
-    fn label(self) -> &'static str {
+    #[must_use]
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Regular => "regular",
             Self::Medium => "medium",
@@ -67,7 +77,7 @@ impl Weight {
 #[derive(Clone)]
 pub(crate) struct Typeface {
     pub(crate) name: String,
-    weights: [Option<Vec<u8>>; 4],
+    weights: [Option<Arc<FontData>>; 4],
 }
 
 impl std::fmt::Debug for Typeface {
@@ -110,6 +120,11 @@ impl Typeface {
         FontFamily::Name(format!("face/{}/{}", self.name, weight.label()).into())
     }
 
+    /// The name egui knows the file of `weight` by.
+    fn file_name(&self, weight: Weight) -> String {
+        format!("{}-{}", self.name, weight.label())
+    }
+
     /// The families each of this typeface's files should be registered
     /// under, as `(file's weight, families)`. `ui` adds the token families,
     /// which makes this the UI font.
@@ -141,67 +156,245 @@ impl Typeface {
         }
         bindings
     }
-
-    fn insert(&self, ctx: &egui::Context, ui: bool) {
-        for (file, families) in self.bindings(ui) {
-            let Some(bytes) = &self.weights[file.index()] else {
-                continue;
-            };
-            ctx.add_font(FontInsert {
-                name: format!("{}-{}", self.name, file.label()),
-                data: FontData::from_owned(bytes.clone()),
-                families: families
-                    .into_iter()
-                    .map(|family| InsertFontFamily {
-                        family,
-                        priority: FontPriority::Highest,
-                    })
-                    .collect(),
-            });
-        }
-    }
 }
 
 /// Inter, as bundled with the app: four weights, all from the same release
 /// (4.1), so they share their vertical metrics exactly.
 #[must_use]
 pub(crate) fn bundled() -> Typeface {
-    let mut inter = Typeface::new("Inter");
-    inter.weights[Weight::Regular.index()] =
-        Some(include_bytes!("../../assets/fonts/Inter-Regular.ttf").to_vec());
-    inter.weights[Weight::Medium.index()] =
-        Some(include_bytes!("../../assets/fonts/Inter-Medium.ttf").to_vec());
-    inter.weights[Weight::Semibold.index()] =
-        Some(include_bytes!("../../assets/fonts/Inter-SemiBold.ttf").to_vec());
-    inter.weights[Weight::Bold.index()] =
-        Some(include_bytes!("../../assets/fonts/Inter-Bold.ttf").to_vec());
-    inter
+    let file = |bytes: &'static [u8]| Some(Arc::new(FontData::from_static(bytes)));
+    Typeface {
+        name: "Inter".to_owned(),
+        weights: [
+            file(include_bytes!("../../assets/fonts/Inter-Regular.ttf")),
+            file(include_bytes!("../../assets/fonts/Inter-Medium.ttf")),
+            file(include_bytes!("../../assets/fonts/Inter-SemiBold.ttf")),
+            file(include_bytes!("../../assets/fonts/Inter-Bold.ttf")),
+        ],
+    }
+}
+
+/// The weight control labels are drawn in unless [`use_for_controls`] says
+/// otherwise.
+pub(crate) const CONTROL_WEIGHT: Weight = Weight::Semibold;
+
+/// Everything this module has installed. Kept in egui's memory; cheap to
+/// copy (the font files are shared, not copied).
+#[derive(Clone, Default)]
+struct Installed {
+    typefaces: Vec<Arc<Typeface>>,
+    /// The name of the typeface behind the token families.
+    ui: String,
+    /// The typeface and weight of control labels, when that is not simply
+    /// the UI typeface at [`CONTROL_WEIGHT`].
+    controls: Option<(String, Weight)>,
+    /// One-file fonts with a family of their own: icon sets.
+    extras: Vec<(String, Arc<FontData>)>,
+}
+
+impl Installed {
+    fn typeface(&self, name: &str) -> Option<&Arc<Typeface>> {
+        self.typefaces.iter().find(|face| face.name == name)
+    }
+
+    /// The typeface and weight control labels are drawn in.
+    fn controls(&self) -> (String, Weight) {
+        self.controls
+            .clone()
+            .filter(|(name, _)| self.typeface(name).is_some())
+            .unwrap_or_else(|| (self.ui.clone(), CONTROL_WEIGHT))
+    }
+
+    /// The complete font definitions for what is installed: egui's own
+    /// fonts untouched, plus ours under their own family names.
+    fn definitions(&self) -> FontDefinitions {
+        let mut defs = FontDefinitions::default();
+        let fallbacks = defs
+            .families
+            .get(&FontFamily::Proportional)
+            .cloned()
+            .unwrap_or_default();
+
+        bind(
+            &mut defs,
+            "Lucide",
+            &Arc::new(FontData::from_static(include_bytes!(
+                "../../assets/fonts/lucide.ttf"
+            ))),
+            FontFamily::Name(ICONS.into()),
+        );
+        for (name, data) in &self.extras {
+            bind(
+                &mut defs,
+                name,
+                data,
+                FontFamily::Name(name.as_str().into()),
+            );
+        }
+
+        let mut text_families = Vec::new();
+        for typeface in &self.typefaces {
+            for (file, families) in typeface.bindings(typeface.name == self.ui) {
+                let Some(data) = &typeface.weights[file.index()] else {
+                    continue;
+                };
+                for family in families {
+                    bind(&mut defs, &typeface.file_name(file), data, family.clone());
+                    text_families.push(family);
+                }
+            }
+        }
+        let (name, weight) = self.controls();
+        if let Some(typeface) = self.typeface(&name)
+            && let Some(file) = typeface.nearest(weight)
+            && let Some(data) = &typeface.weights[file.index()]
+        {
+            let control = FontFamily::Name(family::CONTROL.into());
+            bind(&mut defs, &typeface.file_name(file), data, control.clone());
+            text_families.push(control);
+        }
+
+        // A character the typeface does not have (an emoji, another script)
+        // comes from egui's own fonts rather than showing as a box. The
+        // line's height still comes from the typeface: egui takes a
+        // family's metrics from its first font.
+        for family in text_families {
+            let fonts = defs.families.entry(family).or_default();
+            for fallback in &fallbacks {
+                if !fonts.contains(fallback) {
+                    fonts.push(fallback.clone());
+                }
+            }
+        }
+        defs
+    }
+}
+
+/// Registers the font `name` under `family`, as that family's first choice.
+fn bind(defs: &mut FontDefinitions, name: &str, data: &Arc<FontData>, family: FontFamily) {
+    defs.font_data
+        .entry(name.to_owned())
+        .or_insert_with(|| Arc::clone(data));
+    let fonts = defs.families.entry(family).or_default();
+    if !fonts.iter().any(|font| font == name) {
+        fonts.insert(0, name.to_owned());
+    }
+}
+
+fn installed_id() -> Id {
+    Id::unique("jellyrs.ui.fonts")
+}
+
+fn installed(ctx: &egui::Context) -> Installed {
+    ctx.data(|d| d.get_temp::<Installed>(installed_id()))
+        .unwrap_or_default()
+}
+
+/// Changes what is installed and hands egui the new definitions.
+fn update(ctx: &egui::Context, change: impl FnOnce(&mut Installed)) {
+    let mut current = installed(ctx);
+    change(&mut current);
+    ctx.set_fonts(current.definitions());
+    ctx.data_mut(|d| d.insert_temp(installed_id(), current));
 }
 
 /// Registers the app's fonts: the icon font and the bundled UI typeface.
 /// Call once, before the first frame.
 pub(crate) fn install(ctx: &egui::Context) {
-    ctx.add_font(FontInsert {
-        name: "Lucide".to_owned(),
-        data: FontData::from_static(include_bytes!("../../assets/fonts/lucide.ttf")),
-        families: vec![InsertFontFamily {
-            family: FontFamily::Name(ICONS.into()),
-            priority: FontPriority::Highest,
-        }],
+    let inter = bundled();
+    update(ctx, |installed| {
+        inter.name.clone_into(&mut installed.ui);
+        installed.typefaces = vec![Arc::new(inter)];
     });
-    use_as_ui(ctx, &bundled());
 }
 
-/// Makes `typeface` available under its own family names
-/// ([`Typeface::family`]) without changing the UI font.
-pub(crate) fn register(ctx: &egui::Context, typeface: &Typeface) {
-    typeface.insert(ctx, false);
+/// Makes `typefaces` available under their own family names
+/// ([`Typeface::family`]) without changing the UI font. A typeface whose
+/// name is already installed replaces it.
+pub(crate) fn register(ctx: &egui::Context, typefaces: &[Typeface]) {
+    update(ctx, |installed| {
+        for typeface in typefaces {
+            let typeface = Arc::new(typeface.clone());
+            match installed
+                .typefaces
+                .iter_mut()
+                .find(|known| known.name == typeface.name)
+            {
+                Some(known) => *known = typeface,
+                None => installed.typefaces.push(typeface),
+            }
+        }
+    });
 }
 
-/// Makes `typeface` the UI font: everything drawn with the token families
-/// uses it from the next frame on.
-pub(crate) fn use_as_ui(ctx: &egui::Context, typeface: &Typeface) {
-    typeface.insert(ctx, true);
+/// Makes a one-file font available under the family `family` — an icon set
+/// to compare with the bundled one. It is never a fallback for text.
+pub(crate) fn register_single(ctx: &egui::Context, family: &str, bytes: Vec<u8>) {
+    let data = Arc::new(FontData::from_owned(bytes));
+    update(ctx, |installed| {
+        installed.extras.retain(|(name, _)| name != family);
+        installed.extras.push((family.to_owned(), data));
+    });
+}
+
+/// Makes the installed typeface called `name` the UI font: everything drawn
+/// with the token families uses it from the next frame on. An unknown name
+/// changes nothing.
+pub(crate) fn use_as_ui(ctx: &egui::Context, name: &str) {
+    if installed(ctx).typeface(name).is_none() {
+        return;
+    }
+    update(ctx, |installed| name.clone_into(&mut installed.ui));
+}
+
+/// Draws the labels on controls — buttons, segmented controls — in the
+/// installed typeface called `name` at `weight`, leaving all other text as
+/// it is. An unknown name changes nothing.
+pub(crate) fn use_for_controls(ctx: &egui::Context, name: &str, weight: Weight) {
+    if installed(ctx).typeface(name).is_none() {
+        return;
+    }
+    update(ctx, |installed| {
+        installed.controls = Some((name.to_owned(), weight));
+    });
+}
+
+/// The typeface behind all text, and the typeface and weight of control
+/// labels, as they are now.
+#[must_use]
+pub(crate) fn in_use(ctx: &egui::Context) -> (String, (String, Weight)) {
+    let installed = installed(ctx);
+    let controls = installed.controls();
+    (installed.ui, controls)
+}
+
+/// How glyphs are fitted to the pixel grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Rendering {
+    /// Nudge the outlines so stems land on whole pixels: sharper, slightly
+    /// less true to the design.
+    pub(crate) hinting: bool,
+    /// Draw each glyph at the nearest quarter of a pixel rather than the
+    /// nearest whole one: more even spacing, softer and less even stems.
+    pub(crate) subpixel: bool,
+}
+
+/// How glyphs are being fitted to the pixel grid (egui's defaults: both on).
+#[must_use]
+pub(crate) fn rendering(ctx: &egui::Context) -> Rendering {
+    let options = ctx.global_style().visuals.text_options;
+    Rendering {
+        hinting: options.font_hinting,
+        subpixel: options.subpixel_binning,
+    }
+}
+
+/// Changes how glyphs are fitted to the pixel grid, for all text.
+pub(crate) fn set_rendering(ctx: &egui::Context, rendering: Rendering) {
+    ctx.all_styles_mut(|style| {
+        style.visuals.text_options.font_hinting = rendering.hinting;
+        style.visuals.text_options.subpixel_binning = rendering.subpixel;
+    });
 }
 
 /// How a font file's family name is written for people.
@@ -215,8 +408,8 @@ fn display_name(stem: &str) -> String {
 
 /// Loads every typeface found in `dir`: files named `Family-Weight.ttf`
 /// (`Geist-Medium.ttf`), grouped by family. A weight missing from a typeface
-/// already in `into` under the same name is filled in — the bundled Inter
-/// gains its Medium this way. Unreadable or oddly named files are skipped.
+/// already in `into` under the same name is filled in. Unreadable or oddly
+/// named files are skipped.
 ///
 /// Reads files: call it before the first frame or off the UI thread
 /// (ADR-0006).
@@ -265,7 +458,7 @@ fn add_file(typefaces: &mut Vec<Typeface>, name: &str, weight: Weight, bytes: Ve
         });
     let slot = &mut typefaces[index].weights[weight.index()];
     if slot.is_none() {
-        *slot = Some(bytes);
+        *slot = Some(Arc::new(FontData::from_owned(bytes)));
     }
 }
 
@@ -299,9 +492,27 @@ mod tests {
     fn face(name: &str, weights: &[Weight]) -> Typeface {
         let mut typeface = Typeface::new(name);
         for weight in weights {
-            typeface.weights[weight.index()] = Some(vec![0]);
+            add_weight(&mut typeface, *weight, 0);
         }
         typeface
+    }
+
+    fn add_weight(typeface: &mut Typeface, weight: Weight, byte: u8) {
+        typeface.weights[weight.index()] = Some(Arc::new(FontData::from_owned(vec![byte])));
+    }
+
+    /// Draws one empty frame.
+    fn frame(ctx: &egui::Context) {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
+        output.textures_delta.clear();
+    }
+
+    /// The fonts a family draws with, first choice first.
+    fn fonts_of(defs: &FontDefinitions, family: &str) -> Vec<String> {
+        defs.families
+            .get(&FontFamily::Name(family.into()))
+            .cloned()
+            .unwrap_or_default()
     }
 
     #[test]
@@ -346,6 +557,75 @@ mod tests {
         }
     }
 
+    /// The switch on the typography page did nothing for a whole day:
+    /// `Context::add_font` ignores a font whose name it already has, so a
+    /// typeface that was already installed could never be bound to the UI
+    /// families (docs/13 L-0013). Switching is checked on a context that
+    /// has already drawn a frame, which is when that used to fail.
+    #[test]
+    fn switching_the_ui_font_works_after_the_first_frame() {
+        let ctx = egui::Context::default();
+        install(&ctx);
+        // Real font files under another name: frames are drawn with them.
+        let other = Typeface {
+            name: "Other".to_owned(),
+            ..bundled()
+        };
+        register(&ctx, &[other]);
+        frame(&ctx);
+        let first = |family: &str| fonts_of(&installed(&ctx).definitions(), family)[0].clone();
+        assert_eq!(first(family::REGULAR), "Inter-regular");
+        assert_eq!(first(family::CONTROL), "Inter-semibold");
+
+        use_as_ui(&ctx, "Other");
+        assert_eq!(in_use(&ctx).0, "Other");
+        assert_eq!(first(family::REGULAR), "Other-regular");
+        assert_eq!(first(family::BOLD), "Other-bold");
+        // Control labels follow the UI font until they are given their own.
+        assert_eq!(first(family::CONTROL), "Other-semibold");
+        // And egui was handed exactly these definitions.
+        frame(&ctx);
+        let live = ctx.fonts(|fonts| fonts.definitions().clone());
+        assert_eq!(fonts_of(&live, family::REGULAR)[0], "Other-regular");
+
+        use_as_ui(&ctx, "No such typeface");
+        assert_eq!(in_use(&ctx).0, "Other", "an unknown name changes nothing");
+    }
+
+    #[test]
+    fn control_labels_can_have_a_typeface_and_weight_of_their_own() {
+        let ctx = egui::Context::default();
+        install(&ctx);
+        register(&ctx, &[face("Other", &[Weight::Regular, Weight::Bold])]);
+        use_for_controls(&ctx, "Other", Weight::Medium);
+        let defs = installed(&ctx).definitions();
+        // Other has no medium: its nearest weight, regular, is used.
+        assert_eq!(fonts_of(&defs, family::CONTROL)[0], "Other-regular");
+        // Everything else is still Inter.
+        assert_eq!(fonts_of(&defs, family::REGULAR)[0], "Inter-regular");
+        assert_eq!(fonts_of(&defs, family::SEMIBOLD)[0], "Inter-semibold");
+        assert_eq!(in_use(&ctx).1, ("Other".to_owned(), Weight::Medium));
+    }
+
+    #[test]
+    fn text_falls_back_to_eguis_fonts_and_icon_fonts_never_do() {
+        let ctx = egui::Context::default();
+        install(&ctx);
+        register_single(&ctx, "icons-test", vec![0]);
+        let defs = installed(&ctx).definitions();
+        let text = fonts_of(&defs, family::REGULAR);
+        assert_eq!(text[0], "Inter-regular");
+        assert!(text.len() > 1, "then egui's own fonts: {text:?}");
+        assert_eq!(fonts_of(&defs, ICONS), ["Lucide"]);
+        assert_eq!(fonts_of(&defs, "icons-test"), ["icons-test"]);
+        // egui's own families are left as they were.
+        let untouched = FontDefinitions::default();
+        assert_eq!(
+            defs.families.get(&FontFamily::Proportional),
+            untouched.families.get(&FontFamily::Proportional)
+        );
+    }
+
     #[test]
     fn files_group_into_typefaces_and_do_not_overwrite() {
         let mut typefaces = vec![face("Inter", &[Weight::Regular, Weight::Bold])];
@@ -359,7 +639,12 @@ mod tests {
         );
         assert_eq!(typefaces.len(), 2);
         assert!(typefaces[0].has(Weight::Medium));
-        assert_ne!(typefaces[0].weights[Weight::Bold.index()], Some(vec![2]));
+        let bold = typefaces[0].weights[Weight::Bold.index()].as_deref();
+        assert_eq!(
+            bold,
+            Some(&FontData::from_owned(vec![0])),
+            "kept, not replaced"
+        );
         assert_eq!(typefaces[1].name, "IBM Plex Sans");
         assert_eq!(Weight::from_suffix("SemiBold"), Some(Weight::Semibold));
         assert_eq!(Weight::from_suffix("Italic"), None);

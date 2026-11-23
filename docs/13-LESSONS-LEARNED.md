@@ -33,6 +33,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0013 — A switch that did nothing for a day: `Context::add_font` ignores a font it already knows
+
+- **Date:** 2026-11-24
+- **What happened:** The dev gallery's Typography page had a "UI font" switch that was meant to make any candidate typeface the font of the whole app. It never did anything. The owner compared fonts with that page and chose one. The side-by-side samples on the page were real (each candidate under its own family name), so the choice stands — but the switch, and the claim that "every component switches at once", were false from the day they were written.
+- **Root cause:** `egui::Context::add_font` returns early when a font with the same *name* is already installed, without looking at the families asked for. Every candidate was registered up front for the samples, so asking again with the UI families added was silently dropped. The only test covered a pure function that listed the intended bindings; nothing asked egui what it had actually bound, and nobody clicked the switch and looked.
+- **Fix:** `ui/fonts.rs` keeps its own record of what is installed and gives egui a complete `FontDefinitions` through `Context::set_fonts` on every change. Control labels got their own family the same way.
+- **Guard:** `switching_the_ui_font_works_after_the_first_frame` switches on a context that has already drawn a frame — the condition under which it failed — and reads the result back from egui's live definitions, not from our own intent. The general rule: **test a setting by reading back what it changed, from the thing it changes**; a test of the request is not a test of the effect. And a UI control is not done until it has been clicked and its effect seen.
+
 ### L-0012 — The text renderer silently dropped kerning: check what the renderer supports before judging (or blaming) a font
 
 - **Date:** 2026-11-23

@@ -615,6 +615,19 @@ You clicked around the gallery and gave six points. What was done about each:
 
 Glass drawing cost was **not re-measured** after this round.
 
+**Fourth round, 2026-11-24.**
+
+| Your feedback | What changed | Checked how |
+| --- | --- | --- |
+| Slider, toggle and segmented control should only move left and right, not up and down | In the round before I had made a held knob "give" a few points toward a pointer pulled above or below it. Removed from all three: a knob, thumb or pill travels along its track and nowhere else | Tests drag each one far below its control and check the lens stays on the track's line |
+| Clicking the right side of an input and dragging glitches the glass | Found the cause. A text field is two parts — the glass body and the editable text on top. As soon as egui decided the text was being *dragged* (a selection), the body was treated as "something else is being dragged", lost sight of the pointer, and its pool of light jumped from the pointer to the middle of the field — furthest when you start at the right. A pressed control now always knows where the pointer is. A field also no longer leans after a pointer dragged off it, as buttons do: its text stays put, so its glass stays with it | A test reproduces the lost pointer and now passes. **The fix itself has not been seen with a real mouse** — if a glitch is still there, it is a different one |
+| The glass setting has no effect on the slider | Left as it is, on your word: the lens is always clear, as Apple's is | — |
+| Disabled states are still interactable | The gallery's "disabled" column only *drew* controls as disabled. It now really disables them. Outside the gallery a disabled control already ignored input | A test clicks a disabled toggle: nothing happens |
+| Use proper mouse cursors | One rule for every component: pointing hand over something that can be pressed (and for as long as it is held, wherever the pointer goes), "not allowed" over something disabled, the text cursor over the whole of a text field | Tests read the cursor back |
+| A better font for buttons; Inter looks messy there | The sidebar is Inter Semibold at 13 px. Two things done. **(1) Buttons now have a font of their own** — typeface and weight chosen apart from the rest of the text — and the Typography page has a "Buttons" row to switch both live, with real buttons to look at. It also has two switches for how letters are fitted to the pixel grid (hinting, and quarter-pixel positioning, which egui itself describes as making text softer). **(2) Nothing is changed by default yet** — you choose by looking. My own read from enlarged screenshots is that Medium is calmer than Semibold at these sizes; the pixel-grid switches made little visible difference | Screenshots of each variant |
+| — | **A mistake of mine, found while doing this:** the "UI font" switch on the Typography page has never switched anything. egui ignores a request to register a font whose name it already knows, and every candidate was already registered for the side-by-side samples. **Your choice of Inter was made from those samples, which were always real**, so it stands — but if you used the switch and saw no difference, that is why. Fixed, with a test that switches after a frame has been drawn (docs/13 L-0013) | Test |
+| Icon font: yes, download | Phosphor Regular, Bold and Fill (1.43 MB) are in the app's cache folder under `icon-candidates/` — not in the repository or the app. New **Icons** page in the gallery: 23 media icons in Lucide and in each Phosphor weight at 16, 20 and 24 px, and both sets beside Inter text the way buttons and list rows pair them, including a selected (filled) state | Seen in a screenshot |
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -833,7 +846,7 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 
 **Not verified:** how any of these looks drawn by egui at 14–20 px — nothing has been rendered; the stroke figures are geometry. Whether Framework7's glyphs derive from Apple's.
 
-**Next:** with your approval, download the three Phosphor files into the gallery's candidate folder (not the repository) and add an Icons page that shows Lucide and Phosphor side by side next to Inter text, the way the Typography page does for fonts. Sources and the full list of candidates are in the session notes (`0008-ui-foundation-notes.md`).
+**Built (2026-11-24):** you approved the download. Phosphor Regular, Bold and Fill are in the app's cache folder (`icon-candidates/`), and the gallery has an Icons page (F2 → Icons) showing Lucide and Phosphor side by side and next to Inter text. **Next: you look and decide.** If Phosphor wins, the three files move into `crates/app/assets/fonts/`, `widgets/icon.rs` gets a weight per text weight, and the 12 Lucide glyphs in use are swapped. Sources and the full list of candidates are in the session notes (`0008-ui-foundation-notes.md`).
 
 ## Decision log
 
@@ -859,17 +872,22 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-23 — **Inter is the UI font** (owner's decision after comparing). Inter 4.1 in four weights is bundled.
 - 2026-11-23 — One line-height rule for all text: 1.3 × size, rounded to a whole point. A text field's line is a fixed box that nothing typed can change.
 - 2026-11-23 — Every control answers the keyboard and a drag, and tests play pointer and key events at each one (`ui/testing.rs`, test builds only).
+- 2026-11-24 — Owner's fourth round (§8.4). A knob, thumb or pill moves along its track only; the vertical "give" added the round before is withdrawn.
+- 2026-11-24 — A slider's or toggle's lens stays clear whatever the glass setting — as Apple's does; the owner confirmed.
+- 2026-11-24 — Cursors come from one place (`state::cursor`): pointing hand on what can be pressed, not-allowed on what is disabled. A group of controls is disabled with `state::enabled`, not egui's `add_enabled_ui`, which would fade them a second time.
+- 2026-11-24 — Control labels have their own font family (`ui-control`), so their typeface and weight can differ from the rest of the text. Which font and weight they should be is the owner's to choose on the Typography page; the default is unchanged (Inter Semibold).
+- 2026-11-24 — `ui/fonts.rs` owns the full set of font definitions and hands egui a complete set on every change (`Context::set_fonts`). `Context::add_font` is not used: it cannot change what an installed font is bound to (docs/13 L-0013).
 - 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
 ## Resume here 👈
 
-**The first version is built and the owner has tried it three times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
+**The first version is built and the owner has tried it four times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
-1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs` (`liquid`). Open after the third round: how clear the glass now is, the lenses, the keyboard and drag behaviour — none of it has been tried with a real mouse or keyboard. **Waiting on the owner:** approval to download Phosphor and build an Icons comparison page (Appendix F); whether the line-height shift is gone (it was never reproduced).
+1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs` (`liquid`). **Waiting on the owner:** which font and weight for buttons (gallery → Typography → "Buttons"; default still Inter Semibold); Lucide or Phosphor (gallery → Icons); whether the text-field glitch and the line-height shift are gone (neither was seen by me with a real mouse). None of rounds three and four has been tried with a real mouse or keyboard by anyone but the owner.
 2. **Shared backdrop capture for neighbouring glass** — the one real drawing optimisation left (§8.4).
 3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.
 4. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.
 5. **Step 2** onward (§5). Before step 5, move `widgets/glass.rs` to `ui/material/` and finish its hardening (§8.2).
 
-Rules the owner has set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline; a control stays pressed, and keeps answering, for as long as the button is held; Apple's adoption-guide videos are the reference for how the slider and the segmented control look and move; glass is clear unless the setting or the component's job says otherwise; everything works from the keyboard and answers a drag; Inter is the font; a line of text has one height, whatever is in it. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.
+Rules the owner has set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline; a control stays pressed, and keeps answering, for as long as the button is held; Apple's adoption-guide videos are the reference for how the slider and the segmented control look and move; glass is clear unless the setting or the component's job says otherwise; everything works from the keyboard and answers a drag; Inter is the font for text (buttons may get another); a line of text has one height, whatever is in it; a knob moves along its track only; a disabled control cannot be used and shows the not-allowed cursor. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.
