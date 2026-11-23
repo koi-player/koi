@@ -17,6 +17,7 @@ mod app;
 mod config;
 mod dev_art;
 mod dev_automation;
+mod dev_gallery;
 mod dev_glass_panel;
 mod dev_perf;
 mod images;
@@ -29,6 +30,7 @@ mod secrets;
 mod session;
 mod tasks;
 mod trailer;
+mod ui;
 mod ui_thread;
 mod widgets;
 

@@ -75,6 +75,10 @@ pub(crate) struct Config {
     /// established preference (features/0003's "Regular read as frosted/
     /// horrible on these surfaces").
     pub glass_intensity: f32,
+    /// How much the app animates: `"system"` (follow the operating system's
+    /// animation setting — the default), `"full"`, `"reduced"` or `"off"`
+    /// (ADR-0008). `JELLYRS_MOTION` overrides it for one run.
+    pub motion: crate::ui::motion::Setting,
 
     // --- legacy single-account fields (pre-multi-account) ---
     // Read once for migration into `accounts`, then dropped; never re-serialized.

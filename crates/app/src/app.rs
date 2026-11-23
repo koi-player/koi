@@ -21,24 +21,18 @@ use crate::tasks;
 const CLIENT_NAME: &str = "JellyRS";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Register the bundled Lucide icon font under its own family ("icons") —
-/// never a text fallback, so normal strings can't accidentally pull icon
-/// glyphs (`widgets::icon`).
-fn install_icon_font(ctx: &egui::Context) {
-    use egui::{FontData, FontDefinitions, FontFamily};
-    use std::sync::Arc;
-
-    let mut fonts = FontDefinitions::default();
-    fonts.font_data.insert(
-        "Lucide".to_owned(),
-        Arc::new(FontData::from_static(include_bytes!(
-            "../assets/fonts/lucide.ttf"
-        ))),
-    );
-    fonts
-        .families
-        .insert(FontFamily::Name("icons".into()), vec!["Lucide".to_owned()]);
-    ctx.set_fonts(fonts);
+/// Sets the motion policy up before the first frame: reads the operating
+/// system's animation setting, and applies the user's choice — the config
+/// file's, unless `JELLYRS_MOTION` overrides it for this run (ADR-0008).
+fn start_motion(ctx: &egui::Context, configured: crate::ui::motion::Setting) {
+    use crate::ui::motion;
+    motion::policy::refresh_system_setting();
+    let setting = std::env::var("JELLYRS_MOTION")
+        .ok()
+        .and_then(|value| motion::Setting::parse(&value))
+        .unwrap_or(configured);
+    motion::update_settings(ctx, |settings| settings.setting = setting);
+    tracing::info!(?setting, policy = ?setting.resolve(), "motion policy");
 }
 
 /// The whole application state, owned by eframe.
@@ -77,6 +71,9 @@ pub(crate) struct JellyrsApp {
     /// independently") — see `dev_automation`'s module doc for the protocol.
     #[cfg(debug_assertions)]
     automation: crate::dev_automation::Automation,
+    /// Debug-only component and motion gallery (F2) — features/0008 §1.
+    #[cfg(debug_assertions)]
+    gallery: crate::dev_gallery::Gallery,
 }
 
 impl JellyrsApp {
@@ -88,14 +85,16 @@ impl JellyrsApp {
         paths: AppPaths,
         config: Config,
     ) -> Self {
-        // Minimal placeholder styling — dark egui defaults, no custom
-        // fonts/colors yet, except the Lucide icon font (needed for the
-        // movie detail view's Play/Add/CC/etc. glyphs). The old theme/shell
+        // Minimal placeholder styling — dark egui defaults. `ui::fonts`
+        // registers the icon font and the UI typeface under their own
+        // family names; egui's default font stays as it is, so the screens
+        // that have not moved onto the foundation yet look unchanged. The old theme/shell
         // were dropped wholesale (AGENTS.md §7, 2026-11-23); a real design
         // pass comes once the card interaction this session is building is
         // settled.
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
-        install_icon_font(&cc.egui_ctx);
+        crate::ui::fonts::install(&cc.egui_ctx);
+        start_motion(&cc.egui_ctx, config.motion);
         let (events_tx, events_rx) = std::sync::mpsc::channel();
         #[cfg(debug_assertions)]
         let automation = crate::dev_automation::Automation::new(&paths.cache_dir, &cc.egui_ctx);
@@ -118,6 +117,8 @@ impl JellyrsApp {
             perf: crate::dev_perf::Perf::default(),
             #[cfg(debug_assertions)]
             automation,
+            #[cfg(debug_assertions)]
+            gallery: crate::dev_gallery::Gallery::new(),
         };
         // Dev-only: render the connected shell with synthetic data, bypassing
         // login/restore entirely, so UI work (e.g. the Liquid Glass topbar,
@@ -491,14 +492,23 @@ impl eframe::App for JellyrsApp {
 
         #[cfg(debug_assertions)]
         let screen_scope = crate::dev_perf::scope("ui_screen");
-        let action = match &mut self.screen {
-            Screen::Connect(form) => connect_view(ui, form),
-            Screen::Connecting => {
+        #[cfg(debug_assertions)]
+        let gallery_open = self.gallery.begin(ui.ctx());
+        #[cfg(not(debug_assertions))]
+        let gallery_open = false;
+        let action = match (gallery_open, &mut self.screen) {
+            (true, _) => {
+                #[cfg(debug_assertions)]
+                self.gallery.show(ui);
+                UiAction::None
+            }
+            (false, Screen::Connect(form)) => connect_view(ui, form),
+            (false, Screen::Connecting) => {
                 connecting_view(ui);
                 UiAction::None
             }
-            Screen::Connected(view) if view.playing.is_some() => player_view(ui, view),
-            Screen::Connected(_) => {
+            (false, Screen::Connected(view)) if view.playing.is_some() => player_view(ui, view),
+            (false, Screen::Connected(_)) => {
                 let network = self.client.as_ref().map(|client| library::NetworkContext {
                     client,
                     runtime: self.runtime.handle(),

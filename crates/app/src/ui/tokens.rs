@@ -1,0 +1,258 @@
+//! Design tokens: every colour, size, radius, spacing step and interaction
+//! amount the UI uses. Components and screens take their numbers from here
+//! (ADR-0009 rule 2) — a literal colour or size anywhere else is a bug.
+//!
+//! Each group says where its numbers come from. "Apple" means read on an
+//! Apple page (features/0008 §3 and Appendix D); "ours" means Apple publishes
+//! nothing and the value is this project's own, tuned by eye in the gallery.
+
+use eframe::egui::{Color32, FontFamily, FontId};
+
+/// Colours. Dark only for now — the app has no light appearance.
+pub(crate) mod color {
+    use super::Color32;
+
+    /// Primary text and icons.
+    pub(crate) const TEXT: Color32 = Color32::WHITE;
+    /// Secondary text (subtitles, metadata).
+    pub(crate) const TEXT_SECONDARY: Color32 = Color32::from_gray(178);
+    /// Tertiary text (hints, captions, disabled labels).
+    pub(crate) const TEXT_TERTIARY: Color32 = Color32::from_gray(120);
+    /// Text on a prominent (solid white) control.
+    pub(crate) const TEXT_ON_PROMINENT: Color32 = Color32::from_rgb(18, 18, 20);
+    /// The soft dark halo behind a label on glass (owner's decision,
+    /// features/0006 Session 3: fixed white labels, legibility from a halo).
+    pub(crate) const HALO: Color32 = Color32::from_black_alpha(96);
+
+    /// The window behind everything.
+    pub(crate) const PAGE: Color32 = Color32::from_rgb(14, 14, 16);
+    /// A solid prominent control.
+    pub(crate) const PROMINENT: Color32 = Color32::from_rgb(244, 244, 246);
+    /// The flat stand-in for glass: fill and rim.
+    pub(crate) const FLAT_FILL: Color32 = Color32::from_rgba_premultiplied(22, 22, 22, 22);
+    pub(crate) const FLAT_RIM: Color32 = Color32::from_rgba_premultiplied(56, 56, 56, 56);
+    /// A quiet hairline between things.
+    pub(crate) const SEPARATOR: Color32 = Color32::from_rgba_premultiplied(28, 28, 28, 28);
+    /// A control's track when it is not glass (slider rail, toggle off).
+    pub(crate) const TRACK: Color32 = Color32::from_rgba_premultiplied(44, 44, 44, 44);
+
+    /// Accent, "on" and destructive. Ours, in the neighbourhood of Apple's
+    /// dark-mode system blue, green and red (not re-verified).
+    pub(crate) const ACCENT: Color32 = Color32::from_rgb(10, 132, 255);
+    pub(crate) const POSITIVE: Color32 = Color32::from_rgb(48, 209, 88);
+    pub(crate) const DESTRUCTIVE: Color32 = Color32::from_rgb(255, 69, 58);
+    /// The keyboard-focus ring.
+    pub(crate) const FOCUS_RING: Color32 = Color32::from_rgb(120, 180, 255);
+}
+
+/// Spacing steps, in points. Ours: a 4-point scale.
+pub(crate) mod space {
+    pub(crate) const XS: f32 = 4.0;
+    pub(crate) const S: f32 = 8.0;
+    pub(crate) const M: f32 = 12.0;
+    pub(crate) const L: f32 = 16.0;
+    pub(crate) const XL: f32 = 24.0;
+    pub(crate) const XXL: f32 = 32.0;
+    /// Margin around a page's content.
+    pub(crate) const PAGE: f32 = 28.0;
+}
+
+/// Corner radii, in points. Controls are capsules (Apple's default bordered
+/// shape in the 26 design); these are for the things that are not.
+pub(crate) mod radius {
+    /// A poster card (the grid's existing radius).
+    pub(crate) const CARD: f32 = 16.0;
+    /// A panel, sheet or the gallery's specimen frames.
+    pub(crate) const PANEL: f32 = 20.0;
+    /// A text field — a rounded rectangle rather than a capsule, so a long
+    /// field does not read as a button.
+    pub(crate) const FIELD: f32 = 12.0;
+    /// Small chips and badges.
+    pub(crate) const CHIP: f32 = 7.0;
+}
+
+/// A control's size. Heights are ours: Apple publishes no macOS control
+/// heights; its only stated numbers are a 28-point default and 20-point
+/// minimum pointer target on macOS, and 44 on touch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum Size {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl Size {
+    pub(crate) const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
+
+    /// The control's height.
+    #[must_use]
+    pub(crate) fn height(self) -> f32 {
+        match self {
+            Self::Small => 28.0,
+            Self::Medium => 36.0,
+            Self::Large => 44.0,
+        }
+    }
+
+    /// Padding left and right of a label.
+    #[must_use]
+    pub(crate) fn pad_x(self) -> f32 {
+        match self {
+            Self::Small => 12.0,
+            Self::Medium => 16.0,
+            Self::Large => 20.0,
+        }
+    }
+
+    /// Label text size.
+    #[must_use]
+    pub(crate) fn text(self) -> f32 {
+        match self {
+            Self::Small => 13.0,
+            Self::Medium => 14.5,
+            Self::Large => 16.0,
+        }
+    }
+
+    /// Icon glyph size.
+    #[must_use]
+    pub(crate) fn icon(self) -> f32 {
+        match self {
+            Self::Small => 14.0,
+            Self::Medium => 16.0,
+            Self::Large => 18.0,
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Medium => "medium",
+            Self::Large => "large",
+        }
+    }
+}
+
+/// Font families registered by [`crate::ui::fonts`].
+pub(crate) mod family {
+    pub(crate) const REGULAR: &str = "ui";
+    pub(crate) const SEMIBOLD: &str = "ui-semibold";
+    pub(crate) const BOLD: &str = "ui-bold";
+}
+
+/// Text styles. Sizes are ours; the weights follow Apple's habit of building
+/// hierarchy from weight rather than a second typeface. The face itself is
+/// still to be chosen (features/0008 Appendix C) — Inter until then.
+pub(crate) mod text {
+    use super::{FontFamily, FontId, family};
+
+    fn font(size: f32, family: &str) -> FontId {
+        FontId::new(size, FontFamily::Name(family.into()))
+    }
+
+    /// A page title.
+    #[must_use]
+    pub(crate) fn title() -> FontId {
+        font(28.0, family::BOLD)
+    }
+
+    /// A section heading.
+    #[must_use]
+    pub(crate) fn heading() -> FontId {
+        font(19.0, family::SEMIBOLD)
+    }
+
+    /// A sub-heading or an emphasised row label.
+    #[must_use]
+    pub(crate) fn subheading() -> FontId {
+        font(14.5, family::SEMIBOLD)
+    }
+
+    /// Running text.
+    #[must_use]
+    pub(crate) fn body() -> FontId {
+        font(14.5, family::REGULAR)
+    }
+
+    /// Small supporting text.
+    #[must_use]
+    pub(crate) fn caption() -> FontId {
+        font(12.0, family::REGULAR)
+    }
+
+    /// A control's label at `size` points.
+    #[must_use]
+    pub(crate) fn control(size: f32) -> FontId {
+        font(size, family::SEMIBOLD)
+    }
+
+    /// Text the user types.
+    #[must_use]
+    pub(crate) fn input(size: f32) -> FontId {
+        font(size, family::REGULAR)
+    }
+}
+
+/// How Liquid Glass answers the pointer. Apple documents the behaviours
+/// (WWDC25 session 219: glass flexes and lights up at once; light starts at
+/// the contact point, spreads through the element and onto nearby glass;
+/// knobs lift into glass while held) and that glass answers a pointer more
+/// quietly than a finger (HIG Motion) — but **publishes no numbers**. Every
+/// amount below is ours. The starting points were third-party measurements
+/// of the touch versions (features/0008 Appendix D), roughly halved for a
+/// mouse.
+pub(crate) mod liquid {
+    /// How far outside a control the pointer starts to matter, in points.
+    pub(crate) const REACH: f32 = 56.0;
+
+    /// Even lift over the surface: hovering, pressing, focused.
+    pub(crate) const HOVER_FLOOD: f32 = 0.035;
+    pub(crate) const PRESS_FLOOD: f32 = 0.07;
+    pub(crate) const FOCUS_FLOOD: f32 = 0.04;
+    /// The pool of light at the pointer: hovering, pressing.
+    pub(crate) const HOVER_GLOW: f32 = 0.07;
+    pub(crate) const PRESS_GLOW: f32 = 0.15;
+    /// The pool's radius as a multiple of the control's shorter side — at
+    /// rest, and how much it grows while the control is held.
+    pub(crate) const GLOW_RADIUS: f32 = 1.5;
+    pub(crate) const GLOW_RADIUS_HELD: f32 = 2.5;
+
+    /// Lensing and rim boosts (the hover pair are the material's existing
+    /// values from features/0003).
+    pub(crate) const HOVER_REFRACTION: f32 = 0.22;
+    pub(crate) const HOVER_SPECULAR: f32 = 0.4;
+    pub(crate) const HOLD_REFRACTION: f32 = 0.3;
+    pub(crate) const PRESS_SPECULAR: f32 = 0.5;
+    /// How far the rim light swings toward the pointer.
+    pub(crate) const LIGHT_SWING: f32 = 0.3;
+
+    /// Pressing grows the control by this many points on its longer side
+    /// (Apple: a pressed glass control scales and bounces).
+    pub(crate) const PRESS_GROW: f32 = 3.0;
+    /// Hovering lifts a free-standing control by this fraction.
+    pub(crate) const HOVER_LIFT: f32 = 0.015;
+    /// The furthest a control leans toward the pointer: near it, and while
+    /// pressed and dragged away.
+    pub(crate) const LEAN_HOVER: f32 = 1.5;
+    pub(crate) const LEAN_PRESS: f32 = 4.0;
+    /// The most a pressed control stretches toward a pointer dragged off it.
+    pub(crate) const STRETCH: f32 = 0.06;
+
+    /// How far light from a pressed control reaches onto neighbouring glass,
+    /// in points between their edges, and how strong it arrives.
+    pub(crate) const SPILL_REACH: f32 = 72.0;
+    pub(crate) const SPILL: f32 = 0.6;
+
+    /// A held knob (slider thumb, toggle knob) grows by this factor and
+    /// turns from solid to a clear lens.
+    pub(crate) const KNOB_GROW: f32 = 1.25;
+    /// The most a dragged knob stretches along its travel, and the speed
+    /// (points per second) at which it gets there.
+    pub(crate) const KNOB_STRETCH: f32 = 0.18;
+    pub(crate) const KNOB_STRETCH_SPEED: f32 = 900.0;
+
+    /// A disabled control's opacity.
+    pub(crate) const DISABLED: f32 = 0.4;
+}

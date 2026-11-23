@@ -142,6 +142,14 @@ uniform float u_bleedAmount;
 uniform float u_bleedLod;
 uniform float u_clampHighlight;
 uniform vec4 u_tint;
+// Interaction (features/0008): where the shape sits inside the panel, and
+// the light a pointer adds. All zero for a panel nobody is touching.
+uniform vec2 u_shapeOffset;
+uniform vec2 u_pointer;
+uniform float u_glow;
+uniform float u_glowRadius;
+uniform float u_flood;
+uniform float u_opacity;
 
 float sdRoundedBox(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
@@ -182,7 +190,7 @@ vec3 faceColorMatrix(vec3 c, float white, float black, float sat, float maxLuma)
 void main() {
     vec2 pixelPos = v_uv * u_panelSize;
     vec2 panelCenter = u_panelSize * 0.5;
-    vec2 p = pixelPos - panelCenter;
+    vec2 p = pixelPos - panelCenter - u_shapeOffset;
 
     float sdEdge = sdRoundedBox(p, u_shapeHalfSize, u_cornerRadius);
     vec2 grad = sdRoundedBoxGradient(p, u_shapeHalfSize, u_cornerRadius);
@@ -252,14 +260,24 @@ void main() {
     vec3 bleed = bleedSample * u_bleedAmount * (0.4 + 0.6 * bleedLuma);
 
     vec3 original = textureLod(u_tex, clamp(baseUv, vec2(0.001), vec2(0.999)) * flipY + flipOff, 0.0).rgb;
-    vec3 glassColor = mix(refracted, u_tint.rgb, u_tint.a) + spec + bleed;
+    // Pointer light: an even lift over the whole surface plus a soft pool
+    // of light around the pointer — full strength out to half the radius,
+    // gone at the radius. Apple describes pressed glass as lighting up from
+    // the contact point outward (WWDC25 219); the falloff shape and the
+    // rim boost are this project's own.
+    float glowDist = length(p + u_shapeOffset - u_pointer);
+    float pool = u_glow * (1.0 - smoothstep(u_glowRadius * 0.5, max(u_glowRadius, 1.0), glowDist));
+    float light = u_flood + pool;
+    spec *= 1.0 + 6.0 * pool;
+
+    vec3 glassColor = mix(refracted, u_tint.rgb, u_tint.a) + spec + bleed + vec3(light);
     // Apple's highlight clamp (~1.2-1.3): keeps blown-out specular/bleed from
     // clipping to flat, characterless white.
     glassColor = min(glassColor, vec3(u_clampHighlight));
 
     float aa = max(fwidth(sdEdge), 0.0001);
     float insideMask = 1.0 - smoothstep(-aa, aa, sdEdge);
-    vec3 finalColor = mix(original, glassColor, insideMask);
+    vec3 finalColor = mix(original, glassColor, insideMask * u_opacity);
 
     fragColor = vec4(finalColor, 1.0);
 }
@@ -313,7 +331,31 @@ struct CaptureTex {
 }
 
 static GL_SHARED: OnceLock<Mutex<Option<SharedGl>>> = OnceLock::new();
-static GL_TEXTURES: OnceLock<Mutex<HashMap<&'static str, CaptureTex>>> = OnceLock::new();
+static GL_TEXTURES: OnceLock<Mutex<HashMap<GlassKey, CaptureTex>>> = OnceLock::new();
+
+/// Names one glass panel's capture texture. A fixed panel can use a string
+/// literal; a control drawn many times (a row of buttons) uses its `egui::Id`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct GlassKey(u64);
+
+impl From<&'static str> for GlassKey {
+    fn from(name: &'static str) -> Self {
+        Self(Id::unique(name).value())
+    }
+}
+
+impl From<Id> for GlassKey {
+    fn from(id: Id) -> Self {
+        Self(id.value())
+    }
+}
+
+/// Whether the glass shader failed to initialise on this machine. Callers
+/// that can draw a plain fallback should, instead of drawing nothing.
+#[must_use]
+pub(crate) fn init_failed() -> bool {
+    INIT_FAILED_LOGGED.get().is_some()
+}
 /// Guards against re-logging the same init failure on every single frame.
 static INIT_FAILED_LOGGED: OnceLock<()> = OnceLock::new();
 
@@ -380,7 +422,7 @@ fn ensure_shared(gl: &glow::Context) -> Result<(), GlassError> {
 )]
 fn ensure_texture(
     gl: &glow::Context,
-    key: &'static str,
+    key: GlassKey,
     w: i32,
     h: i32,
 ) -> Result<glow::Texture, GlassError> {
@@ -389,7 +431,7 @@ fn ensure_texture(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let readback_level = readback_mip_level(w, h);
-    if let Some(existing) = map.get_mut(key) {
+    if let Some(existing) = map.get_mut(&key) {
         if existing.w == w && existing.h == h {
             return Ok(existing.tex);
         }
@@ -444,7 +486,7 @@ fn ensure_texture(
         tex
     };
 
-    if let Some(existing) = map.get_mut(key) {
+    if let Some(existing) = map.get_mut(&key) {
         // A resize: same readback FBO/PBOs, just a new texture + mip level.
         existing.tex = tex;
         existing.w = w;
@@ -537,14 +579,14 @@ fn readback_mip_level(w: i32, h: i32) -> i32 {
 /// per glyph/pixel — a single panel-average sample is a faithful match to
 /// that documented granularity, not just a cheap shortcut for it.
 #[allow(unsafe_code, reason = "see the `gl` module's justification above")]
-fn step_luma_readback(gl: &glow::Context, key: &'static str, tex: glow::Texture) {
+fn step_luma_readback(gl: &glow::Context, key: GlassKey, tex: glow::Texture) {
     let Some(cell) = GL_TEXTURES.get() else {
         return;
     };
     let mut map = cell
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(entry) = map.get_mut(key) else {
+    let Some(entry) = map.get_mut(&key) else {
         return;
     };
 
@@ -619,12 +661,13 @@ fn step_luma_readback(gl: &glow::Context, key: &'static str, tex: glow::Texture)
 /// itself is least confident — a software stand-in for the dynamic shadow
 /// opacity Apple uses to handle uneven backdrops.
 #[must_use]
-pub(crate) fn legible_foreground(key: &'static str) -> LegibleForeground {
+pub(crate) fn legible_foreground(key: impl Into<GlassKey>) -> LegibleForeground {
+    let key = key.into();
     let luma = GL_TEXTURES.get().map_or(0.2, |cell| {
         let map = cell
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        map.get(key).map_or(0.2, |entry| entry.luma)
+        map.get(&key).map_or(0.2, |entry| entry.luma)
     });
 
     let t = ((luma - 0.45) / 0.3).clamp(0.0, 1.0);
@@ -684,7 +727,26 @@ pub(crate) struct GlassStyle {
     pub(crate) bleed_lod: f32,
     pub(crate) clamp_highlight: f32,
     pub(crate) tint: (f32, f32, f32, f32),
+    /// Where the shape's centre sits relative to the panel's centre, in
+    /// points — lets a control lean or slide inside a fixed panel rect, so
+    /// its capture texture is not reallocated while it moves.
+    pub(crate) shape_offset: (f32, f32),
+    /// The pointer's position relative to the panel's centre, in points.
+    pub(crate) pointer: (f32, f32),
+    /// Strength of the pool of light around the pointer (`0.0` = none).
+    pub(crate) glow: f32,
+    /// Radius of that pool, in points.
+    pub(crate) glow_radius: f32,
+    /// An even lift over the whole surface (`0.0` = none).
+    pub(crate) flood: f32,
+    /// How much of the glass shows over what is behind it: `1.0` normally,
+    /// lower while a panel cross-fades in or out, or for a disabled control.
+    pub(crate) opacity: f32,
 }
+
+/// The interaction fields of a style that nobody is touching.
+const NO_INTERACTION: ((f32, f32), (f32, f32), f32, f32, f32) =
+    ((0.0, 0.0), (0.0, 0.0), 0.0, 0.0, 0.0);
 
 #[must_use]
 pub(crate) fn regular_style() -> GlassStyle {
@@ -708,6 +770,12 @@ pub(crate) fn regular_style() -> GlassStyle {
         bleed_lod: 7.5,
         clamp_highlight: 1.3,
         tint: (0.6, 0.7, 1.0, 0.10),
+        shape_offset: NO_INTERACTION.0,
+        pointer: NO_INTERACTION.1,
+        glow: NO_INTERACTION.2,
+        glow_radius: NO_INTERACTION.3,
+        flood: NO_INTERACTION.4,
+        opacity: 1.0,
     }
 }
 
@@ -736,6 +804,12 @@ pub(crate) fn clear_style() -> GlassStyle {
         // Much lighter tint than Regular's — enough to still read as glass,
         // not enough to look frosted.
         tint: (0.6, 0.7, 1.0, 0.04),
+        shape_offset: NO_INTERACTION.0,
+        pointer: NO_INTERACTION.1,
+        glow: NO_INTERACTION.2,
+        glow_radius: NO_INTERACTION.3,
+        flood: NO_INTERACTION.4,
+        opacity: 1.0,
     }
 }
 
@@ -769,6 +843,12 @@ pub(crate) fn control_style() -> GlassStyle {
         bleed_lod: 7.5,
         clamp_highlight: 1.25,
         tint: (0.6, 0.7, 1.0, 0.05),
+        shape_offset: NO_INTERACTION.0,
+        pointer: NO_INTERACTION.1,
+        glow: NO_INTERACTION.2,
+        glow_radius: NO_INTERACTION.3,
+        flood: NO_INTERACTION.4,
+        opacity: 1.0,
     }
 }
 
@@ -801,6 +881,12 @@ pub(crate) fn scrim_style() -> GlassStyle {
         bleed_lod: 7.5,
         clamp_highlight: 1.0,
         tint: (0.78, 0.78, 0.8, 0.28),
+        shape_offset: NO_INTERACTION.0,
+        pointer: NO_INTERACTION.1,
+        glow: NO_INTERACTION.2,
+        glow_radius: NO_INTERACTION.3,
+        flood: NO_INTERACTION.4,
+        opacity: 1.0,
     }
 }
 
@@ -833,6 +919,12 @@ pub(crate) fn style_from_intensity(t: f32) -> GlassStyle {
         bleed_lod: lerp(clear.bleed_lod, regular.bleed_lod),
         clamp_highlight: lerp(clear.clamp_highlight, regular.clamp_highlight),
         tint: clear.tint,
+        shape_offset: NO_INTERACTION.0,
+        pointer: NO_INTERACTION.1,
+        glow: NO_INTERACTION.2,
+        glow_radius: NO_INTERACTION.3,
+        flood: NO_INTERACTION.4,
+        opacity: 1.0,
     }
 }
 
@@ -950,13 +1042,19 @@ pub(crate) fn apply_dynamic(style: GlassStyle, interaction: GlassInteraction) ->
 /// Draws one glass panel: `key` must be a distinct, stable name per panel —
 /// it's the capture-texture map's key, and panels in different screen
 /// regions can't share one capture.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one GL callback: capture, then one uniform per style field; \
+              features/0008 step 5 moves and restructures this module"
+)]
 pub(crate) fn glass_panel(
     ui: &mut egui::Ui,
-    key: &'static str,
+    key: impl Into<GlassKey>,
     rect: Rect,
     shape: GlassShape,
     style: GlassStyle,
 ) {
+    let key = key.into();
     // Apple scales outer-refraction and bleed by minSide/200pt (capped at 1)
     // — "thicker material at larger sizes" is literally this scaling.
     // Inner refraction stays constant across sizes per the reverse-engineered
@@ -982,6 +1080,9 @@ pub(crate) fn glass_panel(
             let vp = info.viewport_in_pixels();
             let w = vp.width_px.max(1);
             let h = vp.height_px.max(1);
+            // The shader works in physical pixels (`u_panelSize`); shapes
+            // and styles are given in points.
+            let ppp = info.pixels_per_point;
             let Ok(tex) = ensure_texture(gl, key, w, h) else {
                 return;
             };
@@ -1020,15 +1121,39 @@ pub(crate) fn glass_panel(
             // exact-integer range in practice.
             #[allow(clippy::cast_precision_loss)]
             gl.uniform_2_f32(loc("u_panelSize").as_ref(), w as f32, h as f32);
-            gl.uniform_2_f32(loc("u_shapeHalfSize").as_ref(), shape.half.x, shape.half.y);
-            gl.uniform_1_f32(loc("u_cornerRadius").as_ref(), shape.radius);
-            gl.uniform_1_f32(loc("u_bevelWidth").as_ref(), shape.radius.max(1.0));
+            gl.uniform_2_f32(
+                loc("u_shapeHalfSize").as_ref(),
+                shape.half.x * ppp,
+                shape.half.y * ppp,
+            );
+            gl.uniform_1_f32(loc("u_cornerRadius").as_ref(), shape.radius * ppp);
+            gl.uniform_1_f32(loc("u_bevelWidth").as_ref(), (shape.radius * ppp).max(1.0));
             gl.uniform_1_f32(
                 loc("u_innerRefractionPx").as_ref(),
-                style.inner_refraction_px,
+                style.inner_refraction_px * ppp,
             );
-            gl.uniform_1_f32(loc("u_outerRefractionPx").as_ref(), outer_refraction_px);
-            gl.uniform_1_f32(loc("u_outerBevelWidth").as_ref(), style.outer_bevel_width);
+            gl.uniform_1_f32(
+                loc("u_outerRefractionPx").as_ref(),
+                outer_refraction_px * ppp,
+            );
+            gl.uniform_1_f32(
+                loc("u_outerBevelWidth").as_ref(),
+                style.outer_bevel_width * ppp,
+            );
+            gl.uniform_2_f32(
+                loc("u_shapeOffset").as_ref(),
+                style.shape_offset.0 * ppp,
+                style.shape_offset.1 * ppp,
+            );
+            gl.uniform_2_f32(
+                loc("u_pointer").as_ref(),
+                style.pointer.0 * ppp,
+                style.pointer.1 * ppp,
+            );
+            gl.uniform_1_f32(loc("u_glow").as_ref(), style.glow);
+            gl.uniform_1_f32(loc("u_glowRadius").as_ref(), style.glow_radius * ppp);
+            gl.uniform_1_f32(loc("u_flood").as_ref(), style.flood);
+            gl.uniform_1_f32(loc("u_opacity").as_ref(), style.opacity.clamp(0.0, 1.0));
             gl.uniform_1_f32(loc("u_dispersion").as_ref(), style.dispersion);
             gl.uniform_1_f32(loc("u_blurLod").as_ref(), style.blur_lod);
             gl.uniform_1_f32(loc("u_faceWhite").as_ref(), style.face_white);
