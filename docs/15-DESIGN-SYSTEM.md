@@ -1,5 +1,14 @@
 # 15 — Design System (Liquid Glass / Apple-native direction)
 
+> **Stale — rewrite proposed (2026-11-23).** This document still describes the
+> shell, tab bar and theme that were deleted in the 2026-11-23 reset
+> ([features/0006](../features/0006-ui-reset-and-card-grid.md)), and files
+> (`shell.rs`, `home.rs`, `theme.rs`) that no longer exist. Its replacement is
+> outlined in [features/0008, Appendix B](../features/0008-ui-foundation-and-motion.md#appendix-b--outline-of-the-rewritten-docs15-design-systemmd)
+> and will be written once that proposal is approved. Until then, trust the
+> code and features/0006 over anything below; §15.5 (the glass material) is
+> the only section that still matches the code.
+
 **This replaces the "jelly" design system this doc previously described**
 (grape-violet brand, Sora/Plus Jakarta Sans, the vendored `design/` HTML/CSS
 spec as canonical source of truth). That system was dropped on 2026-11-23 —

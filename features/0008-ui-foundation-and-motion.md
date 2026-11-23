@@ -1,0 +1,552 @@
+# Feature 0008 — UI foundation: dev gallery, shared components, motion system
+
+- **Status:** **Proposed — awaiting owner approval.** Documents only; no code has been changed.
+- **Milestone:** M1 (foundational UI work, same as 0003/0006)
+- **Owner / last worked by:** AI agent on 2026-11-23
+- **Related docs:** draft [ADR-0008](../docs/decisions/0008-motion-system.md) (motion), draft [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md) (components + gallery), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0006](0006-ui-reset-and-card-grid.md) (the current UI), feature 0007 (agent test harness — another session), [docs/15](../docs/15-DESIGN-SYSTEM.md) (to be rewritten; outline in Appendix B)
+
+## Read this first
+
+**What you asked for**, in your words: a dev-only in-app page with "all components and animations/interactivity"; "start fresh" but "keep iterating on top of" what is nice, with "ground rules (e.g. we have a button component, menu components, animations, dropdowns etc.)"; animations "based off Apple defaults, liquid and easing properly"; and "a way to disable animations from the start so it's baked into the core". You added on 2026-11-23, while this was being written, that the current poster → zoom-into-detail "is already going in the right direction" for animation and looks.
+
+**What this proposes:**
+
+1. **A gallery page** (press **F2** in a dev build) that shows every component in every state and every animation, with live controls to switch motion between full / reduced / off, slow animations down, and replay them. It is built first, before any real screen is touched.
+2. **About 16 shared components** (button, icon button, text field, card, dialog, menu, dropdown, …) and a short list of rules that stop screens from growing their own one-off widgets again.
+3. **A motion system** with eight named presets. Four are Apple's documented SwiftUI springs with their real parameters; the card zoom keeps exactly the feel it has today. One switch — full / reduced / off — sits in the core and every animation goes through it. It follows the Windows animation setting by default.
+4. **A delete list.** The look stays (poster grid, zoom to detail, Liquid Glass). `library.rs` (1,404 lines) is dissolved into components and two small screens; `motion.rs`, the `design/` folder (76 files) and the stale design documents go.
+5. **Nine small steps**, each checkable with the 0007 harness, each naming what it deletes.
+
+**What I need from you:** answers to the eight questions in [§6](#6-open-questions-for-the-owner). Each has a recommendation; "go with your recommendations" is a valid answer.
+
+Nothing below has been built or run. Everything I could not verify is listed in [§7](#7-what-is-not-verified).
+
+---
+
+## 1. The gallery
+
+### 1.1 What it is
+
+One page inside the app, compiled only into dev builds (`cfg(debug_assertions)`, the same gate as the frame profiler and the automation tool; this includes the optimized `perf` profile). It needs no server and no login. It is the place where a component is looked at, tried by hand, tuned, and screenshot-tested.
+
+### 1.2 How you reach it
+
+| Way | For |
+| --- | --- |
+| **F2** toggles it from any screen, including the login screen. F2 or Esc returns to where you were. (F3 stays the frame profiler, which keeps working on top of the gallery.) | you |
+| `JELLYRS_DEV_GALLERY=1` starts the app directly in the gallery; `JELLYRS_DEV_GALLERY=button` scrolls to one section | you, agents |
+| automation command `{"type":"open_gallery","section":"button"}` | the 0007 scenario runner |
+
+### 1.3 What the page looks like
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Gallery · dev only                                                              F2 to close │
+│ Motion  [ System │ Full │ Reduced │ Off ]   Speed [ 1× │ ½ │ ¼ │ ⅒ ]   ⏸ Pause  ⏭ Step  ↻ Replay all │
+│ Backdrop [ Poster │ Bright │ Dark │ Busy │ Moving ]   Material [ Glass │ Flat ]   Scale [ 1 │ 1.25 │ 1.5 │ 2 ] │
+├────────────────┬───────────────────────────────────────────────────────────────────────────┤
+│ FOUNDATIONS    │  Button                                              ui/components/button.rs │
+│   Colour       │  ┌─ Try it ──────────────────────────────────────────────────────────────┐ │
+│   Type         │  │    ( ▶ Play )     ( + Add to list )     ( Cancel )        last: clicked Play │ │
+│   Spacing      │  └────────────────────────────────────────────────────────────────────────┘ │
+│   Icons        │  ┌─ States ───────────  rest     hover    pressed   focused   disabled ──┐ │
+│   Material     │  │ Glass · large        (▶ Play) (▶ Play) (▶ Play)  (▶ Play)  (▶ Play)   │ │
+│ MOTION         │  │ Glass · medium       ( Play ) ( Play ) ( Play )  ( Play )  ( Play )   │ │
+│   Presets      │  │ Prominent · large    …                                                │ │
+│   Policy       │  │ Plain · medium       …                                                │ │
+│   Transitions  │  └────────────────────────────────────────────────────────────────────────┘ │
+│ COMPONENTS     │  Motion used:  press (down / up) · hover (highlight)            ↻ replay    │
+│ ▸ Button       │                                                                             │
+│   Icon button  │  Icon button                                    ui/components/icon_button.rs │
+│   Text field   │  …                                                                          │
+│   Card         │                                                                             │
+│   Dialog       │                                                                             │
+│   Menu …       │                                                                             │
+│ PATTERNS       │                                                                             │
+│   Card → detail│                                                                             │
+│   Open a menu  │                                                                             │
+│ STRESS         │                                                                             │
+└────────────────┴───────────────────────────────────────────────────────────────────────────┘
+```
+
+The top two rows stay pinned while the page scrolls. The left list jumps to a section. The right side is one long scrolling page so everything can also be seen at a glance.
+
+**The top bar** — these act on the whole app, not just the gallery, so you can set "Reduced, ¼ speed" here, press F2, and watch the real card zoom that way:
+
+| Control | What it does |
+| --- | --- |
+| **Motion** System / Full / Reduced / Off | Overrides the motion policy ([§3.5](#35-the-switch-full-reduced-off)). "System" shows what Windows currently says next to it, e.g. `System (Full)`. |
+| **Speed** 1× / ½ / ¼ / ⅒ | Slows every animation. Possible because animations are functions of one clock ([§3.4](#34-implementation-closed-form-springs)). |
+| **Pause / Step** | Freezes the motion clock; Step advances one 1/60 s tick. |
+| **Replay all** | Restarts every specimen's animation in view. |
+| **Backdrop** | What sits behind the specimens. Glass looks different over a poster, a bright sky, a dark scene, busy detail, and something moving — the last is a slowly drifting gradient standing in for video. |
+| **Material** Glass / Flat | Flat is the fallback that draws with plain shapes ([§2.4](#24-where-the-glass-material-applies)). |
+| **Scale** | egui's pixels-per-point, to check 100–200% display scaling. |
+
+**Each component section** has three parts:
+
+- **Try it** — live instances over the chosen backdrop. You hover, press, hold, drag, tab to them, type in them, open and close them with your own mouse and keyboard. A small readout shows what the component reported (`clicked`, `value = 0.42`, `opened`), so you can see the interaction registered.
+- **States** — the same component drawn once per state in a fixed grid: rest, hover, pressed, focused, disabled, plus the component's own (open, selected, error, loading). These are *forced* states: no pointer is needed, so you can compare all states side by side, and a test can screenshot them.
+- **Motion used** — which presets this component uses and for what, with a replay button.
+
+**The Motion section** shows each preset as a specimen:
+
+```
+ expand    spring · duration 0.42 · bounce 0.10                 project value — today's card zoom
+ ┌────────────────────────────────────────────────────┐   ┌─ value over time ──────────┐
+ │  ●─────────────────────────────────────────────○   │   │         ╭───────────────   │
+ └────────────────────────────────────────────────────┘   │       ╱                    │
+  [ ▶ Play ]  [ ⇄ Reverse now ]   scrub ├──────●──────┤ 0.21 s   │  ___╱      settles ≈ 0.58 s  │
+  Full: spring        Reduced: 0.30 s cross-fade        Off: jumps   └────────────────────────────┘
+```
+
+- **Play** runs it. **Reverse now** flips the target while it is still moving — this is how you see that a spring can be turned around mid-flight without a jump.
+- **Scrub** holds the animation at an exact time. Tests use the same control to take a screenshot at, say, 0.20 s.
+- The line under it shows what the preset turns into under Reduced and Off.
+
+Below the presets, **Transitions** shows the compound motions with real components: card → detail → fullscreen (the current interaction, with fixture posters), glass appearing, a menu opening from its button, a dialog, press and release, a dragged slider being let go.
+
+**Patterns** holds whole arrangements (the detail card with its buttons, a dialog with two actions) so spacing between components can be judged. **Stress** draws 100 of a component at once with the F3 profiler's cost readout, to keep each inside the 4 ms frame budget.
+
+### 1.4 How each interaction can be exercised by hand
+
+| Interaction | In the gallery |
+| --- | --- |
+| Hover | Move over any "Try it" instance. The States grid shows the settled hover look next to it. |
+| Press / release | Press and hold to see the pressed state stay; release to see it spring back. |
+| Keyboard focus | Tab moves through the section. Enter / Space activates. Esc closes menus and dialogs. |
+| Open / close | Menus, dropdowns and dialogs open from their real trigger. Click it again mid-animation to reverse it. |
+| Drag | Slider thumb; a "throw" specimen where you drag a chip and let go, and it springs to the nearest end keeping its speed. |
+| Text entry | Text fields accept typing, selection, paste; one is in the error state. |
+| Disabled | Each section has a "disabled" checkbox that disables its live instances. |
+| Slow / frozen | Speed, Pause and Step in the top bar; Scrub on a motion specimen. |
+
+### 1.5 How it serves the 0007 harness
+
+The gallery is built from a **registry**: one entry per component, listing its variants and states. The page is drawn from that list, and so are the tests.
+
+- **One specimen at a time.** A test can render a single registry entry, in one forced state, on a fixed backdrop, at a fixed scale, and crop to it. No pointer simulation, no network, no real images (backdrops are generated).
+- **Deterministic by construction.** With motion **Off**, the first frame is the final picture. With motion **Full**, animations are functions of a clock the harness supplies, so "the expand spring at 0.20 s" is the same picture every run.
+- **Automatic coverage.** Adding a component adds a registry entry, and its screenshots follow without writing a test.
+- **Findable.** Every component reports a role and a label to egui's accessibility tree, so a headless test can find "the Play button" by name and click it.
+- **One open point for 0007:** the Liquid Glass material is drawn with raw OpenGL inside egui's paint pass. A headless renderer that is not OpenGL will presumably not draw it (not verified). The **Flat** material exists for that case; pictures of real glass come from the in-app runner's existing screenshot readback. Which renderer the headless tests use is 0007's decision. My notes for that session are in the shared notes folder.
+
+### 1.6 The rule
+
+> **A component is not done until it is in the gallery** — every variant, every state, and the motion it uses.
+
+It is enforced, not just written down: a test lists the files in `ui/components/` and fails if any has no registry entry. It also goes into the Definition of Done ([docs/09 §9.6](../docs/09-PROJECT-RULES.md)).
+
+---
+
+## 2. Components and ground rules
+
+### 2.1 Where things live
+
+```
+crates/app/src/
+  ui.rs                    the foundation (becomes the `ui` crate at M2, docs/02)
+  ui/
+    tokens.rs              colours, type scale, spacing, radii, control sizes
+    fonts.rs               loads Inter + the Lucide icon font
+    motion.rs + motion/    spring.rs (math) · preset.rs · policy.rs · clock.rs · driver.rs
+    material.rs + material/glass.rs      the Liquid Glass shader (moved from widgets/glass.rs)
+    shapes.rs              continuous corners (moved from widgets/shapes.rs)
+    icon.rs + icon/lucide.rs
+    state.rs               rest / hover / pressed / focused / disabled, real or forced
+    components.rs + components/          one file per component
+  screens.rs + screens/    connect.rs · library.rs · detail.rs · player.rs — compose components only
+  dev_gallery.rs + dev_gallery/          the gallery (dev builds only)
+```
+
+### 2.2 The component set
+
+Sizes are `S` 28 / `M` 36 / `L` 44 px tall (project values). Every interactive component has the five states and returns an `egui::Response`.
+
+**Needed by the screens that exist today (steps 1–6):**
+
+| Component | API sketch | States beyond the five | Glass |
+| --- | --- | --- | --- |
+| **Button** | `ui.add(Button::new("Play").icon(Icon::PLAY).kind(Kind::Glass).size(Size::L))` — kinds: `Glass`, `Prominent`, `Plain` | loading | `Glass` kind: control glass |
+| **IconButton** | `ui.add(IconButton::new(Icon::X, "Close"))` — the label is required (accessibility, tooltip) | selected | control glass, circular |
+| **TextField** | `ui.add(TextField::new(&mut form.server).hint("Server address").error(err))`, `.password(true)` | error, filled | none on a plain background; control glass when over artwork |
+| **MediaCard** | `MediaCard::new(&card, texture).progress(0.4).show(ui, rect)` → response + the art rect the zoom starts from | selected, loading (placeholder art) | none — it is content |
+| **Hero** (the zoom) | `Hero::new(id).from(card_rect).to(detail_rect).open(open).show(ui, \|ui, frame\| …)` — `frame` gives the current rect, corner radius, content reveal and opacity | opening, open, closing | none itself |
+| **Scrim** | `Scrim::dim(amount).show(ui)` → response (click outside); `Scrim::fade(rect, …)` for the gradient under detail text | — | none (a glass scrim was tried twice and dropped, 0006 Session 3) |
+| **Dialog** | `Dialog::new(id).title("Log out?").body(text).primary("Log out").secondary("Cancel").show(ctx, &mut open)` → which action | — | regular glass sheet over a dim scrim |
+| **Surface** | `Surface::glass(Glass::Regular).radius(r).show(ui, rect, \|ui\| …)` — the container the others are built from | — | regular / clear / control |
+| **Badge** | `ui.add(Badge::outline("TV-14"))` | — | none |
+| **Spinner** | `ui.add(Spinner::new(Size::M))` | — | none |
+| **Notice** | `ui.add(Notice::error("Wrong password."))` | — | none |
+
+**Asked for by name, built next (step 7):**
+
+| Component | API sketch | States beyond the five | Glass |
+| --- | --- | --- | --- |
+| **Menu** | `Menu::new(id).show(ui, &anchor, \|m\| { m.item(Icon::SETTINGS, "Settings"); m.separator(); m.item(Icon::LOG_OUT, "Log out").destructive(); })` | open; item: highlighted, checked, disabled | regular glass list |
+| **Dropdown** | `Dropdown::new(id, &mut value).options(&opts).show(ui)` — a button showing the value, opening a Menu with a check on the current one | open | button: control glass; list: regular |
+| **SegmentedControl** | `SegmentedControl::new(&mut policy).segment(Full, "Full")…` | selected segment | track: control glass; the selection pill slides |
+| **Toggle** | `ui.add(Toggle::new(&mut on, "Autoplay trailers"))` | on / off | thumb becomes glass while pressed |
+| **Slider** | `ui.add(Slider::new(&mut v, 0.0..=1.0).label("Volume"))` | dragging | thumb becomes glass while dragged |
+
+Later, when a screen needs them: Tooltip, ProgressBar / scrubber (with the M2 player controls), list rows.
+
+**Built on egui, not from scratch.** egui 0.34.3 already has the hard parts: `Popup` (placement, close behaviour, keyboard) for Menu and Dropdown, `Modal` (focus trap, Esc, backdrop click) for Dialog, `TextEdit` for TextField. The components put our look, motion and rules on top.
+
+### 2.3 Ground rules
+
+1. **Screens compose; components paint.** Files in `screens/` lay out components and handle their responses. They do not call the painter, `ui.interact`, raw egui widgets (`ui.button`, `TextEdit`, `ComboBox`), or the glass material.
+2. **No literal values outside the token files.** No colour, font size, radius, spacing step or duration is written in a component or a screen; it comes from `ui/tokens.rs` or a motion preset.
+3. **All animation goes through `ui::motion` with a named preset.** No frame-stepped state of your own, no `ctx.animate_bool…`.
+4. **A component draws from a state value, not straight from the pointer.** `state.rs` turns an egui `Response` into rest / hover / pressed / focused / disabled, and the gallery or a test can force one. That is what makes the States grid and screenshot tests possible.
+5. **Every interactive component** has all five states, works from the keyboard, shows a focus ring, sets the pointing-hand cursor, and reports a role and label for accessibility.
+6. **One component, one file, one gallery entry** ([§1.6](#16-the-rule)). A file past about 300 lines is split.
+7. **Variant before new component.** A new look for the same job is a variant (`Kind::…`). A new component needs a gallery entry and a line in docs/15.
+8. **Components do not know the app.** They take values and return responses; they never see the session, the API client or the player.
+9. **Dev tools go through the same inputs.** No thread-local style overrides (how `dev_glass_panel` works today); the gallery passes ordinary parameters.
+10. **A one-off in a screen is allowed only with a written reason** (`#[expect(…, reason = "…")]` plus a note in the feature file), and is promoted to a component or removed before that feature is Done.
+
+**How the rules are checked** — the project already learned that a written rule alone does not hold (ADR-0006):
+
+| Rule | Guard |
+| --- | --- |
+| 1 (glass, raw springs) | Rust visibility: the glass material and the raw spring driver are `pub(in crate::ui)`, so a screen cannot name them. Compile error. |
+| 1, 2 (painting, raw widgets, literals in screens) | A test scans `screens/**/*.rs` for a short list of forbidden calls (`.painter()`, `ui.interact(`, `ui.button(`, `TextEdit::`, `Color32::from_`, `FontId::`) and fails with the file and line. Crude, cheap, scoped to the directory. |
+| 3 | Clippy `disallowed_methods` on `Context::animate_bool*` / `animate_value_with_time`, the same mechanism ADR-0006 uses. |
+| 6 | The registry test in §1.6. |
+| 5 | The States grid makes a missing state visible; the harness's find-by-label fails without an accessible name. |
+
+### 2.4 Where the glass material applies
+
+- **Glass is for controls and floating surfaces** that sit above content: buttons over artwork, icon buttons, menus, the dialog sheet, the selected pill, a thumb while it is held. **Content is never glass**: posters, text, badges.
+- **No glass on glass.** A button inside a glass menu or dialog uses a plain highlight, not a second layer of glass. *(Both points follow Apple's guidance as I remember it from the HIG Materials page and WWDC25 session 219; I did not re-verify the exact wording in this pass — see §7.)*
+- **Three presets, by role:** `Control` (near-clear, strong rim — today's `control_style`, the one you tuned), `Regular` (frosted — menus, dialogs), `Clear` (see-through — kept for large surfaces over rich art). Components pick by role; a screen never passes a glass style.
+- **Labels on glass stay fixed white with a soft dark halo** — your decision from the Apple TV reference (0006 Session 3). It becomes a token, not a per-call helper.
+- **Flat fallback.** `Material::Flat` draws the same shape with a translucent fill and a rim using ordinary egui shapes. It is used when the GL shader fails to initialise (today the controls would simply not draw), in headless tests that cannot run the shader, and as the gallery's Material switch.
+- **Material hardening needed before the gallery can show dozens of glass specimens:** panels are keyed by `&'static str`, which cannot serve a list of buttons — they will be keyed by `egui::Id`; about twenty uniform lookups by name per panel per frame will be cached; capture textures for panels that are gone will be freed (today they are never freed). The per-frame cost of many glass panels is **not measured** — the Stress section exists to measure it.
+
+---
+
+## 3. Motion system
+
+### 3.1 What it is based on
+
+Sources were fetched on 2026-11-23, not recalled. Apple's wording is paraphrased; the numbers are theirs.
+
+**Human Interface Guidelines — Motion** ([link](https://developer.apple.com/design/human-interface-guidelines/motion)):
+- Add motion only where it supports the experience; never make it the only way something is communicated.
+- Feedback motion should be brief and precise, and should follow the gesture that caused it.
+- Avoid adding motion to interactions that happen very often.
+- Do not make people wait for an animation to finish before they can act.
+- Liquid Glass responds more strongly to direct touch and more subtly to a pointer — we are a pointer app, so the subtle end.
+- **The HIG gives no durations at all**, only "brief". Every duration below is either a SwiftUI default or our own value, and is labelled.
+
+**Springs** — WWDC23 "Animate with springs" ([10158](https://developer.apple.com/videos/play/wwdc2023/10158/)), WWDC18 "Designing Fluid Interfaces" ([803](https://developer.apple.com/videos/play/wwdc2018/803/)), and the SwiftUI [`Animation`](https://developer.apple.com/documentation/swiftui/animation) / [`Spring`](https://developer.apple.com/documentation/swiftui/spring) reference:
+- Since iOS 17 / macOS 14 SwiftUI's default animation is a spring: `spring(response: 0.55, dampingFraction: 1.0)`. Before that it was ease-in-out.
+- A spring is described by a perceptual **duration** and a **bounce** (0 = no overshoot). Bounce 0 is "smooth", about 0.15 is brisk without reading as bouncy, about 0.3 is noticeably bouncy, and above about 0.4 needs care.
+- A spring that is retargeted keeps its current velocity; spring animations on the same property replace each other rather than stacking.
+- Animations must be interruptible and redirectable at any moment; a gesture's speed is handed to the animation when it is released.
+- Start with no bounce; add bounce only when the gesture that drives the motion has momentum.
+
+**Liquid Glass in motion** — WWDC25 "Meet Liquid Glass" ([219](https://developer.apple.com/videos/play/wwdc2025/219/), timestamps from the transcript):
+- It appears by *materialising* — the lensing is brought up gradually, not a plain fade (2:55).
+- On interaction it flexes and lights up at once (3:41), with a gel-like give that follows the interaction (3:51).
+- Elements such as slider and toggle knobs lift into glass only while held (4:10).
+- Menus open in place from the button that was pressed (5:07); glass that grows larger reads as thicker (6:55).
+- With Reduce Motion it lowers the intensity of some effects and switches off the material's elastic behaviour (18:35).
+
+### 3.2 Springs first; where plain easing is still right
+
+**Springs** for anything that has a position, size, scale or shape, and anything the user can interrupt: press, hover lift, the card zoom, a menu opening, a pill sliding, a thumb being let go. They keep their speed when retargeted, so reversing mid-flight is smooth.
+
+**Plain easing** (a fixed duration and curve) where there is nothing to carry over and overshoot means nothing:
+- **Opacity and colour cross-fades** — art fading in when it finishes loading, text revealing, the dim behind a dialog. An alpha cannot usefully overshoot.
+- **The replacement fades used by Reduced** ([§3.5](#35-the-switch-full-reduced-off)).
+- **Things tied to a timer**, such as player controls fading out after a few seconds.
+
+**Linear** only for motion that loops (a spinner). **No animation at all** for anything tracking the pointer directly — a dragged thumb follows the pointer 1:1 and a spring takes over only on release.
+
+### 3.3 The presets
+
+Eight named presets. A component names a preset; it never writes numbers.
+
+| Preset | Kind | Parameters | Where the numbers come from | Use it for |
+| --- | --- | --- | --- | --- |
+| `press` | spring | response 0.15, damping 0.86 | **Apple**: `interactiveSpring(response: 0.15, dampingFraction: 0.86)` | Press-down and release on any control; anything that follows a pointer |
+| `hover` | spring | duration 0.35, bounce 0 | **Ours.** Apple publishes no hover timing. Chosen to match today's hover (reaches 63% in 0.12 s) | Hover highlight, glass "waking up", card hover lift |
+| `snappy` | spring | duration 0.5, bounce 0.15 | **Apple**: `.snappy` | Small state changes that should feel alive: toggle, segmented pill, menu / dropdown opening |
+| `smooth` | spring | duration 0.5, bounce 0 | **Apple**: `.smooth` (also UIKit's spring default) | The default when unsure: dialog in and out, layout shifts, anything larger that should not bounce |
+| `bouncy` | spring | duration 0.5, bounce 0.3 | **Apple**: `.bouncy` | Glass materialising and morphing only. Used sparingly, per Apple's own caution about bounce |
+| `expand` | spring | duration 0.42, bounce 0.10 | **Ours — exactly today's card zoom** (`omega = 2π/0.42`, `zeta = 0.9` in `library.rs`), which you said is the right direction. Sits between Apple's smooth and snappy | Card → detail, detail → fullscreen, and any future "this thing becomes that thing" |
+| `fade` | ease | 0.30 s, ease-in-out (0.42, 0, 0.58, 1) | Curve: **Apple** `UnitCurve.easeInOut`. Duration: **ours**, today's art cross-fade (SwiftUI's default would be 0.35 s) | Content cross-fades; what large movements become under Reduced |
+| `fade_quick` | ease | 0.15 s, same curve | **Ours** | Small reveals; what small movements become under Reduced |
+
+For reference, the springs in physical terms (mass 1; Apple's conversion is stiffness = (2π ÷ duration)², damping = (1 − bounce) × 4π ÷ duration, damping ratio = 1 − bounce). Overshoot and settle time are **calculated by me from the standard formulas, not published by Apple and not yet run**:
+
+| Preset | stiffness | damping | damping ratio | overshoot | settles within 0.1% after about |
+| --- | --- | --- | --- | --- | --- |
+| `press` | 1754.6 | 72.0 | 0.86 | 0.5% | 0.21 s |
+| `hover` | 322.3 | 35.9 | 1.00 | none | 0.51 s |
+| `snappy` | 157.9 | 21.4 | 0.85 | 0.6% | 0.71 s |
+| `smooth` | 157.9 | 25.1 | 1.00 | none | 0.73 s |
+| `bouncy` | 157.9 | 17.6 | 0.70 | 4.6% | 0.82 s |
+| `expand` | 223.8 | 26.9 | 0.90 | 0.15% | 0.58 s |
+
+The `bouncy` row reproduces the example on Apple's `Spring` page (`Spring(duration: 0.5, bounce: 0.3)` → stiffness 157.9, damping 17.6), which is how the conversion was checked.
+
+**How the glass material moves** (unchanged in feel from today, re-expressed in presets):
+
+| Moment | What changes | Preset | Source of the amount |
+| --- | --- | --- | --- |
+| Appears | lensing, specular and glow go 0 → 1 (not an opacity fade) | `bouncy` | Apple describes the behaviour; the curve choice is ours (0003) |
+| Hover | lensing +22%, specular +40% | `hover` | Ours, tuned by feel — Apple publishes neither |
+| Press | shape scales to 0.94 | `press` | Curve is Apple's; 0.94 is ours |
+| Release | springs back to 1.0 | `press` | same |
+| Opens into a menu / changes size | half-size and corner radius animate together | `snappy` | Apple describes the behaviour; the curve choice is ours |
+| Held thumb (slider, toggle) | plain → glass while held | `press` | Apple describes the behaviour |
+
+### 3.4 Implementation: closed-form springs
+
+**Today** `motion.rs` advances each spring one frame at a time: `velocity += acceleration × dt; position += velocity × dt`, with `dt` clamped to 1/30 s. Three consequences:
+
+- **The curve depends on the frame rate.** The error of this method grows with `omega × dt`. For the press spring that is 0.29 at 144 Hz, 0.70 at 60 Hz and 1.40 at 30 Hz — and the method goes unstable near 2. The same animation is a different curve on a 60 Hz and a 144 Hz display.
+- **A slow frame slows the animation down** instead of letting it catch up, because of the clamp.
+- **It cannot be tested as a function.** The value at 0.2 s depends on how many frames happened to run.
+
+**Proposed:** a damped spring has an exact solution. With `y` the distance to the target, `y0` and `v0` the distance and velocity when the animation started, `ω = 2π ÷ duration` and `ζ = 1 − bounce`:
+
+```
+ζ < 1 (bouncy):   ωd = ω·√(1 − ζ²)
+                  y(t) = e^(−ζωt) · ( y0·cos(ωd·t) + ((v0 + ζω·y0) / ωd)·sin(ωd·t) )
+                  v(t) = e^(−ζωt) · ( v0·cos(ωd·t) − ((ζω·v0 + ω²·y0) / ωd)·sin(ωd·t) )
+ζ = 1 (smooth):   y(t) = e^(−ωt) · ( y0 + (v0 + ω·y0)·t )
+                  v(t) = e^(−ωt) · ( v0 − ω·(v0 + ω·y0)·t )
+```
+
+Each animation stores four numbers — start value, start velocity, target, start time — and its value is computed from the current time. That gives:
+
+- **Frame-rate independence.** 30, 60, 144 Hz and a dropped frame all land on the same curve.
+- **Unit tests** on plain functions: value at a given time against the formula, the settle time, that Apple's example parameters reproduce.
+- **Retargeting without a jump.** When the target changes, evaluate `y` and `v` at that instant and start a new segment from them. Position and velocity are continuous by construction. This is the "Reverse now" button in the gallery, and it is the behaviour Apple describes for its own springs.
+- **Hand-off from a drag.** A release starts a segment with the pointer's velocity as `v0`.
+- **A known end.** The settle time is computed once; after it the value is exactly the target and no more repaints are requested, so an idle app stays idle.
+- **Slow motion, pause and scrub for free**, by changing the clock instead of the animations.
+- **Cost:** one `exp` and at most one `sin`/`cos` per running animation per frame. Negligible against the 4 ms budget, and nothing here waits (ADR-0006).
+
+Eased presets work the same way: start value, target, start time, a curve.
+
+**One clock.** `motion::begin_frame(ctx)` runs once at the top of the frame and advances a motion clock from egui's own time (`ctx.input(|i| i.time)`), multiplied by the dev speed setting. Every animation reads that clock. A test harness supplies egui's time itself (`RawInput::time`), so tests control it exactly.
+
+**One entry point**, with the awkward cases of today's API designed out:
+
+```rust
+// A value that follows a target (hover amount, press scale, a sliding pill).
+// The first time an id is seen it starts at the target — nothing to animate yet.
+motion::animate(ctx, id, target, Preset::Hover) -> f32
+
+// Something that appears and disappears (a card opening, a menu, a dialog, glass materialising).
+// The first time an id is seen with `open = true` it animates in from closed.
+motion::presence(ctx, id, open, Preset::Expand) -> Presence { progress, opacity, visible }
+
+// A drag being let go: continue from this value and velocity toward a target.
+motion::release(ctx, id, value, velocity, target, Preset::Snappy) -> f32
+```
+
+`presence` removes the bug class from 0006 where the first open of a card did not animate and needed `reset_spring` and a seeded `animate_bool` as workarounds.
+
+**No new crate.** This is about 250 lines of our own code. (A spring crate would add a dependency for less than that, and would not know about the policy.)
+
+### 3.5 The switch: full, reduced, off
+
+The policy is one value, resolved in one place. Components never look at it — they ask for a preset and get numbers back. That is what "baked into the core" means here: there is no `if animations_enabled` in any widget.
+
+| | **Full** | **Reduced** | **Off** |
+| --- | --- | --- | --- |
+| Movement presets (`expand`, `smooth`, `snappy`) | spring | **no movement; a cross-fade instead** (`fade` for large, `fade_quick` for small) | jumps to the target |
+| `bouncy` (glass appearing / morphing) | spring with bounce | cross-fade; lensing is not animated | jumps |
+| `press` | scale to 0.94 and back | no scaling; a quick highlight instead | instant highlight |
+| `hover` | spring | unchanged — it is a highlight, not movement | instant |
+| `fade`, `fade_quick` | as specified | unchanged | instant |
+| Dragging | follows the pointer 1:1 | same | same |
+| Spinner | spins | a slow pulse instead of rotation | static |
+| Repaints requested | while moving | while fading | never |
+
+**What Reduced does, and why.** Apple's reduce-motion guidance is not "remove animation". Its accessibility guidelines list five practices ([HIG Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)): tighten springs to reduce bounce; track animations directly with the gesture; avoid animating depth changes; **replace x/y/z transitions with fades**; avoid animating into and out of blurs. Apple's [App Store criteria for reduced motion](https://developer.apple.com/help/app-store-connect/manage-app-accessibility/reduced-motion-evaluation-criteria/) add: keep animation that conveys meaning, but substitute a dissolve, highlight fade or colour shift. The table above is that list applied: movement becomes a fade, bounce goes away, glass does not animate its lensing, press does not scale, highlights and fades stay.
+
+**How a zoom turns into a cross-fade without the component knowing.** `presence` returns two numbers: `progress` (geometry) and `opacity`. The Hero draws itself at `progress` with `opacity`.
+- Full: `progress` follows the spring 0 → 1; `opacity` is 1. The card grows.
+- Reduced: opening — `progress` is 1 at once and `opacity` fades 0 → 1: the detail card dissolves in at its final place. Closing — `progress` stays 1 while `opacity` fades to 0, then it is gone.
+- Off: both jump.
+
+The same Hero code produces all three.
+
+**Where the default comes from.** I confirm your suggestion — follow the Windows setting, with an in-app override:
+
+- **The setting:** `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, …)` (0x1042), which Microsoft documents as whether "the user wants to disable animations in UI elements". It is what Chromium and Firefox read to answer `prefers-reduced-motion` on Windows, and it is the *Settings → Accessibility → Visual effects → Animation effects* switch. (That last mapping is inferred from MDN plus the two browsers' source; no single Microsoft page states it.) On this machine it currently reads "on".
+- **Mapping:** Windows animations on → **Full**. Windows animations off → **Reduced**, not Off — the same meaning browsers give it, and Apple's. **Off is never chosen automatically**; it is for tests and for someone who explicitly wants none. *(Question 2.)*
+- **Reading it without breaking ADR-0006:** once in `main` before the first frame (allowed: nobody is waiting on a frame yet), then again from a background task whenever the window regains focus — you have to leave the app to change a Windows setting. The result arrives as an atomic the UI thread polls. The call measured at about 4 µs here; if it fails, assume animations are on, as Chromium does. winit does not pass on the change message for this setting (checked in winit 0.30.13), hence re-reading on focus rather than listening.
+- **Dependency:** one more feature of a crate we already have (`windows-sys`: `Win32_UI_WindowsAndMessaging`). No new crate. Other platforms return "on" until M4 gives them their own reader.
+- **Override, highest wins:** a test or the gallery setting it directly → `JELLYRS_MOTION=full|reduced|off` → `motion = "system" | "full" | "reduced" | "off"` in the config file (default `"system"`) → Windows.
+- **In-app control:** the gallery's top bar from step 1; a user-facing one arrives with the first settings surface (step 7, question 7).
+
+**egui's own animations** (scroll easing, its built-in fades) only obey `style.animation_time`. The policy sets it to 0 under Off. Our components do not use egui's animation calls at all (rule 3), because the ones with an explicit duration ignore that setting.
+
+**How Off behaves for tests.** Every `animate` / `presence` / `release` call returns its target immediately, stores nothing, and requests no repaint. One rendered frame is the final picture, so a screenshot test needs no waiting and cannot catch an animation halfway. `motion::is_animating(ctx)` reports whether anything is still moving, for tests that run under Full and want to wait for rest. Tests of the motion itself run under Full with a supplied clock and sample at fixed times.
+
+---
+
+## 4. Inventory: keep, rebuild, delete
+
+"Start fresh but keep what's nice" would concretely mean: **the pictures on screen stay the same** — poster grid, the zoom into detail, the glass controls, the trailer preview, the zoom to fullscreen. **What changes is where the code lives and what it is built from.** Line counts are from the current tree.
+
+### 4.1 Code (`crates/app/src`)
+
+| Piece | Lines | Verdict | Reason |
+| --- | --- | --- | --- |
+| `library.rs` — whole file | 1,404 | **Rebuild, then delete the file** | Grid, detail, hand-made controls and data fetching in one file; becomes `screens/library.rs`, `screens/detail.rs` and components |
+| ↳ `draw_grid`, card hover | ~90 | Rebuild | Becomes `MediaCard` + a grid layout in the screen |
+| ↳ `draw_detail_overlay`, expand + zoom springs | ~130 | Rebuild | Becomes `Hero` with the `expand` preset — same curve, same behaviour |
+| ↳ `draw_card_art` (base art, late-arriving art cross-fade, trailer layer) | ~140 | Rebuild | Behaviour kept exactly (each fix in 0006 Session 3 stays); cross-fades move to the `fade` preset |
+| ↳ `control_glass`, `legible_glyph`, `draw_close_button`, `draw_buttons_row` | ~230 | **Delete** | Replaced by `Button` / `IconButton` |
+| ↳ `draw_scrim` | ~35 | Rebuild | Becomes `Scrim::fade` |
+| ↳ `draw_tags_and_title`, `draw_description`, `draw_meta_row`, spacing constants | ~200 | Rebuild | Detail screen composed from type tokens and `Badge`; the spacing rhythm moves to tokens |
+| ↳ `select_card` (art prefetch, trailer resolve) | ~130 | **Keep**, move | Not drawing code; goes to the detail screen unchanged |
+| ↳ `demo_items` and the "no items → show demo items" fallback | ~70 | **Delete from the app**, move to gallery fixtures | Today a real user with an empty library, or while it loads, sees made-up titles ("Friends", "Night City"). Replaced by a real loading / empty state |
+| ↳ `debug_apply_automation` | ~55 | Keep, move | Belongs with the screen; 0007 decides its future |
+| `motion.rs` — whole file | 159 | **Delete** | Replaced by `ui/motion` |
+| ↳ `ease_jelly`, `ease_out`, `spring` (the "jelly" house spring), `DUR_BASE`, `DUR_SLOW` + their tests | ~60 | Delete in step 1 | No caller today; leftovers of the dropped "jelly" look |
+| ↳ `spring_with`, `reset_spring`, `smooth_approach`, `lerp`, `DUR_FAST` | ~70 | Delete when their last caller moves (step 5) | Frame-stepped; replaced by presets |
+| `widgets/glass.rs` — shader, GL setup, presets | ~780 | **Keep** (moves to `ui/material/glass.rs`) | The material you kept through the reset |
+| ↳ backdrop-brightness readback (`step_luma_readback`, `legible_foreground`, its buffers) | ~170 | **Delete** | Switched off since you chose fixed white labels; allocates GL objects per panel for nothing |
+| ↳ `scrim_style` | ~30 | Delete | Unused since the glass scrim was dropped |
+| ↳ `step_interaction`, `apply_dynamic`, press / hover / materialise constants | ~110 | Rebuild | Same behaviour through presets; constants move to the preset table |
+| ↳ panel keys, uniform lookups, texture lifetime | — | Rebuild | See §2.4 hardening |
+| ↳ `style_from_intensity` | ~25 | Keep | The gallery's Material slider uses it (it was the dev panel's) |
+| `widgets/shapes.rs` | 282 | **Keep as is** (moves to `ui/shapes.rs`) | Continuous corners; used by cards and scrim |
+| `widgets/icon.rs`, `icon/lucide.rs` | 31 + 1,973 | **Keep as is** | Lucide icon font; the big file is generated |
+| `widgets.rs` | 11 | Delete | The module becomes `ui.rs` |
+| `dev_glass_panel.rs` | 67 | **Delete** | Replaced by the gallery's Material section; its thread-local override breaks rule 9 |
+| `dev_art.rs` | 80 | Keep, rename `placeholder_art` | It is not dev-only: it draws real placeholders. Also the gallery's backdrops |
+| `dev_perf*`, `dev_automation.rs` | ~1,430 | **Keep as is** | Working dev tools; the gallery sits beside them |
+| `app.rs` — state, events, login, persistence | ~470 | **Keep as is** | Not UI drawing |
+| ↳ `connect_view`, `connecting_view`, `player_view`, `show_logout_confirm` | ~150 | Rebuild | Plain egui today; become screens built from components |
+| ↳ `install_icon_font`, `Visuals::dark()` placeholder styling | ~25 | Rebuild | Becomes `ui::fonts` + tokens |
+| `session.rs`, `media.rs` | 89 + 280 | Keep | Screen state and the view-model; the blanket `dead_code` allow in `media.rs` is narrowed |
+| Multi-account leftovers: `Config::set_active`, `ImageSource::User`, `ImageKey::user`, `ConnectedView.account` | ~25 | **Delete** *(question 5)* | No caller since the account menu was dropped; trivial to restore from git |
+| `player*`, `trailer.rs`, `images.rs`, `persist.rs`, `tasks.rs`, `ui_thread.rs`, `secrets.rs`, `config.rs` | — | **Keep as is** | Not part of the UI foundation |
+| `assets/fonts/Inter-*.ttf` | — | Keep, start loading | Bundled but not loaded since `theme.rs` was deleted *(question 6)* |
+| `assets/fonts/JetBrainsMono-Medium.ttf` | — | Delete | No role left; egui's built-in monospace covers dev readouts |
+| `assets/fonts/README.md` | — | Rebuild | Says the fonts are loaded by `theme.rs`, which no longer exists |
+
+Roughly: about 1,900 lines of UI code are deleted or dissolved, about 1,200 are kept and moved (not counting the generated icon file), and the new foundation adds an estimated 2,000–2,500 including the gallery. **This is an estimate, not a measurement.** The gain is not fewer lines; it is that the second screen costs a fraction of the first.
+
+### 4.2 Design material and documents
+
+| Piece | Verdict | Reason |
+| --- | --- | --- |
+| `design/` (76 files: the "jelly" HTML/CSS kit, tokens, UI kits, a JS bundle) | **Delete** *(question 4)* | Describes the look you dropped; AGENTS.md and README still call it the "source of truth" |
+| `docs/15-DESIGN-SYSTEM.md` | **Rebuild** | Describes a shell, tab bar, theme and files that were deleted; outline in Appendix B |
+| `.claude/skills/liquid-glass-ui/SKILL.md` | **Rebuild** | Its trigger and "what exists" section name `shell.rs`, `home.rs`, `theme.rs`, `widgets/button.rs` — all gone |
+| ↳ `references/liquid-glass-material.md` | Keep, update one section | Shader maths and sourcing still true; the interaction section points at presets |
+| ↳ `references/typography.md`, `iconography.md`, `spacing-layout.md`, `color-materials.md` | Keep, edit | Research still valid; remove pointers to deleted files |
+| ↳ `references/navigation-chrome.md` | Keep, with a header | Research for chrome that does not exist yet; mark it "nothing here is built" |
+| ↳ new `references/motion.md` | **Add** | The Apple motion research from §3 with its sources, so it is not lost |
+| `features/0002-design-system.md`, `features/0004-apple-native-shell.md` | **Move to `features/archive/`** *(question 4)* | Dropped features; they mislead anyone listing `features/` |
+| `features/0003-liquid-glass-material.md` | Keep, close out | Says "wired into the live shell's topbar" — untrue; mark Done, material folded into this feature |
+| `features/0006-ui-reset-and-card-grid.md` | Keep, close at step 5 | Its UI is the starting point; open player bugs move to 0005 |
+| `AGENTS.md` §1 ("Styling → docs/15 + `design/`"), §4, §7 | Rebuild | Stale pointers; add the gallery rule |
+| `README.md` ("Status: Planning / pre-code", doc 15 row) | Rebuild | Untrue for months |
+| `docs/09 §9.6`, `docs/12`, `docs/14 §14.7` | Add to | Gallery line in the Definition of Done; UI testing; F2 and the new env vars |
+
+---
+
+## 5. Migration plan
+
+Each step is one small change set that leaves `fmt` / `clippy -D warnings` / `test` green and the app working. "Check" is what the 0007 harness (headless tests plus the in-app scenario runner) verifies; where the harness is not ready, the existing `dev_automation` screenshots and `tools/dev/perf-run.ps1` stand in. Every UI step also runs `perf-run.ps1 -Profile perf`: 0 UI-thread violations, no new late frames.
+
+| # | Step | Builds | Deletes | Check |
+| --- | --- | --- | --- | --- |
+| **0** | **Paper cleanup** (docs only, as soon as this is approved) | ADR-0008/0009 accepted; docs/15 rewritten from Appendix B; skill updated; `references/motion.md` | `design/`; 0002 and 0004 to `features/archive/`; stale lines in AGENTS.md / README | A search finds no pointer to `design/`, `shell.rs`, `home.rs`, `theme.rs` outside the archive and history |
+| **1** | **Gallery + motion core + first components.** No real screen is redesigned | `ui/motion` (springs, presets, policy, clock) with unit tests; the Windows setting reader and `motion` config; `dev_gallery` with its top bar, the Motion section, the Material section; `Surface`, `Button`, `IconButton`; glass moved and hardened; registry test | `ease_jelly`, `ease_out`, the house `spring`, `DUR_BASE`, `DUR_SLOW` and their tests. The old `spring_with` / `smooth_approach` become thin wrappers over the new driver, so the existing screens already obey the policy | Unit tests: formula values, same result at 30 / 60 / 144 Hz, retarget keeps position and velocity, settle time, policy table. Screenshots: each Button / IconButton state under Off; `expand` at four fixed times under Full. Scenario: the card zoom looks unchanged at Full, cross-fades at Reduced, jumps at Off |
+| **2** | **Tokens, fonts, form components → login** | `ui/tokens`, `ui/fonts` (Inter); `TextField`, `Spinner`, `Notice`; `screens/connect.rs` | `connect_view`, `connecting_view`, the placeholder dark visuals, `install_icon_font`, JetBrains Mono | Headless: type into the three fields by label, press Connect, see the error Notice; tab order; screenshots of the screen and each new state |
+| **3** | **Dialog → log-out confirmation** | `Scrim::dim`, `Dialog` | The raw-egui body of `show_logout_confirm` | Open, confirm, cancel, Esc, click outside; Reduced shows a fade, not a scale |
+| **4** | **Card → the grid** | `MediaCard`; `screens/library.rs`; a real loading and empty state | `draw_grid`; the demo-items fallback in the app; `dev_art` renamed | Grid screenshot with fixture data at three window widths; hover state; resize keeps cards aligned; Stress: 100 cards inside budget |
+| **5** | **Hero → the detail view.** The big one | `Hero`, `Scrim::fade`, `Badge`; `screens/detail.rs` | The rest of `library.rs` (file gone); `motion.rs` (file gone); `widgets.rs` and `widgets/`; `dev_glass_panel.rs`; the glass readback and `scrim_style`; then the clippy ban on egui's `animate_*` switches on | Scenario: open → close; open → reverse mid-flight (no jump); open → Play → fullscreen → close (the 0006 regression list: no restart, no wrong cover, resize while open). Sampled positions of the zoom match today's curve. Reduced and Off variants |
+| **6** | **Player chrome** | Close button and title bar from `IconButton` + `Surface`; `screens/player.rs` | `player_view`'s raw egui | Scenario: play, pause, close; screenshot of the bar over video |
+| **7** | **Menu, Dropdown, SegmentedControl, Toggle, Slider** — and their first real use | The five components; an account menu replacing the plain "Log out" button; a small settings dialog with the Motion choice *(question 7)* | The plain "Log out" button; the multi-account leftovers | Menu: open, arrow keys, Enter, Esc, click outside, reverse mid-open. Changing Motion in settings changes the next animation and survives a restart |
+| **8** | **Sweep** | Source-scan guard on for all of `screens/`; Definition of Done line; docs/15 brought to final | Every remaining `#[allow(dead_code)]` except the generated icon file and a narrowed one in `media.rs`; 0003 and 0006 closed | The guards themselves: a deliberately bad screen file fails the scan; a component without a gallery entry fails the registry test |
+
+Steps 1–3 can each land in a session. Step 5 is the only large one, and by then every part it uses is already in the gallery and tested. Steps 6 and 7 can swap. The Home rebuild (hero, resume, next up) and navigation chrome come **after** this feature, built from these components — they are not part of it.
+
+---
+
+## 6. Open questions for the owner
+
+| # | Question | My recommendation |
+| --- | --- | --- |
+| 1 | **Is the reading right?** Keep the look (poster grid, zoom into detail, the glass), rebuild the structure on shared components, delete the rest as listed in §4. | Yes. Your mid-session note already confirms the zoom; this asks for the delete list as a whole. |
+| 2 | **When Windows has animations switched off, do we go Reduced or fully Off?** | **Reduced** (short cross-fades instead of movement). It is what browsers and Apple mean by that setting. Off stays available as an explicit choice. |
+| 3 | **Keep the card zoom's exact feel as its own preset (`expand`: 0.42 s, bounce 0.10), or move it onto Apple's `.snappy` (0.5 s, bounce 0.15)?** | **Keep today's.** You said it is right. The gallery will show both side by side, and switching later is a one-line change. |
+| 4 | **Delete `design/` outright (including the two old logo SVGs), and move dropped features 0002 / 0004 to `features/archive/`?** | **Yes to both.** Git keeps everything. Say so if you still want that logo mark and I will keep the two SVGs under `crates/app/assets/brand/`. |
+| 5 | **Delete the unused multi-account leftovers** (about 25 lines), or keep them for an account switcher? | **Delete.** The accounts list itself stays (login uses it). Bring the switcher back later as a real feature. |
+| 6 | **Load the bundled Inter font in step 2?** The UI currently uses egui's default font because the theme that loaded Inter was deleted. | **Yes.** It is already in the repo and was the researched stand-in for Apple's system font. A full colour and type design pass is still separate. |
+| 7 | **Where does the user-facing Motion setting live?** There is no settings screen. | A **small settings dialog in step 7**, opened from the new account menu, with Motion as its first row. Until then: the gallery, the config file, or `JELLYRS_MOTION`. |
+| 8 | **Primary button look:** keep Play as glass (today), or make it a solid white "prominent" button as on Apple TV? | **Keep glass for now.** I build the `Prominent` variant in the gallery so you can judge both over real posters, then you pick. |
+
+**Not blocking — decided by looking, once the gallery exists:** whether glass appearing should keep `.bouncy` or calm down to `.snappy`; the hover preset's speed; the press depth (0.94); the Reduced fade lengths (0.30 s / 0.15 s).
+
+---
+
+## 7. What is not verified
+
+- **Nothing here has been built or run.** The spring formulas are the standard solution of a damped spring; the overshoot and settle figures in §3.3 are my calculations from them. Step 1's unit tests are where they get checked.
+- **Apple's conversion from duration / bounce to stiffness / damping.** Apple's published snippet for the damping formula (WWDC23 session 10158) is garbled as printed. The form used here reproduces the worked example on Apple's `Spring` page, so it is confirmed by example, not by a quoted formula. The formula for *negative* bounce could not be confirmed; no preset uses negative bounce.
+- **`Animation.easeInOut`'s curve.** Apple documents the control points for `UnitCurve.easeInOut` (0.42, 0, 0.58, 1) and a 0.35 s default duration for `Animation.easeInOut`; that the second uses the first is an inference.
+- **No Apple numbers exist** for hover timing, press depth, glass effect strength, or any transition duration. Those are ours and are marked "ours" above.
+- **"Glass is for controls, not content" and "no glass on glass"** (§2.4) are from my memory of Apple's material guidance; the research pass for this document did not re-confirm the wording.
+- **The Windows Settings switch ↔ `SPI_GETCLIENTAREAANIMATION`** mapping is inferred from MDN and the Chromium and Firefox sources. The call's cost was measured on this machine only (about 4 µs); Microsoft documents nothing about it.
+- **Whether the glass shader draws in a headless test renderer** — presumed not if that renderer is not OpenGL. 0007 decides the renderer.
+- **The cost of many glass panels in one frame** is unmeasured; today's screens have three.
+- **Line counts in §4** for parts of files are approximate; the estimate of new code is a guess.
+- **Not looked at:** `player/`, `trailer.rs`, `images.rs` beyond their public functions — they are outside this feature.
+
+---
+
+## Appendix A — Task checklist
+
+- [x] Proposal, draft ADRs, docs/15 outline, STATUS entry (this change)
+- [ ] Owner answers §6
+- [ ] Step 0 — paper cleanup
+- [ ] Step 1 — gallery, motion core, Surface / Button / IconButton
+- [ ] Step 2 — tokens, fonts, TextField / Spinner / Notice → login
+- [ ] Step 3 — Scrim / Dialog → log-out confirmation
+- [ ] Step 4 — MediaCard → grid
+- [ ] Step 5 — Hero / Badge → detail; `library.rs`, `motion.rs`, `widgets/` gone
+- [ ] Step 6 — player chrome
+- [ ] Step 7 — Menu / Dropdown / SegmentedControl / Toggle / Slider; account menu; settings dialog
+- [ ] Step 8 — sweep and guards
+
+## Appendix B — Outline of the rewritten `docs/15-DESIGN-SYSTEM.md`
+
+Short, and about what exists. Research and sourcing stay in the skill's reference files; this document states the rules and points at the code and the gallery.
+
+1. **What this is** — the look in three sentences (posters as content, Liquid Glass controls floating over them, motion that follows Apple's defaults); where the truth lives: the code in `ui/`, seen in the gallery (F2).
+2. **The ground rules** — the ten rules from §2.3 and how each is checked.
+3. **Tokens** — colour, type scale (Inter), spacing steps, radii, control sizes; one table each, matching `ui/tokens.rs`.
+4. **Material** — the three glass presets and when to use each; where glass applies and where it does not; labels on glass; the flat fallback.
+5. **Motion** — the eight presets with parameters and sources; springs versus easing; the full / reduced / off policy and where the default comes from; how glass moves.
+6. **Components** — one row per component: purpose, variants, states, the file, the gallery section.
+7. **Patterns** — the card → detail → fullscreen transition; dialogs; menus opening from their button.
+8. **The gallery** — how to open it, the top bar, the "not done until it is in the gallery" rule, how the harness uses it.
+9. **Adding or changing a component** — the checklist an agent follows.
+10. **Sourced versus ours** — one table of every number that is Apple's and every number that is this project's, so nobody rounds a guess up to a citation.
+
+## Decision log
+
+- 2026-11-23 — Owner, mid-session: the current poster → zoom-into-detail is the right direction for animation and looks. Consequence: the zoom's spring is kept unchanged as the `expand` preset instead of being replaced by an Apple preset; §4 treats the visible result of 0006 as fixed and only moves the code.
+- 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
+- 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
+
+## Resume here 👈
+
+Waiting on the owner's answers to §6. Nothing is built. On approval: do step 0 (docs only), then step 1. Before step 1, read the 0007 harness feature file and its notes in the shared notes folder — the specimen registry (§1.5) and the motion clock (§3.4) are the two places the designs must agree, and which renderer the headless screenshots use decides whether they need the flat material.

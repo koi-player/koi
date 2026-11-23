@@ -4,6 +4,12 @@ At-a-glance state of all features. Update this whenever a feature's status chang
 
 _Last updated: 2026-11-23_
 
+## 📝 Proposed (awaiting owner approval)
+
+| # | Feature | Milestone | File | State |
+| --- | --- | --- | --- | --- |
+| 0008 | UI foundation: dev gallery, shared components, motion system | M1 (foundational) | [0008-ui-foundation-and-motion.md](0008-ui-foundation-and-motion.md) | **Proposed 2026-11-23 — documents only, nothing built.** A dev-only in-app gallery (F2) showing every component, state and animation; about 16 shared components with ground rules and guards; a motion system (closed-form springs, eight presets — four of them Apple's documented SwiftUI springs, the card zoom kept exactly as it is — and one full / reduced / off policy that follows the Windows animation setting); an inventory of what is kept, rebuilt and deleted; a nine-step migration, gallery first. Draft [ADR-0008](../docs/decisions/0008-motion-system.md) and [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md). **Blocked on the owner's answers to its §6 (eight questions, each with a recommendation).** |
+
 ## 🔧 In progress
 
 | # | Feature | Milestone | File | State |
@@ -21,6 +27,7 @@ _Last updated: 2026-11-23_
 ## 📋 Planned (next up)
 
 - Real-server verification of the card grid + playback (0005/0006).
+- **UI foundation (0008), once approved** — gallery and motion core first, then the existing screens moved onto shared components one at a time. Home and chrome come after it, built from those components.
 - A new design pass (owner wants to explore concepts before more UI is built) → Home screen rebuild (hero/resume/next-up/libraries) on top of the card grid → chrome/navigation → `docs/15-DESIGN-SYSTEM.md` rewrite.
 
 ## ✅ Done
