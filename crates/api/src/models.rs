@@ -110,6 +110,35 @@ pub struct BaseItemDto {
     pub backdrop_image_tags: Vec<String>,
     /// Per-user playback state (resume position, played flag).
     pub user_data: Option<UserItemDataDto>,
+    /// A plot synopsis, when requested via `fields=Overview` (not returned by
+    /// default — Jellyfin omits it from list responses unless asked for).
+    pub overview: Option<String>,
+    /// Genre names, when requested via `fields=Genres`.
+    #[serde(default)]
+    pub genres: Vec<String>,
+    /// The content rating (e.g. `"TV-MA"`, `"16"`), when requested via
+    /// `fields=OfficialRating`.
+    pub official_rating: Option<String>,
+    /// How many local trailer files Jellyfin has indexed for this item.
+    /// Returned by default (no `fields=` needed) — unlike `remote_trailers`,
+    /// this is just a count, not the trailer items themselves; fetch those
+    /// via `GET /Items/{id}/LocalTrailers` once this is nonzero.
+    #[serde(default)]
+    pub local_trailer_count: u32,
+    /// Remote (typically `YouTube`) trailer links, when requested via
+    /// `fields=RemoteTrailers`.
+    #[serde(default)]
+    pub remote_trailers: Vec<RemoteTrailerDto>,
+}
+
+/// One remote trailer entry (`BaseItemDto.RemoteTrailers`) — almost always a
+/// `YouTube` URL for movies with no local trailer file.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct RemoteTrailerDto {
+    pub url: Option<String>,
+    pub name: Option<String>,
 }
 
 /// Cache-busting image tags for an item, keyed by image kind. Only the kinds
@@ -122,6 +151,8 @@ pub struct ImageTags {
     pub primary: Option<String>,
     /// The thumb (landscape) image tag.
     pub thumb: Option<String>,
+    /// The transparent title-logo tag, if the item has one.
+    pub logo: Option<String>,
 }
 
 /// Per-user state for an item — the bits the home screen needs to show
@@ -149,15 +180,18 @@ pub enum ImageType {
     Backdrop,
     /// Thumb (landscape, often used for episodes).
     Thumb,
+    /// Transparent title-treatment logo — not every item has one.
+    Logo,
 }
 
 impl ImageType {
-    /// The path segment Jellyfin expects (`Primary` / `Backdrop` / `Thumb`).
+    /// The path segment Jellyfin expects (`Primary` / `Backdrop` / `Thumb` / `Logo`).
     pub(crate) fn as_path(self) -> &'static str {
         match self {
             ImageType::Primary => "Primary",
             ImageType::Backdrop => "Backdrop",
             ImageType::Thumb => "Thumb",
+            ImageType::Logo => "Logo",
         }
     }
 }

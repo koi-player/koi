@@ -1,7 +1,7 @@
 //! Integration tests for the home-screen browse endpoints, against a mock HTTP
-//! server (`wiremock`). These exercise the crate's public API only and cover the
-//! two response shapes Jellyfin uses — the `{ "Items": [...] }` envelope and the
-//! bare array from `/Items/Latest` — plus image fetching and an error path.
+//! server (`wiremock`). These exercise the crate's public API only and cover
+//! the `{ "Items": [...] }` envelope every browse endpoint uses, plus image
+//! fetching and an error path.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -89,13 +89,16 @@ async fn next_up_parses_envelope() {
 }
 
 #[tokio::test]
-async fn latest_items_parse_bare_array() {
+async fn latest_items_parses_envelope_and_requests_movies_recursively() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/Items/Latest"))
+        .and(path("/Items"))
+        .and(query_param("includeItemTypes", "Movie"))
+        .and(query_param("recursive", "true"))
         .respond_with(ResponseTemplate::new(200).set_body_string(
-            r#"[{"Id":"m1","Name":"A Movie","Type":"Movie","ProductionYear":2021,
-                "ImageTags":{"Primary":"p1"},"BackdropImageTags":["b1","b2"]}]"#,
+            r#"{"Items":[{"Id":"m1","Name":"A Movie","Type":"Movie","ProductionYear":2021,
+                "ImageTags":{"Primary":"p1"},"BackdropImageTags":["b1","b2"]}],
+                "TotalRecordCount":1,"StartIndex":0}"#,
         ))
         .mount(&server)
         .await;

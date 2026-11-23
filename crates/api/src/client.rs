@@ -12,7 +12,7 @@ use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use url::Url;
 
-use crate::auth::AuthContext;
+use crate::auth::{AccessToken, AuthContext};
 use crate::error::{Error, Result};
 use crate::models::{
     AuthenticationResult, BaseItemDto, ImageType, PublicSystemInfo, QueryResult, UserDto,
@@ -204,6 +204,7 @@ impl Client {
                     ("userId", user_id),
                     ("limit", limit.as_str()),
                     ("mediaTypes", "Video"),
+                    ("fields", "Overview,Genres,OfficialRating,RemoteTrailers"),
                 ],
             )
             .send()
@@ -223,7 +224,11 @@ impl Client {
             .request_with_query(
                 Method::GET,
                 "/Shows/NextUp",
-                &[("userId", user_id), ("limit", limit.as_str())],
+                &[
+                    ("userId", user_id),
+                    ("limit", limit.as_str()),
+                    ("fields", "Overview,Genres,OfficialRating,RemoteTrailers"),
+                ],
             )
             .send()
             .await?;
@@ -231,9 +236,13 @@ impl Client {
         Ok(result.items)
     }
 
-    /// `GET /Items/Latest` — recently-added items, newest first, capped at
-    /// `limit`. Unlike the others this returns a **bare array**, not a
-    /// `{ "Items": [...] }` envelope.
+    /// `GET /Items` — the user's actual movies, newest-added first, capped at
+    /// `limit`. Uses the generic item query (`Recursive`, `IncludeItemTypes`,
+    /// `SortBy=DateCreated`; docs/04 §4.3) rather than `/Items/Latest`: that
+    /// endpoint's own "latest" grouping is per-library and didn't reliably
+    /// honor `IncludeItemTypes` (returned zero results against a real
+    /// server that does have movies), while `/Items` is the documented,
+    /// reliable way to ask "all movies, recursively, sorted by date added".
     ///
     /// # Errors
     /// As for [`Client::user_views`].
@@ -242,12 +251,21 @@ impl Client {
         let response = self
             .request_with_query(
                 Method::GET,
-                "/Items/Latest",
-                &[("userId", user_id), ("limit", limit.as_str())],
+                "/Items",
+                &[
+                    ("userId", user_id),
+                    ("limit", limit.as_str()),
+                    ("recursive", "true"),
+                    ("includeItemTypes", "Movie"),
+                    ("sortBy", "DateCreated"),
+                    ("sortOrder", "Descending"),
+                    ("fields", "Overview,Genres,OfficialRating,RemoteTrailers"),
+                ],
             )
             .send()
             .await?;
-        read_json(response).await
+        let result: QueryResult = read_json(response).await?;
+        Ok(result.items)
     }
 
     /// `GET /Items/{item_id}/Images/{type}` — the encoded image bytes for an
@@ -282,6 +300,29 @@ impl Client {
             return Err(status_to_error(status));
         }
         Ok(response.bytes().await?.to_vec())
+    }
+
+    /// Build a **direct-play/stream** URL for `item_id` — handed directly to
+    /// a media player (e.g. mpv) as its source, not fetched by this client
+    /// itself. Uses `api_key` as a query parameter rather than the
+    /// `Authorization` header this client sends on its own requests, since
+    /// most media players can't easily attach custom HTTP headers to a
+    /// plain source URL.
+    ///
+    /// Minimal MVP (features/0005): no `PlaybackInfo` negotiation, no
+    /// `MediaSourceInfo` selection — always requests `static=true` (direct
+    /// stream/remux, no transcode). See docs/05 §5.5 for the real
+    /// negotiation this will eventually need. Returns a URL with no token if
+    /// unauthenticated — callers should not reach this state in practice.
+    #[must_use]
+    pub fn direct_stream_url(&self, item_id: &str) -> String {
+        let path = format!("/Videos/{item_id}/stream");
+        let mut url = endpoint_url(&self.base, &path);
+        let token = self.auth.token().map_or("", AccessToken::expose_secret);
+        url.query_pairs_mut()
+            .append_pair("static", "true")
+            .append_pair("api_key", token);
+        url.into()
     }
 
     /// `GET /Users/{user_id}/Images/Primary` — the user's avatar bytes, scaled
@@ -377,4 +418,34 @@ pub async fn connect(input: &str, auth: AuthContext) -> Result<(Client, PublicSy
         }
     }
     Err(last_error.unwrap_or_else(|| Error::InvalidUrl(input.to_owned())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn client_with_token(token: Option<&str>) -> Client {
+        let mut auth = AuthContext::new("JellyRS", "test-device", "device-id".to_owned(), "0.0.0");
+        if let Some(token) = token {
+            auth.set_token(Some(AccessToken::new(token)));
+        }
+        Client::new("https://example.test", auth).expect("valid base URL")
+    }
+
+    #[test]
+    fn direct_stream_url_requests_static_direct_play_with_the_token() {
+        let client = client_with_token(Some("secret-token"));
+        let url = client.direct_stream_url("item-123");
+        assert!(url.starts_with("https://example.test/Videos/item-123/stream?"));
+        assert!(url.contains("static=true"));
+        assert!(url.contains("api_key=secret-token"));
+    }
+
+    #[test]
+    fn direct_stream_url_omits_no_token_rather_than_panicking() {
+        let client = client_with_token(None);
+        let url = client.direct_stream_url("item-123");
+        assert!(url.contains("api_key="));
+        assert!(!url.contains("secret-token"));
+    }
 }
