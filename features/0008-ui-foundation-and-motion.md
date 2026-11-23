@@ -519,6 +519,7 @@ All eight questions were put to the owner one by one. Where the answer differs f
 - **Whether the glass shader draws in a headless test renderer** — presumed not if that renderer is not OpenGL. 0007 decides the renderer.
 - **The cost of many glass panels in one frame** is unmeasured; today's screens have three.
 - **Line counts in §4** for parts of files are approximate; the estimate of new code is a guess.
+- **Fonts:** see the "Not verified" paragraph at the end of Appendix C; in particular, the egui 0.37 upgrade has not been tried.
 - **Not looked at:** `player/`, `trailer.rs`, `images.rs` beyond their public functions — they are outside this feature.
 
 ---
@@ -557,15 +558,62 @@ Short, and about what exists. Research and sourcing stay in the skill's referenc
 
 ## Appendix C — Font shortlist
 
-**Status: research in progress (2026-11-23).** You asked for the font to be researched rather than assumed ("I want a good font, Inter could be it but research"). A research pass is checking what egui's text renderer can actually do (variable fonts, hinting, tabular numerals), and comparing Inter against the strongest openly licensed alternatives. Its results replace this note. Whatever it finds, the choice is made by looking: step 2 puts the shortlist side by side in the gallery's Type section.
+You asked for the font to be researched rather than assumed ("I want a good font, Inter could be it but research"). Researched 2026-11-23. The short version: **Inter is still the best candidate, but the research found that our current egui version draws every modern font without kerning** — so no font can be judged fairly until that is fixed.
+
+### C.1 What the text renderer can and cannot do (egui / epaint 0.34.3)
+
+Checked in the source on this machine; the first two rows I re-checked myself.
+
+| | Finding | Consequence |
+| --- | --- | --- |
+| **Kerning** | epaint 0.34.3 reads only the old `kern` table (`pair_kerning_pixels` in `epaint-0.34.3/src/text/font.rs`). It has no code for `GPOS`, where modern fonts keep their kerning. | The bundled Inter files have `GPOS` and no `kern` table, so **Inter is currently drawn with no kerning at all**. The same is expected of every modern candidate below (not checked file by file). Pairs like "To", "AV", "Ty" will look loose, most visibly in a 40 px title. |
+| **The fix exists upstream** | epaint **0.37.0** (already in the local cargo registry) shapes text with `harfrust`, which applies `GPOS` kerning. We are on 0.34.3. | Upgrading egui fixes kerning for any font. It is a separate piece of work: three minor versions, API changes, the pinned `glow` / `egui_glow` versions, and the harness's `egui_kittest` must match. |
+| **OpenType features** | None in 0.34.3, and 0.37.0 still offers no way to switch features on. | No tabular numerals, no stylistic sets. In a font whose digits are proportional by default, numbers change width as they change — a ticking `1:11:41` jitters. Ways round it: a font with tabular digits by default, or a build of Inter with tabular digits made the default (the licence allows it, and Inter has no reserved name). |
+| **Variable fonts** | Supported: a weight can be chosen per font or per run of text. The glyph cache key appears to leave out the weight, so two weights of one variable file at the same size may collide (read from the source, **not run**). | Bundle static per-weight files, or register the variable file once per weight under separate names. |
+| **Hinting / antialiasing** | Hinting is on by default (vertical only for fonts without their own instructions). Antialiasing is greyscale, not sub-pixel. egui draws white-on-dark text slightly heavier. | Small text is acceptable but not ClearType-sharp; weights read a touch bolder on dark art than in a design tool. |
+| **Tracking** | Letter-spacing can be set per run of text. | Apple-style tracking (slightly tight on titles, slightly open on tiny text) is possible. |
+| **Optical sizes** | Nothing automatic. | A "Display" cut for large titles is a separate font we load and choose by size. |
+| **System fonts** | A font can be loaded from bytes read at runtime, and Microsoft permits installed apps to draw with installed fonts (no bundling; Windows only). | Segoe UI can be offered as a "native Windows" comparison without shipping it. The file is read off the UI thread (ADR-0006). |
+
+### C.2 The candidates
+
+All are under the SIL Open Font License and may be bundled with their licence text, except Segoe.
+
+| Font | Closeness to Apple's SF Pro | Notes |
+| --- | --- | --- |
+| **Inter 4.x**, with **Inter Display** for large sizes | The closest open match (88% on one third-party similarity ranking) | Tall x-height, made for screens, has a real Display cut like SF's Text / Display split, no reserved name. Digits are proportional by default. About 320 KB per weight as bundled. |
+| **Geist** (Vercel) | Next closest (84%); its makers name SF Pro and Inter as influences | Tighter and more technical; about 126 KB per weight; no Display cut. |
+| **IBM Plex Sans** | Less Apple, more character (my judgement) | Designed for UI, carries its own hinting instructions, so it should be the crispest at small sizes. Reserved name "Plex". |
+| **Figtree** | Friendlier and rounder than SF (my judgement) | Small files, about 57 KB per weight. |
+| **Segoe UI** (Windows system font, loaded at runtime) | Reads as Windows, not Apple (my judgement) | Properly hinted. Classic Segoe UI is the only face checked that has both an old-style `kern` table and tabular digits by default — the only one that draws *correctly* on egui 0.34.3 today. No Medium weight. |
+| Looked at, not shortlisted | | Hanken Grotesk, Instrument Sans, Mona Sans, Public Sans, Onest, Albert Sans, Manrope, DM Sans — further from SF Pro or less complete; Public Sans is Latin-only and unmaintained. |
+
+### C.3 Recommendation
+
+1. **Keep Inter as the front-runner, and add Inter Display** for titles of about 20 px and up. Nothing found is closer to the Apple look, and the weaknesses found are in how egui draws it, not in the font.
+2. **Upgrade egui to 0.37 before judging any font** — ideally before step 1, so the gallery, the components and the harness are written once against the new version. Without it every candidate except classic Segoe UI is drawn unkerned. *This recommendation is new; it came out of the research, is not yet in the migration table, and needs your yes.*
+3. **Compare four side by side** in the gallery's Type section (step 2): Inter with Inter Display · Geist · IBM Plex Sans · Segoe UI as the native-Windows control. You pick by looking.
+4. **Bundle Regular, Medium, Semibold and Bold.** Today only Regular, SemiBold and Bold are in the repo; Medium is missing and Apple's hierarchy leans on it. Add Display Semibold and Bold if Inter wins.
+5. **Digits:** if Inter wins, ship a build with tabular digits as the default, so times and durations do not jitter.
+
+**What the Type section shows for each font**, at 100% scale, over dark and bright art:
+
+- a 40 px title with kerning-sensitive pairs ("To", "AV", "Ty", "LT");
+- a 13.5 px bold card title, and an 11.5 px secondary line at 60% white;
+- `2h 14m · 2024` and a ticking `1:11:41`, to show digit jitter;
+- 14–16 px button labels on glass;
+- tracking on and off (about −0.02 em on titles, 0 to +0.01 em below 12 px — a starting point, tuned by eye).
+
+**Not verified:** whether the candidates other than Inter also lack a `kern` table (expected; no font files were downloaded); the variable-font cache collision (read, not run); Inter 4.1's static file sizes; Manrope's licence; whether egui 0.37 changes anything else that affects us — the upgrade has not been tried. The similarity percentages are one website's own metric, not a standard.
 
 ## Decision log
 
 - 2026-11-23 — Owner, mid-session: the current poster → zoom-into-detail is the right direction for animation and looks. Consequence: the zoom's spring is kept unchanged as the `expand` preset instead of being replaced by an Apple preset; §4 treats the visible result of 0006 as fixed and only moves the code.
 - 2026-11-23 — Owner answered the eight questions (§6). Against my recommendation on two: Windows "animations off" maps to **Off**, not Reduced; and the unused multi-account code is **kept**, with an account switcher added as step 8. Deferred to the gallery by the owner: the card zoom spring (A/B switch) and the font (research first — Appendix C).
+- 2026-11-23 — Font research (Appendix C): egui / epaint 0.34.3 applies no `GPOS` kerning and no OpenType features, so the bundled Inter is drawn unkerned; epaint 0.37.0 shapes with `harfrust` and fixes kerning. Recommendation added: upgrade egui before judging fonts, ideally before step 1. Not in the migration table yet — it needs the owner's yes.
 - 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
 ## Resume here 👈
 
-The owner has answered every question (§6); nothing is built. **Next: get the owner's go-ahead, mark ADR-0008 and ADR-0009 Accepted, do step 0 (docs only), then step 1.** Before step 1, read the 0007 harness feature file and its notes in the shared notes folder — the specimen registry (§1.5) and the motion clock (§3.4) are the two places the designs must agree, and which renderer the headless screenshots use decides whether they need the flat material. Three choices stay open for the owner to make by looking, and each has a gallery control built for it: the card zoom spring, the Play button look, and the font.
+The owner has answered every question (§6); nothing is built. **Next: get the owner's go-ahead, mark ADR-0008 and ADR-0009 Accepted, do step 0 (docs only), then step 1.** Before step 1, read the 0007 harness feature file and its notes in the shared notes folder — the specimen registry (§1.5) and the motion clock (§3.4) are the two places the designs must agree, and which renderer the headless screenshots use decides whether they need the flat material. **One new question for the owner came out of the font research: upgrade egui 0.34.3 → 0.37 first (Appendix C.3, point 2)?** If yes, it becomes its own step before step 1, and the 0007 harness must target the same version. Three choices stay open for the owner to make by looking, and each has a gallery control built for it: the card zoom spring, the Play button look, and the font.
