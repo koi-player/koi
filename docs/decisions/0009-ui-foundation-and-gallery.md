@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-11-23
-- **Deciders:** Project owner (pending), via the AI agent that wrote [features/0008](../../features/0008-ui-foundation-and-motion.md)
+- **Deciders:** Project owner (answered the open questions on 2026-11-23; go-ahead pending), via the AI agent that wrote [features/0008](../../features/0008-ui-foundation-and-motion.md)
 - **Related:** [features/0008 §1, §2, §4, §5](../../features/0008-ui-foundation-and-motion.md) (the gallery, the component set, the delete list, the migration), [ADR-0008](0008-motion-system.md) (motion), [ADR-0005](0005-liquid-glass-unsafe-scope.md) (scoped `unsafe` for the glass material), [ADR-0006](0006-ui-thread-never-waits.md), [02 Architecture](../02-ARCHITECTURE.md), [11 Code Organization](../11-CODE-ORGANIZATION.md), [15 Design System](../15-DESIGN-SYSTEM.md), feature 0007 (agent test harness)
 
 ## Context

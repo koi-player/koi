@@ -1,6 +1,6 @@
 # Feature 0008 — UI foundation: dev gallery, shared components, motion system
 
-- **Status:** **Proposed — awaiting owner approval.** Documents only; no code has been changed.
+- **Status:** **Proposed — the owner answered all eight questions on 2026-11-23 ([§6](#6-decisions-answered-by-the-owner-2026-11-23)); awaiting the go-ahead to start step 0.** Documents only; no code has been changed.
 - **Milestone:** M1 (foundational UI work, same as 0003/0006)
 - **Owner / last worked by:** AI agent on 2026-11-23
 - **Related docs:** draft [ADR-0008](../docs/decisions/0008-motion-system.md) (motion), draft [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md) (components + gallery), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0006](0006-ui-reset-and-card-grid.md) (the current UI), feature 0007 (agent test harness — another session), [docs/15](../docs/15-DESIGN-SYSTEM.md) (to be rewritten; outline in Appendix B)
@@ -15,9 +15,9 @@
 2. **About 16 shared components** (button, icon button, text field, card, dialog, menu, dropdown, …) and a short list of rules that stop screens from growing their own one-off widgets again.
 3. **A motion system** with eight named presets. Four are Apple's documented SwiftUI springs with their real parameters; the card zoom keeps exactly the feel it has today. One switch — full / reduced / off — sits in the core and every animation goes through it. It follows the Windows animation setting by default.
 4. **A delete list.** The look stays (poster grid, zoom to detail, Liquid Glass). `library.rs` (1,404 lines) is dissolved into components and two small screens; `motion.rs`, the `design/` folder (76 files) and the stale design documents go.
-5. **Nine small steps**, each checkable with the 0007 harness, each naming what it deletes.
+5. **Ten small steps**, each checkable with the 0007 harness, each naming what it deletes.
 
-**What I need from you:** answers to the eight questions in [§6](#6-open-questions-for-the-owner). Each has a recommendation; "go with your recommendations" is a valid answer.
+**Your answers** to the eight questions are recorded in [§6](#6-decisions-answered-by-the-owner-2026-11-23), and the sections they affect have been updated. Three of them changed the proposal: Windows "animations off" now means fully **Off**; the card zoom gets a live switch between today's spring and Apple's `.snappy` so you can pick; and the multi-account code stays, with an account switcher added as its own step. The font is not settled — see [Appendix C](#appendix-c--font-shortlist).
 
 Nothing below has been built or run. Everything I could not verify is listed in [§7](#7-what-is-not-verified).
 
@@ -104,6 +104,8 @@ The top two rows stay pinned while the page scrolls. The left list jumps to a se
 - **Scrub** holds the animation at an exact time. Tests use the same control to take a screenshot at, say, 0.20 s.
 - The line under it shows what the preset turns into under Reduced and Off.
 
+**Card zoom A/B.** Above the Transitions specimens sits one switch: `Card zoom [ Today's │ Apple .snappy ]`. It applies to the whole app, so you can flip it, press F2 and open real cards with either spring. It exists because you asked to test both before choosing (§6, answer 3); it is removed once you have picked.
+
 Below the presets, **Transitions** shows the compound motions with real components: card → detail → fullscreen (the current interaction, with fixture posters), glass appearing, a menu opening from its button, a dialog, press and release, a dragged slider being let go.
 
 **Patterns** holds whole arrangements (the detail card with its buttons, a dialog with two actions) so spacing between components can be judged. **Stress** draws 100 of a component at once with the F3 profiler's cost readout, to keep each inside the 4 ms frame budget.
@@ -148,7 +150,7 @@ crates/app/src/
   ui.rs                    the foundation (becomes the `ui` crate at M2, docs/02)
   ui/
     tokens.rs              colours, type scale, spacing, radii, control sizes
-    fonts.rs               loads Inter + the Lucide icon font
+    fonts.rs               loads the UI font (see Appendix C) + the Lucide icon font
     motion.rs + motion/    spring.rs (math) · preset.rs · policy.rs · clock.rs · driver.rs
     material.rs + material/glass.rs      the Liquid Glass shader (moved from widgets/glass.rs)
     shapes.rs              continuous corners (moved from widgets/shapes.rs)
@@ -277,7 +279,7 @@ Eight named presets. A component names a preset; it never writes numbers.
 | `snappy` | spring | duration 0.5, bounce 0.15 | **Apple**: `.snappy` | Small state changes that should feel alive: toggle, segmented pill, menu / dropdown opening |
 | `smooth` | spring | duration 0.5, bounce 0 | **Apple**: `.smooth` (also UIKit's spring default) | The default when unsure: dialog in and out, layout shifts, anything larger that should not bounce |
 | `bouncy` | spring | duration 0.5, bounce 0.3 | **Apple**: `.bouncy` | Glass materialising and morphing only. Used sparingly, per Apple's own caution about bounce |
-| `expand` | spring | duration 0.42, bounce 0.10 | **Ours — exactly today's card zoom** (`omega = 2π/0.42`, `zeta = 0.9` in `library.rs`), which you said is the right direction. Sits between Apple's smooth and snappy | Card → detail, detail → fullscreen, and any future "this thing becomes that thing" |
+| `expand` | spring | duration 0.42, bounce 0.10 | **Ours — exactly today's card zoom** (`omega = 2π/0.42`, `zeta = 0.9` in `library.rs`), which you said is the right direction. Sits between Apple's smooth and snappy. **Provisional:** you will compare it against Apple's `.snappy` with the gallery's A/B switch and decide (§6, answer 3); if `.snappy` wins, this preset is removed and the zoom uses `snappy` | Card → detail, detail → fullscreen, and any future "this thing becomes that thing" |
 | `fade` | ease | 0.30 s, ease-in-out (0.42, 0, 0.58, 1) | Curve: **Apple** `UnitCurve.easeInOut`. Duration: **ours**, today's art cross-fade (SwiftUI's default would be 0.35 s) | Content cross-fades; what large movements become under Reduced |
 | `fade_quick` | ease | 0.15 s, same curve | **Ours** | Small reveals; what small movements become under Reduced |
 
@@ -383,11 +385,12 @@ The same Hero code produces all three.
 **Where the default comes from.** I confirm your suggestion — follow the Windows setting, with an in-app override:
 
 - **The setting:** `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, …)` (0x1042), which Microsoft documents as whether "the user wants to disable animations in UI elements". It is what Chromium and Firefox read to answer `prefers-reduced-motion` on Windows, and it is the *Settings → Accessibility → Visual effects → Animation effects* switch. (That last mapping is inferred from MDN plus the two browsers' source; no single Microsoft page states it.) On this machine it currently reads "on".
-- **Mapping:** Windows animations on → **Full**. Windows animations off → **Reduced**, not Off — the same meaning browsers give it, and Apple's. **Off is never chosen automatically**; it is for tests and for someone who explicitly wants none. *(Question 2.)*
+- **Mapping (your decision, §6 answer 2):** Windows animations on → **Full**. Windows animations off → **Off** — no animation at all. I had recommended Reduced here, which is what browsers do with the same setting; you chose Off. **Reduced is therefore only ever chosen explicitly** (the in-app setting, the config file, the environment variable). It is still built and still shown for every component in the gallery.
+- **Consequence for tests:** a test must never inherit the machine's setting. The harness always sets the policy itself.
 - **Reading it without breaking ADR-0006:** once in `main` before the first frame (allowed: nobody is waiting on a frame yet), then again from a background task whenever the window regains focus — you have to leave the app to change a Windows setting. The result arrives as an atomic the UI thread polls. The call measured at about 4 µs here; if it fails, assume animations are on, as Chromium does. winit does not pass on the change message for this setting (checked in winit 0.30.13), hence re-reading on focus rather than listening.
 - **Dependency:** one more feature of a crate we already have (`windows-sys`: `Win32_UI_WindowsAndMessaging`). No new crate. Other platforms return "on" until M4 gives them their own reader.
 - **Override, highest wins:** a test or the gallery setting it directly → `JELLYRS_MOTION=full|reduced|off` → `motion = "system" | "full" | "reduced" | "off"` in the config file (default `"system"`) → Windows.
-- **In-app control:** the gallery's top bar from step 1; a user-facing one arrives with the first settings surface (step 7, question 7).
+- **In-app control:** the gallery's top bar from step 1; the user-facing one is the first row of the small settings dialog built in step 7 (§6, answer 7).
 
 **egui's own animations** (scroll easing, its built-in fades) only obey `style.animation_time`. The policy sets it to 0 under Off. Our components do not use egui's animation calls at all (rule 3), because the ones with an explicit duration ignore that setting.
 
@@ -432,9 +435,9 @@ The same Hero code produces all three.
 | ↳ `connect_view`, `connecting_view`, `player_view`, `show_logout_confirm` | ~150 | Rebuild | Plain egui today; become screens built from components |
 | ↳ `install_icon_font`, `Visuals::dark()` placeholder styling | ~25 | Rebuild | Becomes `ui::fonts` + tokens |
 | `session.rs`, `media.rs` | 89 + 280 | Keep | Screen state and the view-model; the blanket `dead_code` allow in `media.rs` is narrowed |
-| Multi-account leftovers: `Config::set_active`, `ImageSource::User`, `ImageKey::user`, `ConnectedView.account` | ~25 | **Delete** *(question 5)* | No caller since the account menu was dropped; trivial to restore from git |
+| Multi-account leftovers: `Config::set_active`, `ImageSource::User`, `ImageKey::user`, `ConnectedView.account` | ~25 | **Keep** (your decision, §6 answer 5) | You want an account switcher; step 8 gives these their caller again, and the `dead_code` allowances on them come off then |
 | `player*`, `trailer.rs`, `images.rs`, `persist.rs`, `tasks.rs`, `ui_thread.rs`, `secrets.rs`, `config.rs` | — | **Keep as is** | Not part of the UI foundation |
-| `assets/fonts/Inter-*.ttf` | — | Keep, start loading | Bundled but not loaded since `theme.rs` was deleted *(question 6)* |
+| `assets/fonts/Inter-*.ttf` | — | **Undecided** — keep until the font is chosen | Bundled but not loaded since `theme.rs` was deleted. You want the font researched and compared before committing (§6 answer 6, Appendix C) |
 | `assets/fonts/JetBrainsMono-Medium.ttf` | — | Delete | No role left; egui's built-in monospace covers dev readouts |
 | `assets/fonts/README.md` | — | Rebuild | Says the fonts are loaded by `theme.rs`, which no longer exists |
 
@@ -444,14 +447,14 @@ Roughly: about 1,900 lines of UI code are deleted or dissolved, about 1,200 are 
 
 | Piece | Verdict | Reason |
 | --- | --- | --- |
-| `design/` (76 files: the "jelly" HTML/CSS kit, tokens, UI kits, a JS bundle) | **Delete** *(question 4)* | Describes the look you dropped; AGENTS.md and README still call it the "source of truth" |
+| `design/` (76 files: the "jelly" HTML/CSS kit, tokens, UI kits, a JS bundle) | **Delete** (your decision, §6 answer 4) | Describes the look you dropped; AGENTS.md and README still call it the "source of truth" |
 | `docs/15-DESIGN-SYSTEM.md` | **Rebuild** | Describes a shell, tab bar, theme and files that were deleted; outline in Appendix B |
 | `.claude/skills/liquid-glass-ui/SKILL.md` | **Rebuild** | Its trigger and "what exists" section name `shell.rs`, `home.rs`, `theme.rs`, `widgets/button.rs` — all gone |
 | ↳ `references/liquid-glass-material.md` | Keep, update one section | Shader maths and sourcing still true; the interaction section points at presets |
 | ↳ `references/typography.md`, `iconography.md`, `spacing-layout.md`, `color-materials.md` | Keep, edit | Research still valid; remove pointers to deleted files |
 | ↳ `references/navigation-chrome.md` | Keep, with a header | Research for chrome that does not exist yet; mark it "nothing here is built" |
 | ↳ new `references/motion.md` | **Add** | The Apple motion research from §3 with its sources, so it is not lost |
-| `features/0002-design-system.md`, `features/0004-apple-native-shell.md` | **Move to `features/archive/`** *(question 4)* | Dropped features; they mislead anyone listing `features/` |
+| `features/0002-design-system.md`, `features/0004-apple-native-shell.md` | **Move to `features/archive/`** (your decision, §6 answer 4) | Dropped features; they mislead anyone listing `features/` |
 | `features/0003-liquid-glass-material.md` | Keep, close out | Says "wired into the live shell's topbar" — untrue; mark Done, material folded into this feature |
 | `features/0006-ui-reset-and-card-grid.md` | Keep, close at step 5 | Its UI is the starting point; open player bugs move to 0005 |
 | `AGENTS.md` §1 ("Styling → docs/15 + `design/`"), §4, §7 | Rebuild | Stale pointers; add the gallery rule |
@@ -467,35 +470,43 @@ Each step is one small change set that leaves `fmt` / `clippy -D warnings` / `te
 | # | Step | Builds | Deletes | Check |
 | --- | --- | --- | --- | --- |
 | **0** | **Paper cleanup** (docs only, as soon as this is approved) | ADR-0008/0009 accepted; docs/15 rewritten from Appendix B; skill updated; `references/motion.md` | `design/`; 0002 and 0004 to `features/archive/`; stale lines in AGENTS.md / README | A search finds no pointer to `design/`, `shell.rs`, `home.rs`, `theme.rs` outside the archive and history |
-| **1** | **Gallery + motion core + first components.** No real screen is redesigned | `ui/motion` (springs, presets, policy, clock) with unit tests; the Windows setting reader and `motion` config; `dev_gallery` with its top bar, the Motion section, the Material section; `Surface`, `Button`, `IconButton`; glass moved and hardened; registry test | `ease_jelly`, `ease_out`, the house `spring`, `DUR_BASE`, `DUR_SLOW` and their tests. The old `spring_with` / `smooth_approach` become thin wrappers over the new driver, so the existing screens already obey the policy | Unit tests: formula values, same result at 30 / 60 / 144 Hz, retarget keeps position and velocity, settle time, policy table. Screenshots: each Button / IconButton state under Off; `expand` at four fixed times under Full. Scenario: the card zoom looks unchanged at Full, cross-fades at Reduced, jumps at Off |
-| **2** | **Tokens, fonts, form components → login** | `ui/tokens`, `ui/fonts` (Inter); `TextField`, `Spinner`, `Notice`; `screens/connect.rs` | `connect_view`, `connecting_view`, the placeholder dark visuals, `install_icon_font`, JetBrains Mono | Headless: type into the three fields by label, press Connect, see the error Notice; tab order; screenshots of the screen and each new state |
+| **1** | **Gallery + motion core + first components.** No real screen is redesigned | `ui/motion` (springs, presets, policy, clock) with unit tests; the Windows setting reader and `motion` config; `dev_gallery` with its top bar, the Motion section, the Material section; `Surface`, `Button` (including the `Prominent` variant, for comparison — §6 answer 8), `IconButton`; glass moved and hardened; registry test; the card-zoom A/B switch (§6 answer 3) | `ease_jelly`, `ease_out`, the house `spring`, `DUR_BASE`, `DUR_SLOW` and their tests. The old `spring_with` / `smooth_approach` become thin wrappers over the new driver, so the existing screens already obey the policy | Unit tests: formula values, same result at 30 / 60 / 144 Hz, retarget keeps position and velocity, settle time, policy table. Screenshots: each Button / IconButton state under Off; `expand` at four fixed times under Full. Scenario: the card zoom looks unchanged at Full, cross-fades at Reduced, jumps at Off |
+| **2** | **Tokens, fonts, form components → login** | `ui/tokens`, `ui/fonts`; the gallery's Type section with the font shortlist side by side (Appendix C) — Inter is loaded as the default until you pick; `TextField`, `Spinner`, `Notice`; `screens/connect.rs` | `connect_view`, `connecting_view`, the placeholder dark visuals, `install_icon_font`, JetBrains Mono | Headless: type into the three fields by label, press Connect, see the error Notice; tab order; screenshots of the screen and each new state |
 | **3** | **Dialog → log-out confirmation** | `Scrim::dim`, `Dialog` | The raw-egui body of `show_logout_confirm` | Open, confirm, cancel, Esc, click outside; Reduced shows a fade, not a scale |
 | **4** | **Card → the grid** | `MediaCard`; `screens/library.rs`; a real loading and empty state | `draw_grid`; the demo-items fallback in the app; `dev_art` renamed | Grid screenshot with fixture data at three window widths; hover state; resize keeps cards aligned; Stress: 100 cards inside budget |
 | **5** | **Hero → the detail view.** The big one | `Hero`, `Scrim::fade`, `Badge`; `screens/detail.rs` | The rest of `library.rs` (file gone); `motion.rs` (file gone); `widgets.rs` and `widgets/`; `dev_glass_panel.rs`; the glass readback and `scrim_style`; then the clippy ban on egui's `animate_*` switches on | Scenario: open → close; open → reverse mid-flight (no jump); open → Play → fullscreen → close (the 0006 regression list: no restart, no wrong cover, resize while open). Sampled positions of the zoom match today's curve. Reduced and Off variants |
 | **6** | **Player chrome** | Close button and title bar from `IconButton` + `Surface`; `screens/player.rs` | `player_view`'s raw egui | Scenario: play, pause, close; screenshot of the bar over video |
-| **7** | **Menu, Dropdown, SegmentedControl, Toggle, Slider** — and their first real use | The five components; an account menu replacing the plain "Log out" button; a small settings dialog with the Motion choice *(question 7)* | The plain "Log out" button; the multi-account leftovers | Menu: open, arrow keys, Enter, Esc, click outside, reverse mid-open. Changing Motion in settings changes the next animation and survives a restart |
-| **8** | **Sweep** | Source-scan guard on for all of `screens/`; Definition of Done line; docs/15 brought to final | Every remaining `#[allow(dead_code)]` except the generated icon file and a narrowed one in `media.rs`; 0003 and 0006 closed | The guards themselves: a deliberately bad screen file fails the scan; a component without a gallery entry fails the registry test |
+| **7** | **Menu, Dropdown, SegmentedControl, Toggle, Slider** — and their first real use | The five components; an account menu (Settings, Log out) replacing the plain "Log out" button; a small settings dialog with Motion as its first row (§6 answer 7) | The plain "Log out" button | Menu: open, arrow keys, Enter, Esc, click outside, reverse mid-open. Changing Motion in settings changes the next animation and survives a restart |
+| **8** | **Account switcher** (§6 answer 5) | The account menu lists the saved accounts with their avatars, switches between them, and has "Add account…" (which reuses the login screen with a Cancel). May move to its own feature file if it grows | The `dead_code` allowances on `Config::set_active`, `ImageSource::User`, `ImageKey::user`, `ConnectedView.account` — they have callers again | Scenario with two fixture accounts: switch, add, cancel adding, log out of one and land on the other; the active account survives a restart |
+| **9** | **Sweep** | Source-scan guard on for all of `screens/`; Definition of Done line; docs/15 brought to final | Every remaining `#[allow(dead_code)]` except the generated icon file and a narrowed one in `media.rs`; 0003 and 0006 closed | The guards themselves: a deliberately bad screen file fails the scan; a component without a gallery entry fails the registry test |
 
-Steps 1–3 can each land in a session. Step 5 is the only large one, and by then every part it uses is already in the gallery and tested. Steps 6 and 7 can swap. The Home rebuild (hero, resume, next up) and navigation chrome come **after** this feature, built from these components — they are not part of it.
-
----
-
-## 6. Open questions for the owner
-
-| # | Question | My recommendation |
-| --- | --- | --- |
-| 1 | **Is the reading right?** Keep the look (poster grid, zoom into detail, the glass), rebuild the structure on shared components, delete the rest as listed in §4. | Yes. Your mid-session note already confirms the zoom; this asks for the delete list as a whole. |
-| 2 | **When Windows has animations switched off, do we go Reduced or fully Off?** | **Reduced** (short cross-fades instead of movement). It is what browsers and Apple mean by that setting. Off stays available as an explicit choice. |
-| 3 | **Keep the card zoom's exact feel as its own preset (`expand`: 0.42 s, bounce 0.10), or move it onto Apple's `.snappy` (0.5 s, bounce 0.15)?** | **Keep today's.** You said it is right. The gallery will show both side by side, and switching later is a one-line change. |
-| 4 | **Delete `design/` outright (including the two old logo SVGs), and move dropped features 0002 / 0004 to `features/archive/`?** | **Yes to both.** Git keeps everything. Say so if you still want that logo mark and I will keep the two SVGs under `crates/app/assets/brand/`. |
-| 5 | **Delete the unused multi-account leftovers** (about 25 lines), or keep them for an account switcher? | **Delete.** The accounts list itself stays (login uses it). Bring the switcher back later as a real feature. |
-| 6 | **Load the bundled Inter font in step 2?** The UI currently uses egui's default font because the theme that loaded Inter was deleted. | **Yes.** It is already in the repo and was the researched stand-in for Apple's system font. A full colour and type design pass is still separate. |
-| 7 | **Where does the user-facing Motion setting live?** There is no settings screen. | A **small settings dialog in step 7**, opened from the new account menu, with Motion as its first row. Until then: the gallery, the config file, or `JELLYRS_MOTION`. |
-| 8 | **Primary button look:** keep Play as glass (today), or make it a solid white "prominent" button as on Apple TV? | **Keep glass for now.** I build the `Prominent` variant in the gallery so you can judge both over real posters, then you pick. |
-
-**Not blocking — decided by looking, once the gallery exists:** whether glass appearing should keep `.bouncy` or calm down to `.snappy`; the hover preset's speed; the press depth (0.94); the Reduced fade lengths (0.30 s / 0.15 s).
+Steps 1–3 can each land in a session. Step 5 is the only large one, and by then every part it uses is already in the gallery and tested. Steps 6 and 7 can swap; step 8 needs step 7's Menu. The Home rebuild (hero, resume, next up) and navigation chrome come **after** this feature, built from these components — they are not part of it.
 
 ---
+
+## 6. Decisions (answered by the owner, 2026-11-23)
+
+All eight questions were put to the owner one by one. Where the answer differs from my recommendation, both are shown.
+
+| # | Question | Your answer | What it changes |
+| --- | --- | --- | --- |
+| 1 | Is the reading right — keep the look, rebuild the structure on shared components, delete the rest as listed in §4? | **Yes.** You first excepted `motion.rs`; after I explained that the file is *replaced* by a larger `ui/motion/` module that keeps the springs and the zoom's feel, you chose **Replace it**. | Nothing. §4 stands, apart from answers 4–6 below. |
+| 2 | When Windows has animations switched off: Reduced or fully Off? | **Fully Off.** (I recommended Reduced.) | §3.5: Windows off → Off. Reduced is only ever an explicit choice. Tests always set the policy themselves. |
+| 3 | Keep the card zoom's own preset, or move it onto Apple's `.snappy`? | **"Test both and I will tell."** | Step 1 adds an A/B switch in the gallery that applies to the real card zoom. `expand` is provisional until you pick. |
+| 4 | Delete `design/` and archive dropped features 0002 / 0004? | **Yes — delete and archive**, logos included. | Step 0 as written. |
+| 5 | Delete the unused multi-account leftovers? | **Keep them for a switcher.** (I recommended deleting.) | §4.1: kept. New step 8 builds the account switcher that uses them. |
+| 6 | Load the bundled Inter font? | **"I want a good font, Inter could be it but research."** | The font is open. Research and shortlist in Appendix C; step 2 puts the shortlist side by side in the gallery for you to choose. Inter is the default until then. |
+| 7 | Where does the user-facing Motion setting live? | **A small settings dialog in step 7.** | As proposed. |
+| 8 | Primary button: glass or solid white? | **Keep glass, and build the solid variant in the gallery to compare.** | Step 1 includes the `Prominent` variant. |
+
+**Still yours to decide, by looking — none of these blocks the build:**
+
+| Decision | Where you make it |
+| --- | --- |
+| Card zoom: today's spring or Apple's `.snappy` | Gallery A/B switch, from step 1 |
+| Play button: glass or solid white | Gallery → Button, from step 1 |
+| The UI font | Gallery → Type, from step 2 (Appendix C) |
+| Glass appearing: keep `.bouncy` or calm it to `.snappy`; hover speed; press depth (0.94); the Reduced fade lengths | Gallery → Motion, from step 1 |
 
 ## 7. What is not verified
 
@@ -514,17 +525,20 @@ Steps 1–3 can each land in a session. Step 5 is the only large one, and by the
 
 ## Appendix A — Task checklist
 
-- [x] Proposal, draft ADRs, docs/15 outline, STATUS entry (this change)
-- [ ] Owner answers §6
+- [x] Proposal, draft ADRs, docs/15 outline, STATUS entry
+- [x] Owner answers §6 (2026-11-23)
+- [ ] Owner's go-ahead to start; ADR-0008 / ADR-0009 marked Accepted
 - [ ] Step 0 — paper cleanup
-- [ ] Step 1 — gallery, motion core, Surface / Button / IconButton
-- [ ] Step 2 — tokens, fonts, TextField / Spinner / Notice → login
+- [ ] Step 1 — gallery, motion core, Surface / Button / IconButton, card-zoom A/B switch
+- [ ] Step 2 — tokens, fonts and the font comparison, TextField / Spinner / Notice → login
 - [ ] Step 3 — Scrim / Dialog → log-out confirmation
 - [ ] Step 4 — MediaCard → grid
 - [ ] Step 5 — Hero / Badge → detail; `library.rs`, `motion.rs`, `widgets/` gone
 - [ ] Step 6 — player chrome
 - [ ] Step 7 — Menu / Dropdown / SegmentedControl / Toggle / Slider; account menu; settings dialog
-- [ ] Step 8 — sweep and guards
+- [ ] Step 8 — account switcher
+- [ ] Step 9 — sweep and guards
+- [ ] Owner picks: card zoom spring, Play button look, UI font
 
 ## Appendix B — Outline of the rewritten `docs/15-DESIGN-SYSTEM.md`
 
@@ -541,12 +555,17 @@ Short, and about what exists. Research and sourcing stay in the skill's referenc
 9. **Adding or changing a component** — the checklist an agent follows.
 10. **Sourced versus ours** — one table of every number that is Apple's and every number that is this project's, so nobody rounds a guess up to a citation.
 
+## Appendix C — Font shortlist
+
+**Status: research in progress (2026-11-23).** You asked for the font to be researched rather than assumed ("I want a good font, Inter could be it but research"). A research pass is checking what egui's text renderer can actually do (variable fonts, hinting, tabular numerals), and comparing Inter against the strongest openly licensed alternatives. Its results replace this note. Whatever it finds, the choice is made by looking: step 2 puts the shortlist side by side in the gallery's Type section.
+
 ## Decision log
 
 - 2026-11-23 — Owner, mid-session: the current poster → zoom-into-detail is the right direction for animation and looks. Consequence: the zoom's spring is kept unchanged as the `expand` preset instead of being replaced by an Apple preset; §4 treats the visible result of 0006 as fixed and only moves the code.
+- 2026-11-23 — Owner answered the eight questions (§6). Against my recommendation on two: Windows "animations off" maps to **Off**, not Reduced; and the unused multi-account code is **kept**, with an account switcher added as step 8. Deferred to the gallery by the owner: the card zoom spring (A/B switch) and the font (research first — Appendix C).
 - 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
 ## Resume here 👈
 
-Waiting on the owner's answers to §6. Nothing is built. On approval: do step 0 (docs only), then step 1. Before step 1, read the 0007 harness feature file and its notes in the shared notes folder — the specimen registry (§1.5) and the motion clock (§3.4) are the two places the designs must agree, and which renderer the headless screenshots use decides whether they need the flat material.
+The owner has answered every question (§6); nothing is built. **Next: get the owner's go-ahead, mark ADR-0008 and ADR-0009 Accepted, do step 0 (docs only), then step 1.** Before step 1, read the 0007 harness feature file and its notes in the shared notes folder — the specimen registry (§1.5) and the motion clock (§3.4) are the two places the designs must agree, and which renderer the headless screenshots use decides whether they need the flat material. Three choices stay open for the owner to make by looking, and each has a gallery control built for it: the card zoom spring, the Play button look, and the font.

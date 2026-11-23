@@ -4,11 +4,11 @@ At-a-glance state of all features. Update this whenever a feature's status chang
 
 _Last updated: 2026-11-23_
 
-## 📝 Proposed (awaiting owner approval)
+## 📝 Proposed (awaiting owner go-ahead)
 
 | # | Feature | Milestone | File | State |
 | --- | --- | --- | --- | --- |
-| 0008 | UI foundation: dev gallery, shared components, motion system | M1 (foundational) | [0008-ui-foundation-and-motion.md](0008-ui-foundation-and-motion.md) | **Proposed 2026-11-23 — documents only, nothing built.** A dev-only in-app gallery (F2) showing every component, state and animation; about 16 shared components with ground rules and guards; a motion system (closed-form springs, eight presets — four of them Apple's documented SwiftUI springs, the card zoom kept exactly as it is — and one full / reduced / off policy that follows the Windows animation setting); an inventory of what is kept, rebuilt and deleted; a nine-step migration, gallery first. Draft [ADR-0008](../docs/decisions/0008-motion-system.md) and [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md). **Blocked on the owner's answers to its §6 (eight questions, each with a recommendation).** |
+| 0008 | UI foundation: dev gallery, shared components, motion system | M1 (foundational) | [0008-ui-foundation-and-motion.md](0008-ui-foundation-and-motion.md) | **Proposed 2026-11-23 — documents only, nothing built.** A dev-only in-app gallery (F2) showing every component, state and animation; about 16 shared components with ground rules and guards; a motion system (closed-form springs, eight presets — four of them Apple's documented SwiftUI springs — and one full / reduced / off policy that follows the Windows animation setting); an inventory of what is kept, rebuilt and deleted; a ten-step migration, gallery first. Draft [ADR-0008](../docs/decisions/0008-motion-system.md) and [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md). **The owner answered all eight questions on 2026-11-23 (its §6)**: Windows "animations off" means fully Off; the multi-account code stays and an account switcher is step 8; card zoom spring, Play button look and the font are left for the owner to pick in the gallery. **Waiting on the owner's go-ahead to start step 0.** |
 
 ## 🔧 In progress
 

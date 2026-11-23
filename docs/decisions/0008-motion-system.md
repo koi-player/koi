@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-11-23
-- **Deciders:** Project owner (pending), via the AI agent that wrote [features/0008](../../features/0008-ui-foundation-and-motion.md)
+- **Deciders:** Project owner (answered the open questions on 2026-11-23; go-ahead pending), via the AI agent that wrote [features/0008](../../features/0008-ui-foundation-and-motion.md)
 - **Related:** [features/0008 §3](../../features/0008-ui-foundation-and-motion.md#3-motion-system) (full detail, sources, what is not verified), [ADR-0006](0006-ui-thread-never-waits.md) (the UI thread never waits), [ADR-0009](0009-ui-foundation-and-gallery.md) (components and the gallery), [15 Design System](../15-DESIGN-SYSTEM.md), feature 0007 (agent test harness)
 
 ## Context
@@ -46,7 +46,7 @@ We will replace the frame-stepped springs with a small motion module of our own 
    - **Reduced:** movement presets do not move; a short cross-fade replaces them. Bounce is removed, press does not scale, glass does not animate its lensing. Highlights and fades stay. This follows Apple's reduce-motion guidance, which replaces movement with fades rather than removing animation.
    - **Off:** every call returns its target at once, stores nothing and requests no repaint.
 
-   The default follows the operating system: on Windows, `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`, read once before the first frame and again off the UI thread when the window regains focus. Windows "animations off" maps to **Reduced**; **Off** is only ever explicit. Overrides, highest first: a test or the dev gallery, the `JELLYRS_MOTION` environment variable, `motion` in the config file.
+   The default follows the operating system: on Windows, `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`, read once before the first frame and again off the UI thread when the window regains focus. Windows "animations off" maps to **Off** (the owner's decision, 2026-11-23); **Reduced** is only ever chosen explicitly. Overrides, highest first: a test or the dev gallery, the `JELLYRS_MOTION` environment variable, `motion` in the config file.
 
 All animations read one motion clock, advanced once per frame from egui's input time. A test harness can supply that time.
 
@@ -57,12 +57,12 @@ All animations read one motion clock, advanced once per frame from egui's input 
 - **A spring or animation crate.** Rejected: the maths is about 250 lines; no crate knows about our policy or egui's clock; and it would spend dependency budget on something we must wrap anyway.
 - **egui's own animation helpers everywhere** (`animate_bool_with_time`, `Style::animation_time`). Rejected: they are linear timers with no springs, no velocity and no retargeting; calls with an explicit duration ignore `animation_time`, so there is no single switch; egui 0.34.3 has no reduced-motion concept at all.
 - **A boolean "animations enabled" checked in each widget.** Rejected: it is what "baked into the core" rules out — every new widget is a chance to forget the check — and it cannot express Reduced.
-- **Map Windows "animations off" to Off.** Simpler to explain. Rejected as the default: browsers map the same setting to reduced motion, and Apple's guidance is that meaning-carrying animation should become a fade, not vanish. Left as an owner question in features/0008 §6.
-- **Use only Apple's presets** (put the card zoom on `.snappy`). Rejected for now: the owner said the current zoom is right; it is kept as `expand` and can be compared against `.snappy` in the gallery.
+- **Map Windows "animations off" to Reduced** (short cross-fades), which is what browsers do with the same setting and closer to Apple's guidance that meaning-carrying animation should become a fade rather than vanish. This was the agent's recommendation. Not chosen: the owner decided that "off" in Windows should mean no animation at all in the app. Reduced remains available as an explicit setting.
+- **Use only Apple's presets** (put the card zoom on `.snappy`). Open: the owner said the current zoom is the right direction and asked to test both. `expand` is kept provisionally, with a dev switch that runs the real card zoom on either spring; the owner picks, and if `.snappy` wins `expand` is removed.
 
 ## Consequences
 
 - **Positive:** the same animation is the same curve at any frame rate; motion maths is unit-testable; reversing mid-flight is smooth by construction; an animation knows when it ends, so an idle app stays idle; slow motion, pause and scrubbing in the dev gallery come from changing the clock; screenshot tests are deterministic (Off: one frame is final; Full: sample at a supplied time); accessibility is handled once instead of per widget.
-- **Negative / costs:** a module of our own to maintain; values that were tuned by eye against the old stepper (hover) are re-expressed and need one look in the gallery; "reduced" doubles the visual states to check for every transition; the Windows reader adds one `windows-sys` feature (`Win32_UI_WindowsAndMessaging`) and a small background re-read; other platforms report "animations on" until they get their own reader at M4.
+- **Negative / costs:** a module of our own to maintain; values that were tuned by eye against the old stepper (hover) are re-expressed and need one look in the gallery; "reduced" doubles the visual states to check for every transition; a machine with Windows animations switched off shows no animation at all unless the user picks Reduced or Full in the app; tests must set the policy themselves rather than inherit the machine's; the Windows reader adds one `windows-sys` feature (`Win32_UI_WindowsAndMessaging`) and a small background re-read; other platforms report "animations on" until they get their own reader at M4.
 - **Not verified:** nothing is built. The settle and overshoot figures in features/0008 are calculated. Apple's duration/bounce conversion is confirmed by Apple's worked example, not by a correctly printed formula. The mapping from the Windows Settings switch to this parameter is inferred from browser sources.
 - **Follow-ups:** a Clippy `disallowed_methods` entry for egui's `animate_*` calls once the last existing caller is migrated; a `references/motion.md` in the liquid-glass-ui skill holding the sourced research; a user-facing motion setting with the first settings surface; revisit the reduced-motion fade lengths once seen on screen.
