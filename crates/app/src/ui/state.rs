@@ -11,7 +11,7 @@
 //! The gallery and tests can [`force`] a state, which is how every state of
 //! a component can be drawn side by side without a pointer (ADR-0009).
 
-use eframe::egui::{self, Id, Rect, Response, Vec2};
+use eframe::egui::{self, EventFilter, Id, Key, Rect, Response, Vec2};
 
 use super::motion::{self, Preset};
 use super::tokens::liquid;
@@ -78,6 +78,30 @@ pub(crate) fn pressable(ui: &mut egui::Ui, size: Vec2) -> (Rect, Response) {
             .insert(egui::response::Flags::FAKE_PRIMARY_CLICKED);
     }
     (rect, response)
+}
+
+/// Keeps the arrow keys for the focused control `id` — a slider, a segmented
+/// control — instead of letting them move keyboard focus to a neighbour.
+/// Tab still moves on. Call it every frame the control has focus.
+pub(crate) fn keep_arrows(ui: &egui::Ui, id: Id, vertical: bool) {
+    ui.memory_mut(|memory| {
+        memory.set_focus_lock_filter(
+            id,
+            EventFilter {
+                horizontal_arrows: true,
+                vertical_arrows: vertical,
+                ..EventFilter::default()
+            },
+        );
+    });
+}
+
+/// Whether the focused control is being pressed from the keyboard: Space or
+/// Enter is down. (egui turns the key press into a click by itself; this is
+/// what lets the control *look* pressed for as long as the key is held.)
+#[must_use]
+pub(crate) fn key_held(ui: &egui::Ui, response: &Response) -> bool {
+    response.has_focus() && ui.input(|i| i.key_down(Key::Space) || i.key_down(Key::Enter))
 }
 
 /// The raw facts an [`Interaction`] is built from.
@@ -165,7 +189,14 @@ impl Interaction {
     }
 
     /// Reads this frame's interaction for the control `id` occupying `rect`.
+    ///
+    /// A control that has just been given keyboard focus is scrolled into
+    /// view — egui does not do that by itself, and focus on something off
+    /// screen is focus lost.
     pub(crate) fn track(ui: &egui::Ui, id: Id, rect: Rect, response: &Response) -> Self {
+        if response.gained_focus() {
+            response.scroll_to_me(None);
+        }
         Self::track_signals(
             ui,
             id,
@@ -173,6 +204,25 @@ impl Interaction {
             Signals {
                 hovered: response.hovered(),
                 pressed: response.is_pointer_button_down_on(),
+                focused: response.has_focus(),
+            },
+        )
+    }
+
+    /// Like [`track`](Self::track), for a control that is pressed like a
+    /// button: holding Space or Enter on it presses it just as holding the
+    /// pointer button does.
+    pub(crate) fn track_pressable(ui: &egui::Ui, id: Id, rect: Rect, response: &Response) -> Self {
+        if response.gained_focus() {
+            response.scroll_to_me(None);
+        }
+        Self::track_signals(
+            ui,
+            id,
+            rect,
+            Signals {
+                hovered: response.hovered(),
+                pressed: response.is_pointer_button_down_on() || key_held(ui, response),
                 focused: response.has_focus(),
             },
         )

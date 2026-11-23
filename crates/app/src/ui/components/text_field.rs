@@ -4,10 +4,20 @@
 //! bar are. A glass field is **this project's choice** (the owner asked for
 //! liquid inputs); it is meant for a field floating over artwork, such as
 //! the login screen over a backdrop, not for a field inside a glass sheet.
+//!
+//! **The line of text never moves.** The field gives its text a line box of
+//! a fixed height ([`text::line_height`]) at a fixed place, and lays out the
+//! hint and whatever is typed in that same box — so the baseline is the same
+//! whether the field is empty, holds a `!`, a `g`, or a character the UI
+//! font does not have and another font has to supply.
 
+use std::sync::Arc;
+
+use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    self, Align, Align2, CursorIcon, Frame, Layout, Margin, Response, RichText, Sense, Stroke,
-    StrokeKind, TextEdit, UiBuilder, Vec2, Widget,
+    self, Align, Align2, CursorIcon, FontId, Frame, Galley, Layout, Margin, Rect, Response,
+    RichText, Sense, Stroke, StrokeKind, TextBuffer, TextEdit, UiBuilder, Vec2, Widget,
+    emath::GuiRounding as _,
 };
 
 use crate::ui::label;
@@ -15,6 +25,9 @@ use crate::ui::material::{self, Glass, Liquid};
 use crate::ui::state::{Interaction, Signals};
 use crate::ui::tokens::{Size, color, radius, text};
 use crate::widgets::icon;
+
+/// What a hidden character is shown as.
+const MASK: char = '\u{2022}';
 
 /// A single-line text field.
 /// `ui.add(TextField::new(&mut form.server, "Server address"))`.
@@ -73,6 +86,36 @@ impl<'a> TextField<'a> {
     }
 }
 
+/// The line box for a field's text: `line_height` tall, centred in `inner`,
+/// on whole pixels so the text is not blurred.
+fn line_box(inner: Rect, line_height: f32, pixels_per_point: f32) -> Rect {
+    Rect::from_center_size(inner.center(), Vec2::new(inner.width(), line_height))
+        .round_to_pixels(pixels_per_point)
+}
+
+/// Lays out what is in the field — or a row of dots for a password — as one
+/// line in a line box `line_height` tall.
+fn lay_out_line(
+    ui: &egui::Ui,
+    typed: &str,
+    password: bool,
+    font: &FontId,
+    line_height: f32,
+) -> Arc<Galley> {
+    let shown = if password {
+        std::iter::repeat_n(MASK, typed.chars().count()).collect()
+    } else {
+        typed.to_owned()
+    };
+    let mut job = LayoutJob::simple_singleline(shown, font.clone(), color::TEXT);
+    // Trailing spaces stay: hiding them feels wrong while typing.
+    job.keep_trailing_whitespace = true;
+    for section in &mut job.sections {
+        section.format.line_height = Some(line_height);
+    }
+    ui.fonts_mut(|fonts| fonts.layout_job(job))
+}
+
 impl Widget for TextField<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
         let height = self.size.height();
@@ -103,7 +146,7 @@ impl Widget for TextField<'_> {
             ui.memory_mut(|m| m.request_focus(edit_id));
         }
 
-        let body = Liquid::new(Glass::Control)
+        let body = Liquid::new(Glass::Standard)
             .radius(radius::FIELD)
             .paint(ui, id, rect, &ix);
         if self.error {
@@ -116,7 +159,10 @@ impl Widget for TextField<'_> {
         }
         material::focus_ring(ui.painter(), body, ix.focus);
 
-        let mut inner = body.rect.shrink2(Vec2::new(self.size.pad_x(), 0.0));
+        // The text is placed from the field's own rectangle, not from the
+        // body the material shaped: a press grows the glass, and the line
+        // being typed on must not move with it.
+        let mut inner = rect.shrink2(Vec2::new(self.size.pad_x(), 0.0));
         if let Some(glyph) = self.icon {
             label::draw(
                 ui.painter(),
@@ -130,12 +176,17 @@ impl Widget for TextField<'_> {
         }
 
         let font = text::input(self.size.text());
+        let line_height = text::line_height(font.size);
+        let line = line_box(inner, line_height, ui.pixels_per_point());
         let mut child = ui.new_child(
             UiBuilder::new()
-                .max_rect(inner)
-                .layout(Layout::left_to_right(Align::Center)),
+                .max_rect(line)
+                .layout(Layout::left_to_right(Align::Min)),
         );
         child.set_opacity(ix.opacity());
+        // egui's theme gives a text edit a minimum height (its
+        // `interact_size`); the line box is the only height this one has.
+        child.spacing_mut().interact_size.y = 0.0;
         {
             let visuals = child.visuals_mut();
             visuals.selection.bg_fill = color::ACCENT.gamma_multiply(0.55);
@@ -144,22 +195,91 @@ impl Widget for TextField<'_> {
         }
         let hint = RichText::new(self.hint)
             .font(font.clone())
-            .color(color::TEXT_TERTIARY);
+            .color(color::TEXT_TERTIARY)
+            .line_height(Some(line_height));
+        let password = self.password;
+        let typed_font = font.clone();
+        let mut layouter = |ui: &egui::Ui, buffer: &dyn TextBuffer, _wrap_width: f32| {
+            lay_out_line(ui, buffer.as_str(), password, &typed_font, line_height)
+        };
         let edit = TextEdit::singleline(self.text)
             .id(edit_id)
             .frame(Frame::NONE)
             .margin(Margin::ZERO)
             .hint_text(hint)
-            .password(self.password)
+            .password(password)
             .font(font)
             .text_color(color::TEXT)
-            .desired_width(inner.width());
+            .layouter(&mut layouter)
+            .desired_width(line.width());
         let response = child.add(edit);
+        if response.gained_focus() {
+            response.scroll_to_me(None);
+        }
 
         if enabled {
             response.on_hover_cursor(CursorIcon::Text)
         } else {
             response
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::testing::{Stage, button, moved};
+    use eframe::egui::{Event, pos2};
+
+    #[test]
+    fn the_line_box_is_the_token_height_centred_and_on_whole_pixels() {
+        let inner = Rect::from_min_size(pos2(16.0, 10.0), Vec2::new(200.0, 36.0));
+        for pixels_per_point in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
+            let line = line_box(inner, 19.0, pixels_per_point);
+            let top = line.top() * pixels_per_point;
+            assert!((top - top.round()).abs() < 1e-3, "top on a pixel");
+            assert!((line.height() - 19.0).abs() <= 1.0 / pixels_per_point);
+            assert!((line.center().y - inner.center().y).abs() <= 1.0 / pixels_per_point);
+        }
+    }
+
+    /// The owner saw the line shift on typing `!`. Whatever is in the field
+    /// — nothing, punctuation, descenders, accents, a character that has to
+    /// come from a fallback font — the editable line is in the same place
+    /// and is the same height.
+    #[test]
+    fn the_line_of_text_does_not_move_with_what_is_typed() {
+        for pixels_per_point in [1.0_f32, 1.25, 1.5] {
+            let mut stage = Stage::new();
+            stage.ctx.set_pixels_per_point(pixels_per_point);
+            let mut text = String::new();
+            let mut show = |stage: &mut Stage, events: Vec<Event>| {
+                stage.frame(events, |ui| {
+                    ui.add(TextField::new(&mut text, "Server address")).rect
+                })
+            };
+            let empty = show(&mut stage, vec![]);
+            let expected = text::line_height(Size::default().text());
+            assert!(
+                (empty.height() - expected).abs() <= 1.0 / pixels_per_point,
+                "the line is the token's height: {} against {expected}",
+                empty.height()
+            );
+            let at = pos2(60.0, 20.0);
+            show(&mut stage, vec![moved(at)]);
+            show(&mut stage, vec![button(at, true)]);
+            show(&mut stage, vec![button(at, false)]);
+            let focused = show(&mut stage, vec![]);
+            assert_eq!(focused, empty, "focusing the field moves nothing");
+            for typed in ["!", "g", "Åj|", "漢字", "🙂"] {
+                show(&mut stage, vec![Event::Text(typed.to_owned())]);
+                let after = show(&mut stage, vec![]);
+                assert_eq!(
+                    (after.top(), after.height()),
+                    (empty.top(), empty.height()),
+                    "after typing {typed:?} at {pixels_per_point}x"
+                );
+            }
         }
     }
 }

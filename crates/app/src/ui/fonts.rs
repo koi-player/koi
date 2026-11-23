@@ -4,10 +4,10 @@
 //! The UI typeface is registered under the family names in
 //! [`tokens::family`](crate::ui::tokens::family), *alongside* egui's
 //! defaults: screens that have not moved onto the foundation yet keep their
-//! current look. The face is Inter for now — the choice is still open
-//! (features/0008 Appendix C), which is why a [`Typeface`] can be loaded
+//! current look. The face is Inter — the owner's choice after comparing the
+//! candidates (features/0008 Appendix C). A [`Typeface`] can still be loaded
 //! from files at run time and switched in with [`use_as_ui`]: the gallery's
-//! typography page compares the candidates that way.
+//! typography page keeps the comparison available.
 
 use std::path::Path;
 
@@ -130,6 +130,7 @@ impl Typeface {
         if ui {
             for (weight, token) in [
                 (Weight::Regular, family::REGULAR),
+                (Weight::Medium, family::MEDIUM),
                 (Weight::Semibold, family::SEMIBOLD),
                 (Weight::Bold, family::BOLD),
             ] {
@@ -161,12 +162,15 @@ impl Typeface {
     }
 }
 
-/// Inter, as bundled with the app: regular, semibold and bold.
+/// Inter, as bundled with the app: four weights, all from the same release
+/// (4.1), so they share their vertical metrics exactly.
 #[must_use]
 pub(crate) fn bundled() -> Typeface {
     let mut inter = Typeface::new("Inter");
     inter.weights[Weight::Regular.index()] =
         Some(include_bytes!("../../assets/fonts/Inter-Regular.ttf").to_vec());
+    inter.weights[Weight::Medium.index()] =
+        Some(include_bytes!("../../assets/fonts/Inter-Medium.ttf").to_vec());
     inter.weights[Weight::Semibold.index()] =
         Some(include_bytes!("../../assets/fonts/Inter-SemiBold.ttf").to_vec());
     inter.weights[Weight::Bold.index()] =
@@ -302,11 +306,13 @@ mod tests {
 
     #[test]
     fn a_missing_weight_falls_back_to_the_nearest_one() {
-        // Bundled Inter has no Medium: Medium is drawn with Regular.
+        // Bundled Inter has all four.
         let inter = bundled();
-        assert!(!inter.has(Weight::Medium));
-        assert_eq!(inter.nearest(Weight::Medium), Some(Weight::Regular));
-        assert_eq!(inter.nearest(Weight::Bold), Some(Weight::Bold));
+        assert!(Weight::ALL.into_iter().all(|weight| inter.has(weight)));
+        // A typeface without a Medium draws Medium with Regular.
+        let three = face("Three", &[Weight::Regular, Weight::Semibold, Weight::Bold]);
+        assert_eq!(three.nearest(Weight::Medium), Some(Weight::Regular));
+        assert_eq!(three.nearest(Weight::Bold), Some(Weight::Bold));
         // Only a bold file: everything is bold.
         let heavy = face("Heavy", &[Weight::Bold]);
         assert_eq!(heavy.nearest(Weight::Regular), Some(Weight::Bold));
@@ -314,7 +320,7 @@ mod tests {
     }
 
     #[test]
-    fn becoming_the_ui_font_binds_the_three_token_families() {
+    fn becoming_the_ui_font_binds_the_token_families() {
         let full = face("Full", &Weight::ALL);
         let names = |ui: bool| -> Vec<String> {
             full.bindings(ui)
@@ -327,7 +333,12 @@ mod tests {
         assert_eq!(own.len(), 4, "{own:?}");
         assert!(own.iter().all(|name| name.contains("face/Full/")));
         let as_ui = names(true);
-        for token in [family::REGULAR, family::SEMIBOLD, family::BOLD] {
+        for token in [
+            family::REGULAR,
+            family::MEDIUM,
+            family::SEMIBOLD,
+            family::BOLD,
+        ] {
             assert!(
                 as_ui.iter().any(|name| name == token),
                 "{token} in {as_ui:?}"
@@ -337,7 +348,7 @@ mod tests {
 
     #[test]
     fn files_group_into_typefaces_and_do_not_overwrite() {
-        let mut typefaces = vec![bundled()];
+        let mut typefaces = vec![face("Inter", &[Weight::Regular, Weight::Bold])];
         add_file(&mut typefaces, "Inter", Weight::Medium, vec![1]);
         add_file(&mut typefaces, "Inter", Weight::Bold, vec![2]);
         add_file(

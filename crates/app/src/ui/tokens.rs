@@ -135,18 +135,35 @@ impl Size {
 /// Font families registered by [`crate::ui::fonts`].
 pub(crate) mod family {
     pub(crate) const REGULAR: &str = "ui";
+    pub(crate) const MEDIUM: &str = "ui-medium";
     pub(crate) const SEMIBOLD: &str = "ui-semibold";
     pub(crate) const BOLD: &str = "ui-bold";
 }
 
 /// Text styles. Sizes are ours; the weights follow Apple's habit of building
-/// hierarchy from weight rather than a second typeface. The face itself is
-/// still to be chosen (features/0008 Appendix C) — Inter until then.
+/// hierarchy from weight rather than a second typeface. The face is Inter
+/// (the owner's choice, 2026-11-23), in four weights.
 pub(crate) mod text {
     use super::{FontFamily, FontId, family};
 
     fn font(size: f32, family: &str) -> FontId {
         FontId::new(size, FontFamily::Name(family.into()))
+    }
+
+    /// The height of a line of text set at `size` — the line box. One rule
+    /// for all text: 1.3 times the size, rounded to a whole point, so every
+    /// line box is a whole number of points tall and a line never changes
+    /// height with what is typed into it. (Apple's own text styles sit
+    /// between about 1.2 and 1.35 times the size.)
+    #[must_use]
+    pub(crate) fn line_height(size: f32) -> f32 {
+        (size * 1.3).round()
+    }
+
+    /// A row label next to a control: medium weight, the size of body text.
+    #[must_use]
+    pub(crate) fn label() -> FontId {
+        font(14.5, family::MEDIUM)
     }
 
     /// A page title.
@@ -204,6 +221,19 @@ pub(crate) mod liquid {
     /// How far outside a control the pointer starts to matter, in points.
     pub(crate) const REACH: f32 = 56.0;
 
+    /// Clear glass has no colour of its own, so it needs these to be seen
+    /// at all on a dark page: a faint even lift, and a hairline of light
+    /// along its edge.
+    pub(crate) const REST_LIFT: f32 = 0.035;
+    pub(crate) const RIM_LINE: f32 = 0.14;
+    /// Glass bends light in a band along its edge and is flat inside it.
+    /// The band is never wider than this many points — so a small control
+    /// has a clear, undistorted middle instead of being all edge — and
+    /// light is never bent further than this fraction of the band, so
+    /// nothing from the far side of a control shows up at its rim.
+    pub(crate) const BEVEL_MAX: f32 = 9.0;
+    pub(crate) const BEND_PER_BEVEL: f32 = 0.8;
+
     /// Even lift over the surface: hovering, pressing, focused.
     pub(crate) const HOVER_FLOOD: f32 = 0.035;
     pub(crate) const PRESS_FLOOD: f32 = 0.07;
@@ -248,13 +278,20 @@ pub(crate) mod liquid {
     pub(crate) const KNOB_GROW: f32 = 1.25;
     pub(crate) const SLIDER_GROW: f32 = 1.4;
     pub(crate) const PILL_GROW: f32 = 1.22;
-    /// The bright edge of a held lens.
+    /// A lens, as against a pane of glass: it bends light only this far in
+    /// from its edge (a fraction of its corner radius), so its middle stays
+    /// sharp; it magnifies what is under it by this much; it has a bright
+    /// edge and a soft shadow. All matched by eye to Apple's videos.
+    pub(crate) const LENS_BEVEL: f32 = 0.5;
+    /// A lens bends light less far than a pane does (as a fraction of its
+    /// edge band): these lenses are small, and a strong bend drags pieces
+    /// of the label under them up to the rim.
+    pub(crate) const LENS_BEND: f32 = 0.4;
+    pub(crate) const LENS_MAGNIFY: f32 = 1.08;
     pub(crate) const LENS_RIM: f32 = 0.6;
-    /// A clear lens's even lift, so it reads over a dark backdrop.
-    pub(crate) const LENS_LIFT: f32 = 0.08;
-    /// How much harder a slider's bauble bends what is behind it than a
-    /// flat sheet of the same glass.
-    pub(crate) const BAUBLE_LENS: f32 = 1.6;
+    pub(crate) const LENS_SHADOW: f32 = 0.38;
+    /// How far a glass shadow spreads, in points.
+    pub(crate) const SHADOW_BLUR: f32 = 9.0;
     /// The most a dragged knob stretches along its travel (it thins by half
     /// as much across), and the speed (points per second) at which it gets
     /// there. When the drag stops the stretch swings the other way first —

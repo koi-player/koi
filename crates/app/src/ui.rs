@@ -28,4 +28,6 @@ pub(crate) mod layout;
 pub(crate) mod material;
 pub(crate) mod motion;
 pub(crate) mod state;
+#[cfg(test)]
+pub(crate) mod testing;
 pub(crate) mod tokens;

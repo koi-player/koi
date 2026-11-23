@@ -24,6 +24,15 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Sets the motion policy up before the first frame: reads the operating
 /// system's animation setting, and applies the user's choice — the config
 /// file's, unless `JELLYRS_MOTION` overrides it for this run (ADR-0008).
+/// How frosted glass is by default: the configured amount (`0.0`, clear,
+/// unless the user changed it), or `JELLYRS_GLASS` for one run.
+fn glassiness(configured: f32) -> f32 {
+    std::env::var("JELLYRS_GLASS")
+        .ok()
+        .and_then(|value| value.trim().parse::<f32>().ok())
+        .unwrap_or(configured)
+}
+
 fn start_motion(ctx: &egui::Context, configured: crate::ui::motion::Setting) {
     use crate::ui::motion;
     motion::policy::refresh_system_setting();
@@ -95,6 +104,7 @@ impl JellyrsApp {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         crate::ui::fonts::install(&cc.egui_ctx);
         start_motion(&cc.egui_ctx, config.motion);
+        crate::ui::material::set_glassiness(&cc.egui_ctx, glassiness(config.glass_intensity));
         let (events_tx, events_rx) = std::sync::mpsc::channel();
         #[cfg(debug_assertions)]
         let automation = crate::dev_automation::Automation::new(&paths.cache_dir, &cc.egui_ctx);

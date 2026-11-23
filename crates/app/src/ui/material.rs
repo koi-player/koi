@@ -8,11 +8,17 @@
 //! the [`Body`] the control ended up with, so the component can place its
 //! label on it.
 //!
+//! **Glass is clear unless told otherwise.** How frosted the standard glass
+//! is, is one app-wide setting ([`set_glassiness`], `0.0` = clear — the
+//! default, and what Apple's own controls look like — to `1.0` = frosted).
+//! A component uses [`Glass::Standard`] and follows the setting; one that
+//! needs a particular glass for its job (a panel of text needs frost to
+//! stay readable, a lens must be clear) asks for it by name.
+//!
 //! **Hovering never moves anything.** Under the pointer the glass changes
 //! its reflection and refraction — the rim nearest the pointer lights up,
-//! the lensing deepens — and the body stays exactly where it is (owner's
-//! feedback, 2026-11-23: a body that shifts under the pointer reads as
-//! unstable). Only a press changes the shape.
+//! the lensing deepens — and the body stays exactly where it is. Only a
+//! press changes the shape.
 //!
 //! Components choose a material by role ([`Glass`]); a screen never passes a
 //! glass style (ADR-0009).
@@ -27,38 +33,54 @@ use crate::widgets::glass::{self, GlassShape, GlassStyle};
 /// A radius larger than any control: gives a capsule.
 pub(crate) const CAPSULE: f32 = f32::INFINITY;
 
-/// Room kept around a glass panel so its body can grow and stretch without
-/// the capture texture behind it being reallocated every frame.
+/// Room kept around a glass panel so its body can grow and stretch, and its
+/// shadow can fall, without the capture texture behind it being reallocated
+/// every frame.
 const PANEL_PAD: f32 = 12.0;
 
 /// Which glass a surface is made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Glass {
-    /// Near-clear with a strong rim: buttons, chips, fields over artwork.
-    Control,
-    /// Frosted: menus, dialogs, panels with text on them.
-    Regular,
-    /// See-through: large surfaces over rich artwork, with bold content.
+    /// The app's standard glass: as clear or as frosted as the glassiness
+    /// setting says. What a component uses unless it has a reason not to.
+    Standard,
+    /// Frosted whatever the setting: a panel with text on it — a menu, a
+    /// dialog — which has to stay readable over anything.
+    Frosted,
+    /// Clear whatever the setting: a lens, or a large surface over rich
+    /// artwork with bold content on it.
     Clear,
 }
 
 impl Glass {
-    pub(crate) const ALL: [Self; 3] = [Self::Control, Self::Regular, Self::Clear];
+    pub(crate) const ALL: [Self; 3] = [Self::Standard, Self::Frosted, Self::Clear];
 
     #[must_use]
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Control => "control",
-            Self::Regular => "regular",
+            Self::Standard => "standard",
+            Self::Frosted => "frosted",
             Self::Clear => "clear",
         }
     }
 
-    fn style(self) -> GlassStyle {
+    fn style(self, ctx: &egui::Context) -> GlassStyle {
+        // Clear means clear: no colour of the glass's own. The frosted
+        // variant keeps its faint cool tint, and the standard glass takes
+        // it on as the setting moves toward frosted.
         match self {
-            Self::Control => glass::control_style(),
-            Self::Regular => glass::regular_style(),
-            Self::Clear => glass::clear_style(),
+            Self::Standard => {
+                let frost = glassiness(ctx);
+                let mut style = glass::style_from_intensity(frost);
+                style.tint.3 = glass::regular_style().tint.3 * frost;
+                style
+            }
+            Self::Frosted => glass::regular_style(),
+            Self::Clear => {
+                let mut style = glass::clear_style();
+                style.tint.3 = 0.0;
+                style
+            }
         }
     }
 }
@@ -74,13 +96,33 @@ pub(crate) enum Mode {
     Flat,
 }
 
-fn mode_id() -> Id {
-    Id::unique("jellyrs.ui.material_mode")
+/// The app-wide material settings, kept in egui's memory.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+struct Settings {
+    mode: Mode,
+    /// `0.0` clear … `1.0` frosted.
+    glassiness: f32,
+}
+
+fn settings_id() -> Id {
+    Id::unique("jellyrs.ui.material")
+}
+
+fn settings(ctx: &egui::Context) -> Settings {
+    ctx.data(|d| d.get_temp::<Settings>(settings_id()))
+        .unwrap_or_default()
+}
+
+fn update(ctx: &egui::Context, change: impl FnOnce(&mut Settings)) {
+    let mut current = settings(ctx);
+    change(&mut current);
+    ctx.data_mut(|d| d.insert_temp(settings_id(), current));
+    ctx.request_repaint();
 }
 
 /// Chooses how glass is drawn from now on.
 pub(crate) fn set_mode(ctx: &egui::Context, mode: Mode) {
-    ctx.data_mut(|d| d.insert_temp(mode_id(), mode));
+    update(ctx, |s| s.mode = mode);
 }
 
 /// How glass is being drawn: the chosen mode, or flat if the shader failed
@@ -90,8 +132,20 @@ pub(crate) fn mode(ctx: &egui::Context) -> Mode {
     if glass::init_failed() {
         return Mode::Flat;
     }
-    ctx.data(|d| d.get_temp::<Mode>(mode_id()))
-        .unwrap_or_default()
+    settings(ctx).mode
+}
+
+/// Sets how frosted the standard glass is: `0.0` clear (the default) to
+/// `1.0` frosted. In between is a blend of Apple's two glass variants —
+/// this app's own in-between, not a third Apple material.
+pub(crate) fn set_glassiness(ctx: &egui::Context, glassiness: f32) {
+    update(ctx, |s| s.glassiness = glassiness.clamp(0.0, 1.0));
+}
+
+/// How frosted the standard glass is, `0.0..=1.0`.
+#[must_use]
+pub(crate) fn glassiness(ctx: &egui::Context) -> f32 {
+    settings(ctx).glassiness
 }
 
 /// Where a control's body ended up after the material shaped it.
@@ -99,6 +153,17 @@ pub(crate) fn mode(ctx: &egui::Context) -> Mode {
 pub(crate) struct Body {
     pub(crate) rect: Rect,
     pub(crate) radius: f32,
+}
+
+/// How far something held gives when the pointer pulls `offset` points away
+/// from it: closely at first, then levelling off, never more than
+/// [`liquid::LEAN_PRESS`]. `short` is the thing's shorter side — small
+/// things give less.
+#[must_use]
+pub(crate) fn give(offset: f32, short: f32) -> f32 {
+    let short = short.max(1.0);
+    let reach = short * (0.05 * offset.abs() / short).tanh();
+    reach.min(liquid::LEAN_PRESS) * offset.signum()
 }
 
 /// The body of a control occupying `rect`, shaped by its interaction: grown
@@ -130,9 +195,7 @@ pub(crate) fn deform(rect: Rect, ix: &Interaction, elasticity: f32) -> Rect {
         if distance > 0.5 {
             let dir = outside / distance;
             let held = press.min(1.0) * elasticity;
-            // Follows closely at first and levels off.
-            let give = short * (0.05 * distance / short).tanh();
-            lean = dir * give.min(liquid::LEAN_PRESS) * held;
+            lean = dir * give(distance, short).abs() * held;
             let pull = (distance / 120.0).tanh() * liquid::STRETCH * held;
             sx *= 1.0 + pull * (dir.x.abs() - 0.5 * dir.y.abs());
             sy *= 1.0 + pull * (dir.y.abs() - 0.5 * dir.x.abs());
@@ -163,8 +226,8 @@ pub(crate) struct Liquid {
     appear: f32,
     opacity: f32,
     tint: Option<Color32>,
-    lens: f32,
-    brighten: f32,
+    lens: Option<f32>,
+    shadow: f32,
 }
 
 impl Liquid {
@@ -176,8 +239,8 @@ impl Liquid {
             appear: 1.0,
             opacity: 1.0,
             tint: None,
-            lens: 1.0,
-            brighten: 0.0,
+            lens: None,
+            shadow: 0.0,
         }
     }
 
@@ -210,18 +273,66 @@ impl Liquid {
         self
     }
 
-    /// Multiplies how strongly the glass bends what is behind it — above
-    /// `1.0` for a small bauble that should read as a drop of glass.
-    pub(crate) fn lens(mut self, strength: f32) -> Self {
-        self.lens = strength;
+    /// Makes this a lens rather than a pane: it magnifies what is under it
+    /// by `magnify` and bends light only near its edge, so what is seen
+    /// through its middle stays sharp and undistorted.
+    pub(crate) fn lens(mut self, magnify: f32) -> Self {
+        self.lens = Some(magnify);
         self
     }
 
-    /// An even lift over the surface at rest, so a small piece of clear
-    /// glass still reads as something to grab over a dark backdrop.
-    pub(crate) fn brighten(mut self, amount: f32) -> Self {
-        self.brighten = amount;
+    /// A soft shadow under the surface, `0.0..=1.0`.
+    pub(crate) fn shadow(mut self, strength: f32) -> Self {
+        self.shadow = strength;
         self
+    }
+
+    /// The glass itself for a body with corner `radius`: how wide a band
+    /// along its edge bends light and how far, how bright its rim is, how
+    /// much it lifts, magnifies and shadows — for this interaction.
+    fn optics(self, ctx: &egui::Context, radius: f32, appear: f32, ix: &Interaction) -> GlassStyle {
+        let mut style = self.glass.style(ctx);
+        let press = ix.press.clamp(0.0, 1.2);
+
+        // The band along the edge where the glass bends light: a lens's
+        // is a set part of its radius; a pane's is its whole corner, up to
+        // a limit, so a small control keeps a flat, clear middle.
+        style.bevel_scale = match self.lens {
+            Some(_) => liquid::LENS_BEVEL,
+            None => (liquid::BEVEL_MAX / radius.max(1.0)).min(1.0),
+        };
+        let bend = if self.lens.is_some() {
+            liquid::LENS_BEND
+        } else {
+            liquid::BEND_PER_BEVEL
+        };
+        let most = radius * style.bevel_scale * bend;
+        // Refraction and reflection: what hovering changes.
+        let lensing = appear
+            * (1.0 + liquid::HOVER_REFRACTION * ix.hover + liquid::HOLD_REFRACTION * ix.hold);
+        style.inner_refraction_px = style.inner_refraction_px.min(most) * lensing;
+        style.outer_refraction_px = style.outer_refraction_px.min(most) * lensing;
+        style.spec_intensity *=
+            appear * (1.0 + liquid::HOVER_SPECULAR * ix.hover + liquid::PRESS_SPECULAR * press);
+        style.bleed_amount *= appear;
+        // A lens is seen by its rim and its shadow; a pane needs a faint
+        // lift to be seen at all when it is clear.
+        let lift = if self.lens.is_some() {
+            0.0
+        } else {
+            liquid::REST_LIFT
+        };
+        style.flood = appear
+            * (lift
+                + liquid::HOVER_FLOOD * ix.hover
+                + liquid::PRESS_FLOOD * press.min(1.0)
+                + liquid::FOCUS_FLOOD * ix.focus);
+        if let Some(magnify) = self.lens {
+            style.magnify = 1.0 + (magnify - 1.0) * appear.min(1.0);
+        }
+        style.shadow = self.shadow * appear.min(1.0);
+        style.shadow_blur = liquid::SHADOW_BLUR;
+        style
     }
 
     /// Draws the surface for the control `id` occupying `rect`, answering
@@ -248,50 +359,8 @@ impl Liquid {
             return body;
         }
 
-        let mut style = self.glass.style();
-        let press = ix.press.clamp(0.0, 1.2);
-
-        // Refraction and reflection: what hovering changes.
-        let lens = appear
-            * self.lens
-            * (1.0 + liquid::HOVER_REFRACTION * ix.hover + liquid::HOLD_REFRACTION * ix.hold);
-        style.inner_refraction_px *= lens;
-        style.outer_refraction_px *= lens;
-        style.spec_intensity *=
-            appear * (1.0 + liquid::HOVER_SPECULAR * ix.hover + liquid::PRESS_SPECULAR * press);
-        style.bleed_amount *= appear;
-        style.flood = appear
-            * (self.brighten
-                + liquid::HOVER_FLOOD * ix.hover
-                + liquid::PRESS_FLOOD * press.min(1.0)
-                + liquid::FOCUS_FLOOD * ix.focus);
-
-        // Light that follows the border: the rim nearest the pointer (or
-        // nearest a pressed neighbour) brightens. Nothing is laid over the
-        // face of the control until it is pressed.
-        let spilled = ix.spill;
-        let (rim, at) = match ix.pointer {
-            Some(pointer) if ix.proximity >= spilled => (ix.proximity, pointer),
-            _ => (spilled, ix.spill_from),
-        };
-        let short = body_rect.width().min(body_rect.height());
-        style.rim_glow = appear * liquid::RIM_GLOW * rim;
-        // Pressed: light pools at the pointer and spreads while held.
-        style.glow = appear * liquid::PRESS_GLOW * press.min(1.0);
-        style.glow_radius = short
-            * (liquid::GLOW_RADIUS + (liquid::GLOW_RADIUS_HELD - liquid::GLOW_RADIUS) * ix.hold);
-        style.pointer = (at.x, at.y);
-
-        // The reflection swings toward the pointer.
-        if let Some(pointer) = ix.pointer {
-            let reach = rect.size() * 0.5 + Vec2::splat(liquid::REACH);
-            let swing = Vec2::new(
-                (pointer.x / reach.x).clamp(-1.0, 1.0),
-                (pointer.y / reach.y).clamp(-1.0, 1.0),
-            ) * liquid::LIGHT_SWING
-                * ix.proximity;
-            style.light_dir = (style.light_dir.0 + swing.x, style.light_dir.1 + swing.y);
-        }
+        let mut style = self.optics(&ctx, radius, appear, ix);
+        light(&mut style, rect, body_rect, appear, ix);
 
         let offset = body_rect.center() - rect.center();
         style.shape_offset = (offset.x, offset.y);
@@ -311,7 +380,51 @@ impl Liquid {
             },
             style,
         );
+        if self.lens.is_none() {
+            // The hairline of light along the edge.
+            ui.painter().rect_stroke(
+                body.rect,
+                body.radius,
+                Stroke::new(
+                    1.0,
+                    Color32::WHITE.gamma_multiply(liquid::RIM_LINE * appear.min(1.0) * opacity),
+                ),
+                StrokeKind::Inside,
+            );
+        }
         body
+    }
+}
+
+/// Where the light on a piece of glass is, for this interaction: the rim
+/// nearest the pointer, the pool under a press, the swing of the reflection.
+fn light(style: &mut GlassStyle, rect: Rect, body_rect: Rect, appear: f32, ix: &Interaction) {
+    let press = ix.press.clamp(0.0, 1.2);
+    // Light that follows the border: the rim nearest the pointer (or
+    // nearest a pressed neighbour) brightens. Nothing is laid over the
+    // face of the control until it is pressed.
+    let spilled = ix.spill;
+    let (rim, at) = match ix.pointer {
+        Some(pointer) if ix.proximity >= spilled => (ix.proximity, pointer),
+        _ => (spilled, ix.spill_from),
+    };
+    let short = body_rect.width().min(body_rect.height());
+    style.rim_glow = appear * liquid::RIM_GLOW * rim;
+    // Pressed: light pools at the pointer and spreads while held.
+    style.glow = appear * liquid::PRESS_GLOW * press.min(1.0);
+    style.glow_radius =
+        short * (liquid::GLOW_RADIUS + (liquid::GLOW_RADIUS_HELD - liquid::GLOW_RADIUS) * ix.hold);
+    style.pointer = (at.x, at.y);
+
+    // The reflection swings toward the pointer.
+    if let Some(pointer) = ix.pointer {
+        let reach = rect.size() * 0.5 + Vec2::splat(liquid::REACH);
+        let swing = Vec2::new(
+            (pointer.x / reach.x).clamp(-1.0, 1.0),
+            (pointer.y / reach.y).clamp(-1.0, 1.0),
+        ) * liquid::LIGHT_SWING
+            * ix.proximity;
+        style.light_dir = (style.light_dir.0 + swing.x, style.light_dir.1 + swing.y);
     }
 }
 
@@ -366,53 +479,63 @@ pub(crate) fn solid(
     body
 }
 
-/// A knob that is solid at rest and lifts into a clear glass lens while it
-/// is held — a slider's thumb, a toggle's knob, a segmented control's pill.
-/// This is Apple's rule for glass in the content layer: only the moving
-/// part, and only during interaction.
+/// The solid part of a knob that lifts into glass while held (see
+/// [`knob_lens`]): its colour at rest, fading out as it lifts. Draw this
+/// first, then whatever should show through the lens, then the lens.
+pub(crate) fn knob_fill(
+    painter: &Painter,
+    rect: Rect,
+    lifted: f32,
+    solid: Color32,
+    ix: &Interaction,
+) {
+    let fill = solid.gamma_multiply((1.0 - lifted.clamp(0.0, 1.0)) * ix.opacity());
+    if fill.a() > 0 {
+        painter.rect_filled(rect, rect.width().min(rect.height()) * 0.5, fill);
+    }
+}
+
+/// The glass part of a knob that is solid at rest and lifts into a clear
+/// lens while it is held — a slider's thumb, a toggle's knob, a segmented
+/// control's pill. This is Apple's rule for glass among content: only the
+/// moving part, and only during interaction.
 ///
 /// `rect` is the knob as its caller sized it for this frame (grown,
-/// stretched); `lifted` is how far it has turned to glass, `0.0..=1.0`;
-/// `solid` is its colour at rest. What is behind the knob shows through the
-/// lens bent, so draw that first.
-pub(crate) fn knob(
+/// stretched); `lifted` is how far it has turned to glass, `0.0..=1.0`.
+/// Whatever was drawn before this shows through the lens — sharp in the
+/// middle, slightly magnified, bent at the edge — with a bright rim round
+/// it and a soft shadow under it.
+pub(crate) fn knob_lens(
     ui: &mut egui::Ui,
     id: Id,
     rect: Rect,
     lifted: f32,
-    solid: Color32,
     ix: &Interaction,
 ) -> Body {
     let lifted = lifted.clamp(0.0, 1.0);
     let radius = rect.width().min(rect.height()) * 0.5;
     let mut body = Body { rect, radius };
-    if lifted > 0.01 {
-        // Its caller already grew it for the press: the lens is told where
-        // the pointer is, not that it is pressed a second time.
-        let lens_ix = Interaction { press: 0.0, ..*ix };
-        body = Liquid::new(Glass::Clear)
-            .lens(liquid::BAUBLE_LENS)
-            .appear(lifted)
-            .brighten(liquid::LENS_LIFT * lifted)
-            .paint(ui, id, rect, &lens_ix);
+    if lifted <= 0.01 {
+        return body;
     }
-    let painter = ui.painter();
-    let fill = solid.gamma_multiply((1.0 - lifted) * ix.opacity());
-    if fill.a() > 0 {
-        painter.rect_filled(body.rect, body.radius, fill);
-    }
-    if lifted > 0.01 {
-        // The bright edge that makes a clear lens read as glass.
-        painter.rect_stroke(
-            body.rect,
-            body.radius,
-            Stroke::new(
-                1.0,
-                Color32::WHITE.gamma_multiply(liquid::LENS_RIM * lifted * ix.opacity()),
-            ),
-            StrokeKind::Inside,
-        );
-    }
+    // Its caller already grew it for the press: the lens is told where the
+    // pointer is, not that it is pressed a second time.
+    let lens_ix = Interaction { press: 0.0, ..*ix };
+    body = Liquid::new(Glass::Clear)
+        .lens(liquid::LENS_MAGNIFY)
+        .shadow(liquid::LENS_SHADOW)
+        .appear(lifted)
+        .paint(ui, id, rect, &lens_ix);
+    // The bright edge that makes a clear lens read as glass.
+    ui.painter().rect_stroke(
+        body.rect,
+        body.radius,
+        Stroke::new(
+            1.0,
+            Color32::WHITE.gamma_multiply(liquid::LENS_RIM * lifted * ix.opacity()),
+        ),
+        StrokeKind::Inside,
+    );
     body
 }
 
@@ -522,5 +645,71 @@ mod tests {
         assert!(body.width() > still.width(), "wider along the pull");
         assert!(body.height() < still.height(), "thinner across it");
         assert!(body.width() < still.width() * (1.0 + liquid::STRETCH) + 1e-3);
+    }
+
+    #[test]
+    fn something_held_gives_a_little_and_never_more_than_the_limit() {
+        assert!(give(0.0, 20.0).abs() < f32::EPSILON);
+        assert!(give(10.0, 20.0) > 0.3 && give(10.0, 20.0) < 1.0);
+        assert!(give(-10.0, 20.0) < 0.0, "it gives the way it is pulled");
+        assert!(give(5000.0, 200.0) <= liquid::LEAN_PRESS + 1e-4);
+    }
+
+    #[test]
+    fn small_glass_keeps_a_flat_middle_and_never_bends_light_past_its_edge_band() {
+        let ctx = egui::Context::default();
+        let rest = Interaction::rest();
+        // A small capsule button, a large one, a panel.
+        for radius in [14.0_f32, 22.0, 40.0] {
+            let style = Liquid::new(Glass::Standard).optics(&ctx, radius, 1.0, &rest);
+            let band = radius * style.bevel_scale;
+            assert!(
+                band <= liquid::BEVEL_MAX + 1e-4,
+                "radius {radius}: band {band}"
+            );
+            assert!(band < radius, "radius {radius}: the middle is flat");
+            assert!(style.inner_refraction_px <= band * liquid::BEND_PER_BEVEL + 1e-4);
+            assert!(
+                style.tint.3.abs() < f32::EPSILON,
+                "clear glass has no colour"
+            );
+            assert!(style.flood > 0.0, "but it can be seen");
+        }
+        // A lens: a set part of its radius, a gentler bend, magnified, shadowed,
+        // and no lift of its own.
+        let lens = Liquid::new(Glass::Clear)
+            .lens(liquid::LENS_MAGNIFY)
+            .shadow(liquid::LENS_SHADOW)
+            .optics(&ctx, 12.0, 1.0, &rest);
+        assert!((lens.bevel_scale - liquid::LENS_BEVEL).abs() < f32::EPSILON);
+        assert!(lens.inner_refraction_px <= 12.0 * liquid::LENS_BEVEL * liquid::LENS_BEND + 1e-4);
+        assert!(lens.magnify > 1.0 && lens.shadow > 0.0);
+        assert!(lens.flood.abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn glass_is_clear_until_the_setting_says_otherwise() {
+        let ctx = egui::Context::default();
+        assert!(
+            glassiness(&ctx).abs() < f32::EPSILON,
+            "clear is the default"
+        );
+        let clear = Glass::Standard.style(&ctx);
+        assert!(
+            clear.blur_lod.abs() < f32::EPSILON,
+            "clear glass does not blur"
+        );
+        set_glassiness(&ctx, 1.0);
+        let frosted = Glass::Standard.style(&ctx);
+        assert!(
+            frosted.blur_lod > 1.0,
+            "the setting frosts the standard glass"
+        );
+        // The ones that ask for a particular glass keep it.
+        assert!(Glass::Clear.style(&ctx).blur_lod.abs() < f32::EPSILON);
+        set_glassiness(&ctx, 0.0);
+        assert!(Glass::Frosted.style(&ctx).blur_lod > 1.0);
+        set_glassiness(&ctx, 7.0);
+        assert!((glassiness(&ctx) - 1.0).abs() < f32::EPSILON, "clamped");
     }
 }

@@ -2,6 +2,8 @@
 
 use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, Vec2};
 
+use super::tokens::text;
+
 /// The size `text` takes on one line in `font`.
 #[must_use]
 pub(crate) fn measure(ui: &egui::Ui, text: &str, font: FontId) -> Vec2 {
@@ -24,14 +26,19 @@ pub(crate) fn draw(
     painter.text(pos, anchor, text, font, color)
 }
 
-/// A line of text in the layout flow.
+/// Text in the layout flow, each line in a line box of the height the
+/// tokens give its size ([`text::line_height`]).
 pub(crate) fn show(
     ui: &mut egui::Ui,
     text: impl Into<String>,
     font: FontId,
     color: Color32,
 ) -> egui::Response {
+    let line_height = text::line_height(font.size);
     ui.add(egui::Label::new(
-        egui::RichText::new(text).font(font).color(color),
+        egui::RichText::new(text)
+            .font(font)
+            .color(color)
+            .line_height(Some(line_height)),
     ))
 }

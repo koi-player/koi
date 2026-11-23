@@ -2,11 +2,15 @@
 //!
 //! Built to match Apple's adoption-guide video of the 26 segmented control:
 //! a plain capsule track with a lighter pill on the chosen segment. Press
-//! the control and the pill swells into a clear glass lens; keep holding and
-//! drag, and the lens follows the pointer along the track, the labels
-//! beneath it showing through — and reading as selected wherever the lens
-//! is. Let go and it settles on the nearest segment and shrinks back to the
+//! the control and the pill swells into a clear glass lens with a soft
+//! shadow; keep holding and drag, and the lens follows the pointer along the
+//! track. What is under the lens reads as selected and is magnified a
+//! little; at the lens's edges the neighbouring labels are bent into it.
+//! Let go and it settles on the nearest segment and shrinks back to the
 //! pill.
+//!
+//! With keyboard focus: the left and right arrow keys move the choice, Home
+//! and End go to the first and last option.
 //!
 //! The track is a fill, not glass: in Apple's design only the moving part
 //! is glass, and only while it is being used.
@@ -19,7 +23,7 @@ use eframe::egui::{
 use crate::ui::label;
 use crate::ui::material::{self, Body};
 use crate::ui::motion::{self, Preset};
-use crate::ui::state::Interaction;
+use crate::ui::state::{self, Interaction};
 use crate::ui::tokens::{Size, color, liquid, text};
 
 /// Space between the track's edge and the pill.
@@ -111,6 +115,43 @@ fn as_slot(index: usize) -> f32 {
     index as f32
 }
 
+/// What the keyboard asked of a focused control on this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Move {
+    Back,
+    Forward,
+    First,
+    Last,
+}
+
+impl Move {
+    fn read(ui: &egui::Ui) -> Option<Self> {
+        ui.input(|i| {
+            [
+                (Key::Home, Self::First),
+                (Key::End, Self::Last),
+                (Key::ArrowLeft, Self::Back),
+                (Key::ArrowRight, Self::Forward),
+            ]
+            .into_iter()
+            .find_map(|(key, to)| i.key_pressed(key).then_some(to))
+        })
+    }
+}
+
+/// Which of `count` options a key moves the choice to from `selected`. It
+/// stops at the ends rather than wrapping round.
+fn keyed(selected: usize, count: usize, to: Move) -> usize {
+    let last = count.saturating_sub(1);
+    let index = selected.min(last);
+    match to {
+        Move::First => 0,
+        Move::Last => last,
+        Move::Back => index.saturating_sub(1),
+        Move::Forward => (index + 1).min(last),
+    }
+}
+
 impl Widget for Segmented<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
         let font = text::control(self.size.text());
@@ -134,6 +175,7 @@ impl Widget for Segmented<'_> {
             segment_width,
             count,
         };
+        let before = (*self.selected).min(count - 1);
 
         // While the button is held the pill is under the pointer, and the
         // choice is whichever segment it is over.
@@ -142,31 +184,17 @@ impl Widget for Segmented<'_> {
         } else {
             None
         };
-        if let Some(x) = held_at {
-            let index = track.segment_at(x);
-            if index != *self.selected {
-                *self.selected = index;
-                response.mark_changed();
-            }
-        }
+        let mut selected = held_at.map_or(before, |x| track.segment_at(x));
         if enabled && response.has_focus() {
-            let (back, forward) = ui.input(|i| {
-                (
-                    i.key_pressed(Key::ArrowLeft),
-                    i.key_pressed(Key::ArrowRight),
-                )
-            });
-            if back && *self.selected > 0 {
-                *self.selected -= 1;
-                response.mark_changed();
-            }
-            if forward && *self.selected + 1 < count {
-                *self.selected += 1;
-                response.mark_changed();
+            state::keep_arrows(ui, response.id, false);
+            if let Some(to) = Move::read(ui) {
+                selected = keyed(selected, count, to);
             }
         }
-        *self.selected = (*self.selected).min(count - 1);
-        let selected = *self.selected;
+        if selected != *self.selected {
+            *self.selected = selected;
+            response.mark_changed();
+        }
         let chosen = self.options.get(selected).copied().unwrap_or_default();
         let name = self.label;
         response.widget_info(|| {
@@ -212,6 +240,7 @@ fn paint(
 ) {
     let ctx = ui.ctx().clone();
     let opacity = ix.opacity();
+    let elasticity = motion::elasticity(&ctx);
     let labels = |painter: &egui::Painter, ink: Color32| {
         for (index, option) in options.iter().enumerate() {
             label::draw(
@@ -232,8 +261,17 @@ fn paint(
         None => motion::animate(&ctx, id.with("pill"), as_slot(selected), Preset::Snappy),
     };
     let lifted = ix.press.clamp(0.0, 1.0);
-    let grow = 1.0 + (liquid::PILL_GROW - 1.0) * lifted * motion::elasticity(&ctx);
-    let pill = track.slot(slot).scale_from_center(grow);
+    let grow = 1.0 + (liquid::PILL_GROW - 1.0) * lifted * elasticity;
+    // Held, it gives a little toward a pointer pulled above or below.
+    let give = ix
+        .pointer
+        .map_or(0.0, |p| material::give(p.y, track.rect.height()))
+        * lifted
+        * elasticity;
+    let pill = track
+        .slot(slot)
+        .scale_from_center(grow)
+        .translate(Vec2::new(0.0, give));
 
     // Underneath: the track, a faint highlight on the segment the pointer is
     // over, and the labels in their quiet colour.
@@ -251,8 +289,10 @@ fn paint(
             );
         }
     }
-    // The quiet labels are left out from under the pill: bent by the lens
-    // they would show as a ghost behind the selected label drawn on top.
+    // Quiet labels beside the pill, selected-colour labels inside it — so
+    // whatever the pill is over reads as chosen, mid-slide too. Both are
+    // drawn before the lens, which is what lets the lens bend them: one
+    // picture under the glass, never a second copy on top of it.
     let beside = [
         Rect::from_min_max(track.rect.min, egui::pos2(pill.left(), track.rect.bottom())),
         Rect::from_min_max(egui::pos2(pill.right(), track.rect.top()), track.rect.max),
@@ -262,19 +302,17 @@ fn paint(
             labels(&painter.with_clip_rect(side), color::TEXT_SECONDARY);
         }
     }
-
-    // The pill: a soft fill at rest, a clear lens while held.
     let pill_ix = Interaction {
         pointer: ix
             .pointer
             .map(|p| p - (pill.center() - track.rect.center())),
         ..*ix
     };
-    let body = material::knob(ui, id.with("pill-lens"), pill, lifted, PILL, &pill_ix);
+    material::knob_fill(&painter, pill, lifted, PILL, &pill_ix);
+    labels(&painter.with_clip_rect(pill), color::TEXT);
 
-    // On top, inside the pill only: the labels again in the selected
-    // colour — so whatever the pill is over reads as chosen, mid-slide too.
-    labels(&painter.with_clip_rect(body.rect), color::TEXT);
+    // The lens: clear glass over all of that while the control is held.
+    let _ = material::knob_lens(ui, id.with("pill-lens"), pill, lifted, &pill_ix);
 
     material::focus_ring(
         &painter,
@@ -289,6 +327,7 @@ fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::testing::{Stage, button, key, moved};
     use eframe::egui::{pos2, vec2};
 
     #[test]
@@ -318,5 +357,48 @@ mod tests {
         assert!((track.slot_at(9000.0) - 2.0).abs() < f32::EPSILON);
         // And the slot's rectangle is centred where the pointer was.
         assert!((track.slot(0.5).center().x - 53.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn keys_move_the_choice_and_stop_at_the_ends() {
+        assert_eq!(keyed(1, 3, Move::Back), 0);
+        assert_eq!(keyed(0, 3, Move::Back), 0, "no wrapping round");
+        assert_eq!(keyed(1, 3, Move::Forward), 2);
+        assert_eq!(keyed(2, 3, Move::Forward), 2);
+        assert_eq!(keyed(2, 3, Move::First), 0);
+        assert_eq!(keyed(0, 3, Move::Last), 2);
+        assert_eq!(keyed(0, 0, Move::Forward), 0, "nothing to choose from");
+    }
+
+    #[test]
+    fn arrows_change_a_focused_control_and_dragging_follows_the_pointer() {
+        let mut stage = Stage::new();
+        let mut selected = 0_usize;
+        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
+            stage.frame(events, |ui| {
+                let response = ui.add(Segmented::new(&mut selected, &["One", "Two", "Three"], "T"));
+                (response.id, response.rect, response.has_focus(), selected)
+            })
+        };
+        let (id, rect, ..) = show(&mut stage, vec![]);
+        stage.ctx.memory_mut(|m| m.request_focus(id));
+        show(&mut stage, vec![]);
+        show(&mut stage, vec![]);
+        let (_, _, focused, chosen) = show(&mut stage, vec![key(Key::ArrowRight, true)]);
+        assert_eq!(chosen, 1);
+        assert!(focused, "the arrow moved the choice, not the focus");
+        show(&mut stage, vec![key(Key::ArrowRight, false)]);
+        let (.., chosen) = show(&mut stage, vec![key(Key::End, true)]);
+        assert_eq!(chosen, 2);
+
+        // Press on the first segment and drag to the middle one.
+        let first = pos2(rect.left() + 10.0, rect.center().y);
+        show(&mut stage, vec![moved(first)]);
+        let (.., chosen) = show(&mut stage, vec![button(first, true)]);
+        assert_eq!(chosen, 0);
+        let (.., chosen) = show(&mut stage, vec![moved(rect.center())]);
+        assert_eq!(chosen, 1);
+        let (.., chosen) = show(&mut stage, vec![button(rect.center(), false)]);
+        assert_eq!(chosen, 1, "it stays where it was let go");
     }
 }

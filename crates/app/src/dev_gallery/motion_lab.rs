@@ -187,7 +187,7 @@ impl Lab {
         );
         if glass.visible {
             let rect = Rect::from_min_size(stage.min + vec2(330.0, 40.0), vec2(300.0, 150.0));
-            Surface::new(Glass::Regular)
+            Surface::new(Glass::Frosted)
                 .presence(glass.progress, glass.opacity)
                 .show(ui, "gallery-glass-panel", rect, |ui| {
                     label::show(ui, "Regular glass", text::subheading(), color::TEXT);

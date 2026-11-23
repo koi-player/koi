@@ -24,7 +24,7 @@ use eframe::egui::{
     self, Align, Color32, CornerRadius, Frame, Key, Layout, Margin, Rect, UiBuilder,
 };
 
-use crate::ui::components::{Button, ButtonKind, Segmented};
+use crate::ui::components::{Button, ButtonKind, Segmented, Slider};
 use crate::ui::label;
 use crate::ui::layout;
 use crate::ui::material::{self, Mode};
@@ -57,6 +57,30 @@ pub(crate) struct Gallery {
     lab: motion_lab::Lab,
     typography: typography::Typography,
     backdrop_index: usize,
+}
+
+/// The bar's material controls: glass or flat, and how frosted the app's
+/// standard glass is — clear at the left (the default), frosted at the right.
+fn material_controls(ui: &mut egui::Ui, ctx: &egui::Context) {
+    caption(ui, "Material");
+    let mut flat = usize::from(material::mode(ctx) == Mode::Flat);
+    if ui
+        .add(Segmented::new(&mut flat, &["Glass", "Flat"], "Material"))
+        .changed()
+    {
+        material::set_mode(ctx, if flat == 1 { Mode::Flat } else { Mode::Glass });
+    }
+
+    caption(ui, "Glass: clear");
+    let mut glassiness = material::glassiness(ctx);
+    if ui
+        .add(Slider::new(&mut glassiness, 0.0..=1.0, "Glassiness").width(130.0))
+        .changed()
+    {
+        material::set_glassiness(ctx, glassiness);
+    }
+    caption(ui, "frosted");
+    ui.add_space(space::M);
 }
 
 impl Gallery {
@@ -206,14 +230,7 @@ impl Gallery {
                     "Backdrop",
                 ));
 
-                caption(ui, "Material");
-                let mut flat = usize::from(material::mode(&ctx) == Mode::Flat);
-                if ui
-                    .add(Segmented::new(&mut flat, &["Glass", "Flat"], "Material"))
-                    .changed()
-                {
-                    material::set_mode(&ctx, if flat == 1 { Mode::Flat } else { Mode::Glass });
-                }
+                material_controls(ui, &ctx);
 
                 caption(ui, "Card zoom");
                 let mut zoom = usize::from(settings.zoom_snappy);

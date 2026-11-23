@@ -151,6 +151,9 @@ uniform float u_glowRadius;
 uniform float u_flood;
 uniform float u_rimGlow;
 uniform float u_opacity;
+uniform float u_magnify;
+uniform float u_shadow;
+uniform float u_shadowBlur;
 
 float sdRoundedBox(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
@@ -214,7 +217,10 @@ void main() {
     float outerProf = sdEdge > 0.0 ? quarterCircleProfile(outerT) : 0.0;
 
     vec2 offPx = -grad * u_innerRefractionPx * innerProf + grad * u_outerRefractionPx * outerProf;
-    vec2 baseUv = v_uv;
+    // A lens magnifies what is under it: inside the shape, read from a
+    // point pulled toward the shape's centre. (1.0 = no magnification,
+    // and then this is exactly v_uv.)
+    vec2 baseUv = (p / max(u_magnify, 1.0) + panelCenter + u_shapeOffset) / u_panelSize;
     vec2 offUv = offPx / u_panelSize;
 
     // Apple's plain glass panels ship with Aberration*=nil — dispersion only
@@ -260,7 +266,7 @@ void main() {
     float bleedLuma = dot(bleedSample, vec3(0.299, 0.587, 0.114));
     vec3 bleed = bleedSample * u_bleedAmount * (0.4 + 0.6 * bleedLuma);
 
-    vec3 original = textureLod(u_tex, clamp(baseUv, vec2(0.001), vec2(0.999)) * flipY + flipOff, 0.0).rgb;
+    vec3 original = textureLod(u_tex, clamp(v_uv, vec2(0.001), vec2(0.999)) * flipY + flipOff, 0.0).rgb;
     // Pointer light: an even lift over the whole surface plus a soft pool
     // of light around the pointer — full strength out to half the radius,
     // gone at the radius. Apple describes pressed glass as lighting up from
@@ -284,7 +290,14 @@ void main() {
 
     float aa = max(fwidth(sdEdge), 0.0001);
     float insideMask = 1.0 - smoothstep(-aa, aa, sdEdge);
-    vec3 finalColor = mix(original, glassColor, insideMask * u_opacity);
+    // A soft shadow under the shape: what is behind is darkened just
+    // outside the glass, a little further below than above. The glass
+    // itself is never darkened by its own shadow.
+    float blur = max(u_shadowBlur, 0.001);
+    float sdShadow = sdRoundedBox(p - vec2(0.0, blur * 0.35), u_shapeHalfSize, u_cornerRadius);
+    float shadow = u_shadow * (1.0 - smoothstep(-blur * 0.4, blur, sdShadow)) * u_opacity;
+    vec3 behind = original * (1.0 - shadow);
+    vec3 finalColor = mix(behind, glassColor, insideMask * u_opacity);
 
     fragColor = vec4(finalColor, 1.0);
 }
@@ -307,7 +320,7 @@ void main() {
 /// it).
 /// Every uniform the shader has, in the order [`SharedGl::uniforms`] keeps
 /// their locations.
-const UNIFORMS: [&str; 28] = [
+const UNIFORMS: [&str; 31] = [
     "u_tex",
     "u_panelSize",
     "u_shapeHalfSize",
@@ -336,6 +349,9 @@ const UNIFORMS: [&str; 28] = [
     "u_flood",
     "u_rimGlow",
     "u_opacity",
+    "u_magnify",
+    "u_shadow",
+    "u_shadowBlur",
 ];
 
 struct SharedGl {
@@ -788,6 +804,16 @@ pub(crate) struct GlassStyle {
     /// How much of the glass shows over what is behind it: `1.0` normally,
     /// lower while a panel cross-fades in or out, or for a disabled control.
     pub(crate) opacity: f32,
+    /// How much of the way in from the edge the glass bends light, as a
+    /// fraction of the corner radius: `1.0` bends all the way to the middle
+    /// (a pane); less leaves a flat, undistorted centre (a lens).
+    pub(crate) bevel_scale: f32,
+    /// How much the glass magnifies what is under it (`1.0` = not at all).
+    pub(crate) magnify: f32,
+    /// Strength of the soft shadow under the shape (`0.0` = none), and how
+    /// far it spreads, in points.
+    pub(crate) shadow: f32,
+    pub(crate) shadow_blur: f32,
 }
 
 /// The interaction fields of a style that nobody is touching.
@@ -823,6 +849,10 @@ pub(crate) fn regular_style() -> GlassStyle {
         flood: NO_INTERACTION.4,
         rim_glow: 0.0,
         opacity: 1.0,
+        bevel_scale: 1.0,
+        magnify: 1.0,
+        shadow: 0.0,
+        shadow_blur: 0.0,
     }
 }
 
@@ -858,6 +888,10 @@ pub(crate) fn clear_style() -> GlassStyle {
         flood: NO_INTERACTION.4,
         rim_glow: 0.0,
         opacity: 1.0,
+        bevel_scale: 1.0,
+        magnify: 1.0,
+        shadow: 0.0,
+        shadow_blur: 0.0,
     }
 }
 
@@ -898,6 +932,10 @@ pub(crate) fn control_style() -> GlassStyle {
         flood: NO_INTERACTION.4,
         rim_glow: 0.0,
         opacity: 1.0,
+        bevel_scale: 1.0,
+        magnify: 1.0,
+        shadow: 0.0,
+        shadow_blur: 0.0,
     }
 }
 
@@ -937,6 +975,10 @@ pub(crate) fn scrim_style() -> GlassStyle {
         flood: NO_INTERACTION.4,
         rim_glow: 0.0,
         opacity: 1.0,
+        bevel_scale: 1.0,
+        magnify: 1.0,
+        shadow: 0.0,
+        shadow_blur: 0.0,
     }
 }
 
@@ -976,6 +1018,10 @@ pub(crate) fn style_from_intensity(t: f32) -> GlassStyle {
         flood: NO_INTERACTION.4,
         rim_glow: 0.0,
         opacity: 1.0,
+        bevel_scale: 1.0,
+        magnify: 1.0,
+        shadow: 0.0,
+        shadow_blur: 0.0,
     }
 }
 
@@ -1204,7 +1250,10 @@ pub(crate) fn glass_panel(
                 shape.half.y * ppp,
             );
             gl.uniform_1_f32(loc("u_cornerRadius").as_ref(), shape.radius * ppp);
-            gl.uniform_1_f32(loc("u_bevelWidth").as_ref(), (shape.radius * ppp).max(1.0));
+            gl.uniform_1_f32(
+                loc("u_bevelWidth").as_ref(),
+                (shape.radius * style.bevel_scale.clamp(0.05, 1.0) * ppp).max(1.0),
+            );
             gl.uniform_1_f32(
                 loc("u_innerRefractionPx").as_ref(),
                 style.inner_refraction_px * ppp,
@@ -1232,6 +1281,9 @@ pub(crate) fn glass_panel(
             gl.uniform_1_f32(loc("u_flood").as_ref(), style.flood);
             gl.uniform_1_f32(loc("u_rimGlow").as_ref(), style.rim_glow);
             gl.uniform_1_f32(loc("u_opacity").as_ref(), style.opacity.clamp(0.0, 1.0));
+            gl.uniform_1_f32(loc("u_magnify").as_ref(), style.magnify.max(1.0));
+            gl.uniform_1_f32(loc("u_shadow").as_ref(), style.shadow.clamp(0.0, 1.0));
+            gl.uniform_1_f32(loc("u_shadowBlur").as_ref(), style.shadow_blur * ppp);
             gl.uniform_1_f32(loc("u_dispersion").as_ref(), style.dispersion);
             gl.uniform_1_f32(loc("u_blurLod").as_ref(), style.blur_lod);
             gl.uniform_1_f32(loc("u_faceWhite").as_ref(), style.face_white);

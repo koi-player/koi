@@ -9,7 +9,7 @@ use crate::ui::tokens::{radius, space};
 
 /// A glass container. It does not react to the pointer itself, and what is
 /// put on it should not be glass (no glass on glass).
-/// `Surface::new(Glass::Regular).show(ui, "bar", rect, |ui| { … })`.
+/// `Surface::new(Glass::Frosted).show(ui, "bar", rect, |ui| { … })`.
 #[must_use = "a Surface does nothing until it is shown"]
 pub(crate) struct Surface {
     glass: Glass,

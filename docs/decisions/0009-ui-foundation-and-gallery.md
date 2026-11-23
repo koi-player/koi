@@ -27,7 +27,7 @@ The rules that hold this in place:
 - **A component is not done until it is in the gallery**, with every variant, every state and the motion it uses. This joins the Definition of Done.
 - **A component draws from a state value** (rest, hover, pressed, focused, disabled), derived from the egui response or forced by the gallery or a test.
 - **Every interactive component** supports the keyboard, shows focus, and reports an accessible role and label.
-- **Glass is chosen by role inside components** (`Control`, `Regular`, `Clear`), never passed in by a screen, and has a flat fallback drawn with ordinary shapes.
+- **Glass is chosen by role inside components**, never passed in by a screen, and has a flat fallback drawn with ordinary shapes. *(Amended 2026-11-23, owner's decision: glass is clear by default and one app-wide setting takes it from clear to frosted. The roles are `Standard` — follows the setting; what a component uses unless it has a reason not to — `Frosted` and `Clear`, for a component whose job needs one whatever the setting.)*
 
 Enforcement, in three kinds:
 

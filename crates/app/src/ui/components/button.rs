@@ -99,12 +99,12 @@ impl Widget for Button<'_> {
         let enabled = ui.is_enabled();
         response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, self.label));
         let id = response.id;
-        let ix = Interaction::track(ui, id, rect, &response);
+        let ix = Interaction::track_pressable(ui, id, rect, &response);
 
         if ui.is_rect_visible(rect.expand(16.0)) {
             let body = match self.kind {
-                Kind::Glass => Liquid::new(Glass::Control).paint(ui, id, rect, &ix),
-                Kind::Tinted => Liquid::new(Glass::Control)
+                Kind::Glass => Liquid::new(Glass::Standard).paint(ui, id, rect, &ix),
+                Kind::Tinted => Liquid::new(Glass::Standard)
                     .tint(color::ACCENT)
                     .paint(ui, id, rect, &ix),
                 Kind::Prominent => material::solid(ui, rect, CAPSULE, color::PROMINENT, &ix),

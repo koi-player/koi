@@ -185,7 +185,7 @@ Sizes are `S` 28 / `M` 36 / `L` 44 px tall (project values). Every interactive c
 | **Hero** (the zoom) | `Hero::new(id).from(card_rect).to(detail_rect).open(open).show(ui, \|ui, frame\| …)` — `frame` gives the current rect, corner radius, content reveal and opacity | opening, open, closing | none itself |
 | **Scrim** | `Scrim::dim(amount).show(ui)` → response (click outside); `Scrim::fade(rect, …)` for the gradient under detail text | — | none (a glass scrim was tried twice and dropped, 0006 Session 3) |
 | **Dialog** | `Dialog::new(id).title("Log out?").body(text).primary("Log out").secondary("Cancel").show(ctx, &mut open)` → which action | — | regular glass sheet over a dim scrim |
-| **Surface** | `Surface::glass(Glass::Regular).radius(r).show(ui, rect, \|ui\| …)` — the container the others are built from | — | regular / clear / control |
+| **Surface** | `Surface::new(Glass::Frosted).radius(r).show(ui, name, rect, \|ui\| …)` — the container the others are built from | — | standard (follows the app's glass setting) / frosted / clear |
 | **Badge** | `ui.add(Badge::outline("TV-14"))` | — | none |
 | **Spinner** | `ui.add(Spinner::new(Size::M))` | — | none |
 | **Notice** | `ui.add(Notice::error("Wrong password."))` | — | none |
@@ -600,6 +600,21 @@ You clicked around the gallery and gave six points. What was done about each:
 | The slider video | Thumb solid at rest; pressed, it swells (×1.4) into a clear lens with a bright edge; stretches with the drag and swings past round when it stops | Seen in screenshots (rest and pressed); the drag itself not tried |
 | The segmented-control video | Plain track; the pill swells into a lens when pressed, follows the pointer continuously while held, labels under it read as selected, and it settles on the nearest segment on release | Seen in screenshots (rest and pressed); the drag itself not tried |
 
+**Third round, the same day.** You asked for clearer glass with a setting, keyboard and drag everywhere, the two lens faults fixed, Inter confirmed, an icon font, and stable line heights:
+
+| Your feedback | What changed | Checked how |
+| --- | --- | --- |
+| The glass in Apple's video is much clearer than ours; a setting for how glassy things are, clear by default, components may override | Two causes found. The standard control glass had a blur and a blue tint; and on a small control the whole face was "edge", bent so hard that pieces of the backdrop from 24 points away showed up inside it. Now: **glass is clear by default** — no blur, no colour of its own — and bends light only in a band of at most 9 points along its edge, never further than 0.8 of that band, so the middle of a control is flat and see-through. A faint lift (3.5%) and a hairline of light on the edge keep clear glass visible on a dark page. **One setting, `glass_intensity` in the config (0 = clear … 1 = frosted), drives every component that uses the standard glass**; a component that needs a particular glass asks for it by name (`Glass::Frosted` for panels with text, `Glass::Clear` for lenses). The gallery bar has the slider; `JELLYRS_GLASS=0.5` sets it for one run | Screenshots at 0 and at 1, over the poster backdrop. A test for the edge-band rule and one for the setting |
+| Everything keyboard accessible | Tab reaches every control and a control that gets focus is scrolled into view (egui does not do that by itself). Space or Enter presses buttons, icon buttons and toggles, and the control looks pressed while the key is held. Slider: arrows one step, Page Up/Down a larger one, Home/End to the ends. Segmented control: left/right, Home/End. Sliders and segmented controls keep the arrow keys for themselves instead of letting them move focus | Tests that play key events at each control. **Not tried on a real keyboard** |
+| Everything drag-interactive | The toggle's knob can now be dragged: it follows the pointer and stays on the side it is let go on (a press that does not travel is still a click). A held knob, thumb or pill gives a little toward a pointer pulled above or below it. Buttons, slider and segmented control already answered a drag | Tests that play press, move and release. **Not tried with a real mouse** |
+| The segmented lens does not bend the labels at its edge | The lens used to have the selected label drawn on top of it, flat. Now everything is drawn under the lens — quiet labels beside the pill, bright labels inside it — and the lens magnifies what is under it by 8% and bends it in a band at its rim | Screenshot of the pressed state, 5x. The moving lens with two labels under it has not been seen |
+| No soft shadow under either lens | The glass shader can now cast a soft shadow under a shape; both lenses use it | Clearly visible under the segmented lens in the screenshot; under the slider's it falls on a near-black page and can hardly be seen |
+| Inter is the font | Inter 4.1 is bundled in four weights — Regular, Medium, Semibold, Bold — all from one release, so their vertical metrics are identical. Medium is new (a `ui-medium` family and a `text::label()` style) | Tests |
+| Stable line height; it shifted when typing `!` | **I could not reproduce the shift** in tests at 100%, 125% and 150% scale. What I did instead removes the ways it could happen. One rule for all text: a line box is 1.3 times the font size, rounded to a whole point (`text::line_height`). Labels use it. The text field gives its line a box of exactly that height at a fixed place, lays out the hint and the typed text in that same box, takes its position from the field rather than from the glass (which grows when pressed), and no longer inherits egui's own minimum height for text boxes, which was 1 point taller than the line | A test types `!`, `g`, accents, Chinese characters and an emoji at three scales and checks the line does not move or change height. If you still see it, I need to know which field and what was in it before |
+| An icon font that fits | Researched; nothing downloaded yet — see Appendix F. Recommendation: Phosphor in three weights | — |
+
+Glass drawing cost was **not re-measured** after this round.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -678,6 +693,10 @@ All are under the SIL Open Font License and may be bundled with their licence te
 | Looked at, not shortlisted | | Hanken Grotesk, Instrument Sans, Mona Sans, Public Sans, Onest, Albert Sans, Manrope, DM Sans — further from SF Pro or less complete; Public Sans is Latin-only and unmaintained. |
 
 ### C.3 Recommendation
+
+**Decided (2026-11-23): Inter.** You compared the candidates on the Typography page and kept Inter. Inter 4.1 Regular, Medium, Semibold and Bold are bundled (`crates/app/assets/fonts/`). Inter Display for large titles and a tabular-digits build are not done — say if you want them. The page stays in the gallery for comparing later.
+
+What was recommended before the decision:
 
 1. **Keep Inter as the front-runner, and add Inter Display** for titles of about 20 px and up. Nothing found is closer to the Apple look, and the weaknesses found are in how egui draws it, not in the font.
 2. **Upgrade egui to 0.37 before judging any font** — ideally before step 1, so the gallery, the components and the harness are written once against the new version. Without it every candidate except classic Segoe UI is drawn unkerned. *This recommendation is new; it came out of the research, is not yet in the migration table, and needs your yes.*
@@ -786,6 +805,36 @@ Researched 2026-11-23. Sizes are measured from Apple's guideline illustrations �
 - **What ours does:** the same — a solid thumb (32 × 21 points) that swells into a lens when pressed. *An earlier version made the thumb glass at rest; the video shows it solid, so that was changed back.* It differs in snapping to steps while being dragged rather than on release, and it has no shadow under the lens.
 - **Not verified:** what tick marks look like on iPhone; whether the Mac thumb turns to glass while dragged; any shadow or haptic values.
 
+## Appendix F — Icon font (research, 2026-11-23)
+
+Nothing was downloaded. "Verified" means read at the source; "my judgement" means it is not a fact.
+
+**Why change at all.** Measured from the bundled Inter files, Inter's stems are 0.088 em (Regular), 0.107 (Medium), 0.127 (Semibold), 0.147 (Bold). Lucide — today's icon font — has one stroke, 2 units on a 24 grid. At 20 px next to 13 px text that is 1.67 px against Inter Regular's 1.14 px: the icons are about 46% heavier than the text beside them (arithmetic on verified numbers). Apple's guidance is to match an icon's weight to the text next to it, and to use a filled variant to show selection. Lucide has one weight and no fills (verified: no fill glyphs in the font).
+
+| Set | Licence | Icons | Weights and fills | Shipped as | Size |
+| --- | --- | --- | --- | --- | --- |
+| **Phosphor** | MIT | 1,512 | Thin, light, regular, bold; **a fill for every icon**; the same codepoint in every weight (verified) | One TTF per weight | 449–568 KB each |
+| **Material Symbols Rounded** | Apache-2.0 | 4,304 | Continuous weight 100–700 and a fill axis | One variable TTF | 15.2 MB — needs cutting down to the icons used |
+| **Tabler** | MIT | 5,491 | Strokes 1, 1.5 and 2; only 1,054 filled, on other codepoints | TTFs | 1.96 MB per stroke |
+| Lucide (today) | ISC | 2,434 | One stroke (2 px), no fills | One TTF | 0.83 MB |
+
+Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), Fluent System (reads as Windows 11), Bootstrap (no TTF), Iconoir, Ionicons, Heroicons, Feather, Carbon, Solar, Hugeicons (no font, or too few icons). **Framework7 / Cupertino icons** look closest to Apple's and are avoided on purpose: their glyph names mirror SF Symbols, so where the drawings come from is a legal risk (my judgement).
+
+**Recommendation: Phosphor — Regular, Bold and Fill** (about 1.43 MB against 0.83 MB today).
+
+- Regular (1.25 px at 20 px) matches Inter Regular; Bold suits semibold and bold labels (about 14% heavy against Semibold); Fill gives every icon a selected state.
+- One constant per icon stays valid in every weight — the weight is a choice of font family, like the text weights.
+- Material Symbols is mechanically the closest thing to SF Symbols and has the most icons, but it needs a subsetting step in the build and it looks like Google's (my judgement).
+- Gaps in Phosphor for a media app: no 10/15/30-second skip glyphs (draw digits over its circular arrows), no HDR or Dolby badges (text pills), no `server` (it has `hard-drives`). It has 4K, HD, picture-in-picture, subtitles and captions.
+- Only 12 Lucide glyphs are used in `crates/app/src` today; all have a Phosphor equivalent except the server one.
+- Do not keep two sets: mixed stroke widths are exactly what Apple's guidance warns against.
+
+**Rules to adopt with it** (Apple's Human Interface Guidelines, Icons and SF Symbols pages): icon weight follows the text beside it; outline beside text, fill for selection and emphasis; change emphasis with size, not weight; centre lopsided glyphs such as "play" by eye.
+
+**Not verified:** how any of these looks drawn by egui at 14–20 px — nothing has been rendered; the stroke figures are geometry. Whether Framework7's glyphs derive from Apple's.
+
+**Next:** with your approval, download the three Phosphor files into the gallery's candidate folder (not the repository) and add an Icons page that shows Lucide and Phosphor side by side next to Inter text, the way the Typography page does for fonts. Sources and the full list of candidates are in the session notes (`0008-ui-foundation-notes.md`).
+
 ## Decision log
 
 - 2026-11-23 — Owner, mid-session: the current poster → zoom-into-detail is the right direction for animation and looks. Consequence: the zoom's spring is kept unchanged as the `expand` preset instead of being replaced by an Apple preset; §4 treats the visible result of 0006 as fixed and only moves the code.
@@ -804,17 +853,23 @@ Researched 2026-11-23. Sizes are measured from Apple's guideline illustrations �
 - 2026-11-23 — Owner's second round (§8.4): press-and-hold must keep interacting; Apple's adoption-guide videos are the reference for the slider and the segmented control. Controls now keep their own idea of "pressed" (`ui::state::pressable`) instead of egui's, which gives up on movement and on time.
 - 2026-11-23 — The slider thumb is solid at rest again, as in Apple's video; the "glass bauble at rest" of the round before is withdrawn. The segmented control's track is a plain fill and only its pill becomes glass, while held — Apple's rule for glass in the content layer.
 - 2026-11-23 — A ninth motion preset, `wobble`, for a dragged knob's squash and stretch.
+- 2026-11-23 — Owner's third round (§8.4). **Glass is clear by default**, with one app-wide setting from clear to frosted (`glass_intensity`); components use `Glass::Standard` and follow it, or name `Glass::Frosted` / `Glass::Clear` when their job needs one. The earlier roles (`Control`, `Regular`, `Clear`) are replaced by these three.
+- 2026-11-23 — Glass bends light only in a band along its edge, at most 9 points wide, and never further than 0.8 of that band (0.4 for a lens). Before, a small control was all edge and showed displaced pieces of the backdrop.
+- 2026-11-23 — A lens is drawn over what it shows, never under it: fill, then labels, then the glass. It magnifies by 8% and has a soft shadow (new in the shader: `magnify`, `shadow`, `bevel_scale`).
+- 2026-11-23 — **Inter is the UI font** (owner's decision after comparing). Inter 4.1 in four weights is bundled.
+- 2026-11-23 — One line-height rule for all text: 1.3 × size, rounded to a whole point. A text field's line is a fixed box that nothing typed can change.
+- 2026-11-23 — Every control answers the keyboard and a drag, and tests play pointer and key events at each one (`ui/testing.rs`, test builds only).
 - 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
 ## Resume here 👈
 
-**The first version is built and the owner has tried it once** (§8.4 lists that feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
+**The first version is built and the owner has tried it three times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
-1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs` (`liquid`). The hover light, the slider bauble and the font choice (gallery → Typography) are the open ones.
+1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs` (`liquid`). Open after the third round: how clear the glass now is, the lenses, the keyboard and drag behaviour — none of it has been tried with a real mouse or keyboard. **Waiting on the owner:** approval to download Phosphor and build an Icons comparison page (Appendix F); whether the line-height shift is gone (it was never reproduced).
 2. **Shared backdrop capture for neighbouring glass** — the one real drawing optimisation left (§8.4).
 3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.
 4. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.
 5. **Step 2** onward (§5). Before step 5, move `widgets/glass.rs` to `ui/material/` and finish its hardening (§8.2).
 
-Rules the owner has set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline; a control stays pressed, and keeps answering, for as long as the button is held; Apple's adoption-guide videos are the reference for how the slider and the segmented control look and move. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.
+Rules the owner has set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline; a control stays pressed, and keeps answering, for as long as the button is held; Apple's adoption-guide videos are the reference for how the slider and the segmented control look and move; glass is clear unless the setting or the component's job says otherwise; everything works from the keyboard and answers a drag; Inter is the font; a line of text has one height, whatever is in it. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.

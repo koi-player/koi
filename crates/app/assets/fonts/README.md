@@ -1,11 +1,12 @@
 # Bundled fonts
 
 JellyRS self-hosts its UI fonts (no runtime CDN). `Inter` and `JetBrains Mono`
-are `include_bytes!`'d into the binary by `crates/app/src/theme.rs`.
+are `include_bytes!`'d into the binary by `crates/app/src/ui/fonts.rs`.
 
 | File | Family / role | License | Source |
 | --- | --- | --- | --- |
-| `Inter-Regular.ttf`, `Inter-SemiBold.ttf`, `Inter-Bold.ttf` | Inter — the single UI family (body, buttons/labels, display/headings) | SIL Open Font License 1.1 (`Inter-OFL.txt`) | `fonts.gstatic.com` (Google Fonts' serving of the upstream [rsms/inter](https://github.com/rsms/inter) project) |
+| `Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-SemiBold.ttf`, `Inter-Bold.ttf` | Inter **4.1**, static files — the single UI family, chosen by the owner on 2026-11-23 after comparing candidates in the dev gallery. All four come from the same release, so their vertical metrics are identical (2048 units per em, ascender 1984, descender −494) | SIL Open Font License 1.1 (`Inter-OFL.txt`) | The `Inter-4.1.zip` release of the upstream [rsms/inter](https://github.com/rsms/inter) project |
+| `lucide.ttf` | Lucide — icons. A replacement is being considered (features/0008 Appendix F) | ISC | <https://lucide.dev> |
 | `JetBrainsMono-Medium.ttf` | JetBrains Mono — technical readouts | OFL-1.1 | <https://github.com/JetBrains/JetBrainsMono> |
 
 **Why Inter, not SF Pro:** SF Pro (Apple's own system font) is licensed for use

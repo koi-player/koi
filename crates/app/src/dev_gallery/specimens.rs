@@ -399,8 +399,8 @@ fn surface_live(ui: &mut egui::Ui, _demo: &mut Demo) {
             egui::vec2(width, stage.height()),
         );
         let name: &'static str = match glass {
-            Glass::Control => "surface-control",
-            Glass::Regular => "surface-regular",
+            Glass::Standard => "surface-standard",
+            Glass::Frosted => "surface-frosted",
             Glass::Clear => "surface-clear",
         };
         Surface::new(glass).show(ui, name, rect, |ui| {
@@ -408,9 +408,9 @@ fn surface_live(ui: &mut egui::Ui, _demo: &mut Demo) {
             label::show(
                 ui,
                 match glass {
-                    Glass::Control => "Near-clear, strong rim. Buttons, chips, fields.",
-                    Glass::Regular => "Frosted. Menus, dialogs, panels with text.",
-                    Glass::Clear => "See-through. Large surfaces over rich artwork.",
+                    Glass::Standard => "Follows the app's glass setting. Controls.",
+                    Glass::Frosted => "Always frosted. Menus, dialogs, panels with text.",
+                    Glass::Clear => "Always clear. Lenses; large surfaces over artwork.",
                 },
                 text::caption(),
                 color::TEXT_SECONDARY,

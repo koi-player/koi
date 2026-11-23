@@ -51,10 +51,10 @@ impl Widget for IconButton<'_> {
         response
             .widget_info(|| WidgetInfo::selected(Role::Button, enabled, self.selected, self.label));
         let id = response.id;
-        let ix = Interaction::track(ui, id, rect, &response);
+        let ix = Interaction::track_pressable(ui, id, rect, &response);
 
         if ui.is_rect_visible(rect.expand(16.0)) {
-            let mut liquid = Liquid::new(Glass::Control);
+            let mut liquid = Liquid::new(Glass::Standard);
             if self.selected {
                 liquid = liquid.tint(color::ACCENT);
             }
