@@ -323,7 +323,11 @@ fn draw_grid(
                 .as_ref()
                 .is_some_and(|s| s.item_id == card.item_id);
             let response = ui
-                .interact(rect, ui.id().with(("library_card", idx)), Sense::click())
+                .interact(
+                    rect,
+                    ui.scope_id().with(("library_card", idx)),
+                    Sense::click(),
+                )
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             let hover_t = ui.ctx().animate_bool_with_time(
                 response.id.with("hover"),
@@ -386,8 +390,8 @@ fn select_card(
     // Without this, a card's very first-ever click doesn't animate: the
     // spring would seed itself at its own target (open) instead of 0 (see
     // `motion::reset_spring`'s doc).
-    motion::reset_spring(ctx, egui::Id::new(EXPAND_SPRING_ID), 0.0);
-    motion::reset_spring(ctx, egui::Id::new(ZOOM_SPRING_ID), 0.0);
+    motion::reset_spring(ctx, egui::Id::unique(EXPAND_SPRING_ID), 0.0);
+    motion::reset_spring(ctx, egui::Id::unique(ZOOM_SPRING_ID), 0.0);
     // Same bug, different animation primitive: `Context::animate_bool_with_time`
     // *also* seeds an id's very first use at its target value with no
     // animation (confirmed in egui's own `animation_manager.rs`), which
@@ -397,12 +401,16 @@ fn select_card(
     // starting point before the fetch can possibly finish, so the later
     // `true` call in `draw_card_art` has something to actually animate from.
     ctx.animate_bool_with_time(
-        egui::Id::new(&card.item_id).with("enriched_art_fade"),
+        egui::Id::unique(&card.item_id).with("enriched_art_fade"),
         false,
         0.3,
     );
     // Same seeding fix for the embedded-video crossfade below.
-    ctx.animate_bool_with_time(egui::Id::new(&card.item_id).with("video_fade"), false, 0.3);
+    ctx.animate_bool_with_time(
+        egui::Id::unique(&card.item_id).with("video_fade"),
+        false,
+        0.3,
+    );
 
     // POC trailer resolution (features/0006 "Session 5" — see
     // `trailer::resolve`'s doc for why this exists and its limitations):
@@ -523,7 +531,7 @@ fn draw_detail_overlay(
         let target = if sel.open { 1.0 } else { 0.0 };
         let raw_t = motion::spring_with(
             ctx,
-            egui::Id::new(EXPAND_SPRING_ID),
+            egui::Id::unique(EXPAND_SPRING_ID),
             target,
             EXPAND_OMEGA,
             EXPAND_ZETA,
@@ -563,7 +571,7 @@ fn draw_detail_overlay(
         let zoom_target = if sel.zooming { 1.0 } else { 0.0 };
         let zoom_t = motion::spring_with(
             ctx,
-            egui::Id::new(ZOOM_SPRING_ID),
+            egui::Id::unique(ZOOM_SPRING_ID),
             zoom_target,
             EXPAND_OMEGA,
             EXPAND_ZETA,
@@ -581,7 +589,7 @@ fn draw_detail_overlay(
 
         let catcher = ui.interact(
             screen_rect,
-            egui::Id::new("library_detail_catcher"),
+            egui::Id::unique("library_detail_catcher"),
             Sense::click(),
         );
         if !sel.zooming
@@ -725,7 +733,7 @@ fn draw_card_art(
         // image when it goes back again"). Tracking `sel.open` makes this
         // fade reverse the moment the close button/outside-click flips it,
         // independently of both `t` and the loading timer.
-        let fade_id = egui::Id::new(&sel.item_id).with("enriched_art_fade");
+        let fade_id = egui::Id::unique(&sel.item_id).with("enriched_art_fade");
         let fade_t = ctx.animate_bool_with_time(fade_id, sel.open, 0.3);
         let crossfade_alpha = alpha_u8(fade_t);
         if crossfade_alpha > 0 {
@@ -780,7 +788,7 @@ fn draw_card_art(
             .as_ref()
             .is_some_and(|resolved| crate::player::is_loaded(&resolved.url))
             && crate::player::video_ready();
-        let video_fade_id = egui::Id::new(&sel.item_id).with("video_fade");
+        let video_fade_id = egui::Id::unique(&sel.item_id).with("video_fade");
         let video_t = ctx.animate_bool_with_time(video_fade_id, sel.open && ready, 0.3);
         // Always call `paint` (even before anything has resolved/loaded, at
         // alpha 0) for any item that *might* get a trailer — `paint` is the
@@ -815,7 +823,7 @@ fn control_glass(
     materialize: f32,
 ) -> egui::Response {
     let ctx = ui.ctx().clone();
-    let id = egui::Id::new(key);
+    let id = egui::Id::unique(key);
     let response = ui
         .interact(rect, id, Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);

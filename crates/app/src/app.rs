@@ -412,7 +412,7 @@ impl JellyrsApp {
             .active_account()
             .map(|account| account.user_name.clone())
             .unwrap_or_default();
-        let modal = egui::Modal::new(egui::Id::new("confirm_logout")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("confirm_logout")).show(ctx, |ui| {
             ui.set_width(300.0);
             ui.heading("Log out?");
             ui.add_space(8.0);
@@ -635,7 +635,11 @@ fn player_view(ui: &mut egui::Ui, view: &mut ConnectedView) -> UiAction {
     let rect = ui.max_rect();
     crate::player::paint(ui, rect, 1.0);
 
-    let video_click = ui.interact(rect, ui.id().with("player_video"), egui::Sense::click());
+    let video_click = ui.interact(
+        rect,
+        ui.scope_id().with("player_video"),
+        egui::Sense::click(),
+    );
     if video_click.clicked() {
         crate::player::toggle_pause();
     }

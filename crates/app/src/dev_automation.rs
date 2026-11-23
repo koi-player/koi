@@ -248,7 +248,7 @@ impl Automation {
         ui.ctx()
             .layer_painter(egui::LayerId::new(
                 egui::Order::Debug,
-                egui::Id::new("automation_screenshot"),
+                egui::Id::unique("automation_screenshot"),
             ))
             .add(egui::PaintCallback {
                 rect: screen_rect,

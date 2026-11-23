@@ -40,7 +40,7 @@ pub(super) fn show(ctx: &egui::Context, perf: &Perf, with_graph: bool) {
     }
 
     let r = perf.readout;
-    egui::Area::new(egui::Id::new("dev_perf_overlay"))
+    egui::Area::new(egui::Id::unique("dev_perf_overlay"))
         .anchor(egui::Align2::RIGHT_TOP, vec2(-8.0, 8.0))
         .order(egui::Order::Tooltip)
         .interactable(false)

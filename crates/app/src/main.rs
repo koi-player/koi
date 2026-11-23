@@ -74,7 +74,10 @@ fn main() -> Result<()> {
         // should always be at refresh rate" — this is the actual mechanism
         // that provides that, *given* nothing upstream of the swap (like a
         // slow mpv render/decode call) is itself the bottleneck instead.
-        vsync: true,
+        glow_options: egui_glow::GlowConfiguration {
+            vsync: true,
+            ..Default::default()
+        },
         ..Default::default()
     };
     eframe::run_native(
