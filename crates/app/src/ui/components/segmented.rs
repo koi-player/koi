@@ -177,9 +177,7 @@ fn paint(
     // The track answers hover with light, but stays put: it is a container,
     // and its pill does the moving.
     let track_ix = Interaction { press: 0.0, ..*ix };
-    let body = Liquid::new(Glass::Control)
-        .anchored()
-        .paint(ui, id, track.rect, &track_ix);
+    let body = Liquid::new(Glass::Control).paint(ui, id, track.rect, &track_ix);
 
     // The pill is a bright fill, not a second sheet of glass on the glass
     // track. It still gives: it grows a little while pressed.
@@ -189,7 +187,7 @@ fn paint(
         pointer: None,
         ..*ix
     };
-    let pill = material::deform(track.slot(slot), &pill_ix, motion::elasticity(&ctx), false);
+    let pill = material::deform(track.slot(slot), &pill_ix, motion::elasticity(&ctx));
     let strength = 46.0 + 30.0 * ix.press.clamp(0.0, 1.0);
     let painter = ui.painter();
     painter.rect_filled(
@@ -217,12 +215,12 @@ fn paint(
         } else {
             color::TEXT_SECONDARY
         };
-        label::draw_on_glass(
+        label::draw(
             painter,
             track.slot(as_slot(index)).center(),
             Align2::CENTER_CENTER,
             option,
-            font,
+            font.clone(),
             ink.gamma_multiply(ix.opacity()),
         );
     }

@@ -63,7 +63,6 @@ impl Surface {
             .radius(self.radius)
             .appear(self.appear)
             .opacity(self.opacity)
-            .anchored()
             .paint(ui, id, rect, &Interaction::rest());
         let mut child = ui.new_child(UiBuilder::new().max_rect(rect.shrink(self.padding)));
         child.set_opacity(self.opacity.clamp(0.0, 1.0));

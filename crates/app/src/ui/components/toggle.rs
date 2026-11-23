@@ -80,7 +80,7 @@ impl Widget for Toggle<'_> {
                     pointer: ix.pointer.map(|p| p - (centre - rect.center())),
                     ..ix
                 };
-                let _ = Liquid::new(Glass::Clear).appear(lens).anchored().paint(
+                let _ = Liquid::new(Glass::Clear).appear(lens).paint(
                     ui,
                     id.with("knob"),
                     knob,

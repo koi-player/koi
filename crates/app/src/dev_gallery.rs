@@ -16,6 +16,9 @@
 mod backdrop;
 mod motion_lab;
 mod specimens;
+mod typography;
+
+use std::path::Path;
 
 use eframe::egui::{
     self, Align, Color32, CornerRadius, Frame, Key, Layout, Margin, Rect, UiBuilder,
@@ -40,6 +43,7 @@ const SPEEDS: [(&str, f32); 4] = [("1x", 1.0), ("1/2", 0.5), ("1/4", 0.25), ("1/
 /// Sections that are not a single component.
 const MOTION: &str = "motion";
 const TRANSITIONS: &str = "transitions";
+const TYPOGRAPHY: &str = "typography";
 const NEIGHBOURS: &str = "neighbours";
 const STRESS: &str = "stress";
 
@@ -51,16 +55,26 @@ pub(crate) struct Gallery {
     backdrop: backdrop::Backdrop,
     demo: specimens::Demo,
     lab: motion_lab::Lab,
+    typography: typography::Typography,
     backdrop_index: usize,
 }
 
 impl Gallery {
     /// Reads `JELLYRS_DEV_GALLERY`: set at all, the gallery starts open; set
-    /// to a section's name, it also scrolls there.
-    pub(crate) fn new() -> Self {
+    /// to a section's name, it also scrolls there. Loads the candidate
+    /// typefaces from `<cache_dir>/font-candidates/` — call it while the app
+    /// is being constructed, before the first frame (it reads files).
+    pub(crate) fn new(cache_dir: &Path, ctx: &egui::Context) -> Self {
         let requested = std::env::var("JELLYRS_DEV_GALLERY").ok();
+        Self::with(
+            ctx,
+            Some(&cache_dir.join("font-candidates")),
+            requested.as_deref(),
+        )
+    }
+
+    fn with(ctx: &egui::Context, candidates: Option<&Path>, requested: Option<&str>) -> Self {
         let jump_to = requested
-            .as_deref()
             .map(str::trim)
             .filter(|name| !name.is_empty() && *name != "1")
             .map(str::to_owned);
@@ -70,6 +84,7 @@ impl Gallery {
             backdrop: backdrop::Backdrop::default(),
             demo: specimens::Demo::default(),
             lab: motion_lab::Lab::default(),
+            typography: typography::Typography::new(ctx, candidates),
             backdrop_index: 0,
         }
     }
@@ -229,6 +244,9 @@ impl Gallery {
                         self.nav_link(ui, "Presets", MOTION);
                         self.nav_link(ui, "Transitions", TRANSITIONS);
                         ui.add_space(space::M);
+                        caption(ui, "FOUNDATIONS");
+                        self.nav_link(ui, "Typography", TYPOGRAPHY);
+                        ui.add_space(space::M);
                         caption(ui, "COMPONENTS");
                         for specimen in SPECIMENS {
                             self.nav_link(ui, specimen.title, specimen.name);
@@ -281,6 +299,11 @@ impl Gallery {
                     self.lab.transitions(ui);
                 });
 
+                anchor(ui, TYPOGRAPHY);
+                card(ui, "Typography", "ui/fonts.rs · ui/tokens.rs", |ui| {
+                    self.typography.show(ui);
+                });
+
                 for specimen in SPECIMENS {
                     anchor(ui, specimen.name);
                     self.show_specimen(ui, specimen);
@@ -290,7 +313,7 @@ impl Gallery {
                 card(ui, "Neighbours", "ui/state.rs — light spilling between controls", |ui| {
                     label::show(
                         ui,
-                        "Press and hold one: its light spreads through it and reaches the controls beside it. Move the pointer near a control without touching it: it leans and lights toward you.",
+                        "Press and hold one: its light spreads through it and reaches the controls beside it. Move the pointer near a control without touching it: the edge nearest the pointer lights. Nothing moves until you press.",
                         text::caption(),
                         color::TEXT_SECONDARY,
                     );
@@ -441,7 +464,7 @@ mod tests {
         let ctx = egui::Context::default();
         crate::ui::fonts::install(&ctx);
         motion::update_settings(&ctx, |s| s.forced = Some(policy));
-        let mut gallery = Gallery::new();
+        let mut gallery = Gallery::with(&ctx, None, None);
         gallery.open = true;
         (ctx, gallery)
     }

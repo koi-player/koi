@@ -149,6 +149,7 @@ uniform vec2 u_pointer;
 uniform float u_glow;
 uniform float u_glowRadius;
 uniform float u_flood;
+uniform float u_rimGlow;
 uniform float u_opacity;
 
 float sdRoundedBox(vec2 p, vec2 b, float r) {
@@ -267,8 +268,14 @@ void main() {
     // rim boost are this project's own.
     float glowDist = length(p + u_shapeOffset - u_pointer);
     float pool = u_glow * (1.0 - smoothstep(u_glowRadius * 0.5, max(u_glowRadius, 1.0), glowDist));
-    float light = u_flood + pool;
-    spec *= 1.0 + 6.0 * pool;
+    // Rim light: the border nearest the pointer brightens — a band that
+    // hugs the edge and fades with distance from the pointer. This is what
+    // hovering does; nothing is laid over the face of the control.
+    float nearPointer = 1.0 - smoothstep(u_glowRadius * 0.35, max(u_glowRadius * 1.6, 1.0), glowDist);
+    float band = 1.0 - smoothstep(0.0, max(min(u_cornerRadius, u_bevelWidth) * 0.45, 2.0), insideDist);
+    float rim = u_rimGlow * nearPointer * band;
+    float light = u_flood + pool + rim;
+    spec *= 1.0 + 6.0 * pool + 3.0 * u_rimGlow * nearPointer;
 
     vec3 glassColor = mix(refracted, u_tint.rgb, u_tint.a) + spec + bleed + vec3(light);
     // Apple's highlight clamp (~1.2-1.3): keeps blown-out specular/bleed from
@@ -298,8 +305,43 @@ void main() {
 /// panel. Only the per-panel capture texture differs (each panel occupies a
 /// different screen region, so each needs its own snapshot of what's behind
 /// it).
+/// Every uniform the shader has, in the order [`SharedGl::uniforms`] keeps
+/// their locations.
+const UNIFORMS: [&str; 28] = [
+    "u_tex",
+    "u_panelSize",
+    "u_shapeHalfSize",
+    "u_cornerRadius",
+    "u_bevelWidth",
+    "u_innerRefractionPx",
+    "u_outerRefractionPx",
+    "u_outerBevelWidth",
+    "u_dispersion",
+    "u_blurLod",
+    "u_faceWhite",
+    "u_faceBlack",
+    "u_faceSat",
+    "u_maxLuma",
+    "u_lightDir",
+    "u_specPower",
+    "u_specIntensity",
+    "u_bleedAmount",
+    "u_bleedLod",
+    "u_clampHighlight",
+    "u_tint",
+    "u_shapeOffset",
+    "u_pointer",
+    "u_glow",
+    "u_glowRadius",
+    "u_flood",
+    "u_rimGlow",
+    "u_opacity",
+];
+
 struct SharedGl {
     program: glow::Program,
+    /// Locations of [`UNIFORMS`], looked up once when the program is linked.
+    uniforms: [Option<glow::UniformLocation>; UNIFORMS.len()],
     vao: glow::VertexArray,
     _vbo: glow::Buffer,
 }
@@ -399,8 +441,10 @@ fn ensure_shared(gl: &glow::Context) -> Result<(), GlassError> {
         gl.vertex_attrib_pointer_f32(1, 2, glow::FLOAT, false, 16, 8);
         gl.bind_vertex_array(None);
 
+        let uniforms = UNIFORMS.map(|name| gl.get_uniform_location(program, name));
         SharedGl {
             program,
+            uniforms,
             vao,
             _vbo: vbo,
         }
@@ -739,6 +783,8 @@ pub(crate) struct GlassStyle {
     pub(crate) glow_radius: f32,
     /// An even lift over the whole surface (`0.0` = none).
     pub(crate) flood: f32,
+    /// Strength of the light along the border nearest the pointer.
+    pub(crate) rim_glow: f32,
     /// How much of the glass shows over what is behind it: `1.0` normally,
     /// lower while a panel cross-fades in or out, or for a disabled control.
     pub(crate) opacity: f32,
@@ -775,6 +821,7 @@ pub(crate) fn regular_style() -> GlassStyle {
         glow: NO_INTERACTION.2,
         glow_radius: NO_INTERACTION.3,
         flood: NO_INTERACTION.4,
+        rim_glow: 0.0,
         opacity: 1.0,
     }
 }
@@ -809,6 +856,7 @@ pub(crate) fn clear_style() -> GlassStyle {
         glow: NO_INTERACTION.2,
         glow_radius: NO_INTERACTION.3,
         flood: NO_INTERACTION.4,
+        rim_glow: 0.0,
         opacity: 1.0,
     }
 }
@@ -848,6 +896,7 @@ pub(crate) fn control_style() -> GlassStyle {
         glow: NO_INTERACTION.2,
         glow_radius: NO_INTERACTION.3,
         flood: NO_INTERACTION.4,
+        rim_glow: 0.0,
         opacity: 1.0,
     }
 }
@@ -886,6 +935,7 @@ pub(crate) fn scrim_style() -> GlassStyle {
         glow: NO_INTERACTION.2,
         glow_radius: NO_INTERACTION.3,
         flood: NO_INTERACTION.4,
+        rim_glow: 0.0,
         opacity: 1.0,
     }
 }
@@ -924,6 +974,7 @@ pub(crate) fn style_from_intensity(t: f32) -> GlassStyle {
         glow: NO_INTERACTION.2,
         glow_radius: NO_INTERACTION.3,
         flood: NO_INTERACTION.4,
+        rim_glow: 0.0,
         opacity: 1.0,
     }
 }
@@ -1064,6 +1115,10 @@ pub(crate) fn glass_panel(
     let bleed_amount = style.bleed_amount * size_scale;
 
     let cb = egui_glow::CallbackFn::new(move |info, painter| {
+        // The frame profiler's `glass` slice: time spent issuing this
+        // panel's GL calls (dev builds only).
+        #[cfg(debug_assertions)]
+        let _timed = crate::dev_perf::scope("glass");
         let gl = painter.gl();
         if let Err(err) = ensure_shared(gl) {
             if INIT_FAILED_LOGGED.set(()).is_ok() {
@@ -1098,7 +1153,24 @@ pub(crate) fn glass_panel(
                 w,
                 h,
             );
-            gl.generate_mipmap(glow::TEXTURE_2D);
+            // Blur and bleed are read from the capture's mip levels. Build
+            // only as far down as this style samples: a control's light
+            // frost needs two levels, not the whole chain to 1x1 — and
+            // clear glass with no bleed needs none.
+            let deepest = if bleed_amount > 0.0 {
+                style.blur_lod.max(style.bleed_lod)
+            } else {
+                style.blur_lod
+            };
+            #[allow(
+                clippy::cast_possible_truncation,
+                reason = "a mip level: a small non-negative number"
+            )]
+            let max_level = deepest.max(0.0).ceil() as i32;
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAX_LEVEL, max_level);
+            if max_level > 0 {
+                gl.generate_mipmap(glow::TEXTURE_2D);
+            }
             // `step_luma_readback(gl, key, tex);` is NOT called here — see
             // its doc comment for why; left dormant rather than ripped out.
 
@@ -1115,7 +1187,12 @@ pub(crate) fn glass_panel(
             gl.use_program(Some(shared.program));
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-            let loc = |name: &str| gl.get_uniform_location(shared.program, name);
+            let loc = |name: &str| {
+                UNIFORMS
+                    .iter()
+                    .position(|known| *known == name)
+                    .and_then(|index| shared.uniforms[index])
+            };
             gl.uniform_1_i32(loc("u_tex").as_ref(), 0);
             // Window/viewport pixel dimensions never approach f32's 24-bit
             // exact-integer range in practice.
@@ -1153,6 +1230,7 @@ pub(crate) fn glass_panel(
             gl.uniform_1_f32(loc("u_glow").as_ref(), style.glow);
             gl.uniform_1_f32(loc("u_glowRadius").as_ref(), style.glow_radius * ppp);
             gl.uniform_1_f32(loc("u_flood").as_ref(), style.flood);
+            gl.uniform_1_f32(loc("u_rimGlow").as_ref(), style.rim_glow);
             gl.uniform_1_f32(loc("u_opacity").as_ref(), style.opacity.clamp(0.0, 1.0));
             gl.uniform_1_f32(loc("u_dispersion").as_ref(), style.dispersion);
             gl.uniform_1_f32(loc("u_blurLod").as_ref(), style.blur_lod);

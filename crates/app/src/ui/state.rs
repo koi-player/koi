@@ -48,25 +48,16 @@ impl Forced {
     }
 }
 
-fn forced_id() -> Id {
-    Id::unique("jellyrs.ui.forced_state")
-}
-
 /// Forces every component drawn after this call into `state` (or back to
 /// normal with `None`). For the gallery's state grid and for tests.
 pub(crate) fn force(ctx: &egui::Context, state: Option<Forced>) {
-    ctx.data_mut(|d| match state {
-        Some(state) => {
-            d.insert_temp(forced_id(), state);
-        }
-        None => d.remove::<Forced>(forced_id()),
-    });
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Field>(field_id()).forced = state);
 }
 
 /// The state components are currently forced into, if any.
 #[must_use]
 pub(crate) fn forced(ctx: &egui::Context) -> Option<Forced> {
-    ctx.data(|d| d.get_temp::<Forced>(forced_id()))
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Field>(field_id()).forced)
 }
 
 /// The raw facts an [`Interaction`] is built from.
@@ -172,7 +163,10 @@ impl Interaction {
     /// part sits on top of its body.
     pub(crate) fn track_signals(ui: &egui::Ui, id: Id, rect: Rect, signals: Signals) -> Self {
         let ctx = ui.ctx();
-        if let Some(state) = forced(ctx) {
+        // One look at the shared field tells this control everything the
+        // rest of the UI has to say to it.
+        let seen = look(ctx, id, rect);
+        if let Some(state) = seen.forced {
             return Self::of_forced(state, rect);
         }
 
@@ -180,12 +174,6 @@ impl Interaction {
         let hovered = enabled && signals.hovered;
         let pressed = enabled && signals.pressed;
         let focused = enabled && signals.focused;
-
-        let amount = |on: bool| if on { 1.0 } else { 0.0 };
-        let hover = motion::animate(ctx, id.with("ix-hover"), amount(hovered), Preset::Hover);
-        let press = motion::animate(ctx, id.with("ix-press"), amount(pressed), Preset::Press);
-        let hold = motion::animate(ctx, id.with("ix-hold"), amount(pressed), Preset::Smooth);
-        let focus = motion::animate(ctx, id.with("ix-focus"), amount(focused), Preset::FadeQuick);
 
         // Something else is being dragged: this control stays asleep.
         let busy_elsewhere = ctx.dragged_id().is_some_and(|dragged| dragged != id);
@@ -196,12 +184,35 @@ impl Interaction {
         };
         let near = pointer_pos.map_or(0.0, |pos| nearness(rect.distance_to_pos(pos)));
         let near = if pressed { 1.0 } else { near };
+
+        // Most controls, most of the time: nothing near, nothing settling.
+        // They cost one lookup and no animation work at all.
+        let quiet = !(hovered || pressed || focused) && near <= 0.0 && seen.spill <= 0.0;
+        if quiet && !seen.awake {
+            return Self {
+                enabled,
+                ..Self::rest()
+            };
+        }
+
+        let amount = |on: bool| if on { 1.0 } else { 0.0 };
+        let hover = motion::animate(ctx, id.with("ix-hover"), amount(hovered), Preset::Hover);
+        let press = motion::animate(ctx, id.with("ix-press"), amount(pressed), Preset::Press);
+        let hold = motion::animate(ctx, id.with("ix-hold"), amount(pressed), Preset::Smooth);
+        let focus = motion::animate(ctx, id.with("ix-focus"), amount(focused), Preset::FadeQuick);
         let proximity = motion::animate(ctx, id.with("ix-near"), near, Preset::Hover);
         let pointer = pointer_pos
             .filter(|_| proximity > 0.001)
             .map(|pos| pos - rect.center());
 
-        let (spill, spill_from) = exchange_light(ctx, id, rect, press.max(hold));
+        let settled = quiet
+            && hover < SETTLED
+            && press.abs() < SETTLED
+            && hold < SETTLED
+            && focus < SETTLED
+            && proximity < SETTLED;
+        report(ctx, id, rect, press.max(hold), !settled);
+        let (spill, spill_from) = (seen.spill, seen.spill_from);
 
         Self {
             hover,
@@ -239,27 +250,45 @@ struct Lit {
     energy: f32,
 }
 
-/// The controls that were lit on the last frame and on this one. Only
-/// pressed controls are ever in here, so both lists are almost always empty.
+/// Below this an animated amount counts as back at rest.
+const SETTLED: f32 = 1e-3;
+
+/// What the controls share: which were lit on the last frame and on this
+/// one, which still have something settling, and any forced state. All of
+/// it is almost always empty — which is what lets a control at rest find
+/// that out with one lookup.
 #[derive(Clone, Debug, Default)]
 struct Field {
     frame_plus_one: u64,
     previous: Vec<Lit>,
     current: Vec<Lit>,
+    /// Controls whose interaction amounts are not all back at zero.
+    awake: Vec<Id>,
+    forced: Option<Forced>,
 }
 
 fn field_id() -> Id {
-    Id::unique("jellyrs.ui.light_field")
+    Id::unique("jellyrs.ui.field")
 }
 
-/// Records how lit this control is, and returns the light reaching it from
-/// neighbours that were lit on the previous frame: `(amount, entry point)`.
+/// What one look at the field tells a control.
+struct Seen {
+    forced: Option<Forced>,
+    /// Light reaching it from a neighbour that was lit on the previous
+    /// frame, and where on this control it arrives.
+    spill: f32,
+    spill_from: Vec2,
+    /// Whether this control still has an animation settling.
+    awake: bool,
+}
+
+/// Reads what the field has for the control `id` at `rect`.
 ///
 /// Apple describes pressed glass as lighting up from the contact point and
-/// the light carrying onto nearby glass (WWDC25 session 219). One frame late
-/// by construction — controls are drawn in order, so a control cannot know
-/// what one drawn after it is doing this frame.
-fn exchange_light(ctx: &egui::Context, id: Id, rect: Rect, energy: f32) -> (f32, Vec2) {
+/// the light carrying onto nearby glass (WWDC25 session 219). The light is
+/// one frame late by construction — controls are drawn in order, so a
+/// control cannot know what one drawn after it is doing this frame.
+fn look(ctx: &egui::Context, id: Id, rect: Rect) -> Seen {
     let frame_plus_one = ctx.cumulative_frame_nr() + 1;
     ctx.data_mut(|d| {
         let field = d.get_temp_mut_or_default::<Field>(field_id());
@@ -267,19 +296,39 @@ fn exchange_light(ctx: &egui::Context, id: Id, rect: Rect, energy: f32) -> (f32,
             field.previous = std::mem::take(&mut field.current);
             field.frame_plus_one = frame_plus_one;
         }
+        let mut seen = Seen {
+            forced: field.forced,
+            spill: 0.0,
+            spill_from: Vec2::ZERO,
+            awake: field.awake.contains(&id),
+        };
+        for lit in field.previous.iter().filter(|lit| lit.id != id) {
+            let amount = spill_amount(rect, lit.rect, lit.energy);
+            if amount > seen.spill {
+                seen.spill = amount;
+                seen.spill_from = rect.clamp(lit.rect.center()) - rect.center();
+            }
+        }
+        seen
+    })
+}
+
+/// Tells the field how lit the control is and whether it is still settling.
+fn report(ctx: &egui::Context, id: Id, rect: Rect, energy: f32, awake: bool) {
+    ctx.data_mut(|d| {
+        let field = d.get_temp_mut_or_default::<Field>(field_id());
         if energy > 0.02 {
             field.current.push(Lit { id, rect, energy });
         }
-        let mut best = (0.0_f32, Vec2::ZERO);
-        for lit in field.previous.iter().filter(|lit| lit.id != id) {
-            let amount = spill_amount(rect, lit.rect, lit.energy);
-            if amount > best.0 {
-                let entry = rect.clamp(lit.rect.center()) - rect.center();
-                best = (amount, entry);
+        let known = field.awake.iter().position(|other| *other == id);
+        match (awake, known) {
+            (true, None) => field.awake.push(id),
+            (false, Some(index)) => {
+                field.awake.swap_remove(index);
             }
+            _ => {}
         }
-        best
-    })
+    });
 }
 
 /// How much of a neighbour's light arrives, by the gap between the two.

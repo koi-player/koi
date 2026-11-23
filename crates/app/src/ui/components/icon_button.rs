@@ -61,12 +61,12 @@ impl Widget for IconButton<'_> {
             let body = liquid.paint(ui, id, rect, &ix);
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
-            label::draw_on_glass(
+            label::draw(
                 painter,
                 body.rect.center(),
                 Align2::CENTER_CENTER,
                 &self.icon.to_string(),
-                &icon::font(self.size.icon() + 2.0),
+                icon::font(self.size.icon() + 2.0),
                 color::TEXT.gamma_multiply(ix.opacity()),
             );
         }

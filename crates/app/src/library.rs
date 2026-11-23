@@ -1294,15 +1294,8 @@ fn legible_glyph(
     let text = text.to_string();
     let alpha = alpha_u8(reveal);
     let main_color = Color32::from_white_alpha(alpha);
-    let shadow_color = Color32::from_black_alpha(scale_u8(reveal * 0.55, 255.0));
-    for offset in [
-        Vec2::new(0.0, 1.2),
-        Vec2::new(1.0, 0.0),
-        Vec2::new(-1.0, 0.0),
-        Vec2::new(0.0, -1.0),
-    ] {
-        painter.text(pos + offset, align, &text, font.clone(), shadow_color);
-    }
+    // No outline or halo behind the glyphs: plain colour only (owner's
+    // feedback, 2026-11-23 — the dark edge made everything busy).
     painter.text(pos, align, &text, font.clone(), main_color);
 }
 

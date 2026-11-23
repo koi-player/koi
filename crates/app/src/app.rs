@@ -98,6 +98,8 @@ impl JellyrsApp {
         let (events_tx, events_rx) = std::sync::mpsc::channel();
         #[cfg(debug_assertions)]
         let automation = crate::dev_automation::Automation::new(&paths.cache_dir, &cc.egui_ctx);
+        #[cfg(debug_assertions)]
+        let gallery = crate::dev_gallery::Gallery::new(&paths.cache_dir, &cc.egui_ctx);
         let mut app = Self {
             runtime,
             egui_ctx: cc.egui_ctx.clone(),
@@ -118,7 +120,7 @@ impl JellyrsApp {
             #[cfg(debug_assertions)]
             automation,
             #[cfg(debug_assertions)]
-            gallery: crate::dev_gallery::Gallery::new(),
+            gallery,
         };
         // Dev-only: render the connected shell with synthetic data, bypassing
         // login/restore entirely, so UI work (e.g. the Liquid Glass topbar,

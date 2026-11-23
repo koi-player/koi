@@ -7,14 +7,14 @@
 
 use eframe::egui::{
     self, Align, Align2, CursorIcon, Frame, Layout, Margin, Response, RichText, Sense, Stroke,
-    TextEdit, UiBuilder, Vec2, Widget,
+    StrokeKind, TextEdit, UiBuilder, Vec2, Widget,
 };
 
 use crate::ui::label;
 use crate::ui::material::{self, Glass, Liquid};
 use crate::ui::state::{Interaction, Signals};
 use crate::ui::tokens::{Size, color, radius, text};
-use crate::widgets::{icon, shapes};
+use crate::widgets::icon;
 
 /// A single-line text field.
 /// `ui.add(TextField::new(&mut form.server, "Server address"))`.
@@ -105,26 +105,25 @@ impl Widget for TextField<'_> {
 
         let body = Liquid::new(Glass::Control)
             .radius(radius::FIELD)
-            .anchored()
             .paint(ui, id, rect, &ix);
         if self.error {
-            shapes::stroke_continuous_rect(
-                ui.painter(),
+            ui.painter().rect_stroke(
                 body.rect,
                 body.radius,
                 Stroke::new(1.5, color::DESTRUCTIVE.gamma_multiply(ix.opacity())),
+                StrokeKind::Inside,
             );
         }
         material::focus_ring(ui.painter(), body, ix.focus);
 
         let mut inner = body.rect.shrink2(Vec2::new(self.size.pad_x(), 0.0));
         if let Some(glyph) = self.icon {
-            label::draw_on_glass(
+            label::draw(
                 ui.painter(),
                 egui::pos2(inner.left(), inner.center().y),
                 Align2::LEFT_CENTER,
                 &glyph.to_string(),
-                &icon::font(self.size.icon()),
+                icon::font(self.size.icon()),
                 color::TEXT_SECONDARY.gamma_multiply(ix.opacity()),
             );
             inner.min.x += self.size.icon() + 9.0;

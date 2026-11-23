@@ -20,9 +20,6 @@ pub(crate) mod color {
     pub(crate) const TEXT_TERTIARY: Color32 = Color32::from_gray(120);
     /// Text on a prominent (solid white) control.
     pub(crate) const TEXT_ON_PROMINENT: Color32 = Color32::from_rgb(18, 18, 20);
-    /// The soft dark halo behind a label on glass (owner's decision,
-    /// features/0006 Session 3: fixed white labels, legibility from a halo).
-    pub(crate) const HALO: Color32 = Color32::from_black_alpha(96);
 
     /// The window behind everything.
     pub(crate) const PAGE: Color32 = Color32::from_rgb(14, 14, 16);
@@ -211,8 +208,10 @@ pub(crate) mod liquid {
     pub(crate) const HOVER_FLOOD: f32 = 0.035;
     pub(crate) const PRESS_FLOOD: f32 = 0.07;
     pub(crate) const FOCUS_FLOOD: f32 = 0.04;
-    /// The pool of light at the pointer: hovering, pressing.
-    pub(crate) const HOVER_GLOW: f32 = 0.07;
+    /// Hovering lights the border nearest the pointer — the light follows
+    /// the edge; nothing is laid over the face of the control.
+    pub(crate) const RIM_GLOW: f32 = 0.22;
+    /// Pressing pools light at the pointer.
     pub(crate) const PRESS_GLOW: f32 = 0.15;
     /// The pool's radius as a multiple of the control's shorter side — at
     /// rest, and how much it grows while the control is held.
@@ -231,11 +230,8 @@ pub(crate) mod liquid {
     /// Pressing grows the control by this many points on its longer side
     /// (Apple: a pressed glass control scales and bounces).
     pub(crate) const PRESS_GROW: f32 = 3.0;
-    /// Hovering lifts a free-standing control by this fraction.
-    pub(crate) const HOVER_LIFT: f32 = 0.015;
-    /// The furthest a control leans toward the pointer: near it, and while
-    /// pressed and dragged away.
-    pub(crate) const LEAN_HOVER: f32 = 1.5;
+    /// The furthest a pressed control leans after a pointer dragged off it.
+    /// (Hovering moves nothing — owner's feedback, 2026-11-23.)
     pub(crate) const LEAN_PRESS: f32 = 4.0;
     /// The most a pressed control stretches toward a pointer dragged off it.
     pub(crate) const STRETCH: f32 = 0.06;
@@ -245,9 +241,13 @@ pub(crate) mod liquid {
     pub(crate) const SPILL_REACH: f32 = 72.0;
     pub(crate) const SPILL: f32 = 0.6;
 
-    /// A held knob (slider thumb, toggle knob) grows by this factor and
-    /// turns from solid to a clear lens.
+    /// A held knob (slider thumb, toggle knob) grows by this factor. (A
+    /// toggle's knob also turns from solid to a clear lens while held; a
+    /// slider's is glass all the time.)
     pub(crate) const KNOB_GROW: f32 = 1.25;
+    /// How much harder a slider's bauble bends what is behind it than a
+    /// flat sheet of the same glass.
+    pub(crate) const BAUBLE_LENS: f32 = 1.6;
     /// The most a dragged knob stretches along its travel, and the speed
     /// (points per second) at which it gets there.
     pub(crate) const KNOB_STRETCH: f32 = 0.18;
@@ -255,4 +255,6 @@ pub(crate) mod liquid {
 
     /// A disabled control's opacity.
     pub(crate) const DISABLED: f32 = 0.4;
+    /// Width of the keyboard-focus ring, drawn on the control's own border.
+    pub(crate) const FOCUS_RING_WIDTH: f32 = 2.0;
 }

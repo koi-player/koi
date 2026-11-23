@@ -25,6 +25,7 @@ pub(super) struct Demo {
     subtitles: bool,
     volume: f32,
     position: f32,
+    speed: f32,
     quality: usize,
     tab: usize,
     favourite: bool,
@@ -42,6 +43,7 @@ impl Default for Demo {
             subtitles: false,
             volume: 0.6,
             position: 0.25,
+            speed: 1.0,
             quality: 1,
             tab: 0,
             favourite: false,
@@ -73,7 +75,7 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         name: "button",
         title: "Button",
         note: "A label that does something at once. Glass over artwork; prominent for the one main action; tinted for a primary action that stays glass; plain for quiet actions.",
-        motion: "press (grows, then bounces back) · hover (light follows the pointer, slight lift) · hold (light spreads, reaches neighbours)",
+        motion: "press (grows in place, springs back) · hover (the rim nearest the pointer lights and the lensing deepens; nothing moves) · hold (light spreads, reaches neighbours)",
         live: button_live,
         variants: &[
             ("glass · large", |ui, _| {
@@ -164,12 +166,21 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "slider",
         title: "Slider",
-        note: "A value picked by dragging. The knob tracks the pointer exactly; it lifts into a lens while held, stretches with the speed of the drag and springs back when let go.",
-        motion: "none while dragging (1:1) · press (stretch settles) · hold (lens)",
+        note: "A value picked by dragging a glass bauble along a track filled with the accent colour. With steps, each stop is a dot under the track and the bauble snaps to them. Track, fill and dots follow Apple; a bauble that is glass at rest is our choice (Apple's is solid until held).",
+        motion: "none while dragging (1:1) · press (bauble grows; stretch settles) · hold (light spreads)",
         live: slider_live,
-        variants: &[("default", |ui, demo| {
-            let _ = ui.add(Slider::new(&mut demo.volume, 0.0..=1.0, "Volume").width(170.0));
-        })],
+        variants: &[
+            ("continuous", |ui, demo| {
+                let _ = ui.add(Slider::new(&mut demo.volume, 0.0..=1.0, "Volume").width(170.0));
+            }),
+            ("7 steps", |ui, demo| {
+                let _ = ui.add(
+                    Slider::new(&mut demo.speed, 0.5..=2.0, "Speed")
+                        .ticks(7)
+                        .width(170.0),
+                );
+            }),
+        ],
     },
     Specimen {
         name: "segmented",
@@ -329,9 +340,22 @@ fn slider_live(ui: &mut egui::Ui, demo: &mut Demo) {
             color::TEXT_SECONDARY,
         );
     });
+    layout::row(ui, space::L, |ui| {
+        let _ = ui.add(
+            Slider::new(&mut demo.speed, 0.5..=2.0, "Speed")
+                .ticks(7)
+                .width(300.0),
+        );
+        label::show(
+            ui,
+            format!("speed {:.2}x — 7 steps", demo.speed),
+            text::caption(),
+            color::TEXT_SECONDARY,
+        );
+    });
     label::show(
         ui,
-        "Drag fast, then let go: the knob stretches and springs back. Arrow keys move it when focused.",
+        "Drag fast, then let go: the bauble stretches and springs back. Arrow keys move it when focused — one step at a time on a stepped slider.",
         text::caption(),
         color::TEXT_SECONDARY,
     );

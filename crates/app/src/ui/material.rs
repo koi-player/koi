@@ -2,28 +2,33 @@
 //! the pointer.
 //!
 //! A component hands over its rectangle and its [`Interaction`]; this module
-//! decides the rest — how far the body grows when pressed, how it leans
-//! toward a nearby pointer, where the light pools, how strong the lensing
-//! is — and draws it with the Liquid Glass shader (or the flat fallback).
-//! It returns the [`Body`] the control ended up with, so the component can
-//! place its label on it.
+//! decides the rest — how the light on the glass changes under the pointer,
+//! how far the body grows when pressed, how strong the lensing is — and
+//! draws it with the Liquid Glass shader (or the flat fallback). It returns
+//! the [`Body`] the control ended up with, so the component can place its
+//! label on it.
+//!
+//! **Hovering never moves anything.** Under the pointer the glass changes
+//! its reflection and refraction — the rim nearest the pointer lights up,
+//! the lensing deepens — and the body stays exactly where it is (owner's
+//! feedback, 2026-11-23: a body that shifts under the pointer reads as
+//! unstable). Only a press changes the shape.
 //!
 //! Components choose a material by role ([`Glass`]); a screen never passes a
 //! glass style (ADR-0009).
 
-use eframe::egui::{self, Color32, Id, Painter, Rect, Stroke, Vec2};
+use eframe::egui::{self, Color32, Id, Painter, Rect, Stroke, StrokeKind, Vec2};
 
 use super::motion;
 use super::state::Interaction;
 use super::tokens::{color, liquid};
 use crate::widgets::glass::{self, GlassShape, GlassStyle};
-use crate::widgets::shapes;
 
 /// A radius larger than any control: gives a capsule.
 pub(crate) const CAPSULE: f32 = f32::INFINITY;
 
-/// Room kept around a glass panel so its body can grow, lean and stretch
-/// without the capture texture behind it being reallocated every frame.
+/// Room kept around a glass panel so its body can grow and stretch without
+/// the capture texture behind it being reallocated every frame.
 const PANEL_PAD: f32 = 12.0;
 
 /// Which glass a surface is made of.
@@ -89,57 +94,46 @@ pub(crate) fn mode(ctx: &egui::Context) -> Mode {
         .unwrap_or_default()
 }
 
-/// Where a control's body ended up after the material moved it.
+/// Where a control's body ended up after the material shaped it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Body {
     pub(crate) rect: Rect,
     pub(crate) radius: f32,
 }
 
-/// The body of a control occupying `rect`, deformed by its interaction:
-/// grown by a press, lifted by a hover, leaning toward a nearby pointer and
-/// stretching after one that is dragged off it while pressed.
+/// The body of a control occupying `rect`, shaped by its interaction: grown
+/// by a press, and — only while pressed and dragged off it — leaning and
+/// stretching after the pointer. Hovering changes nothing here.
 ///
-/// `elasticity` is the motion policy's say (`0.0` = no deformation at all);
-/// `free` is whether the control stands alone and may lift on hover — a
-/// field or a track anchored in a layout should not.
+/// `elasticity` is the motion policy's say (`0.0` = no deformation at all).
 #[must_use]
-pub(crate) fn deform(rect: Rect, ix: &Interaction, elasticity: f32, free: bool) -> Rect {
-    if elasticity <= 0.0 {
+pub(crate) fn deform(rect: Rect, ix: &Interaction, elasticity: f32) -> Rect {
+    let press = ix.press.clamp(0.0, 1.2);
+    if elasticity <= 0.0 || press <= 0.0 {
         return rect;
     }
     let size = rect.size();
     let long = size.x.max(size.y).max(1.0);
     let short = size.x.min(size.y).max(1.0);
-    let press = ix.press.clamp(0.0, 1.2);
 
-    let grow = liquid::PRESS_GROW * press / long;
-    let lift = if free {
-        liquid::HOVER_LIFT * ix.hover
-    } else {
-        0.0
-    };
-    let base = 1.0 + (grow + lift) * elasticity;
+    let base = 1.0 + liquid::PRESS_GROW * press / long * elasticity;
     let (mut sx, mut sy) = (base, base);
     let mut lean = Vec2::ZERO;
 
     if let Some(pointer) = ix.pointer {
-        let distance = pointer.length();
+        // How far outside the control the pointer has been dragged.
+        let outside = Vec2::new(
+            (pointer.x.abs() - size.x * 0.5).max(0.0) * pointer.x.signum(),
+            (pointer.y.abs() - size.y * 0.5).max(0.0) * pointer.y.signum(),
+        );
+        let distance = outside.length();
         if distance > 0.5 {
-            let dir = pointer / distance;
-            // Follows the pointer closely at first and levels off — the
-            // further the pointer goes, the less extra the body gives.
+            let dir = outside / distance;
+            let held = press.min(1.0) * elasticity;
+            // Follows closely at first and levels off.
             let give = short * (0.05 * distance / short).tanh();
-            let cap = liquid::LEAN_HOVER * ix.proximity * (1.0 - press).max(0.0)
-                + liquid::LEAN_PRESS * press.min(1.0);
-            lean = dir * give.min(cap) * elasticity;
-
-            let outside = Vec2::new(
-                (pointer.x.abs() - size.x * 0.5).max(0.0),
-                (pointer.y.abs() - size.y * 0.5).max(0.0),
-            )
-            .length();
-            let pull = (outside / 120.0).tanh() * press.min(1.0) * liquid::STRETCH * elasticity;
+            lean = dir * give.min(liquid::LEAN_PRESS) * held;
+            let pull = (distance / 120.0).tanh() * liquid::STRETCH * held;
             sx *= 1.0 + pull * (dir.x.abs() - 0.5 * dir.y.abs());
             sy *= 1.0 + pull * (dir.y.abs() - 0.5 * dir.x.abs());
         }
@@ -156,20 +150,22 @@ pub(crate) struct Liquid {
     radius: f32,
     appear: f32,
     opacity: f32,
-    free: bool,
     tint: Option<Color32>,
+    lens: f32,
+    brighten: f32,
 }
 
 impl Liquid {
-    /// A capsule of `glass`, fully materialised, free-standing.
+    /// A capsule of `glass`, fully materialised.
     pub(crate) fn new(glass: Glass) -> Self {
         Self {
             glass,
             radius: CAPSULE,
             appear: 1.0,
             opacity: 1.0,
-            free: true,
             tint: None,
+            lens: 1.0,
+            brighten: 0.0,
         }
     }
 
@@ -195,12 +191,6 @@ impl Liquid {
         self
     }
 
-    /// The surface is fixed in a layout: it does not lift on hover.
-    pub(crate) fn anchored(mut self) -> Self {
-        self.free = false;
-        self
-    }
-
     /// Colours the glass — for a primary action or a status only (Apple:
     /// tint the background, not the label, and not several controls).
     pub(crate) fn tint(mut self, tint: Color32) -> Self {
@@ -208,11 +198,25 @@ impl Liquid {
         self
     }
 
+    /// Multiplies how strongly the glass bends what is behind it — above
+    /// `1.0` for a small bauble that should read as a drop of glass.
+    pub(crate) fn lens(mut self, strength: f32) -> Self {
+        self.lens = strength;
+        self
+    }
+
+    /// An even lift over the surface at rest, so a small piece of clear
+    /// glass still reads as something to grab over a dark backdrop.
+    pub(crate) fn brighten(mut self, amount: f32) -> Self {
+        self.brighten = amount;
+        self
+    }
+
     /// Draws the surface for the control `id` occupying `rect`, answering
     /// `ix`, and returns where its body is.
     pub(crate) fn paint(self, ui: &mut egui::Ui, id: Id, rect: Rect, ix: &Interaction) -> Body {
         let ctx = ui.ctx().clone();
-        let body_rect = deform(rect, ix, motion::elasticity(&ctx), self.free);
+        let body_rect = deform(rect, ix, motion::elasticity(&ctx));
         let radius = self
             .radius
             .min(body_rect.width().min(body_rect.height()) * 0.5);
@@ -234,7 +238,10 @@ impl Liquid {
 
         let mut style = self.glass.style();
         let press = ix.press.clamp(0.0, 1.2);
+
+        // Refraction and reflection: what hovering changes.
         let lens = appear
+            * self.lens
             * (1.0 + liquid::HOVER_REFRACTION * ix.hover + liquid::HOLD_REFRACTION * ix.hold);
         style.inner_refraction_px *= lens;
         style.outer_refraction_px *= lens;
@@ -242,26 +249,28 @@ impl Liquid {
             appear * (1.0 + liquid::HOVER_SPECULAR * ix.hover + liquid::PRESS_SPECULAR * press);
         style.bleed_amount *= appear;
         style.flood = appear
-            * (liquid::HOVER_FLOOD * ix.hover
+            * (self.brighten
+                + liquid::HOVER_FLOOD * ix.hover
                 + liquid::PRESS_FLOOD * press.min(1.0)
                 + liquid::FOCUS_FLOOD * ix.focus);
 
-        // The pool of light: the pointer's own, or what spills over from a
-        // pressed neighbour — whichever is stronger.
-        let own = liquid::HOVER_GLOW * ix.proximity
-            + (liquid::PRESS_GLOW - liquid::HOVER_GLOW) * press.min(1.0);
-        let spilled = liquid::PRESS_GLOW * ix.spill;
-        let (glow, at) = match ix.pointer {
-            Some(pointer) if own >= spilled => (own, pointer),
+        // Light that follows the border: the rim nearest the pointer (or
+        // nearest a pressed neighbour) brightens. Nothing is laid over the
+        // face of the control until it is pressed.
+        let spilled = ix.spill;
+        let (rim, at) = match ix.pointer {
+            Some(pointer) if ix.proximity >= spilled => (ix.proximity, pointer),
             _ => (spilled, ix.spill_from),
         };
         let short = body_rect.width().min(body_rect.height());
-        style.glow = appear * glow;
+        style.rim_glow = appear * liquid::RIM_GLOW * rim;
+        // Pressed: light pools at the pointer and spreads while held.
+        style.glow = appear * liquid::PRESS_GLOW * press.min(1.0);
         style.glow_radius = short
             * (liquid::GLOW_RADIUS + (liquid::GLOW_RADIUS_HELD - liquid::GLOW_RADIUS) * ix.hold);
         style.pointer = (at.x, at.y);
 
-        // The rim light swings toward the pointer.
+        // The reflection swings toward the pointer.
         if let Some(pointer) = ix.pointer {
             let reach = rect.size() * 0.5 + Vec2::splat(liquid::REACH);
             let swing = Vec2::new(
@@ -309,31 +318,25 @@ fn paint_flat(
     } else {
         Color32::from_white_alpha(to_u8(f32::from(color::FLAT_FILL.a()) + lift))
     };
-    shapes::fill_continuous_rect(
-        painter,
-        body.rect,
-        body.radius,
-        fill.gamma_multiply(opacity),
-    );
-    shapes::stroke_continuous_rect(
-        painter,
+    painter.rect_filled(body.rect, body.radius, fill.gamma_multiply(opacity));
+    painter.rect_stroke(
         body.rect,
         body.radius,
         Stroke::new(1.0, color::FLAT_RIM.gamma_multiply(opacity)),
+        StrokeKind::Inside,
     );
 }
 
-/// A solid (non-glass) body with the same liquid deformation — for a
-/// prominent button, or a knob at rest.
+/// A solid (non-glass) body that grows on a press like the glass ones — for
+/// a prominent button.
 pub(crate) fn solid(
     ui: &egui::Ui,
     rect: Rect,
     radius: f32,
     fill: Color32,
     ix: &Interaction,
-    free: bool,
 ) -> Body {
-    let body_rect = deform(rect, ix, motion::elasticity(ui.ctx()), free);
+    let body_rect = deform(rect, ix, motion::elasticity(ui.ctx()));
     let radius = radius.min(body_rect.width().min(body_rect.height()) * 0.5);
     let body = Body {
         rect: body_rect,
@@ -346,22 +349,26 @@ pub(crate) fn solid(
             .lerp_to_gamma(Color32::WHITE, 0.25 * ix.hover)
             .gamma_multiply_u8(to_u8(255.0 * shade))
             .gamma_multiply(ix.opacity());
-        shapes::fill_continuous_rect(ui.painter(), body.rect, body.radius, fill);
+        ui.painter().rect_filled(body.rect, body.radius, fill);
     }
     body
 }
 
-/// The keyboard-focus ring around a body.
+/// The keyboard-focus ring: a line that follows the body's own border — the
+/// same shape and corner, hugging the edge — rather than a separate box
+/// floating around it.
 pub(crate) fn focus_ring(painter: &Painter, body: Body, focus: f32) {
     if focus <= 0.01 {
         return;
     }
-    let ring = body.rect.expand(3.0);
-    shapes::stroke_continuous_rect(
-        painter,
-        ring,
-        body.radius + 3.0,
-        Stroke::new(2.0, color::FOCUS_RING.gamma_multiply(focus.clamp(0.0, 1.0))),
+    painter.rect_stroke(
+        body.rect,
+        body.radius,
+        Stroke::new(
+            liquid::FOCUS_RING_WIDTH,
+            color::FOCUS_RING.gamma_multiply(focus.clamp(0.0, 1.0)),
+        ),
+        StrokeKind::Outside,
     );
 }
 
@@ -394,60 +401,64 @@ mod tests {
             pointer: Some(vec2(300.0, 0.0)),
             ..Interaction::rest()
         };
-        assert_eq!(deform(rect(), &ix, 0.0, true), rect());
+        assert_eq!(deform(rect(), &ix, 0.0), rect());
     }
 
     #[test]
-    fn a_control_at_rest_is_exactly_its_rect() {
-        assert_eq!(deform(rect(), &Interaction::rest(), 1.0, true), rect());
+    fn hovering_moves_nothing_wherever_the_pointer_is() {
+        // The owner's rule: under the pointer the glass changes its light,
+        // never its place.
+        for pointer in [
+            vec2(0.0, 0.0),
+            vec2(50.0, 10.0),
+            vec2(-58.0, -20.0),
+            vec2(140.0, 60.0),
+        ] {
+            let ix = Interaction {
+                hover: 1.0,
+                proximity: 1.0,
+                pointer: Some(pointer),
+                ..Interaction::rest()
+            };
+            assert_eq!(deform(rect(), &ix, 1.0), rect(), "pointer at {pointer:?}");
+        }
     }
 
     #[test]
-    fn pressing_grows_by_the_token_amount_on_the_long_side() {
+    fn pressing_grows_in_place_by_the_token_amount() {
+        // Pressed off-centre, pointer still inside: bigger, not shifted.
         let ix = Interaction {
             press: 1.0,
+            proximity: 1.0,
+            pointer: Some(vec2(40.0, -12.0)),
             ..Interaction::rest()
         };
-        let body = deform(rect(), &ix, 1.0, false);
+        let body = deform(rect(), &ix, 1.0);
         assert!((body.width() - (120.0 + liquid::PRESS_GROW)).abs() < 1e-3);
         assert_eq!(body.center(), rect().center());
     }
 
     #[test]
-    fn the_body_leans_toward_a_nearby_pointer_but_only_slightly() {
-        let ix = Interaction {
-            proximity: 1.0,
-            pointer: Some(vec2(90.0, 0.0)),
-            ..Interaction::rest()
-        };
-        let lean = deform(rect(), &ix, 1.0, false).center() - rect().center();
-        assert!(
-            lean.x > 0.5 && lean.x <= liquid::LEAN_HOVER + 1e-3,
-            "{lean:?}"
-        );
-        assert!(lean.y.abs() < 1e-3);
-    }
-
-    #[test]
-    fn dragging_a_pressed_control_stretches_it_along_the_pull() {
-        let ix = Interaction {
+    fn dragging_a_pressed_control_off_itself_leans_and_stretches_it() {
+        let pressed = Interaction {
             press: 1.0,
             proximity: 1.0,
-            pointer: Some(vec2(260.0, 0.0)),
+            pointer: Some(vec2(0.0, 0.0)),
             ..Interaction::rest()
         };
-        let pressed_only = deform(
-            rect(),
-            &Interaction {
-                press: 1.0,
-                ..Interaction::rest()
-            },
-            1.0,
-            false,
+        let dragged = Interaction {
+            pointer: Some(vec2(260.0, 0.0)),
+            ..pressed
+        };
+        let still = deform(rect(), &pressed, 1.0);
+        let body = deform(rect(), &dragged, 1.0);
+        let lean = body.center() - rect().center();
+        assert!(
+            lean.x > 0.5 && lean.x <= liquid::LEAN_PRESS + 1e-3,
+            "{lean:?}"
         );
-        let body = deform(rect(), &ix, 1.0, false);
-        assert!(body.width() > pressed_only.width(), "wider along the pull");
-        assert!(body.height() < pressed_only.height(), "thinner across it");
-        assert!(body.width() < pressed_only.width() * (1.0 + liquid::STRETCH) + 1e-3);
+        assert!(body.width() > still.width(), "wider along the pull");
+        assert!(body.height() < still.height(), "thinner across it");
+        assert!(body.width() < still.width() * (1.0 + liquid::STRETCH) + 1e-3);
     }
 }

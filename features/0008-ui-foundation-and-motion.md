@@ -233,7 +233,7 @@ Later, when a screen needs them: Tooltip, ProgressBar / scrubber (with the M2 pl
 - **No glass on glass.** A button inside a glass menu or dialog uses a plain highlight, not a second layer of glass. *(Both points are now verified: the HIG Materials page keeps glass out of the content layer, with the held knob of a slider or toggle as the one exception, and WWDC25 session 219 at 13:13 says to always avoid glass on glass — Appendix D.2.)*
 - **Liquid inputs are our choice, with a boundary.** Apple's text and secure fields are not glass; only search fields that live in a bar are. A glass text field is right where the field floats directly over artwork (the login screen over a backdrop). Inside a glass sheet or a form it would be glass on glass — there the field is a plain fill. The same goes for a segmented control: its track is glass over content, a fill when it sits on glass.
 - **Three presets, by role:** `Control` (near-clear, strong rim — today's `control_style`, the one you tuned), `Regular` (frosted — menus, dialogs), `Clear` (see-through — kept for large surfaces over rich art). Components pick by role; a screen never passes a glass style.
-- **Labels on glass stay fixed white with a soft dark halo** — your decision from the Apple TV reference (0006 Session 3). It becomes a token, not a per-call helper.
+- **Labels on glass are one plain colour — no outline, no halo.** *(Changed 2026-11-23: the halo kept from 0006 read as a 1-pixel border round every label and made everything busy. Removed everywhere, including the old detail view.)* The glass behind a label is what keeps it readable.
 - **Flat fallback.** `Material::Flat` draws the same shape with a translucent fill and a rim using ordinary egui shapes. It is used when the GL shader fails to initialise (today the controls would simply not draw), in headless tests that cannot run the shader, and as the gallery's Material switch.
 - **Material hardening needed before the gallery can show dozens of glass specimens:** panels are keyed by `&'static str`, which cannot serve a list of buttons — they will be keyed by `egui::Id`; about twenty uniform lookups by name per panel per frame will be cached; capture textures for panels that are gone will be freed (today they are never freed). The per-frame cost of many glass panels is **not measured** — the Stress section exists to measure it.
 
@@ -578,6 +578,31 @@ The app was launched without taking focus, on the second monitor, with the galle
 
 Also to know: `cargo clippy --release` reports two unused-code warnings in `player/control.rs` and `ui_thread.rs`. Both are in files this work did not touch and are there on `main`; nothing in the new code is flagged in a release build.
 
+### 8.4 After the owner's first try (2026-11-23)
+
+You clicked around the gallery and gave six points. What was done about each:
+
+| Your feedback | What changed | Checked how |
+| --- | --- | --- |
+| Hover moves the button around, which looks unstable; it should only change reflection and refraction | Hovering now moves nothing. The lift, the lean toward the pointer and the pool of light on the face are gone; instead the border nearest the pointer lights, the lensing deepens and the reflection swings toward the pointer. Pressing still grows the control, in place | A unit test asserts a hovered control's body is exactly its rectangle wherever the pointer is. **The new light has not been seen with a real pointer** |
+| The focus highlight sits on top instead of following the item's border | The focus ring is drawn on the control's own edge, with the same corner — it used to be a separate shape 3 points outside, with a different corner curve. Controls now all use the same true-circle corners as the glass | Seen in screenshots (button, slider bauble, segmented control) |
+| A glass slider with steps, a glass bauble at the end; look at Apple's | Rebuilt from Apple's guideline pictures (Appendix E): 6-point track, accent-colour fill, optional steps as dots under the track which the bauble snaps to, arrow keys step. The thumb is a clear glass bauble **all the time — Apple's is solid white until held, so that part is our choice** | Seen in screenshots; dragging not tried |
+| A typography page to compare the fonts | Built — see Appendix C | Seen in a screenshot; switching the UI font not tried |
+| Optimise UI drawing | Measured first (table below), then: uniform locations cached instead of 28 lookups per glass control per frame; only the mip levels a glass style needs are built; a control nobody is near costs one lookup and no animation work; text is drawn once instead of five times | Measured, below |
+| No 1-pixel border round text — plain colours | The halo is gone everywhere, including the old detail view | Seen in screenshots |
+
+**Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
+
+| | Before | After |
+| --- | --- | --- |
+| Glass, per control | 0.056 ms | 0.041 ms (−26%) |
+| Glass, per frame | 3.8 ms for 68 controls | 2.2 ms for 52 controls |
+| Building the page (all sections), per frame | 1.21 ms | 1.05 ms |
+
+Read these with care: one run each, one machine, and the page changed between the runs (a typography section was added and fewer glass controls were on screen), so the per-control figure is the comparable one. What it shows is that **drawing glass is the cost, and it is per control**: each one copies what is behind it out of the frame buffer. A screen with a handful of glass controls is far inside the 4 ms budget; sixty at once are not. The real fix is the one Apple's own containers use — neighbouring glass sharing one copy of what is behind it — and it is **not done**; it needs the shader to sample from a shared texture.
+
+**The build you tried was the unoptimized one.** I launched the debug build, in which our own code runs several times slower; the project's own notes say to use the optimized dev-tools build for anything about how the app feels (docs/13 L-0011), and I did not. The app is now launched from the `perf` build.
+
 ## Appendix A — Task checklist
 
 - [x] Proposal, draft ADRs, docs/15 outline, STATUS entry
@@ -650,6 +675,8 @@ All are under the SIL Open Font License and may be bundled with their licence te
 3. **Compare four side by side** in the gallery's Type section (step 2): Inter with Inter Display · Geist · IBM Plex Sans · Segoe UI as the native-Windows control. You pick by looking.
 4. **Bundle Regular, Medium, Semibold and Bold.** Today only Regular, SemiBold and Bold are in the repo; Medium is missing and Apple's hierarchy leans on it. Add Display Semibold and Bold if Inter wins.
 5. **Digits:** if Inter wins, ship a build with tabular digits as the default, so times and durations do not jitter.
+
+**Built (2026-11-23):** the gallery has a Typography page (F2 → Typography). You approved downloading the candidates; Geist, IBM Plex Sans, Figtree, Inter Medium and Inter Display are in the app's cache folder (`font-candidates/`, not in the repository or the app), Segoe UI is read from this PC, and all six can be compared side by side. A switch at the top makes any of them the UI font for the whole app, live. **The choice is still yours to make.** Segoe UI Variable is not included (one variable file; egui's handling of several weights from one file was not trusted without testing).
 
 **What the Type section shows for each font**, at 100% scale, over dark and bright art:
 
@@ -725,17 +752,29 @@ Safe to leave out: column and outline views, token fields, combo boxes, colour a
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Press and hold | Lights up from the pointer; the pool of light spreads through the control while held | even lift +0.07; pool 0.15, radius 1.5× the short side growing to 2.5× | Apple behaviour; numbers from an Android reimplementation | stays, as a fade | ✅ |
 | 2 | Press / release | Grows slightly, then springs back | +3 points on the long side, `press` spring | Apple: "scales and bounces"; iOS measures about 17 points, far too much for a mouse | no growth | ✅ |
-| 3 | Hover | Light follows the pointer; the rim light swings toward it; a free-standing control lifts | pool 0.07; lift 1.5% | Apple's pointer "lift" and "highlight"; numbers ours | light only | ✅ |
-| 4 | Come near without touching | The control leans toward the pointer and its nearest edge lights | reach 56 points; lean up to 1.5 points | Third-party only (a React reimplementation's "elasticity") | light only | ✅ |
-| 5 | Press a knob (slider, toggle) | The solid knob becomes a clear lens and grows | ×1.25 | Apple behaviour; numbers from the Android reimplementation, halved | no lens | ✅ |
+| 3 | Hover | **Only the light changes — nothing moves.** The border nearest the pointer lights up, the lensing deepens, the reflection swings toward the pointer *(changed 2026-11-23: a first version also lifted the control and laid a pool of light on its face; you found that unstable)* | rim light 0.22; lensing +22% | Apple: glass changes how it bends and reflects light; numbers ours | unchanged | ✅ |
+| 4 | Come near without touching | The edge nearest the pointer lights *(changed 2026-11-23: it no longer leans toward the pointer)* | reach 56 points | Ours | unchanged | ✅ |
+| 5 | Press a knob | A toggle's solid knob becomes a clear lens and grows. A slider's bauble is glass all the time (your choice — Apple's is solid until held) and grows | ×1.25 | Apple behaviour; numbers from the Android reimplementation, halved | no growth | ✅ |
 | 6 | Drag a slider fast | The knob stretches along its travel and springs back | up to 18% at 900 points/s | Apple: "preserves momentum and stretches"; numbers ours | no stretch | ✅ |
-| 7 | Press and drag off a control | It leans and stretches after the pointer | lean up to 4 points, stretch up to 6% | Third-party | none | ✅ |
+| 7 | Press and drag off a control | It leans and stretches after the pointer. Pressing *inside* a control grows it in place and never shifts it | lean up to 4 points, stretch up to 6% | Third-party | none | ✅ |
 | 8 | Press near other glass | The light reaches the neighbours | within 72 points, up to 60% of the pressed control's light, one frame late | Apple behaviour (219, 12:11); method ours | stays, as a fade | ✅ |
 | 9 | Appear / disappear | Lensing comes up; it does not fade | `bouncy` | Apple (219, 2:55) | plain cross-fade | ✅ |
 | 10 | Two glass shapes close together | They merge into one shape | — | Apple behaviour; needs a multi-shape shader | — | ❌ |
 | 11 | Drag the selection of a segmented control | A glass lens follows the pointer and refracts the labels | — | Apple behaviour | — | partly: the pill follows the pointer from segment to segment, as a fill |
 
 **Not verified:** every number above (Apple publishes none); whether Apple's interactive glass reacts to hover alone on the Mac; how far and how strongly its light spreads to neighbours; the third-party claims of having measured iOS. The iPadOS pointer "magnetism" (the pointer snapping to controls) is reported gone in iPadOS 26 by a third party only, and is not implemented.
+
+## Appendix E — Apple's slider (reference)
+
+Researched 2026-11-23. Sizes are measured from Apple's guideline illustrations — Apple publishes no slider dimensions.
+
+- **Thumb:** a capsule ("a narrow lozenge" on the Mac), about 24 × 20 points on a 6-point track in the Mac illustration; third-party recreations of the iPhone one use about 38 × 24. **Solid white at rest; it turns to clear glass only while held** (WWDC25 sessions 323, 219, 284), grows, and keeps its momentum and stretches when moved.
+- **Track:** 6 points tall with capsule ends; a plain fill, not glass. The part from the minimum to the thumb is filled with the accent colour.
+- **Steps:** tick marks appear when a slider has a step. In the Mac illustration they are round dots 2 points wide, centred 5 points below the track, both ends included; Apple's examples use five and nine. A slider can be limited to tick values, in which case the thumb settles on the nearest one.
+- **Neutral value:** the fill can start from a point other than the minimum (Apple's example: playback speed anchored at 1×). Not built.
+- **Guidance:** label the ends, show the value on hover, do not use a slider for audio volume on iPhone.
+- **What ours does differently, on purpose:** the bauble is glass at rest (your choice), it is 34 × 22 points, and it snaps to steps while being dragged rather than on release.
+- **Not verified:** what tick marks look like on iPhone; whether the Mac thumb turns to glass while dragged; any shadow or haptic values.
 
 ## Decision log
 
@@ -748,16 +787,21 @@ Safe to leave out: column and outline views, token fields, combo boxes, colour a
 - 2026-11-23 — The gallery's own chrome (bar, navigation, section panels) is plain dark panels, not glass: its controls are glass, and glass does not go on glass.
 - 2026-11-23 — New code went into new files only (`ui/`, `dev_gallery*`), with small hooks in `app.rs`, `main.rs`, `config.rs`, `motion.rs` and additive changes to `widgets/glass.rs`, because the 0007 harness session is changing `app.rs` and `library.rs` on its own branch at the same time. The glass module was therefore extended in place rather than moved to `ui/material/` as §2.1 plans; the move waits for step 5.
 - 2026-11-23 — One more scoped `unsafe`: the single Win32 call that reads the animation setting (`ui/motion/policy.rs`), recorded in ADR-0008.
+- 2026-11-23 — Owner's feedback after trying the gallery (§8.4): hovering must not move a control, only change its light; the focus ring must follow the control's border; no outline round text; a glass slider with steps; a typography page; faster drawing. All six acted on the same day.
+- 2026-11-23 — Controls use true-circle corners (egui's own rounded rectangles), matching the glass shader's shape, so a ring or a fill lines up with the glass edge exactly. The continuous (superellipse) corners stay for artwork — cards and posters — where the shape is large enough for the difference to show.
+- 2026-11-23 — A slider's bauble is glass at rest: the owner's choice, beyond Apple, whose thumb is solid until held (Appendix E).
+- 2026-11-23 — Candidate fonts are loaded at run time from the app's cache folder by the dev gallery; none is added to the repository or the app until one is chosen.
 - 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
 ## Resume here 👈
 
-**The first version is built; the owner has not yet tried it.** Start the app (a dev build), press **F2**, and read §8 for what exists. Next, in this order:
+**The first version is built and the owner has tried it once** (§8.4 lists that feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
-1. **Owner feedback on feel** — the gallery exists so the amounts in `ui/tokens.rs` (`liquid`) can be tuned by eye. Expect changes there before anything else.
-2. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.
-3. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.
-4. **Step 2** onward (§5). Before step 5, move `widgets/glass.rs` to `ui/material/` and finish its hardening (§8.2).
+1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs` (`liquid`). The hover light, the slider bauble and the font choice (gallery → Typography) are the open ones.
+2. **Shared backdrop capture for neighbouring glass** — the one real drawing optimisation left (§8.4).
+3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.
+4. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.
+5. **Step 2** onward (§5). Before step 5, move `widgets/glass.rs` to `ui/material/` and finish its hardening (§8.2).
 
-Open for the owner to decide by looking, each with a gallery control: the card zoom spring (bar → "Card zoom"), glass or solid Play button (Button section), the font (step 2). Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.
+Rules the owner has set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.

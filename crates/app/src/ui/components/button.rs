@@ -7,7 +7,7 @@ use crate::ui::material::{self, Body, CAPSULE, Glass, Liquid};
 use crate::ui::motion;
 use crate::ui::state::Interaction;
 use crate::ui::tokens::{Size, color, text};
-use crate::widgets::{icon, shapes};
+use crate::widgets::icon;
 
 /// What a button is made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -107,13 +107,12 @@ impl Widget for Button<'_> {
                 Kind::Tinted => Liquid::new(Glass::Control)
                     .tint(color::ACCENT)
                     .paint(ui, id, rect, &ix),
-                Kind::Prominent => material::solid(ui, rect, CAPSULE, color::PROMINENT, &ix, true),
+                Kind::Prominent => material::solid(ui, rect, CAPSULE, color::PROMINENT, &ix),
                 Kind::Plain => plain_body(ui, rect, &ix),
             };
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
 
-            let on_glass = matches!(self.kind, Kind::Glass | Kind::Tinted);
             let ink = match self.kind {
                 Kind::Prominent => color::TEXT_ON_PROMINENT,
                 _ => color::TEXT,
@@ -122,29 +121,24 @@ impl Widget for Button<'_> {
             let centre = body.rect.center();
             let mut x = centre.x - content_width * 0.5;
             if let Some(glyph) = self.icon {
-                let glyph = glyph.to_string();
-                let icon_font = icon::font(self.size.icon());
-                let pos = egui::pos2(x, centre.y);
-                if on_glass {
-                    label::draw_on_glass(
-                        painter,
-                        pos,
-                        Align2::LEFT_CENTER,
-                        &glyph,
-                        &icon_font,
-                        ink,
-                    );
-                } else {
-                    label::draw(painter, pos, Align2::LEFT_CENTER, &glyph, icon_font, ink);
-                }
+                label::draw(
+                    painter,
+                    egui::pos2(x, centre.y),
+                    Align2::LEFT_CENTER,
+                    &glyph.to_string(),
+                    icon::font(self.size.icon()),
+                    ink,
+                );
                 x += icon_width;
             }
-            let pos = egui::pos2(x, centre.y);
-            if on_glass {
-                label::draw_on_glass(painter, pos, Align2::LEFT_CENTER, self.label, &font, ink);
-            } else {
-                label::draw(painter, pos, Align2::LEFT_CENTER, self.label, font, ink);
-            }
+            label::draw(
+                painter,
+                egui::pos2(x, centre.y),
+                Align2::LEFT_CENTER,
+                self.label,
+                font,
+                ink,
+            );
         }
 
         if enabled {
@@ -157,15 +151,14 @@ impl Widget for Button<'_> {
 
 /// A plain button's body: nothing at rest, a faint fill under the pointer.
 fn plain_body(ui: &egui::Ui, rect: egui::Rect, ix: &Interaction) -> Body {
-    let body_rect = material::deform(rect, ix, motion::elasticity(ui.ctx()), false);
+    let body_rect = material::deform(rect, ix, motion::elasticity(ui.ctx()));
     let body = Body {
         rect: body_rect,
         radius: body_rect.height() * 0.5,
     };
     let strength = 26.0 * ix.hover + 22.0 * ix.press.clamp(0.0, 1.0);
     if strength > 0.5 {
-        shapes::fill_continuous_rect(
-            ui.painter(),
+        ui.painter().rect_filled(
             body.rect,
             body.radius,
             egui::Color32::from_white_alpha(material::to_u8(strength)),
