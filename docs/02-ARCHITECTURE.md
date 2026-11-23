@@ -102,7 +102,7 @@ The pattern (the idiomatic egui + tokio approach):
 
 ### MPV events back to the UI
 
-`libmpv2` exposes MPV's event queue. We pump it from the UI thread (each frame and/or via a wakeup) and feed position/pause/eof changes into the playback coordinator, which updates UI state (scrubber) and triggers Jellyfin progress-report tasks on the runtime. Property observation (`time-pos`, `duration`, `pause`, `eof-reached`) is the mechanism — see [doc 05](05-MPV-INTEGRATION.md).
+`libmpv2` exposes MPV's event queue. **It is read on a dedicated events thread, never the UI thread** ([ADR-0006](decisions/0006-ui-thread-never-waits.md)): that thread feeds position/pause/eof changes to the playback coordinator as messages, which updates UI state (scrubber) and triggers Jellyfin progress-report tasks on the runtime. Property *observation* (`time-pos`, `duration`, `pause`, `eof-reached`) is the mechanism — never a per-frame property read, which is a synchronous call into MPV and can freeze the window for 200ms ([docs/13 L-0010](13-LESSONS-LEARNED.md)). Commands go the other way through a control thread (`player/control.rs`). See [doc 05](05-MPV-INTEGRATION.md).
 
 ## 2.5 Data flow: "user plays a movie" (end to end)
 
@@ -117,8 +117,8 @@ task (async reqwest, via api → core::Server):│
    3. build stream URL: /Videos/{id}/stream?static=true&mediaSourceId=…&playSessionId=…&api_key=…
         │  send Event::PlaybackResolved(url, resumeTicks)  + request_repaint()
         ▼
-UI thread → player (core::Player): mpv loadfile <url>; seek to resumeTicks
-        │  property changes (time-pos, pause, eof) pumped on UI thread
+UI thread → player: queue "load <url>, seek to resumeTicks" to the mpv control thread (never a direct mpv call)
+        │  property changes (time-pos, pause, eof) arrive from the mpv events thread as messages
         ▼
 core playback coordinator decides reports → spawn task: POST /Sessions/Playing[/Progress|/Stopped]
         ▼
@@ -140,7 +140,8 @@ Ticks are in **100-nanosecond units** (1 s = 10,000,000 ticks). See [doc 04 §4.
 
 The **full, normative list** lives in **[doc 06 §6.4](06-RUST-GUIDELINES.md)** (no `.await` on the UI thread, never block the runtime / use `spawn_blocking`, no lock across `.await`, explicit cancellation, bounded concurrency, confine `async` to the I/O layer). Two of those are *architectural* invariants worth restating here:
 
-- **All GL / MPV-render calls happen on the UI thread**, inside the paint path (the GL context lives there).
+- **All GL / MPV-render calls happen on the UI thread**, inside the paint path (the GL context lives there) — and they must be work, not waiting (`video-timing-offset=0`).
+- **Nothing else that can wait does.** The UI thread never waits on the network, disk, the OS, a subprocess or MPV's client API; ordered side effects get one owner thread and a channel. [ADR-0006](decisions/0006-ui-thread-never-waits.md) is the rule, with its enforcement.
 - **One tokio runtime**, owned by `app`; share the `Clone`-cheap `api` client (`reqwest::Client` is `Arc` inside) into tasks rather than locking one instance.
 
 ## 2.8 Testing seams

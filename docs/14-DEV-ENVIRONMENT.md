@@ -104,3 +104,64 @@ If linking fails on Windows, ensure the **gnu** toolchain is the default (`rustu
 
 ---
 *See also: [03 Tech Stack](03-TECH-STACK.md) (deps & TLS), [05 §5.7](05-MPV-INTEGRATION.md) (libmpv per OS), [AGENTS.md](../AGENTS.md) (workflow).*
+
+## 14.7 Driving the app and finding lag (debug builds)
+
+Everything in this section exists only in builds with debug assertions on (`cfg(debug_assertions)`). There are two such builds, and which one you measure with matters:
+
+| Build | Command | Use it for |
+| --- | --- | --- |
+| `dev` | `cargo build` / `cargo run` | Everyday work. Our crates unoptimized, **dependencies optimized** (`[profile.dev.package."*"] opt-level = 3`), so the UI behaves close to a release build. |
+| `perf` | `cargo build --profile perf` | **Any performance question.** A release build with the dev tools kept (`target/perf/jellyrs.exe`). |
+
+A build with unoptimized dependencies is 10–25× slower at exactly the things a UI does every frame (measured: 45–75ms to fill the grid with placeholder art and ~85ms to open a card, against 3ms and 7ms). That is why dependencies are optimized even in `dev`, and why a number from anything but `perf` is not evidence ([docs/13 L-0011](13-LESSONS-LEARNED.md)).
+
+**The rule that shapes all of it: never take keyboard/mouse focus from whoever is using the machine.** So the app is launched inactive, driven through a command file instead of synthetic input, and resized with `SetWindowPos(… SWP_NOACTIVATE)`. `tools/dev/jellyrs-dev.ps1` wraps that (`Start-Jelly`, `Send-Jelly`, `Invoke-JellyResizeStress`, `Stop-Jelly`); dot-source it rather than re-inventing it.
+
+| Environment variable | Effect |
+| --- | --- |
+| `JELLYRS_DEV_NO_ACTIVATE=1` | Create the window without activating it. Must happen at creation — winit force-activates new windows itself, so handing focus back afterwards is too late. |
+| `JELLYRS_DEV_WINDOW_POS=x,y` | Initial window position (e.g. `-2400,100` for a monitor left of the primary). |
+| `JELLYRS_MPV_LOG=<file>` | mpv writes its own verbose log there — the way to see what mpv is doing or waiting for. |
+| `JELLYRS_DEV_REFRESH_HZ=<hz>` | Override the profiler's estimate of the display's refresh rate. |
+
+**Commands** go one JSON object per line into `<cache dir>/automation/commands.jsonl` (`dev_automation.rs` has the full list): `open_card`, `press_play`, `close_player`, `toggle_pause`, `mute`, `screenshot`, and the profiler's `perf_mark` / `perf_dump` / `perf_reset`. Append with a writer that shares the file (`Send-Jelly` does) — the app re-reads it every frame.
+
+### Frame pacing — the model
+
+The app draws **on demand, paced to the display**: a frame is produced when something asks for one (an animation step, a video frame, input), and vsync aligns it to the display's refresh. That is the same model as `requestAnimationFrame` in a browser — while anything is moving the app runs at the display's rate (measured: 143.9–144.0fps on a 144Hz display through playback and resizing), and when nothing is, it sleeps. There is deliberately no always-on render loop.
+
+Two consequences for reading numbers:
+- An idle app draws nothing at all, so a plain frames-per-second figure reads near zero and no `fps` line is logged. That is the app asleep, not slow. (Older logs show ≈12fps idle: a 100ms polling timer the dev tools used to run on the UI thread, since moved to a thread of its own.)
+- The number that means "is it smooth" is **`active_fps`** (frame rate over the time the app was trying to draw) together with **late frames** (an "active" frame — one the previous frame asked for immediately — whose gap exceeded 1.5 refresh intervals).
+
+### The frame profiler (`dev_perf`)
+
+Records every frame: the gap to the next one, time inside `App::ui`, whether it was active/late, and named slices of UI-thread time (`mpv_render`, `mpv_update`, `mpv_init`, `ui_screen`, `egui_pre_paint` — egui's own tessellation and texture/glyph uploads — plus `screenshot`, `perf_dump`), and how many bytes of new texture were handed to egui that frame. Its module doc is the reference; in short:
+
+- **On screen** (top right; **F3** cycles graph → text → off): frame rate while drawing or "idle", late frames and the worst gap in the last 5s, video frame rate and render cost, and a strip chart of recent frames (green on time, red late, grey idle; the faint line is one refresh interval).
+- **In `jellyrs.log`**: an `fps` line every half second (`app_fps`, `active_fps`, `mpv_fps`, `late_frames`, `frame_ms_max`, `render_*`), and a `jank: late frame` warning for a hitch, naming the slices that frame spent its time in.
+- **As a report**: `{"type":"perf_dump","path":"C:/…/perf.json"}` writes overall and per-segment statistics (segments are started with `perf_mark`) and the 40 worst frames with their slices. The file starts with a `guide` block explaining every field; add `"full":true` for every frame.
+
+To attribute time in code that isn't covered yet, wrap it: `let _s = crate::dev_perf::scope("name");` (behind `#[cfg(debug_assertions)]` outside the dev modules).
+
+### One command: the standard scenario
+
+```
+cargo build --profile perf
+.\tools\dev\perf-run.ps1 -Profile perf -Title "<a title in the library>" -BrowseTitles "<another>","<another>" -WindowPos "-2400,100"
+```
+
+Launches inactive, walks startup → idle grid → resize → (browsing the `-BrowseTitles` cards, for image loading) → open card → zoom to fullscreen → steady playback → resize while playing → resize while paused → close/reopen ×3, and prints one row per phase (active fps, late frames, on-time %, gap p95/max, texture megabytes uploaded, the slowest slice, and how quickly the app answered each resize step) plus the worst frames. Then it reads the app's log for the run and prints the **UI-thread rule violations (must be 0 — [ADR-0006](decisions/0006-ui-thread-never-waits.md))**, errors, GL errors and slow mpv calls, and warns if someone clicked in the window. The report lands in `target/perf-runs/<timestamp>/perf.json`. `-Profile debug` runs the everyday build instead.
+
+### Working a lag report (for a person or an agent)
+
+1. **Reproduce it in numbers first**, on unchanged code: run the scenario (or a variant of it with the reported situation as its own `perf_mark` segment). No reproduction, no fix.
+2. Find the segment with late frames; read `worst_frames` for it. The slices say where the UI thread was. Nothing covering the gap ⇒ add a `scope` around the suspect and rerun.
+3. Before building around a slow call, **read that library's documentation for it** ([docs/13 L-0009](13-LESSONS-LEARNED.md) is what happens otherwise).
+4. Change one thing; rerun the same scenario; compare segment by segment. Say what "fixed" should look like beforehand — `active_fps` at the display rate and `late_frames` 0 in the affected segment — not "better".
+5. Measure with the `perf` build, and mind the tool's own footprint: a screenshot's GL readback is a few milliseconds on the UI thread (the `screenshot` slice; encoding happens on another thread).
+
+6. Check the run wasn't disturbed. The owner may be watching the test window and can click in it: a `trailer: card opened` log line with no `automation: opened card` beside it, or playback pausing with no command sent, means a person did that — rerun rather than explain it.
+
+**Known hitches as of 2026-11-23** (after features/0006 "Round 10", `perf` build; none fixed): ~20–60ms `mpv_render` on the first frame of each newly loaded stream; ~130ms `mpv_init` once, during startup; a frame or two late while resizing during playback (96–98% on time); a single image bigger than the 1MB per-frame upload share (a 960-wide detail poster) can cost one frame. Fixed in Round 9: the 210–235ms freezes on close/reopen ([docs/13 L-0010](13-LESSONS-LEARNED.md)). Found to be debug-build artifacts in Round 10, not real: "image uploads stall for 45–75ms" and "opening a card takes 85ms" ([L-0011](13-LESSONS-LEARNED.md)).

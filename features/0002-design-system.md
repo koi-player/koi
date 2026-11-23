@@ -1,6 +1,6 @@
 # Feature 0002 — Design system (egui theme, motion, widgets)
 
-- **Status:** In progress — theme foundation **done** (compile-verified); widgets + screens are M1
+- **Status:** **Dropped (2026-11-23).** The "jelly" grape-violet look this feature built was explicitly rejected by the project owner ("sucks, looks ugly") in favor of a Liquid Glass / Apple-native direction — see [features/0004](0004-apple-native-shell.md) and [`.claude/skills/liquid-glass-ui`](../.claude/skills/liquid-glass-ui/SKILL.md), which supersede this feature and [docs/15](../docs/15-DESIGN-SYSTEM.md). `design/` is no longer this app's design source of truth. Left as a historical record below — don't use it as current guidance.
 - **Milestone:** M1 — UI foundation (theme can start before M1 screens; player styling is M2)
 - **Owner / last worked by:** assistant on 2026-06-15 (vendored + documented)
 - **Related docs:** [15 Design System](../docs/15-DESIGN-SYSTEM.md) · source of truth in [`design/`](../design/) · [02 Architecture](../docs/02-ARCHITECTURE.md) · [05 MPV](../docs/05-MPV-INTEGRATION.md)

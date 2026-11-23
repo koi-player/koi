@@ -64,6 +64,7 @@ A change/feature is **Done** when *all* hold:
 - [ ] New public library items have doc comments ([doc 06 §6.9](06-RUST-GUIDELINES.md)).
 - [ ] Pure logic added/changed has unit tests.
 - [ ] No secrets logged; errors are user-presentable at the UI boundary.
+- [ ] **Nothing new waits on the UI thread** ([ADR-0006](decisions/0006-ui-thread-never-waits.md)): anything that can block starts with `ui_thread::must_not_block`, and for a change that touches the UI, images or playback, `tools/dev/perf-run.ps1 -Profile perf` reports 0 rule violations and no new late frames.
 - [ ] The **feature file** in [`features/`](../features/) is updated (status, decision log, **Resume here** note), and `features/STATUS.md` reflects it.
 - [ ] Relevant `docs/` updated (roadmap checkbox, API notes, or an ADR).
 - [ ] If this change revealed or fixed a **mistake/anti-pattern**: it's logged in [docs/13 Lessons Learned](13-LESSONS-LEARNED.md), **fixed retroactively** across the codebase, and a guard (lint/test/rule) added where possible.

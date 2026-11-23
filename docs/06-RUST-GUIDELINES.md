@@ -60,7 +60,13 @@ The single most important convention in the codebase.
 
 **We use one Tokio runtime** ([doc 03 Decision C](03-TECH-STACK.md), [ADR-0002](decisions/0002-async-runtime.md), [doc 02 §2.3–2.7](02-ARCHITECTURE.md)). The rules:
 
-- **No blocking I/O or `.await` on the UI thread.** egui render code stays synchronous: it dispatches intents and only *polls* results (`try_recv()` / `promise.ready()`), then calls `egui::Context::request_repaint()`.
+- **The UI thread never waits on anything** — [ADR-0006](decisions/0006-ui-thread-never-waits.md) is the normative text; read it before writing code that touches the network, disk, the OS, a subprocess or mpv. In short:
+  - *May:* build the egui frame from state it holds; make GL calls (incl. mpv's `render()`); poll (`try_recv`, atomics); start things (send a command, spawn a task).
+  - *May not:* network, disk, OS services (the credential store), a subprocess, another library's synchronous API (mpv's `loadfile`/`stop`/properties), `sleep`/`join`/blocking `recv`/`block_on`, or a lock a background thread may hold across any of those. No `.await` either — egui code is synchronous.
+  - *How work leaves:* async I/O → a Tokio task; blocking or CPU-bound one-shots → `spawn_blocking`; a stateful thing whose calls must stay ordered → **one owner thread + a channel** (`player/control.rs`, `persist.rs`). Results return as messages/atomics + `request_repaint()`; the UI keeps its own record of what it asked for and never waits for an answer.
+  - *Unavoidable UI-thread work that scales with data* is metered per frame (`images::UPLOAD_BUDGET_BYTES`).
+  - *Budget:* our own UI-thread work stays under ~4ms a frame, checked with `tools/dev/perf-run.ps1 -Profile perf` ([doc 14 §14.7](14-DEV-ENVIRONMENT.md)).
+  - *Guards:* start every function of ours that can wait with `ui_thread::must_not_block("…")`; Clippy's `disallowed_methods` makes each std call that waits carry `#[expect(clippy::disallowed_methods, reason = "runs on <thread>: …")]`.
 - **Never block the runtime.** Heavy CPU (image decode/resize) and blocking syscalls (keyring if it blocks) go through **`spawn_blocking`** (or `rayon` for parallel CPU work — **never** `rayon` for network I/O).
 - **Never hold a lock across an `.await`.** Acquire, copy what you need, drop, then await.
 - **Confine `async` to the I/O/data layer.** `core` stays mostly pure; `ui` stays synchronous. Don't let `async` "color" the whole codebase — that preserves debuggability and keeps stack traces clean.

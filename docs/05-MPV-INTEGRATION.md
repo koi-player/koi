@@ -29,6 +29,14 @@ We create an MPV render context bound to **our** OpenGL context (eframe's `glow`
 1. **Render MPV into an offscreen FBO → use the texture as an egui image.** Cleanest: the video becomes "just another widget" in egui's paint, so z-order, resizing, and overlay UI are natural. Preferred if performance is fine.
 2. **Render MPV to the default framebuffer first, then paint egui on top.** Simpler to wire, but overlay compositing and layout are more manual.
 
+**Decided (features/0005, features/0006 "Round 7"):** approach 1, rendered **on the UI thread** inside an `egui_glow` paint callback — MPV draws into our offscreen texture, which is then drawn as a quad.
+
+> **Required option: `video-timing-offset=0`.** By default MPV hands the render API each frame up to 50ms early and then blocks inside `mpv_render_context_render()` until the frame's display time — about one video-frame interval per call, which pins the whole UI to the video's frame rate if the call is made on the UI thread. MPV documents this on the function itself. With the offset at 0 the call costs only its real GPU work (~1ms here). Do not remove it, and do not "solve" a slow `render()` with a render thread before checking this — that mistake cost two rounds ([docs/13 L-0009](13-LESSONS-LEARNED.md)). A dedicated render thread (context created on that thread, double-buffered handoff) is only the fallback if real render cost ever exceeds the frame budget on weak hardware.
+>
+> **And never call MPV's client API from the UI thread** (`loadfile`, `stop`, property reads/writes). Those calls wait for MPV's core, which can itself be waiting for the UI thread to render a frame — a 200ms freeze per call at the wrong moment. They go through a control thread, and state comes back through events (`player/control.rs`, [docs/13 L-0010](13-LESSONS-LEARNED.md)). This is how §5.3/§5.4 below must be implemented too: observe properties and events, don't poll them from a frame.
+>
+> **GL-state hygiene, concretely:** MPV expects GL state at its defaults on entry and leaves the viewport and scissor rectangle undefined on exit, so the callback disables scissoring/blending and unbinds egui's program/VAO before `render()`, then restores egui's framebuffer binding, viewport and scissor before drawing the quad (`player.rs`).
+
 ### (b) `wid` window embedding — **FALLBACK**
 
 Give MPV a native window handle (HWND / X11 Window / NSView) via the `wid` option; MPV renders a child window itself.
