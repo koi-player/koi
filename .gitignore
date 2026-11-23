@@ -49,3 +49,6 @@ desktop.ini
 .mcp.json
 # Machine-specific cargo config (absolute WinLibs MinGW linker path). See docs/14 §14.1 / docs/13 L-0004.
 /.cargo/config.toml
+
+# Other agent sessions' checkouts — local state, not project content.
+.claude/worktrees/
