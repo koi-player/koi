@@ -10,19 +10,36 @@ use eframe::egui;
 use api::{AccessToken, AuthContext, ImageType};
 
 use crate::config::{self, Account, AppPaths, Config};
-use crate::home::{HERO_REQ_W, POSTER_REQ_W, WIDE_REQ_W};
+use crate::dev_art;
 use crate::images::{ImageKey, ImageStore};
+use crate::library::{self, POSTER_REQ_W};
 use crate::media::HomeData;
 use crate::secrets;
-use crate::session::{AppEvent, ConnectForm, ConnectedView, Page, Screen, UiAction};
-use crate::shell::{self, AVATAR_REQ_W};
+use crate::session::{AppEvent, ConnectForm, ConnectedView, NowPlaying, Screen, UiAction};
 use crate::tasks;
-use crate::theme;
-use crate::widgets::icon;
-use crate::widgets::{Button, ButtonSize, Input};
 
 const CLIENT_NAME: &str = "JellyRS";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Register the bundled Lucide icon font under its own family ("icons") —
+/// never a text fallback, so normal strings can't accidentally pull icon
+/// glyphs (`widgets::icon`).
+fn install_icon_font(ctx: &egui::Context) {
+    use egui::{FontData, FontDefinitions, FontFamily};
+    use std::sync::Arc;
+
+    let mut fonts = FontDefinitions::default();
+    fonts.font_data.insert(
+        "Lucide".to_owned(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/lucide.ttf"
+        ))),
+    );
+    fonts
+        .families
+        .insert(FontFamily::Name("icons".into()), vec!["Lucide".to_owned()]);
+    ctx.set_fonts(fonts);
+}
 
 /// The whole application state, owned by eframe.
 pub(crate) struct JellyrsApp {
@@ -32,6 +49,9 @@ pub(crate) struct JellyrsApp {
     events_rx: Receiver<AppEvent>,
     paths: AppPaths,
     config: Config,
+    /// Writes the config file and the credential store off the UI thread,
+    /// in order (see `persist`).
+    persist: crate::persist::Persist,
     screen: Screen,
     /// The authenticated client, present once connected — used for browse/art.
     client: Option<api::Client>,
@@ -43,6 +63,20 @@ pub(crate) struct JellyrsApp {
     home_loading: bool,
     /// Whether the log-out confirmation dialog is showing.
     confirm_logout: bool,
+    /// The card grid's expand/collapse state (features/0003 follow-up: the
+    /// "make our cards perfect" pass).
+    library: library::LibraryState,
+    /// Debug-only frame profiler — per-frame history, late-frame detection,
+    /// the on-screen readout and the JSON report (see `dev_perf`'s module
+    /// doc). Shown on every screen, not just the library's.
+    #[cfg(debug_assertions)]
+    perf: crate::dev_perf::Perf,
+    /// Debug-only self-driving input + screenshot capture (features/0006
+    /// "Session 5" follow-up: "create a tool where you can interact with
+    /// the app without using my cursor... so you can fully work
+    /// independently") — see `dev_automation`'s module doc for the protocol.
+    #[cfg(debug_assertions)]
+    automation: crate::dev_automation::Automation,
 }
 
 impl JellyrsApp {
@@ -54,10 +88,17 @@ impl JellyrsApp {
         paths: AppPaths,
         config: Config,
     ) -> Self {
-        // Apply the JellyRS design system (brand fonts + dark cool-ink style) before
-        // any UI is drawn (docs/15, features/0002).
-        crate::theme::apply(&cc.egui_ctx);
+        // Minimal placeholder styling — dark egui defaults, no custom
+        // fonts/colors yet, except the Lucide icon font (needed for the
+        // movie detail view's Play/Add/CC/etc. glyphs). The old theme/shell
+        // were dropped wholesale (AGENTS.md §7, 2026-11-23); a real design
+        // pass comes once the card interaction this session is building is
+        // settled.
+        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        install_icon_font(&cc.egui_ctx);
         let (events_tx, events_rx) = std::sync::mpsc::channel();
+        #[cfg(debug_assertions)]
+        let automation = crate::dev_automation::Automation::new(&paths.cache_dir, &cc.egui_ctx);
         let mut app = Self {
             runtime,
             egui_ctx: cc.egui_ctx.clone(),
@@ -67,11 +108,27 @@ impl JellyrsApp {
             config,
             screen: Screen::Connecting,
             client: None,
+            persist: crate::persist::Persist::start(),
             images: ImageStore::new(),
             home: HomeData::default(),
             home_loading: false,
             confirm_logout: false,
+            library: library::LibraryState::new(),
+            #[cfg(debug_assertions)]
+            perf: crate::dev_perf::Perf::default(),
+            #[cfg(debug_assertions)]
+            automation,
         };
+        // Dev-only: render the connected shell with synthetic data, bypassing
+        // login/restore entirely, so UI work (e.g. the Liquid Glass topbar,
+        // features/0003) can be visually checked without a live Jellyfin
+        // server. Never set in normal use; not a supported/documented flag,
+        // just a shortcut for whoever's iterating on the shell next.
+        if std::env::var("JELLYRS_DEV_PREVIEW_SHELL").is_ok() {
+            app.apply_dev_preview(&cc.egui_ctx);
+            return app;
+        }
+
         app.migrate_legacy_account();
         if let Some(account) = app.config.active_account() {
             let server = account.server_url.clone();
@@ -81,6 +138,63 @@ impl JellyrsApp {
             app.screen = Screen::Connect(app.login_form(true));
         }
         app
+    }
+
+    /// Dev-only: populate `screen`/`home`/`images` with a handful of
+    /// synthetic, colorful items (real `ImageStore` textures, not flat
+    /// placeholders — the continuous-corner rendering and the detail-card
+    /// transition both need varied content to judge against), bypassing
+    /// login/restore entirely. See `JELLYRS_DEV_PREVIEW_SHELL` in [`Self::new`].
+    fn apply_dev_preview(&mut self, ctx: &egui::Context) {
+        self.screen = Screen::Connected(ConnectedView {
+            account: Account {
+                id: "dev-preview".to_owned(),
+                server_url: "https://example.invalid".to_owned(),
+                server_name: Some("Preview Server".to_owned()),
+                user_id: String::new(),
+                user_name: "Preview".to_owned(),
+                avatar_tag: None,
+            },
+            playing: None,
+        });
+
+        let hues = [210.0, 320.0, 140.0, 40.0, 10.0, 280.0, 180.0];
+        self.home = HomeData {
+            hero: None,
+            resume: vec![],
+            next_up: vec![],
+            latest: (1..=7)
+                .map(|n| crate::media::MediaCard {
+                    item_id: format!("dev-latest-{n}"),
+                    title: format!("Glasswing {n}"),
+                    subtitle: "2026".to_owned(),
+                    image_tag: Some("preview".to_owned()),
+                    shape: crate::media::Shape::Poster,
+                    progress: 0.0,
+                    overview: "A generated placeholder item for previewing the card grid \
+                               without a live server."
+                        .to_owned(),
+                    year: Some(2026),
+                    genres: vec!["Drama".to_owned(), "Sci-Fi".to_owned()],
+                    official_rating: "TV-14".to_owned(),
+                    runtime_minutes: Some(48),
+                    logo_tag: None,
+                    backdrop_tag: None,
+                    trailer_urls: Vec::new(),
+                })
+                .collect(),
+            libraries: vec![],
+        };
+
+        for (n, hue) in (1..=7u32).zip(hues.iter().cycle()) {
+            let item_id = format!("dev-latest-{n}");
+            let image = dev_art::gradient_poster(240, 360, *hue);
+            self.images.insert_ready(
+                ctx,
+                ImageKey::new(item_id, ImageType::Primary, POSTER_REQ_W),
+                image,
+            );
+        }
     }
 
     /// One-time migration of a pre-multi-account session into the accounts list,
@@ -111,8 +225,7 @@ impl JellyrsApp {
     }
 
     /// A login form. When `prefill` is set it seeds the server/user from the
-    /// active account; `can_cancel` is set when there's a live session to return
-    /// to (so adding an account is cancellable).
+    /// active account (e.g. re-prompting after a failed restore).
     fn login_form(&self, prefill: bool) -> ConnectForm {
         let (server, username) = if prefill {
             self.config
@@ -127,7 +240,6 @@ impl JellyrsApp {
             username,
             password: String::new(),
             error: None,
-            can_cancel: self.client.is_some(),
         }
     }
 
@@ -171,26 +283,15 @@ impl JellyrsApp {
             .active_account()
             .map(|account| account.id.clone())
         {
-            if let Err(error) = secrets::delete_token(&id) {
-                tracing::warn!(%error, "couldn't clear the stored token on logout");
-            }
+            self.persist.delete_token(&id);
             self.config.remove_account(&id);
-            if let Err(error) = self.config.save(&self.paths.config_file) {
-                tracing::error!(%error, "failed to save config after logout");
-            }
+            self.persist
+                .save_config(&self.config, &self.paths.config_file);
         }
         self.client = None;
         self.home = HomeData::default();
         self.home_loading = false;
-        // Fall back to a remaining account, or the login form.
-        match self
-            .config
-            .active_account()
-            .map(|account| account.id.clone())
-        {
-            Some(next) => self.switch_account(&next),
-            None => self.screen = Screen::Connect(self.login_form(true)),
-        }
+        self.screen = Screen::Connect(self.login_form(false));
     }
 
     fn handle_event(&mut self, event: AppEvent) {
@@ -225,6 +326,7 @@ impl JellyrsApp {
     /// Store the freshly-loaded home rows and kick off art prefetch for them.
     fn on_home_data(&mut self, data: HomeData) {
         self.home_loading = false;
+        tracing::info!(latest_count = data.latest.len(), "home data loaded");
         if let Some(client) = &self.client {
             prefetch_home(
                 &self.images,
@@ -247,23 +349,22 @@ impl JellyrsApp {
         token: &AccessToken,
     ) {
         // Upsert the account (made active), then persist metadata + token under it.
-        // Best-effort: a persistence failure is logged but mustn't drop the session.
+        // Best-effort, and off this thread (`persist`): a persistence failure is
+        // logged but mustn't drop the session, and neither the disk nor the OS
+        // credential store gets to hold up a frame.
         let id =
             self.config
                 .upsert_account(server_url, user_id, user_name, server_name, avatar_tag);
-        if let Err(error) = self.config.save(&self.paths.config_file) {
-            tracing::error!(%error, "failed to save config");
-        }
-        if let Err(error) = secrets::store_token(&id, token) {
-            tracing::error!(%error, "failed to store the access token");
-        }
+        self.persist
+            .save_config(&self.config, &self.paths.config_file);
+        self.persist.store_token(&id, token);
         if let Some(account) = self.config.active_account().cloned() {
             self.enter_account(account, token.clone());
         }
     }
 
-    /// Build the authenticated client for `account`, show its shell, kick off its
-    /// home load, and prefetch its avatar. Shared by login and account-switching.
+    /// Build the authenticated client for `account`, show the card screen,
+    /// and kick off its home load.
     fn enter_account(&mut self, account: Account, token: AccessToken) {
         self.home = HomeData::default();
         self.home_loading = false;
@@ -271,15 +372,6 @@ impl JellyrsApp {
             Ok(client) => {
                 self.client = Some(client.clone());
                 self.home_loading = true;
-                if !account.user_id.is_empty() {
-                    self.images.prefetch(
-                        &self.egui_ctx,
-                        self.runtime.handle(),
-                        &client,
-                        ImageKey::user(&account.user_id, AVATAR_REQ_W),
-                        account.avatar_tag.clone(),
-                    );
-                }
                 self.spawn(tasks::load_home(client, account.user_id.clone()));
             }
             Err(error) => {
@@ -289,49 +381,27 @@ impl JellyrsApp {
         }
         self.screen = Screen::Connected(ConnectedView {
             account,
-            page: Page::default(),
-            sidebar_collapsed: false,
-            search: String::new(),
+            playing: None,
         });
     }
 
-    /// Switch to the account `id`: restore its client from the stored token and
-    /// reload its home. Falls back to the login form if its token is gone.
-    fn switch_account(&mut self, id: &str) {
-        self.config.set_active(id);
-        if let Err(error) = self.config.save(&self.paths.config_file) {
-            tracing::error!(%error, "failed to save the active account");
-        }
-        let Some(account) = self.config.active_account().cloned() else {
-            self.screen = Screen::Connect(self.login_form(true));
-            return;
-        };
-        if let Some(token) = secrets::load_token(&account.id) {
-            self.enter_account(account, token);
-        } else {
-            tracing::warn!(account = %account.id, "no stored token; prompting login");
-            let mut form = self.login_form(false);
-            form.server.clone_from(&account.server_url);
-            form.username.clone_from(&account.user_name);
-            self.screen = Screen::Connect(form);
-        }
-    }
-
-    /// Open the login form to add another account, keeping the current session
-    /// live so [`Self::cancel_add`] can return to it.
-    fn add_account(&mut self) {
-        self.screen = Screen::Connect(self.login_form(false));
-    }
-
-    /// Cancel adding an account and return to the active session.
-    fn cancel_add(&mut self) {
-        if let Some(account) = self.config.active_account().cloned() {
-            self.screen = Screen::Connected(ConnectedView {
-                account,
-                page: Page::default(),
-                sidebar_collapsed: false,
-                search: String::new(),
-            });
+    /// The automation commands that act on the app itself rather than on a
+    /// screen (the frame profiler's, and play/pause) — see `dev_automation`.
+    #[cfg(debug_assertions)]
+    fn apply_dev_commands(&mut self, commands: &[crate::dev_automation::Command]) {
+        for command in commands {
+            match command {
+                crate::dev_automation::Command::PerfMark { label } => self.perf.mark(label),
+                crate::dev_automation::Command::PerfDump { path, full } => {
+                    self.perf.dump(path, *full);
+                }
+                crate::dev_automation::Command::PerfReset => self.perf.reset(),
+                crate::dev_automation::Command::TogglePause => {
+                    tracing::info!("automation: toggle_pause");
+                    crate::player::toggle_pause();
+                }
+                _ => {}
+            }
         }
     }
 
@@ -344,26 +414,19 @@ impl JellyrsApp {
             .unwrap_or_default();
         let modal = egui::Modal::new(egui::Id::new("confirm_logout")).show(ctx, |ui| {
             ui.set_width(300.0);
-            ui.label(
-                egui::RichText::new("Log out?")
-                    .font(egui::FontId::new(
-                        20.0,
-                        egui::FontFamily::Name("display".into()),
-                    ))
-                    .color(theme::TEXT_STRONG),
-            );
+            ui.heading("Log out?");
             ui.add_space(8.0);
             let detail = if name.is_empty() {
                 "You'll be signed out of this account.".to_owned()
             } else {
                 format!("You'll be signed out of {name}.")
             };
-            ui.label(egui::RichText::new(detail).color(theme::TEXT_MUTED));
+            ui.label(detail);
             ui.add_space(18.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let confirm = ui.add(Button::new("Log out").danger()).clicked();
+                let confirm = ui.button("Log out").clicked();
                 ui.add_space(8.0);
-                let cancel = ui.add(Button::new("Cancel").ghost()).clicked();
+                let cancel = ui.button("Cancel").clicked();
                 (confirm, cancel)
             })
             .inner
@@ -378,9 +441,9 @@ impl JellyrsApp {
     }
 }
 
-/// Kick off background art loads for everything on the freshly-loaded home
-/// screen. The widths here **must** match the lookup keys in [`crate::home`], or
-/// the rendered cards won't find their textures.
+/// Kick off background art loads for the freshly-loaded `latest` row — the
+/// only row the card screen renders right now (`crate::library`). The width
+/// here **must** match the lookup key in `library::texture_for`.
 fn prefetch_home(
     images: &ImageStore,
     ctx: &egui::Context,
@@ -388,82 +451,117 @@ fn prefetch_home(
     client: &api::Client,
     data: &HomeData,
 ) {
-    let want = |id: &str, tag: Option<&str>, kind: ImageType, width: u32| {
-        if id.is_empty() {
-            return;
+    for card in &data.latest {
+        if card.item_id.is_empty() {
+            continue;
         }
         images.prefetch(
             ctx,
             runtime,
             client,
-            ImageKey::new(id, kind, width),
-            tag.map(str::to_owned),
+            ImageKey::new(&card.item_id, ImageType::Primary, POSTER_REQ_W),
+            card.image_tag.clone(),
         );
-    };
-    for card in data.resume.iter().chain(&data.next_up) {
-        want(
-            &card.item_id,
-            card.image_tag.as_deref(),
-            ImageType::Primary,
-            WIDE_REQ_W,
-        );
-    }
-    for card in data.latest.iter().chain(&data.libraries) {
-        want(
-            &card.item_id,
-            card.image_tag.as_deref(),
-            ImageType::Primary,
-            POSTER_REQ_W,
-        );
-    }
-    if let Some(hero) = &data.hero {
-        if hero.backdrop_tag.is_some() {
-            want(
-                &hero.item_id,
-                hero.backdrop_tag.as_deref(),
-                ImageType::Backdrop,
-                HERO_REQ_W,
-            );
-        } else {
-            want(
-                &hero.item_id,
-                hero.primary_tag.as_deref(),
-                ImageType::Primary,
-                HERO_REQ_W,
-            );
-        }
     }
 }
 
 impl eframe::App for JellyrsApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // From here on this thread is "the UI thread" (ADR-0006).
+        crate::ui_thread::claim();
+        #[cfg(debug_assertions)]
+        self.perf.begin_frame(ui);
+
+        // Hand egui this frame's share of the images that finished decoding.
+        self.images.upload_ready(ui.ctx());
+
         // Drain results delivered by background tasks since the last frame.
         while let Ok(event) = self.events_rx.try_recv() {
             self.handle_event(event);
         }
 
+        #[cfg(debug_assertions)]
+        let automation_commands = self.automation.pump();
+        #[cfg(debug_assertions)]
+        self.apply_dev_commands(&automation_commands);
+        #[cfg(debug_assertions)]
+        let automation_close_player = automation_commands
+            .iter()
+            .any(|c| matches!(c, crate::dev_automation::Command::ClosePlayer));
+
+        #[cfg(debug_assertions)]
+        let screen_scope = crate::dev_perf::scope("ui_screen");
         let action = match &mut self.screen {
             Screen::Connect(form) => connect_view(ui, form),
             Screen::Connecting => {
                 connecting_view(ui);
                 UiAction::None
             }
-            Screen::Connected(view) => shell::shell(
-                ui,
-                view,
-                &self.home,
-                self.home_loading,
-                &self.images,
-                &self.config.accounts,
-            ),
+            Screen::Connected(view) if view.playing.is_some() => player_view(ui, view),
+            Screen::Connected(_) => {
+                let network = self.client.as_ref().map(|client| library::NetworkContext {
+                    client,
+                    runtime: self.runtime.handle(),
+                });
+                #[cfg(debug_assertions)]
+                library::debug_apply_automation(
+                    ui,
+                    &mut self.library,
+                    &self.home,
+                    &self.images,
+                    network.as_ref(),
+                    &automation_commands,
+                );
+                library::screen(
+                    ui,
+                    &mut self.library,
+                    &self.home,
+                    &self.images,
+                    network.as_ref(),
+                )
+            }
         };
+
+        #[cfg(debug_assertions)]
+        drop(screen_scope);
+
+        #[cfg(debug_assertions)]
+        if automation_close_player {
+            tracing::info!("automation: close_player");
+            crate::player::stop();
+            if let Screen::Connected(view) = &mut self.screen {
+                view.playing = None;
+            }
+        }
 
         match action {
             UiAction::Connect => self.start_login(),
             UiAction::Logout => self.confirm_logout = true,
-            UiAction::SwitchAccount(id) => self.switch_account(&id),
-            UiAction::AddAccount => self.add_account(),
-            UiAction::CancelAdd => self.cancel_add(),
+            UiAction::Play(item_id, title) => {
+                if let Some(client) = &self.client {
+                    let url = client.direct_stream_url(&item_id);
+                    crate::player::load(&url);
+                    crate::player::commit_playback();
+                } else {
+                    tracing::warn!("play requested with no active client; ignoring");
+                }
+                if let Screen::Connected(view) = &mut self.screen {
+                    view.playing = Some(NowPlaying { item_id, title });
+                }
+            }
+            UiAction::StopPlaying => {
+                // Closing the fullscreen player previously just switched the
+                // screen away while leaving the movie loaded (and possibly
+                // still playing) in the shared player underneath — the
+                // "close button doesn't work" the owner reported, and
+                // confirmed live via the diagnostic logs (a movie sitting
+                // loaded-but-paused for over a minute with nothing changing
+                // it). `stop` actually frees the player's one loaded slot.
+                crate::player::stop();
+                if let Screen::Connected(view) = &mut self.screen {
+                    view.playing = None;
+                }
+            }
             UiAction::None => {}
         }
 
@@ -471,73 +569,49 @@ impl eframe::App for JellyrsApp {
             let ctx = ui.ctx().clone();
             self.show_logout_confirm(&ctx);
         }
+
+        // Every frame, on every screen — see `player::service`'s doc for why
+        // this has to run even when no video is showing.
+        crate::player::service(ui);
+
+        // Last thing this frame, after every other layer has painted —
+        // see `Automation::maybe_capture_screenshot`'s doc comment for why
+        // the ordering matters.
+        #[cfg(debug_assertions)]
+        self.automation.maybe_capture_screenshot(ui);
+        #[cfg(debug_assertions)]
+        self.perf.end_ui(ui.ctx());
     }
 }
 
+/// Plain, unstyled for now (the old themed form went with `theme.rs`/`shell.rs`
+/// — AGENTS.md §7, 2026-11-23); restyle once the new chrome/typography lands.
 fn connect_view(ui: &mut egui::Ui, form: &mut ConnectForm) -> UiAction {
     let mut action = UiAction::None;
     ui.vertical_centered(|ui| {
         ui.set_max_width(340.0);
         ui.add_space(64.0);
-        let title = if form.can_cancel {
-            "Add an account"
-        } else {
-            "Connect to Jellyfin"
-        };
-        ui.label(
-            egui::RichText::new(title)
-                .font(egui::FontId::new(
-                    28.0,
-                    egui::FontFamily::Name("display".into()),
-                ))
-                .color(theme::TEXT_STRONG),
-        );
+        ui.heading("Connect to Jellyfin");
         ui.add_space(2.0);
-        ui.label(egui::RichText::new("Sign in to your Jellyfin server.").color(theme::TEXT_MUTED));
+        ui.label("Sign in to your Jellyfin server.");
         ui.add_space(22.0);
 
-        ui.add(
-            Input::new(&mut form.server)
-                .icon(icon::lucide::SERVER)
-                .placeholder("Server address"),
-        );
+        ui.add(egui::TextEdit::singleline(&mut form.server).hint_text("Server address"));
+        ui.add_space(10.0);
+        ui.add(egui::TextEdit::singleline(&mut form.username).hint_text("Username"));
         ui.add_space(10.0);
         ui.add(
-            Input::new(&mut form.username)
-                .icon(icon::lucide::USER)
-                .placeholder("Username"),
-        );
-        ui.add_space(10.0);
-        ui.add(
-            Input::new(&mut form.password)
+            egui::TextEdit::singleline(&mut form.password)
                 .password(true)
-                .icon(icon::lucide::LOCK)
-                .placeholder("Password"),
+                .hint_text("Password"),
         );
         ui.add_space(18.0);
-        if ui
-            .add(
-                Button::new("Connect")
-                    .primary()
-                    .size(ButtonSize::Lg)
-                    .full_width(true),
-            )
-            .clicked()
-        {
+        if ui.button("Connect").clicked() {
             action = UiAction::Connect;
-        }
-        if form.can_cancel {
-            ui.add_space(8.0);
-            if ui
-                .add(Button::new("Cancel").ghost().full_width(true))
-                .clicked()
-            {
-                action = UiAction::CancelAdd;
-            }
         }
         if let Some(error) = &form.error {
             ui.add_space(10.0);
-            ui.colored_label(theme::DANGER, error);
+            ui.colored_label(egui::Color32::from_rgb(220, 80, 80), error);
         }
     });
     action
@@ -550,4 +624,35 @@ fn connecting_view(ui: &mut egui::Ui) {
         ui.add_space(8.0);
         ui.label("Connecting…");
     });
+}
+
+/// A minimal full-bleed player view (features/0005): the video fills the
+/// screen, a plain close button sits top-left, and the title shows next to
+/// it; clicking anywhere on the video toggles pause. Plain/unstyled for now,
+/// same as the rest of this reset UI.
+fn player_view(ui: &mut egui::Ui, view: &mut ConnectedView) -> UiAction {
+    let mut action = UiAction::None;
+    let rect = ui.max_rect();
+    crate::player::paint(ui, rect, 1.0);
+
+    let video_click = ui.interact(rect, ui.id().with("player_video"), egui::Sense::click());
+    if video_click.clicked() {
+        crate::player::toggle_pause();
+    }
+
+    let bar_rect = egui::Rect::from_min_size(rect.left_top(), egui::vec2(rect.width(), 48.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(bar_rect), |ui| {
+        ui.horizontal_centered(|ui| {
+            ui.add_space(12.0);
+            if ui.button("✕ Close").clicked() {
+                action = UiAction::StopPlaying;
+            }
+            if let Some(playing) = &view.playing {
+                ui.add_space(12.0);
+                ui.label(egui::RichText::new(&playing.title).strong());
+            }
+        });
+    });
+
+    action
 }

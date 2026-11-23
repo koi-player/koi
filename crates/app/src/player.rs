@@ -1,0 +1,637 @@
+//! Minimal MVP video player (M2 pulled forward — explicit owner direction,
+//! features/0005). Deliberately minimal — no OSD, no subtitle/audio track
+//! UI, no Jellyfin playback-progress reporting yet. See docs/05 for the real
+//! M2 player this is a first slice of, and features/0005's "Resume here" for
+//! exactly what's missing.
+//!
+//! # Architecture
+//!
+//! libmpv's OpenGL **render API** (not `wid` window embedding), composited
+//! the same way `widgets::glass` composites its own material: an
+//! `egui_glow::CallbackFn` running raw GL calls inside egui's own render
+//! pass. Each UI frame that callback asks mpv whether a new video frame is
+//! due, has mpv render it into an offscreen texture if so, and draws that
+//! texture as a quad (`surface.rs`).
+//!
+//! Two rules keep the UI thread from ever waiting on mpv. Both were learned
+//! the hard way (docs/13 L-0009, L-0010); do not relax either without
+//! measuring (docs/14 §14.7).
+//!
+//! **1. Rendering is on the UI thread, and must not block there.** That is
+//! only viable because of one mpv option set in [`PlayerState::new`]:
+//! `video-timing-offset=0`. By default mpv hands a frame to the render API
+//! up to 50ms *before* it is due and then makes `render()` block until the
+//! frame's display time — fine for a dedicated render thread, fatal for a UI
+//! thread: at 24fps that is ~40ms inside every `render()` call, pinning the
+//! whole app to the video's frame rate. With the offset at 0 mpv hands the
+//! frame over when it is due and `render()` costs only its real GPU work.
+//! (This replaced a background render thread with a second WGL context,
+//! features/0006 "Round 6", built to hide that wait without understanding
+//! it.)
+//!
+//! **2. The UI thread never calls mpv's client API** (`loadfile`, `stop`,
+//! properties); `control.rs` does, on its own threads. Those calls are
+//! synchronous, and mpv can only answer once its video thread is free —
+//! which, when it has a frame waiting to be rendered, means once *this*
+//! thread has rendered it. Called from here, each one waited on something
+//! only its caller could do, until mpv gave up after 200ms: a frozen window
+//! every time the player was closed or a card reopened. This module keeps
+//! the UI's own record of what it asked for instead.
+//!
+//! The same dependency runs the other way round, so [`service`] runs every
+//! UI frame whether a video surface is on screen or not, and mpv's update
+//! callback wakes the UI when it is asleep: mpv is never left holding a
+//! frame nobody is going to render.
+
+mod control;
+mod surface;
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+use egui::Rect;
+use glow::HasContext as _;
+use libmpv2::Mpv;
+use libmpv2::render::{
+    OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType, mpv_render_update,
+};
+
+use control::{Command, Control};
+use surface::{Blit, Target};
+
+/// While the requested size keeps changing with no new video frame arriving
+/// (a paused picture during a window-resize drag, or the preview→fullscreen
+/// zoom), re-render at the new size at most this often and stretch the
+/// existing picture in between. Measured on the dev machine (RTX 3080,
+/// nvdec): a render at a size mpv has not rendered at before costs ~10ms
+/// (it rebuilds its scaler passes), against a 7ms frame budget at 143Hz —
+/// doing that on every frame of a drag would itself be resize lag. The
+/// stretch is at most this many milliseconds of size change, i.e. invisible.
+const RESIZE_REDRAW_INTERVAL: Duration = Duration::from_millis(30);
+
+/// A single `render()` call slower than this gets a warning in the log:
+/// roughly one frame at 120Hz+, so anything above it is a dropped UI frame.
+const SLOW_RENDER: Duration = Duration::from_millis(8);
+
+/// The size mpv is asked to render at when it wants a frame drawn before any
+/// video surface has ever been on screen. The picture is never shown at
+/// this size; it only has to exist so mpv isn't kept waiting.
+const UNSEEN_SIZE: (i32, i32) = (64, 36);
+
+/// The render side of the player and the UI's record of what it has asked
+/// mpv for. Only ever touched from the UI thread (app logic during a frame,
+/// and the GL callbacks later in that same frame).
+struct PlayerState {
+    render_ctx: RenderContext<'static>,
+    control: Control,
+    blit: Blit,
+    target: Option<Target>,
+    /// The size (in pixels) of the picture currently in `target`, if any.
+    rendered_size: Option<(i32, i32)>,
+    /// Whether `target` holds a frame of the *currently loaded* item — reset
+    /// on every load/stop so a new item never shows the previous one's last
+    /// frame while its own first frame is still on the way.
+    has_frame: bool,
+    last_render: Instant,
+    /// What the UI last asked for. mpv may not have caught up yet — see
+    /// `control.rs` — but this is what the rest of the app should see.
+    loaded_url: Option<String>,
+    paused: bool,
+    /// The number of the current load/stop (`control.rs`'s "generation").
+    generation: u64,
+}
+
+/// `PlayerState` holds raw pointers (inside `RenderContext`) that don't
+/// auto-implement `Send`/`Sync`, but it has to live in a `static`. This is
+/// sound because every access goes through `PLAYER`'s `Mutex` and, in
+/// practice, from the UI thread alone — the render context in particular is
+/// only ever used inside the GL callbacks, with egui's GL context current,
+/// which is the one mpv's render context was created against. (The control
+/// and events threads hold only the `&'static Mpv` and never this.)
+struct PlayerStateCell(PlayerState);
+#[allow(unsafe_code, reason = "see the struct doc comment above")]
+unsafe impl Send for PlayerStateCell {}
+
+static PLAYER: Mutex<Option<PlayerStateCell>> = Mutex::new(None);
+static INIT_FAILED: OnceLock<()> = OnceLock::new();
+static UPDATE_FAILED_LOGGED: OnceLock<()> = OnceLock::new();
+/// One-time (per process) confirmation that the pipeline produced a real
+/// picture at all, distinct from "resolved a stream URL" (`trailer.rs`).
+static LOGGED_READY: OnceLock<()> = OnceLock::new();
+
+/// Debug-only standing mute — see [`force_mute`].
+static FORCE_MUTE: AtomicBool = AtomicBool::new(false);
+
+/// How many *new video frames* have been rendered (size-only redraws of the
+/// same frame are not counted) — the dev FPS overlay's source for the
+/// video's own real frame rate, as opposed to the app's UI frame rate.
+static VIDEO_FRAME_COUNT: AtomicU64 = AtomicU64::new(0);
+/// Total count of new video frames rendered so far. Monotonic for the
+/// process's lifetime; a caller wanting a rate polls this over time and
+/// divides by the elapsed duration (see `dev_perf`).
+#[allow(dead_code, reason = "only read by dev_perf, debug-only")]
+pub(crate) fn rendered_frame_count() -> u64 {
+    VIDEO_FRAME_COUNT.load(Ordering::Relaxed)
+}
+
+#[derive(Debug, thiserror::Error)]
+enum PlayerError {
+    #[error("mpv error: {0}")]
+    Mpv(#[from] libmpv2::Error),
+    #[error("failed to allocate GL object: {0}")]
+    Gl(String),
+    #[error("couldn't start a player thread: {0}")]
+    Thread(#[from] std::io::Error),
+}
+
+fn lock_player() -> MutexGuard<'static, Option<PlayerStateCell>> {
+    PLAYER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl PlayerState {
+    /// Creates the mpv instance, its OpenGL render context and the control
+    /// threads. Must be called with a GL context current on this thread —
+    /// mpv initializes its renderer against whatever context is current, and
+    /// every later `render_ctx` call has to be made with that same context
+    /// current (which is why this, and every use of `render_ctx`, lives
+    /// inside a GL callback).
+    ///
+    /// Takes about a quarter of a second, nearly all of it mpv loading its
+    /// hardware-decoding interop — which is why [`service`] gets it done on
+    /// the app's first frame rather than the first time a video is wanted.
+    fn new(gl: &glow::Context, ctx: &egui::Context) -> Result<Self, PlayerError> {
+        let mpv = Mpv::with_initializer(|init| {
+            // Route frames through the render API instead of letting mpv
+            // open its own platform window (docs/05 §5.2(a)).
+            init.set_option("vo", "libmpv")?;
+            // `hwdec=no` (software decode) was tried as a lag-investigation
+            // experiment and confirmed, twice, with a single clean isolated
+            // open→play sequence (no concurrent interaction) both times, to
+            // reliably hang the whole app (`Get-Process` reports
+            // `Responding: False`) shortly after playback starts. That was
+            // observed under the old blocking render path and has not been
+            // re-tested since; do not set this to anything but `auto-safe`
+            // without re-investigating.
+            init.set_option("hwdec", "auto-safe")?;
+            // Rule 1 of the module doc. mpv's own render API documentation
+            // (`mpv_render_context_render`): "libmpv will invoke your update
+            // callback some time before the video frame should be shown, and
+            // then lets this function block until the supposed display time.
+            // This will limit your rendering to video FPS. You can prevent
+            // this by setting the "video-timing-offset" global option to 0."
+            // Measured here: `render()` went from 38-40ms per call (every
+            // call, for 25,000+ calls) to under 8ms, and the app from
+            // ~25-40fps during playback to the monitor's refresh rate.
+            // Removing or raising this brings the whole problem back.
+            init.set_option("video-timing-offset", "0")?;
+            // Debug-only: `JELLYRS_MPV_LOG=<file>` makes mpv write its own
+            // verbose log there — the only way to see what mpv itself is
+            // doing (or waiting for) when a stream won't start.
+            #[cfg(debug_assertions)]
+            if let Ok(path) = std::env::var("JELLYRS_MPV_LOG") {
+                init.set_option("log-file", path)?;
+                init.set_option("msg-level", "all=v")?;
+            }
+            Ok(())
+        })?;
+        // Leaked on purpose: there is exactly one player, it lives until the
+        // process exits, and three things need it for that long — the render
+        // context (which borrows it) and the two control threads.
+        let mpv: &'static Mpv = Box::leak(Box::new(mpv));
+
+        let mut render_ctx = mpv.create_render_context([
+            RenderParam::ApiType(RenderParamApiType::OpenGl),
+            RenderParam::InitParams(OpenGLInitParams {
+                get_proc_address: surface::get_proc_address,
+                ctx: (),
+            }),
+            // We decide when to render: `pump` polls `update()` and only
+            // calls `render()` when there is something to draw. (This is
+            // *not* what stops `render()` from blocking — that is
+            // `video-timing-offset` above.) It also makes calling `update()`
+            // after every update callback an obligation, which the callback
+            // below plus `service` meet.
+            RenderParam::AdvancedControl(true),
+        ])?;
+        // mpv calls this (from its own threads) whenever it wants `update()`
+        // called — a new frame, typically. If the UI happens to be asleep
+        // nothing would answer, and mpv's video thread would sit blocked on
+        // that frame; so wake the UI, whose next frame runs `service`.
+        let wake = ctx.clone();
+        render_ctx.set_update_callback(move || wake.request_repaint());
+
+        let control = Control::start(mpv, ctx.clone())?;
+        let blit = Blit::new(gl)?;
+        tracing::info!("player: mpv render context initialized");
+        Ok(Self {
+            render_ctx,
+            control,
+            blit,
+            target: None,
+            rendered_size: None,
+            has_frame: false,
+            last_render: Instant::now(),
+            loaded_url: None,
+            paused: false,
+            generation: 0,
+        })
+    }
+
+    /// Gives mpv what it is waiting for: lets it render a new frame (or the
+    /// current frame at a new size) into the offscreen target if one is due.
+    /// Safe to call more than once per UI frame; the second call finds
+    /// nothing to do.
+    fn pump(&mut self, gl: &glow::Context, size: (i32, i32)) {
+        // Has to be polled in advanced-control mode whether or not we end up
+        // rendering (mpv also does renderer housekeeping on this thread
+        // inside it).
+        #[cfg(debug_assertions)]
+        let update_scope = crate::dev_perf::scope("mpv_update");
+        let update = self.render_ctx.update();
+        #[cfg(debug_assertions)]
+        drop(update_scope);
+        let new_frame = match update {
+            Ok(flags) => flags & mpv_render_update::Frame != 0,
+            Err(error) => {
+                if UPDATE_FAILED_LOGGED.set(()).is_ok() {
+                    tracing::warn!(%error, "player: render_ctx.update failed, rendering anyway");
+                }
+                true
+            }
+        };
+        // mpv has announced the first frame of what is loaded now, so what
+        // it renders from here on is that item's picture. Before that, a
+        // frame can still be the previous item's, or a blank — rendered all
+        // the same (mpv is waiting on it) but not shown.
+        let ready = self.loaded_url.is_some() && self.control.is_ready(self.generation);
+        let first_picture = ready && !self.has_frame;
+        let resized = self.rendered_size != Some(size);
+        let must_grow = !self.target.as_ref().is_some_and(|t| t.fits(size.0, size.1));
+        let redraw_due = self.has_frame
+            && resized
+            && (must_grow || self.last_render.elapsed() >= RESIZE_REDRAW_INTERVAL);
+        if new_frame || first_picture || redraw_due {
+            self.render(gl, size, new_frame, ready);
+        }
+    }
+
+    /// One UI frame of the video surface: [`Self::pump`], then draw the
+    /// picture into the callback's viewport.
+    #[allow(
+        unsafe_code,
+        reason = "player FFI: restoring the GL state egui's painter set up for this callback"
+    )]
+    fn present(&mut self, gl: &glow::Context, info: &egui::PaintCallbackInfo, alpha: f32) {
+        let vp = info.viewport_in_pixels();
+        self.pump(gl, (vp.width_px.max(1), vp.height_px.max(1)));
+
+        let (Some(target), Some(rendered), true) =
+            (&self.target, self.rendered_size, self.has_frame)
+        else {
+            return; // no picture of the current item yet
+        };
+        let clip = info.clip_rect_in_pixels();
+        // SAFETY: plain state-setting calls with egui's context current.
+        // mpv leaves the viewport and scissor rectangle undefined (its
+        // documented exceptions to restoring GL state), so both are put back
+        // to what egui's painter had set for this callback before drawing.
+        unsafe {
+            gl.viewport(vp.left_px, vp.from_bottom_px, vp.width_px, vp.height_px);
+            gl.enable(glow::SCISSOR_TEST);
+            gl.scissor(
+                clip.left_px,
+                clip.from_bottom_px,
+                clip.width_px,
+                clip.height_px,
+            );
+        }
+        self.blit.draw(gl, target, rendered, alpha);
+    }
+
+    /// Has mpv render its current frame into the offscreen target at `size`.
+    /// `shows_current_item` is whether that frame belongs to what is loaded
+    /// now (see [`Self::pump`]).
+    #[allow(
+        unsafe_code,
+        reason = "player FFI: handing mpv the GL state its render API requires, and restoring egui's framebuffer binding afterwards"
+    )]
+    fn render(
+        &mut self,
+        gl: &glow::Context,
+        size: (i32, i32),
+        new_frame: bool,
+        shows_current_item: bool,
+    ) {
+        let started = Instant::now();
+        // SAFETY: a plain query with egui's context current. egui_glow
+        // normally paints into the default framebuffer, but that is its
+        // business — whatever is bound now is what gets bound again below.
+        let egui_fbo = unsafe { gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING) };
+
+        let result =
+            surface::ensure_target(gl, &mut self.target, size.0, size.1).and_then(|reallocated| {
+                if reallocated {
+                    self.rendered_size = None;
+                }
+                let Some(target) = &self.target else {
+                    return Ok(());
+                };
+                // SAFETY: plain state-setting calls. mpv's render API
+                // expects GL state at its defaults on entry (render_gl.h,
+                // "OpenGL state"); egui's painter has scissoring and
+                // blending enabled and its own program/VAO bound at this
+                // point. egui_glow re-establishes all of its own state
+                // after every paint callback, so nothing here needs undoing
+                // beyond the framebuffer binding.
+                unsafe {
+                    gl.disable(glow::SCISSOR_TEST);
+                    gl.disable(glow::BLEND);
+                    gl.use_program(None);
+                    gl.bind_vertex_array(None);
+                }
+                self.render_ctx
+                    .render::<()>(target.fbo_name(), size.0, size.1, true)
+                    .map_err(PlayerError::from)
+            });
+        // SAFETY: rebinding the framebuffer that was bound on entry.
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, egui_fbo);
+        }
+
+        record_render(started.elapsed());
+        match result {
+            Ok(()) => {
+                self.rendered_size = Some(size);
+                self.last_render = started;
+                if new_frame {
+                    VIDEO_FRAME_COUNT.fetch_add(1, Ordering::Relaxed);
+                }
+                if shows_current_item && !self.has_frame {
+                    self.has_frame = true;
+                    if LOGGED_READY.set(()).is_ok() {
+                        tracing::info!("player: first picture of a loaded item is on screen");
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "player: mpv render failed");
+                if self.rendered_size.is_none() {
+                    // The target was just replaced and never filled.
+                    self.has_frame = false;
+                }
+            }
+        }
+    }
+}
+
+/// Bookkeeping after a `render()` call: its cost goes to the frame
+/// profiler (`dev_perf`, debug builds), and a call slow enough to have cost
+/// a UI frame gets a warning.
+fn record_render(elapsed: Duration) {
+    #[cfg(debug_assertions)]
+    crate::dev_perf::add("mpv_render", elapsed);
+    // `render()` runs on the UI thread, so its cost comes straight out of
+    // the frame budget. With `video-timing-offset=0` it should be a few
+    // milliseconds of real GPU work at most; a steady stream of these at
+    // roughly one video-frame interval each means mpv is blocking for
+    // display time again (see `PlayerState::new`).
+    if elapsed > SLOW_RENDER {
+        tracing::warn!(
+            elapsed_ms = elapsed.as_secs_f32() * 1000.0,
+            "player: render_ctx.render took unusually long this frame"
+        );
+    }
+}
+
+/// Runs `f` on the player from inside a GL callback, creating the player
+/// first if this is the first time anything has needed it.
+fn with_player(gl: &glow::Context, ctx: &egui::Context, f: impl FnOnce(&mut PlayerState)) {
+    if INIT_FAILED.get().is_some() {
+        return;
+    }
+    let mut guard = lock_player();
+    if guard.is_none() {
+        #[cfg(debug_assertions)]
+        let _perf = crate::dev_perf::scope("mpv_init");
+        match PlayerState::new(gl, ctx) {
+            Ok(state) => *guard = Some(PlayerStateCell(state)),
+            Err(error) => {
+                let _ = INIT_FAILED.set(());
+                tracing::error!(%error, "player: GL/mpv init failed, video rendering disabled");
+                return;
+            }
+        }
+    }
+    if let Some(PlayerStateCell(state)) = guard.as_mut() {
+        f(state);
+    }
+}
+
+/// Start loading `url` — a direct Jellyfin stream URL (see
+/// `api::Client::direct_stream_url`) — *without* playing it: always leaves
+/// the stream paused and muted, whether this is a detail-card preload or
+/// the first step of the user actually pressing Play (see
+/// `commit_playback`). A no-op if `url` is already the loaded item, so
+/// calling this repeatedly (e.g. once per frame while a detail card is
+/// open) is cheap. Returns at once; mpv does the work on its own time.
+///
+/// This is what "preloading" actually is here: mpv begins demuxing/
+/// buffering the instant this is called — well before the user presses
+/// Play — rather than only starting that work on the click itself (owner,
+/// 2026-11-24: "preload the first chunk of the movie... so if people press
+/// play it is already ready").
+pub(crate) fn load(url: &str) {
+    load_inner(url, None);
+}
+
+/// Like [`load`], but also sets MPV's own `user-agent` property *before*
+/// loading `url` — needed for a resolved trailer stream (see
+/// `trailer::resolve`'s doc comment): a resolved googlevideo.com URL 403s
+/// unless MPV presents the exact `User-Agent` `yt-dlp` used to resolve it,
+/// confirmed via `ffprobe` during the trailer POC (features/0006 "Session
+/// 5"). Still always leaves the stream paused + muted, same as plain
+/// `load`.
+pub(crate) fn load_with_user_agent(url: &str, user_agent: &str) {
+    load_inner(url, Some(user_agent));
+}
+
+fn load_inner(url: &str, user_agent: Option<&str>) {
+    let mut guard = lock_player();
+    let Some(PlayerStateCell(state)) = guard.as_mut() else {
+        return; // the player doesn't exist yet (no frame has been drawn).
+    };
+    if state.loaded_url.as_deref() == Some(url) {
+        return;
+    }
+    state.generation = state.control.next_generation();
+    state.control.send(Command::Load {
+        generation: state.generation,
+        url: url.to_owned(),
+        user_agent: user_agent.map(str::to_owned),
+    });
+    state.loaded_url = Some(url.to_owned());
+    state.paused = true;
+    state.has_frame = false;
+}
+
+/// Whether `url` is the item currently loaded (regardless of play/pause
+/// state) — lets a caller tell whether it's safe to show the live video
+/// surface for a given item yet.
+pub(crate) fn is_loaded(url: &str) -> bool {
+    lock_player()
+        .as_ref()
+        .is_some_and(|PlayerStateCell(state)| state.loaded_url.as_deref() == Some(url))
+}
+
+/// Whether there is an actual picture of the currently loaded item to show
+/// — i.e. mpv has announced that item's first frame and it has been
+/// rendered. The signal to use for "fade the video in now", rather than a
+/// fixed delay.
+pub(crate) fn video_ready() -> bool {
+    lock_player()
+        .as_ref()
+        .is_some_and(|PlayerStateCell(state)| state.loaded_url.is_some() && state.has_frame)
+}
+
+/// Commit to actually playing the currently loaded item out loud: unmutes
+/// and unpauses. Pairs with `load` (which always leaves things paused and
+/// muted) — call this once the user has explicitly pressed Play (or, for
+/// the card-grid's zoom-to-fullscreen transition, once that zoom has
+/// actually finished).
+pub(crate) fn commit_playback() {
+    let mut guard = lock_player();
+    let Some(PlayerStateCell(state)) = guard.as_mut() else {
+        return;
+    };
+    state.control.send(Command::Play {
+        generation: state.generation,
+        mute: FORCE_MUTE.load(Ordering::Relaxed),
+    });
+    state.paused = false;
+}
+
+/// Stop playback and unload whatever's currently loaded — unlike `pause`,
+/// this actually frees the player's one "loaded" slot (`loaded_url` goes
+/// back to `None`) instead of leaving the movie sitting there paused.
+/// Previously, closing the fullscreen player only switched the screen away
+/// while the movie stayed loaded (just paused — confirmed live: a card
+/// left paused mid-movie for over a minute of wall-clock time never
+/// resumed or changed state on its own) — every detail card's embedded
+/// trailer preview was then silently fighting over that same stuck slot
+/// (owner, 2026-11-24: "fix the close button for a movie"). A no-op if
+/// nothing is loaded.
+pub(crate) fn stop() {
+    let mut guard = lock_player();
+    let Some(PlayerStateCell(state)) = guard.as_mut() else {
+        return;
+    };
+    if state.loaded_url.is_none() {
+        return;
+    }
+    // A new number even though nothing is being loaded: it is what turns
+    // anything still queued for the item being closed into a no-op.
+    state.generation = state.control.next_generation();
+    state.control.send(Command::Stop);
+    state.loaded_url = None;
+    state.paused = true;
+    state.has_frame = false;
+}
+
+/// Debug-only: a standing mute that outlives `commit_playback` — see
+/// `dev_automation::Automation::muted`'s doc comment for why this exists
+/// (automated testing shouldn't make the owner's speakers play back real
+/// movie audio). Remembered rather than re-applied every frame: while it is
+/// set, `commit_playback` starts playback muted instead of unmuting.
+#[cfg(debug_assertions)]
+pub(crate) fn force_mute(mute: bool) {
+    FORCE_MUTE.store(mute, Ordering::Relaxed);
+    let guard = lock_player();
+    let Some(PlayerStateCell(state)) = guard.as_ref() else {
+        return; // nothing to apply to yet; `commit_playback` will honor it.
+    };
+    // Turning the override off must not unmute a paused preload — those
+    // stay muted until Play (see `load`).
+    if mute || !state.paused {
+        state.control.send(Command::SetMute(mute));
+    }
+}
+
+/// Toggle play/pause on the currently loaded item, if any.
+pub(crate) fn toggle_pause() {
+    let mut guard = lock_player();
+    let Some(PlayerStateCell(state)) = guard.as_mut() else {
+        return;
+    };
+    if state.loaded_url.is_none() {
+        return;
+    }
+    state.paused = !state.paused;
+    state.control.send(Command::SetPause {
+        generation: state.generation,
+        paused: state.paused,
+    });
+}
+
+/// Draw the player's video surface into `rect`. Draws nothing if nothing is
+/// loaded or the loaded item has no picture yet. `alpha` (0.0..=1.0) scales
+/// the surface's own opacity, blended over whatever egui has already
+/// painted at `rect` — the embedded detail-card preview crossfades the live
+/// feed in over the static poster this way.
+pub(crate) fn paint(ui: &mut egui::Ui, rect: Rect, alpha: f32) {
+    let alpha = alpha.clamp(0.0, 1.0);
+    let ctx = ui.ctx().clone();
+    let cb = egui_glow::CallbackFn::new(move |info, painter| {
+        let gl = painter.gl();
+        with_player(gl, &ctx, |state| state.present(gl, &info, alpha));
+    });
+    ui.painter().add(egui::PaintCallback {
+        rect,
+        callback: std::sync::Arc::new(cb),
+    });
+    // Keeps the UI drawing at the display's rate for as long as a video
+    // surface is on screen. (mpv's update callback alone would wake it once
+    // per video frame, which is all correctness needs — a possible later
+    // saving for a paused or hidden picture.)
+    ui.ctx().request_repaint();
+}
+
+/// Call once per UI frame, on every screen, after everything else has been
+/// laid out. Two jobs, neither of which draws anything:
+///
+/// - **Creates the player on the app's very first frame**, when its quarter
+///   second (see [`PlayerState::new`]) disappears into startup, instead of
+///   on the first frame of the first video — where it was a visible freeze
+///   as the first detail card opened.
+/// - **Answers mpv when no video surface is on screen.** In the mode this
+///   player uses, mpv requires `update()` to be called after each of its
+///   update callbacks, and its video thread waits (up to 200ms a frame) for
+///   a frame it has handed over to be rendered. `paint` does both while a
+///   surface is showing; this does them the rest of the time — e.g. just
+///   after the player is closed with a frame still pending. (Measured: with
+///   the control calls already off this thread, leaving this out changed no
+///   number in the standard scenario. It is here because the API says so
+///   and because the cost of being wrong is mpv stalling, not because a
+///   measurement demanded it.)
+pub(crate) fn service(ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    let cb = egui_glow::CallbackFn::new(move |_info, painter| {
+        let gl = painter.gl();
+        with_player(gl, &ctx, |state| {
+            // At whatever size the picture already has: this is not the
+            // place to decide a new one. (If `paint` also ran this frame it
+            // ran first and there is nothing left to do here.)
+            state.pump(gl, state.rendered_size.unwrap_or(UNSEEN_SIZE));
+        });
+    });
+    // A callback needs a non-empty rect to be run at all; one point in the
+    // corner is enough, since nothing is drawn through it.
+    let corner = ui.ctx().content_rect().min;
+    ui.painter().add(egui::PaintCallback {
+        rect: Rect::from_min_size(corner, egui::vec2(1.0, 1.0)),
+        callback: std::sync::Arc::new(cb),
+    });
+}

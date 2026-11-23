@@ -1,18 +1,11 @@
-//! Reusable JellyRS widgets — the design-system component layer (docs/15 §15.8).
+//! Reusable JellyRS widgets.
 //!
-//! Custom-painted egui widgets carrying the brand look and the jelly motion
-//! (spec: `design/components/**/*.prompt.md`). They live in `app` during M1;
-//! promote to a `jellyrs-ui` crate as the set grows (features/0002, docs/02 §2.2).
-#![allow(
-    dead_code,
-    reason = "widget-library foundation: the full variant/size API is consumed by \
-              the screens as they land (features/0002)."
-)]
+//! What survived the design reset (2026-11-23, see AGENTS.md §7): the real
+//! Liquid Glass material, continuous ("squircle") corner rendering, and
+//! `motion.rs`'s spring/easing helpers. Everything brand-specific (the old
+//! "jelly" theme, its buttons/inputs/icon set) was dropped along with
+//! `shell.rs`/`home.rs`/`theme.rs` — the new UI is being rebuilt from here up.
 
-mod button;
+pub(crate) mod glass;
 pub(crate) mod icon;
-mod input;
-
-// `ButtonVariant` is re-exported once a screen selects it explicitly.
-pub(crate) use button::{Button, ButtonSize};
-pub(crate) use input::Input;
+pub(crate) mod shapes;

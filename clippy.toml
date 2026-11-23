@@ -6,3 +6,24 @@
 # lint stops flagging them. Extend this list as new such names recur.
 # `..` keeps clippy's built-in default identifier list.
 doc-valid-idents = ["JellyRS", "MediaBrowser", "DeviceId", ".."]
+
+# The UI-thread rule, made mechanical (ADR-0006, docs/06 §6.4): **the UI thread
+# never waits on anything.** These are the standard-library calls that wait.
+# They are not forbidden — a background thread is exactly where they belong —
+# but each use has to say so, with
+#   #[expect(clippy::disallowed_methods, reason = "runs on <which thread>: <why>")]
+# so that nobody adds one to a code path without deciding where it runs. Anything
+# of ours that can block (the keyring, file writes, a subprocess, a decode) also
+# starts with `ui_thread::must_not_block`, which catches the same mistake at run
+# time when the call is reached indirectly.
+disallowed-methods = [
+    { path = "std::thread::sleep", reason = "blocks its thread; never the UI thread (ADR-0006)" },
+    { path = "std::thread::JoinHandle::join", reason = "waits for another thread; never the UI thread (ADR-0006)" },
+    { path = "std::sync::mpsc::Receiver::recv", reason = "waits for a message; the UI thread polls with try_recv (ADR-0006)" },
+    { path = "std::process::Command::output", reason = "waits for a subprocess; never the UI thread (ADR-0006)" },
+    { path = "std::process::Command::status", reason = "waits for a subprocess; never the UI thread (ADR-0006)" },
+    { path = "std::fs::read", reason = "disk I/O; never the UI thread (ADR-0006)" },
+    { path = "std::fs::read_to_string", reason = "disk I/O; never the UI thread (ADR-0006)" },
+    { path = "std::fs::write", reason = "disk I/O; never the UI thread (ADR-0006)" },
+    { path = "std::fs::copy", reason = "disk I/O; never the UI thread (ADR-0006)" },
+]

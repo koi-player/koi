@@ -1,5 +1,16 @@
 //! View-model for the home screen — a UI-facing projection of `api::BaseItemDto`
 //! so the rendering code never touches the wire DTOs directly (docs/02 §2.5).
+//!
+//! The current card screen (`crate::library`) only renders `HomeData::latest`
+//! (and only its id/title/subtitle/overview) — the rest of this view-model
+//! (hero, resume, next up, libraries, shape, progress) is kept as-is from
+//! before the 2026-11-23 UI reset, ready for the Home screen rebuild that
+//! follows the card-interaction work.
+#![allow(
+    dead_code,
+    reason = "the full browse view-model; only partially consumed until \
+              Home is rebuilt on top of the new card screen"
+)]
 
 use api::BaseItemDto;
 
@@ -27,6 +38,40 @@ pub(crate) struct MediaCard {
     pub(crate) shape: Shape,
     /// Played fraction `0.0..=1.0` (0 ⇒ no progress bar).
     pub(crate) progress: f32,
+    /// Plot synopsis, for the expanded detail card. Empty when the server
+    /// has none (or for a library tile, which never requests it).
+    pub(crate) overview: String,
+    /// The release year, when known — used by the detail view (the `subtitle`
+    /// already folds this in for display, but the detail view needs it bare).
+    pub(crate) year: Option<i32>,
+    /// Genre names, when requested (empty for a library tile).
+    pub(crate) genres: Vec<String>,
+    /// The content rating (e.g. `"TV-MA"`), empty when the server has none.
+    pub(crate) official_rating: String,
+    /// Runtime in whole minutes, when known.
+    pub(crate) runtime_minutes: Option<u32>,
+    /// The transparent title-logo tag, if the item has one — fetched
+    /// on-demand only when a detail view opens (`crate::library`), never
+    /// prefetched for the whole grid.
+    pub(crate) logo_tag: Option<String>,
+    /// The item's landscape backdrop tag, if it has one — the detail view's
+    /// big background prefers this over the `Primary` poster: a poster is
+    /// typically *designed* with the title baked into the art, which reads
+    /// as duplicated once our own logo/title text sits on top of it, while
+    /// a backdrop is normally textless promotional art made for exactly
+    /// this "background behind other UI" use. Also fetched on-demand only.
+    pub(crate) backdrop_tag: Option<String>,
+    /// Every `RemoteTrailers` URL (almost always `YouTube`), if the server
+    /// has any — the library has no `LocalTrailers` at all (confirmed
+    /// against the real server, features/0006 "Session 5"), so this is
+    /// currently the *only* possible trailer source. Kept as the full list,
+    /// not just the first one: a given trailer upload is frequently
+    /// geo-blocked for a specific region (confirmed live — most of this
+    /// library's Hunger Games trailers 403 with "not available in your
+    /// country", while e.g. "The Possession"'s does not), so
+    /// `trailer::resolve_any` falls through the list rather than giving up
+    /// on the first failure. Empty for a library tile (never requested).
+    pub(crate) trailer_urls: Vec<String>,
 }
 
 impl MediaCard {
@@ -40,6 +85,14 @@ impl MediaCard {
             image_tag: primary_tag(item),
             shape: Shape::Wide,
             progress: progress_of(item),
+            overview: item.overview.clone().unwrap_or_default(),
+            year: item.production_year,
+            genres: item.genres.clone(),
+            official_rating: item.official_rating.clone().unwrap_or_default(),
+            runtime_minutes: runtime_minutes_of(item),
+            logo_tag: logo_tag(item),
+            backdrop_tag: item.backdrop_image_tags.first().cloned(),
+            trailer_urls: trailer_urls(item),
         }
     }
 
@@ -52,6 +105,14 @@ impl MediaCard {
             image_tag: primary_tag(item),
             shape: Shape::Poster,
             progress: progress_of(item),
+            overview: item.overview.clone().unwrap_or_default(),
+            year: item.production_year,
+            genres: item.genres.clone(),
+            official_rating: item.official_rating.clone().unwrap_or_default(),
+            runtime_minutes: runtime_minutes_of(item),
+            logo_tag: logo_tag(item),
+            backdrop_tag: item.backdrop_image_tags.first().cloned(),
+            trailer_urls: trailer_urls(item),
         }
     }
 
@@ -64,8 +125,24 @@ impl MediaCard {
             image_tag: primary_tag(item),
             shape: Shape::Poster,
             progress: 0.0,
+            overview: String::new(),
+            year: None,
+            genres: Vec::new(),
+            official_rating: String::new(),
+            runtime_minutes: None,
+            logo_tag: None,
+            backdrop_tag: None,
+            trailer_urls: Vec::new(),
         }
     }
+}
+
+/// Every `RemoteTrailers` URL (see `MediaCard::trailer_urls`'s doc).
+fn trailer_urls(item: &BaseItemDto) -> Vec<String> {
+    item.remote_trailers
+        .iter()
+        .filter_map(|t| t.url.clone())
+        .collect()
 }
 
 /// The single large featured item at the top of the home screen.
@@ -188,4 +265,16 @@ fn progress_of(item: &BaseItemDto) -> f32 {
         .and_then(|data| data.played_percentage)
         .map_or(0.0, |percent| (percent / 100.0) as f32)
         .clamp(0.0, 1.0)
+}
+
+/// `run_time_ticks` (100-ns ticks) to whole minutes, for the detail view's
+/// "1h 42m" line.
+fn runtime_minutes_of(item: &BaseItemDto) -> Option<u32> {
+    let ticks = item.run_time_ticks?;
+    let minutes = ticks / 10_000_000 / 60;
+    u32::try_from(minutes).ok()
+}
+
+fn logo_tag(item: &BaseItemDto) -> Option<String> {
+    item.image_tags.as_ref().and_then(|tags| tags.logo.clone())
 }

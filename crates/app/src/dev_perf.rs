@@ -1,0 +1,570 @@
+//! Debug-only frame profiler: a history of every UI frame, what it spent its
+//! time on, and whether it arrived on time — plus the on-screen readout
+//! (`overlay.rs`) and a JSON report (`report.rs`) that a person or an agent
+//! can read to see *what* made the app stutter, not just that it did.
+//! `#![cfg(debug_assertions)]`-gated throughout; never in a release build.
+//!
+//! Replaces the earlier `dev_fps` counter, whose single averaged number hid
+//! exactly the things that mattered (docs/13 L-0009): a stall inside one
+//! frame, and the difference between "slow" and "asleep".
+//!
+//! # How to read it
+//!
+//! The app only draws when something asks it to (an animation, video, input)
+//! — the same model as `requestAnimationFrame` in a browser — and each draw
+//! is paced to the display by vsync. So there are two kinds of frame:
+//!
+//! - **active**: the previous frame asked for another one straight away. The
+//!   gap to it *should* be exactly one display refresh interval. If it is
+//!   more than [`LATE_FACTOR`] intervals, the frame is **late** — a visible
+//!   hitch — and gets a `jank:` line in the log naming where the time went.
+//! - **idle**: nothing asked. The gap is however long the app slept before
+//!   something woke it (input, a background task finishing, mpv wanting a
+//!   frame drawn). A long gap here is not lag.
+//!
+//! A plain frames-per-second count mixes the two — an idle app "runs at
+//! 0fps". The numbers to trust are `active_fps` and `late_frames`.
+//!
+//! # Attributing time
+//!
+//! [`scope`] / [`add`] record a named slice of UI-thread time against the
+//! frame being produced. A frame's record carries its gap, the time spent in
+//! `App::ui`, and those slices. Slices can nest, so they are not meant to
+//! be added up. Whatever no slice
+//! covers is egui's own tessellation and painting, the buffer swap (which
+//! includes waiting for vsync — so a gap is never "all work"), and the OS.
+//! To find out what a new piece of code costs, wrap it in a [`scope`].
+//!
+//! # Driving it (see `dev_automation` for the command file)
+//!
+//! - `{"type":"perf_mark","label":"resize"}` — start a named segment.
+//! - `{"type":"perf_dump","path":"C:/.../perf.json"}` — write the report:
+//!   overall and per-segment statistics and the worst frames with their
+//!   slices. Add `"full":true` to include every frame in the history.
+//! - `{"type":"perf_reset"}` — forget the history and the marks.
+//! - **F3** cycles the on-screen readout: text + graph → text → off.
+
+#![cfg(debug_assertions)]
+
+mod overlay;
+mod report;
+
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use eframe::egui;
+
+/// Frames kept — about 3.8 minutes at 144Hz, more at lower rates.
+const HISTORY_CAP: usize = 32_768;
+/// How often the one-line `fps` summary is logged.
+const LOG_INTERVAL: Duration = Duration::from_millis(500);
+/// An active frame is late when its gap exceeds this many refresh intervals.
+const LATE_FACTOR: f32 = 1.5;
+/// At most this many `jank:` lines per [`LOG_INTERVAL`]; the rest are
+/// counted in the `fps` line's `late_frames` instead of flooding the log.
+const MAX_JANK_LOGS_PER_WINDOW: u32 = 6;
+
+thread_local! {
+    /// Slices recorded on this thread since the current frame began.
+    /// Thread-local on purpose: only the UI thread's time is the frame's
+    /// time, and it keeps recording free of locks.
+    static SLICES: RefCell<Vec<Slice>> = const { RefCell::new(Vec::new()) };
+    /// When `App::ui` returned for the frame being produced — the start of
+    /// the `egui_pre_paint` slice (see [`paint_started`]).
+    static UI_ENDED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Bytes of texture data handed to egui since the last frame closed. Global
+/// rather than thread-local so a texture registered from any thread counts.
+static TEXTURE_BYTES: AtomicU64 = AtomicU64::new(0);
+
+/// Note that `bytes` of pixel data were handed to egui as a new texture.
+/// egui uploads it to the GPU in its paint step — on the UI thread — so
+/// this is UI-thread work even when the image was decoded elsewhere.
+pub(crate) fn texture_registered(bytes: usize) {
+    TEXTURE_BYTES.fetch_add(bytes as u64, Ordering::Relaxed);
+}
+
+/// Called from a paint callback placed first in the frame: records, as the
+/// `egui_pre_paint` slice, the time since `App::ui` returned. That stretch
+/// is egui's own work before any of ours is painted — turning the frame's
+/// shapes into triangles and uploading new or changed textures (new images,
+/// and the font atlas whenever text needs glyphs it hasn't drawn before).
+fn paint_started() {
+    if let Some(ended) = UI_ENDED.take() {
+        add("egui_pre_paint", ended.elapsed());
+    }
+}
+
+/// Time attributed to one named piece of work within one frame.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Slice {
+    pub(crate) name: &'static str,
+    pub(crate) total: Duration,
+    /// The longest single call, when the work ran more than once.
+    pub(crate) max: Duration,
+    pub(crate) calls: u32,
+}
+
+/// Record `elapsed` against `name` for the frame currently being produced.
+/// Only meaningful on the UI thread (including inside paint callbacks).
+pub(crate) fn add(name: &'static str, elapsed: Duration) {
+    SLICES.with_borrow_mut(|slices| {
+        if let Some(slice) = slices.iter_mut().find(|s| s.name == name) {
+            slice.total += elapsed;
+            slice.max = slice.max.max(elapsed);
+            slice.calls += 1;
+        } else {
+            slices.push(Slice {
+                name,
+                total: elapsed,
+                max: elapsed,
+                calls: 1,
+            });
+        }
+    });
+}
+
+/// Times everything until the returned guard is dropped, as [`add`] would.
+#[must_use = "the slice ends when this guard is dropped"]
+pub(crate) fn scope(name: &'static str) -> Scope {
+    Scope {
+        name,
+        started: Instant::now(),
+    }
+}
+
+pub(crate) struct Scope {
+    name: &'static str,
+    started: Instant,
+}
+
+impl Drop for Scope {
+    fn drop(&mut self) {
+        add(self.name, self.started.elapsed());
+    }
+}
+
+/// One finished frame.
+#[derive(Clone, Debug)]
+pub(crate) struct Frame {
+    /// Running number since launch (not reset by `perf_reset`).
+    pub(crate) seq: u64,
+    /// When the frame began, relative to launch and as wall-clock time (to
+    /// line a frame up with `jellyrs.log` or a test driver's own clock).
+    pub(crate) at: Duration,
+    pub(crate) unix_ms: u64,
+    /// From this frame beginning to the next one beginning.
+    pub(crate) gap: Duration,
+    /// Time inside `App::ui`.
+    pub(crate) ui: Duration,
+    /// This frame asked for the next one immediately, so `gap` should have
+    /// been one refresh interval.
+    pub(crate) active: bool,
+    pub(crate) late: bool,
+    /// Texture data registered with egui during this frame (see
+    /// [`texture_registered`]), in bytes.
+    pub(crate) texture_bytes: u64,
+    pub(crate) slices: Vec<Slice>,
+}
+
+/// A named point in the history; the frames up to the next mark form a
+/// segment in the report.
+pub(crate) struct Mark {
+    pub(crate) label: String,
+    pub(crate) seq: u64,
+}
+
+/// The frame currently being produced.
+struct OpenFrame {
+    began: Instant,
+    unix_ms: u64,
+    ui: Duration,
+    /// Whether, by the end of its own `App::ui`, this frame had asked egui
+    /// for another one.
+    asked_for_next: bool,
+}
+
+/// Works out the display's refresh interval from the frames themselves.
+///
+/// With vsync, a run of consecutive active frames cannot span less time than
+/// the same number of refresh intervals, however much the individual gaps
+/// jitter (measured here: they alternate around the interval, e.g. 5ms then
+/// 9ms at 144Hz). So the *average* gap over an unbroken run is the interval
+/// when the app keeps up and longer when it doesn't — and the smallest such
+/// average ever seen is the display's. (An earlier version took the fast end
+/// of individual gaps instead and "found" a 200Hz display on a 144Hz one.)
+/// `JELLYRS_DEV_REFRESH_HZ` overrides it.
+struct Refresh {
+    run_frames: u32,
+    run_total_ms: f32,
+    best_ms: Option<f32>,
+    forced_ms: Option<f32>,
+}
+
+impl Refresh {
+    /// Consecutive active frames averaged for one estimate.
+    const RUN: u32 = 64;
+    const FALLBACK_MS: f32 = 1000.0 / 60.0;
+
+    fn new() -> Self {
+        let forced_ms = std::env::var("JELLYRS_DEV_REFRESH_HZ")
+            .ok()
+            .and_then(|hz| hz.trim().parse::<f32>().ok())
+            .filter(|hz| *hz > 1.0)
+            .map(|hz| 1000.0 / hz);
+        Self {
+            run_frames: 0,
+            run_total_ms: 0.0,
+            best_ms: None,
+            forced_ms,
+        }
+    }
+
+    /// Feed every finished frame, in order.
+    fn observe(&mut self, gap_ms: f32, active: bool) {
+        // An idle frame, or a gap beyond any plausible display interval
+        // (below 20Hz), breaks the run: start counting again.
+        if !active || gap_ms > 50.0 {
+            self.run_frames = 0;
+            self.run_total_ms = 0.0;
+            return;
+        }
+        self.run_frames += 1;
+        self.run_total_ms += gap_ms;
+        if self.run_frames < Self::RUN {
+            return;
+        }
+        #[allow(clippy::cast_precision_loss, reason = "RUN is a small constant")]
+        let average = self.run_total_ms / Self::RUN as f32;
+        self.best_ms = Some(self.best_ms.map_or(average, |best| best.min(average)));
+        self.run_frames = 0;
+        self.run_total_ms = 0.0;
+    }
+
+    fn interval_ms(&self) -> f32 {
+        self.forced_ms.or(self.best_ms).unwrap_or(Self::FALLBACK_MS)
+    }
+
+    /// Whether [`Self::interval_ms`] is measured/forced rather than the
+    /// 60Hz assumption used until enough frames have been seen.
+    fn known(&self) -> bool {
+        self.forced_ms.is_some() || self.best_ms.is_some()
+    }
+}
+
+/// Running totals for the current [`LOG_INTERVAL`], and the last finished
+/// one's figures (what the overlay shows, so the numbers hold still long
+/// enough to read).
+#[derive(Default)]
+struct Window {
+    started: Option<Instant>,
+    frames: u32,
+    active_frames: u32,
+    active_time: Duration,
+    late_frames: u32,
+    worst_active_gap: Duration,
+    render_calls: u32,
+    render_total: Duration,
+    render_max: Duration,
+    video_frames_at_start: u64,
+    jank_logged: u32,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Readout {
+    pub(crate) fps: f32,
+    pub(crate) active_fps: f32,
+    /// Share of the window spent in active frames (0..=1); low means idle.
+    pub(crate) active_share: f32,
+    pub(crate) video_fps: f32,
+    pub(crate) render_avg_ms: f32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OverlayMode {
+    Graph,
+    Text,
+    Off,
+}
+
+/// Lives on `JellyrsApp` for the whole run.
+pub(crate) struct Perf {
+    launched: Instant,
+    next_seq: u64,
+    history: VecDeque<Frame>,
+    marks: Vec<Mark>,
+    open: Option<OpenFrame>,
+    refresh: Refresh,
+    window: Window,
+    readout: Readout,
+    overlay: OverlayMode,
+}
+
+impl Default for Perf {
+    fn default() -> Self {
+        Self {
+            launched: Instant::now(),
+            next_seq: 0,
+            history: VecDeque::new(),
+            marks: Vec::new(),
+            open: None,
+            refresh: Refresh::new(),
+            window: Window::default(),
+            readout: Readout::default(),
+            overlay: OverlayMode::Graph,
+        }
+    }
+}
+
+fn ms(d: Duration) -> f32 {
+    d.as_secs_f32() * 1000.0
+}
+
+impl Perf {
+    /// Call first thing in `App::ui`. Closes the previous frame's record
+    /// (its gap is only known now) and opens this one's.
+    pub(crate) fn begin_frame(&mut self, ui: &egui::Ui) {
+        let ctx = ui.ctx();
+        // egui can run `App::ui` more than once for a single displayed frame
+        // (a "discarded" layout pass); only the first pass starts a frame.
+        if ctx.current_pass_index() > 0 {
+            return;
+        }
+        let now = Instant::now();
+        if let Some(open) = self.open.take() {
+            // Active means the frame being closed asked, itself, for this
+            // one to follow immediately. Both halves are needed: egui's "an
+            // immediate repaint was requested last pass" is also true when
+            // another thread woke a sleeping app (a command arriving, mpv
+            // wanting a frame drawn) — and then the gap is however long the
+            // app slept, not a late frame; while "this frame asked for
+            // another" alone also covers delayed requests such as a blinking
+            // text cursor.
+            let active = open.asked_for_next && ctx.requested_repaint_last_pass();
+            self.close_frame(&open, now, active);
+        }
+        self.open = Some(OpenFrame {
+            began: now,
+            unix_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .ok()
+                .and_then(|d| u64::try_from(d.as_millis()).ok())
+                .unwrap_or(0),
+            ui: Duration::ZERO,
+            asked_for_next: false,
+        });
+        if ctx.input(|i| i.key_pressed(egui::Key::F3)) {
+            self.overlay = match self.overlay {
+                OverlayMode::Graph => OverlayMode::Text,
+                OverlayMode::Text => OverlayMode::Off,
+                OverlayMode::Off => OverlayMode::Graph,
+            };
+        }
+        self.log_window_if_due(now);
+
+        // First thing added to the frame, so it is the first thing painted:
+        // see `paint_started`. One point in the corner; it draws nothing.
+        ui.painter().add(egui::PaintCallback {
+            rect: egui::Rect::from_min_size(ctx.content_rect().min, egui::vec2(1.0, 1.0)),
+            callback: std::sync::Arc::new(egui_glow::CallbackFn::new(|_, _| paint_started())),
+        });
+    }
+
+    /// Call last thing in `App::ui`: draws the readout and notes how long
+    /// the UI pass took.
+    pub(crate) fn end_ui(&mut self, ctx: &egui::Context) {
+        if self.overlay != OverlayMode::Off {
+            overlay::show(ctx, self, self.overlay == OverlayMode::Graph);
+        }
+        // The readout shows the last finished half-second. Once the app goes
+        // quiet nothing would redraw it, and it would sit there claiming the
+        // frame rate of a moment ago — so while it is still showing activity,
+        // come back after the current half-second to let it say "idle".
+        if self.overlay != OverlayMode::Off && self.readout.active_share >= 0.5 {
+            ctx.request_repaint_after(LOG_INTERVAL + Duration::from_millis(20));
+        }
+        if let Some(open) = &mut self.open {
+            open.ui = open.began.elapsed();
+            open.asked_for_next = ctx.has_requested_repaint();
+        }
+        UI_ENDED.set(Some(Instant::now()));
+    }
+
+    fn close_frame(&mut self, open: &OpenFrame, now: Instant, active: bool) {
+        let gap = now.duration_since(open.began);
+        let slices = SLICES.with_borrow_mut(std::mem::take);
+        let texture_bytes = TEXTURE_BYTES.swap(0, Ordering::Relaxed);
+        self.refresh.observe(ms(gap), active);
+        let interval_ms = self.refresh.interval_ms();
+        let late = active && ms(gap) > interval_ms * LATE_FACTOR;
+
+        let window = &mut self.window;
+        window.frames += 1;
+        if active {
+            window.active_frames += 1;
+            window.active_time += gap;
+            window.worst_active_gap = window.worst_active_gap.max(gap);
+        }
+        if let Some(render) = slices.iter().find(|s| s.name == "mpv_render") {
+            window.render_calls += render.calls;
+            window.render_total += render.total;
+            window.render_max = window.render_max.max(render.max);
+        }
+        if late {
+            window.late_frames += 1;
+            if window.jank_logged < MAX_JANK_LOGS_PER_WINDOW {
+                window.jank_logged += 1;
+                tracing::warn!(
+                    gap_ms = ms(gap),
+                    expected_ms = interval_ms,
+                    ui_ms = ms(open.ui),
+                    texture_kb = texture_bytes / 1024,
+                    slices = %report::describe_slices(&slices),
+                    "jank: late frame"
+                );
+            }
+        }
+
+        if self.history.len() == HISTORY_CAP {
+            self.history.pop_front();
+        }
+        self.history.push_back(Frame {
+            seq: self.next_seq,
+            at: open.began.duration_since(self.launched),
+            unix_ms: open.unix_ms,
+            gap,
+            ui: open.ui,
+            active,
+            late,
+            texture_bytes,
+            slices,
+        });
+        self.next_seq += 1;
+    }
+
+    /// The half-second `fps` log line. Field by field:
+    /// `app_fps` — every frame drawn, idle ones included (so near 0 when
+    /// the app is asleep; see the module doc); `active_fps` — frames per second
+    /// over the time the app was actually trying to draw; `late_frames` and
+    /// `frame_ms_max` — hitches among those, and the longest gap; `mpv_fps`
+    /// — new video frames; `render_*` — what mpv's `render()` calls cost
+    /// the UI thread.
+    fn log_window_if_due(&mut self, now: Instant) {
+        let started = *self.window.started.get_or_insert(now);
+        let elapsed = now.duration_since(started);
+        if elapsed < LOG_INTERVAL {
+            return;
+        }
+        let video_frames = crate::player::rendered_frame_count();
+        let w = &self.window;
+        let secs = elapsed.as_secs_f32();
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "frame counts over half a second are tiny"
+        )]
+        let readout = Readout {
+            fps: w.frames as f32 / secs,
+            active_fps: if w.active_time.is_zero() {
+                0.0
+            } else {
+                w.active_frames as f32 / w.active_time.as_secs_f32()
+            },
+            active_share: (w.active_time.as_secs_f32() / secs).min(1.0),
+            video_fps: video_frames.saturating_sub(w.video_frames_at_start) as f32 / secs,
+            render_avg_ms: if w.render_calls == 0 {
+                0.0
+            } else {
+                ms(w.render_total) / w.render_calls as f32
+            },
+        };
+        tracing::info!(
+            app_fps = readout.fps,
+            active_fps = readout.active_fps,
+            mpv_fps = readout.video_fps,
+            late_frames = w.late_frames,
+            frame_ms_max = ms(w.worst_active_gap),
+            render_calls = w.render_calls,
+            render_ms_avg = readout.render_avg_ms,
+            render_ms_max = ms(w.render_max),
+            "fps"
+        );
+        self.readout = readout;
+        self.window = Window {
+            started: Some(now),
+            video_frames_at_start: video_frames,
+            ..Window::default()
+        };
+    }
+
+    /// Start a named segment at the current frame.
+    pub(crate) fn mark(&mut self, label: &str) {
+        tracing::info!(label, seq = self.next_seq, "perf: mark");
+        self.marks.push(Mark {
+            label: label.to_owned(),
+            seq: self.next_seq,
+        });
+    }
+
+    /// Forget the history and marks (the refresh estimate is kept).
+    pub(crate) fn reset(&mut self) {
+        tracing::info!("perf: reset");
+        self.history.clear();
+        self.marks.clear();
+    }
+
+    /// Write the JSON report to `path`.
+    pub(crate) fn dump(&self, path: &str, full: bool) {
+        let _scope = scope("perf_dump");
+        tracing::info!(path, frames = self.history.len(), "perf: building report");
+        if let Err(error) = report::write(self, path, full) {
+            tracing::error!(path, %error, "perf: couldn't write report");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Refresh;
+
+    fn estimator() -> Refresh {
+        Refresh {
+            run_frames: 0,
+            run_total_ms: 0.0,
+            best_ms: None,
+            forced_ms: None,
+        }
+    }
+
+    #[test]
+    fn jittering_gaps_average_out_to_the_real_interval() {
+        // What a 144Hz display actually produces: gaps alternating around
+        // 6.94ms, not sitting on it.
+        let mut refresh = estimator();
+        assert!(!refresh.known());
+        for i in 0..200 {
+            refresh.observe(if i % 2 == 0 { 5.0 } else { 8.9 }, true);
+        }
+        assert!(refresh.known());
+        assert!((refresh.interval_ms() - 6.95).abs() < 0.05);
+    }
+
+    #[test]
+    fn a_slow_stretch_or_an_idle_gap_never_lowers_the_estimated_rate() {
+        let mut refresh = estimator();
+        for _ in 0..64 {
+            refresh.observe(7.0, true);
+        }
+        // Locked to a 24fps video for a while, with the odd sleep.
+        for i in 0..300 {
+            refresh.observe(41.7, i % 50 != 0);
+        }
+        // Idle frames break a run rather than being averaged into it.
+        for i in 0..200 {
+            refresh.observe(if i % 10 == 0 { 100.0 } else { 7.0 }, i % 10 != 0);
+        }
+        assert!((refresh.interval_ms() - 7.0).abs() < 0.01);
+    }
+}

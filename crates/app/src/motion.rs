@@ -48,6 +48,50 @@ struct SpringState {
     vel: f32,
 }
 
+/// Step an underdamped spring one frame with explicit simple-harmonic-motion
+/// parameters: angular frequency `omega` (`2π / response_seconds`) and damping
+/// ratio `zeta` (`1.0` critically damped, `< 1.0` overshoots). State lives in
+/// egui memory keyed by `id`, like [`spring`]; a repaint is requested until it
+/// settles.
+///
+/// Use this directly (instead of [`spring`]) when a caller needs a *specific*
+/// documented curve rather than the house "jelly" feel — e.g. matching
+/// `SwiftUI`'s `Animation.interactiveSpring()` (`response: 0.15,
+/// dampingFraction: 0.86` per Apple's `SwiftUI` API reference ⇒ `omega =
+/// 2π/0.15 ≈ 41.89, zeta = 0.86`) for the glass material's press feedback
+/// (`widgets::glass`).
+pub(crate) fn spring_with(ctx: &egui::Context, id: Id, target: f32, omega: f32, zeta: f32) -> f32 {
+    let dt = ctx.input(|i| i.stable_dt).clamp(0.0, 1.0 / 30.0);
+    let mut s = ctx
+        .data_mut(|d| d.get_temp::<SpringState>(id))
+        .unwrap_or(SpringState {
+            pos: target,
+            vel: 0.0,
+        });
+    if dt > 0.0 {
+        let accel = omega * omega * (target - s.pos) - 2.0 * zeta * omega * s.vel;
+        s.vel += accel * dt;
+        s.pos += s.vel * dt;
+        ctx.data_mut(|d| d.insert_temp(id, s));
+        if (s.pos - target).abs() > 1e-3 || s.vel.abs() > 1e-3 {
+            ctx.request_repaint();
+        }
+    }
+    s.pos
+}
+
+/// Force the spring stored under `id` to start at `pos` (zero velocity) —
+/// for a spring whose very first use must visibly animate *from* a known
+/// rest value, not snap straight to whatever `target` it's first called
+/// with. [`spring_with`]/[`spring`] seed an unseen `id` at `target` itself
+/// (reasonable for "is this hovered/pressed right now", wrong for "play an
+/// opening animation the first time ever this id is used" — the exact bug
+/// this fixes: a card's very first expand never animated, since nothing had
+/// ever called the spring before to leave it resting at `0.0`).
+pub(crate) fn reset_spring(ctx: &egui::Context, id: Id, pos: f32) {
+    ctx.data_mut(|d| d.insert_temp(id, SpringState { pos, vel: 0.0 }));
+}
+
 /// Step an underdamped spring one frame (the signature "jelly" feel): eases the
 /// value stored under `id` toward `target`, overshooting slightly before it
 /// settles. State lives in egui memory keyed by `id`; a repaint is requested
@@ -62,24 +106,25 @@ pub(crate) fn spring(ctx: &egui::Context, id: Id, target: f32) -> f32 {
     // reads as "buttery" rather than bouncy.
     const OMEGA: f32 = 30.0;
     const ZETA: f32 = 0.82;
+    spring_with(ctx, id, target, OMEGA, ZETA)
+}
 
+/// Exponential approach toward `target` with time constant `tau` seconds —
+/// for state that should glide smoothly but never overshoot (e.g. a hover
+/// intensity waking up), unlike [`spring`]/[`spring_with`] which can.
+/// State lives in egui memory keyed by `id`, same convention as the springs.
+pub(crate) fn smooth_approach(ctx: &egui::Context, id: Id, target: f32, tau: f32) -> f32 {
     let dt = ctx.input(|i| i.stable_dt).clamp(0.0, 1.0 / 30.0);
-    let mut s = ctx
-        .data_mut(|d| d.get_temp::<SpringState>(id))
-        .unwrap_or(SpringState {
-            pos: target,
-            vel: 0.0,
-        });
-    if dt > 0.0 {
-        let accel = OMEGA * OMEGA * (target - s.pos) - 2.0 * ZETA * OMEGA * s.vel;
-        s.vel += accel * dt;
-        s.pos += s.vel * dt;
-        ctx.data_mut(|d| d.insert_temp(id, s));
-        if (s.pos - target).abs() > 1e-3 || s.vel.abs() > 1e-3 {
+    let mut v = ctx.data_mut(|d| d.get_temp::<f32>(id)).unwrap_or(target);
+    if dt > 0.0 && tau > 0.0 {
+        let k = 1.0 - (-dt / tau).exp();
+        v += (target - v) * k;
+        ctx.data_mut(|d| d.insert_temp(id, v));
+        if (v - target).abs() > 1e-3 {
             ctx.request_repaint();
         }
     }
-    s.pos
+    v
 }
 
 #[cfg(test)]

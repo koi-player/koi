@@ -18,6 +18,11 @@ use uuid::Uuid;
 pub(crate) struct AppPaths {
     pub config_file: PathBuf,
     pub log_dir: PathBuf,
+    /// The cache dir itself (not a subfolder) — `dev_automation` builds its
+    /// own `automation/` subfolder under this. Debug-only consumer, hence
+    /// unused in a release build.
+    #[allow(dead_code, reason = "only read by dev_automation, debug-only")]
+    pub cache_dir: PathBuf,
 }
 
 impl AppPaths {
@@ -28,6 +33,7 @@ impl AppPaths {
         Ok(Self {
             config_file: dirs.config_dir().join("config.toml"),
             log_dir: dirs.cache_dir().join("logs"),
+            cache_dir: dirs.cache_dir().to_path_buf(),
         })
     }
 }
@@ -60,6 +66,15 @@ pub(crate) struct Config {
     pub active: Option<String>,
     /// Every signed-in account.
     pub accounts: Vec<Account>,
+    /// How "frosted" the Liquid Glass chrome looks, `0.0` (Clear — near-sharp,
+    /// almost no blur/color shift) to `1.0` (Regular — blur-dominant,
+    /// strongly desaturated/darkened). Interpolates between
+    /// `widgets::glass`'s two real Apple material presets
+    /// (`clear_style()`/`regular_style()`), not an arbitrary blur slider.
+    /// Defaults to `0.0` (derived `Default`) — Clear, per the project's own
+    /// established preference (features/0003's "Regular read as frosted/
+    /// horrible on these surfaces").
+    pub glass_intensity: f32,
 
     // --- legacy single-account fields (pre-multi-account) ---
     // Read once for migration into `accounts`, then dropped; never re-serialized.
@@ -74,6 +89,10 @@ pub(crate) struct Config {
 impl Config {
     /// Load the config, creating it (and a fresh device id) if absent. A corrupt
     /// file is logged and replaced with defaults rather than aborting startup.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "runs in main(), before the window exists: there is no frame to hold up yet"
+    )]
     pub(crate) fn load_or_init(path: &Path) -> Result<Self> {
         let mut config = match fs::read_to_string(path) {
             Ok(text) => toml::from_str(&text).unwrap_or_else(|error| {
@@ -91,7 +110,12 @@ impl Config {
     }
 
     /// Persist the config as TOML, creating parent directories as needed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "runs on the persist thread (or at startup, before the first frame); `must_not_block` below enforces it"
+    )]
     pub(crate) fn save(&self, path: &Path) -> Result<()> {
+        crate::ui_thread::must_not_block("writing the config file");
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
                 .with_context(|| format!("creating config dir {}", parent.display()))?;
@@ -143,6 +167,9 @@ impl Config {
     }
 
     /// Make `id` the active account (no-op if it isn't a known account).
+    /// Unused since the account-switcher UI went with `shell.rs`
+    /// (AGENTS.md §7, 2026-11-23) — kept for when multi-account UI returns.
+    #[allow(dead_code, reason = "see doc comment")]
     pub(crate) fn set_active(&mut self, id: &str) {
         if self.accounts.iter().any(|account| account.id == id) {
             self.active = Some(id.to_owned());

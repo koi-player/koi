@@ -18,6 +18,7 @@ fn entry(account_id: &str) -> keyring::Result<keyring::Entry> {
 }
 
 fn read(account_id: &str) -> Option<AccessToken> {
+    crate::ui_thread::must_not_block("reading the OS credential store");
     match entry(account_id).and_then(|e| e.get_password()) {
         Ok(secret) => Some(AccessToken::new(secret)),
         Err(keyring::Error::NoEntry) => None,
@@ -30,6 +31,7 @@ fn read(account_id: &str) -> Option<AccessToken> {
 
 /// Store `token` for the account keyed by `account_id`.
 pub(crate) fn store_token(account_id: &str, token: &AccessToken) -> Result<()> {
+    crate::ui_thread::must_not_block("writing the OS credential store");
     entry(account_id)?.set_password(token.expose_secret())?;
     Ok(())
 }
@@ -41,6 +43,7 @@ pub(crate) fn load_token(account_id: &str) -> Option<AccessToken> {
 
 /// Delete `account_id`'s token (on logout). An already-absent token is success.
 pub(crate) fn delete_token(account_id: &str) -> Result<()> {
+    crate::ui_thread::must_not_block("deleting from the OS credential store");
     match entry(account_id)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(error.into()),

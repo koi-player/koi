@@ -1,0 +1,284 @@
+//! Talking to mpv without making the UI wait for it.
+//!
+//! mpv's client API calls (`loadfile`, `stop`, setting or reading a
+//! property) are synchronous: each waits for mpv's core to get round to it.
+//! And the core is not always free to. When mpv has handed the render API a
+//! video frame, its video thread waits for that frame to be rendered — by
+//! the UI thread, in this app — and gives up only after 200ms. A client API
+//! call made *from* the UI thread at such a moment waits on the core, which
+//! waits on the video thread, which waits on the caller.
+//!
+//! That is what the 210-235ms freezes on closing the player or reopening a
+//! card were (features/0006 "Round 9"): `loadfile` and a `width` property
+//! read, issued from the UI thread right after a `stop`. Made from a thread
+//! of their own, the same calls have not been seen to take 50ms.
+//!
+//! So the UI thread never calls into mpv's client API. It keeps its own
+//! record of what it has asked for (in `PlayerState`), and:
+//!
+//! - **commands** go down a channel to a thread that makes the blocking
+//!   calls, in order ([`run_commands`]);
+//! - **"is there a picture yet?"** comes back from a second thread that
+//!   listens to mpv's events ([`run_events`]) and publishes which load has
+//!   reached its first frame.
+//!
+//! Loads are numbered ("generations") so the two sides can't confuse one
+//! item's state for another's: every load or stop the UI asks for gets the
+//! next number, a queued command belonging to an older number is skipped
+//! rather than applied to the wrong stream, and a picture only counts as
+//! ready when mpv announces the first frame of the *current* number.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+use libmpv2::Mpv;
+use libmpv2::events::Event;
+
+/// A call into mpv that took longer than this gets a line in the log —
+/// harmless now that it happens off the UI thread, but it is how long the
+/// user waited for that action to take effect.
+const SLOW_COMMAND: Duration = Duration::from_millis(50);
+
+pub(super) enum Command {
+    /// Load `url`, leaving it paused and muted.
+    Load {
+        generation: u64,
+        url: String,
+        user_agent: Option<String>,
+    },
+    /// Start the loaded item playing, muted or not.
+    Play {
+        generation: u64,
+        mute: bool,
+    },
+    SetPause {
+        generation: u64,
+        paused: bool,
+    },
+    SetMute(bool),
+    Stop,
+}
+
+impl Command {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Load { .. } => "loadfile",
+            Self::Play { .. } => "play",
+            Self::SetPause { .. } => "pause",
+            Self::SetMute(_) => "mute",
+            Self::Stop => "stop",
+        }
+    }
+
+    /// Whether the user has moved on since this was queued: it belongs to a
+    /// load that is no longer the newest one asked for (`requested`).
+    /// Applying it anyway would hit whatever is loaded *instead* — e.g.
+    /// un-pausing a trailer because Play was pressed for a film that was
+    /// closed again before mpv got to it. `Stop` and the mute override are
+    /// never stale.
+    fn is_stale(&self, requested: u64) -> bool {
+        self.generation()
+            .is_some_and(|generation| generation != requested)
+    }
+
+    /// The load this command was meant for, if it is tied to one.
+    fn generation(&self) -> Option<u64> {
+        match self {
+            Self::Load { generation, .. }
+            | Self::Play { generation, .. }
+            | Self::SetPause { generation, .. } => Some(*generation),
+            Self::SetMute(_) | Self::Stop => None,
+        }
+    }
+}
+
+struct Shared {
+    /// The newest generation the UI has asked for (a load or a stop).
+    requested: AtomicU64,
+    /// The generation whose first frame mpv has announced; 0 for none.
+    ready: AtomicU64,
+    /// The load most recently handed to mpv: its generation and URL, so an
+    /// event can be matched to it. Never held across a call into mpv.
+    issued: Mutex<Option<(u64, String)>>,
+}
+
+/// The UI thread's handle on the two threads.
+pub(super) struct Control {
+    tx: mpsc::Sender<Command>,
+    shared: Arc<Shared>,
+}
+
+impl Control {
+    /// Starts both threads. They run for the rest of the process. `ctx` is
+    /// used to wake the UI when a picture becomes ready.
+    pub(super) fn start(mpv: &'static Mpv, ctx: egui::Context) -> std::io::Result<Self> {
+        let shared = Arc::new(Shared {
+            requested: AtomicU64::new(0),
+            ready: AtomicU64::new(0),
+            issued: Mutex::new(None),
+        });
+        let (tx, rx) = mpsc::channel();
+        let for_commands = Arc::clone(&shared);
+        std::thread::Builder::new()
+            .name("mpv-control".to_owned())
+            .spawn(move || run_commands(mpv, &rx, &for_commands))?;
+        let for_events = Arc::clone(&shared);
+        std::thread::Builder::new()
+            .name("mpv-events".to_owned())
+            .spawn(move || run_events(mpv, &for_events, &ctx))?;
+        Ok(Self { tx, shared })
+    }
+
+    /// Numbers a new load or stop; everything queued for earlier numbers is
+    /// stale from this moment.
+    pub(super) fn next_generation(&self) -> u64 {
+        self.shared.requested.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// Whether mpv has announced the first frame of `generation`.
+    pub(super) fn is_ready(&self, generation: u64) -> bool {
+        self.shared.ready.load(Ordering::SeqCst) == generation
+    }
+
+    pub(super) fn send(&self, command: Command) {
+        // The receiving thread only ends with the process.
+        if self.tx.send(command).is_err() {
+            tracing::error!("player: the mpv control thread is gone");
+        }
+    }
+}
+
+fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
+    for command in rx {
+        if command.is_stale(shared.requested.load(Ordering::SeqCst)) {
+            continue;
+        }
+        let name = command.name();
+        let started = Instant::now();
+        let result = match command {
+            Command::Load {
+                generation,
+                url,
+                user_agent,
+            } => load(mpv, shared, generation, &url, user_agent),
+            Command::Play { mute, .. } => mpv
+                .set_property("mute", mute)
+                .and_then(|()| mpv.set_property("pause", false)),
+            Command::SetPause { paused, .. } => mpv.set_property("pause", paused),
+            Command::SetMute(mute) => mpv.set_property("mute", mute),
+            Command::Stop => mpv.command("stop", &[]),
+        };
+        if let Err(error) = result {
+            tracing::error!(%error, command = name, "player: mpv refused a command");
+        }
+        let elapsed = started.elapsed();
+        if elapsed > SLOW_COMMAND {
+            tracing::info!(
+                command = name,
+                elapsed_ms = elapsed.as_secs_f32() * 1000.0,
+                "player: mpv was slow to take a command (off the UI thread)"
+            );
+        }
+    }
+}
+
+fn load(
+    mpv: &Mpv,
+    shared: &Shared,
+    generation: u64,
+    url: &str,
+    user_agent: Option<String>,
+) -> libmpv2::Result<()> {
+    // Recorded before the load is issued, so the events thread can never see
+    // this stream's first frame without knowing which load it belongs to.
+    *shared
+        .issued
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((generation, url.to_owned()));
+    if let Some(user_agent) = user_agent
+        && let Err(error) = mpv.set_property("user-agent", user_agent)
+    {
+        tracing::warn!(%error, "player: failed to set user-agent");
+    }
+    mpv.command("loadfile", &[url])?;
+    // Always start paused + muted: a load alone must never make noise or
+    // start playing, whether it is a silent preload or the first half of an
+    // explicit Play.
+    mpv.set_property("pause", true)?;
+    mpv.set_property("mute", true)
+}
+
+fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
+    let mut hwdec_logged = false;
+    loop {
+        // The timeout only bounds how long this thread sleeps between looks;
+        // an event wakes it immediately.
+        match mpv.wait_event(1.0) {
+            // "Playback (re)started": the first frame after a load (or a
+            // seek) is there — mpv sends this for a paused stream too.
+            Some(Ok(Event::PlaybackRestart)) => {
+                let playing = mpv.get_property::<String>("path").unwrap_or_default();
+                let issued = shared
+                    .issued
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone();
+                if let Some((generation, url)) = issued
+                    && url == playing
+                {
+                    shared.ready.store(generation, Ordering::SeqCst);
+                    ctx.request_repaint();
+                }
+                // A known gotcha with mpv's render API in a host-owned WGL
+                // context is `hwdec` quietly falling back to software
+                // decoding; say once which decoder is actually in use.
+                if !hwdec_logged
+                    && let Ok(hwdec) = mpv.get_property::<String>("hwdec-current")
+                    && !hwdec.is_empty()
+                {
+                    hwdec_logged = true;
+                    tracing::info!(
+                        hwdec,
+                        "player: hwdec-current (decode backend actually in use)"
+                    );
+                }
+            }
+            Some(Ok(Event::Shutdown)) => return,
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Command;
+
+    #[test]
+    fn commands_for_a_load_the_user_has_left_are_dropped_but_stop_never_is() {
+        let play_film = Command::Play {
+            generation: 4,
+            mute: false,
+        };
+        let pause_film = Command::SetPause {
+            generation: 4,
+            paused: true,
+        };
+        // Still the newest thing asked for: goes through.
+        assert!(!play_film.is_stale(4));
+        // The film was closed (5) before mpv got to them: must not reach
+        // whatever is loaded now.
+        assert!(play_film.is_stale(5));
+        assert!(pause_film.is_stale(5));
+        let superseded_load = Command::Load {
+            generation: 4,
+            url: String::new(),
+            user_agent: None,
+        };
+        assert!(superseded_load.is_stale(5));
+        // Not tied to a load: always applied.
+        assert!(!Command::Stop.is_stale(5));
+        assert!(!Command::SetMute(true).is_stale(5));
+    }
+}

@@ -23,44 +23,33 @@ pub(crate) struct ConnectForm {
     pub username: String,
     pub password: String,
     pub error: Option<String>,
-    /// True when adding an account while another is signed in — lets the form
-    /// offer a "cancel" back to the active session.
-    pub can_cancel: bool,
 }
 
 /// What the connected screen displays.
 #[derive(Debug, Clone)]
 pub(crate) struct ConnectedView {
-    /// The active account (name, server, avatar, ids).
+    /// The active account (name, server, avatar, ids). Not read anywhere
+    /// yet — nothing displays the signed-in account since the old account
+    /// menu went with `shell.rs` (AGENTS.md §7, 2026-11-23); will come back
+    /// with the new chrome.
+    #[allow(dead_code, reason = "see field doc comment")]
     pub account: Account,
-    /// The active section of the app shell.
-    pub page: Page,
-    /// Whether the sidebar is collapsed to icon-only width.
-    pub sidebar_collapsed: bool,
-    /// The topbar search query (search itself lands with M1).
-    pub search: String,
+    /// The item currently loaded in the player, if any — when set, the
+    /// screen renders the player view instead of the card grid
+    /// (features/0005).
+    pub playing: Option<NowPlaying>,
 }
 
-/// Top-level sections reachable from the sidebar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum Page {
-    #[default]
-    Home,
-    Library,
-    Search,
-    Settings,
-}
-
-impl Page {
-    /// The section's display title.
-    pub(crate) fn title(self) -> &'static str {
-        match self {
-            Page::Home => "Home",
-            Page::Library => "Library",
-            Page::Search => "Search",
-            Page::Settings => "Settings",
-        }
-    }
+/// The item currently loaded in the player (minimal MVP — see
+/// `crate::player` and features/0005: no track/subtitle selection, no
+/// Jellyfin playback-progress reporting yet).
+#[derive(Debug, Clone)]
+pub(crate) struct NowPlaying {
+    /// Not read yet — reserved for Jellyfin playback-progress reporting
+    /// (`POST /Sessions/Playing*`, docs/05 §5.4), still future work.
+    #[allow(dead_code, reason = "see field doc comment")]
+    pub item_id: String,
+    pub title: String,
 }
 
 /// A result delivered from a background task to the UI thread.
@@ -92,10 +81,9 @@ pub(crate) enum UiAction {
     Connect,
     /// Sign out of the active account.
     Logout,
-    /// Switch to the account with this id.
-    SwitchAccount(String),
-    /// Open the login form to add another account (keeping the current session).
-    AddAccount,
-    /// Cancel adding an account and return to the active session.
-    CancelAdd,
+    /// A card was clicked and its detail view's Play control was activated —
+    /// start playing this item (`item_id`, display `title`).
+    Play(String, String),
+    /// The player view's close/back control was clicked.
+    StopPlaying,
 }

@@ -45,6 +45,14 @@ anyhow = "1.0.102"                 # ergonomic top-level errors, `app` only
 # GUI: eframe with the glow (OpenGL) backend — the default is wgpu, but MPV's
 # render API needs an OpenGL context (docs/03 Decision A, docs/05).
 eframe = { version = "0.34.3", default-features = false, features = ["glow", "default_fonts"] }
+# Raw access to eframe's glow (OpenGL) context from inside egui's own render
+# pass, via `egui::PaintCallback` — what the Liquid Glass material
+# (`widgets::glass`, features/0003, ADR-0005) uses to capture already-drawn
+# content into a texture and run its own shader on it. `glow` is pinned to
+# match egui_glow's own internal version exactly: an unpinned/mismatched glow
+# produces two incompatible `glow::Context` types at the API boundary.
+egui_glow = "0.34.3"
+glow = "0.17.0"
 
 # Diagnostics: structured logging + a log file.
 tracing = "0.1.44"
@@ -66,6 +74,21 @@ keyring = { version = "3.6.3", default-features = false }
 # (ADR-0003).
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 
+# Video playback (M2 MVP, pulled forward per explicit owner direction — see
+# features/0005). Rust binding to libmpv (the actively-maintained successor to
+# the abandoned libmpv-rs); `render` enables the OpenGL render-API path, the
+# same "raw GL inside egui's own render pass" technique `widgets::glass`
+# already uses — see docs/05 §5.2(a). LGPL-2.1 (dynamic linking); a real native
+# dependency (libmpv-2.dll), not vendored by cargo — see vendor/mpv/ and
+# .cargo/config.toml (machine-specific for now; the real per-OS packaging
+# story is docs/05 §5.7, not solved here).
+libmpv2 = { version = "7.0.1", default-features = false, features = ["render"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Graphics_OpenGL",
+    "Win32_System_LibraryLoader",
+    "Win32_Foundation",
+] }
+
 # --- dev-only ---
 # Async HTTP mocking — the gold standard for reqwest/tokio (docs/12 §12.4).
 wiremock = "0.6.5"
@@ -83,3 +106,22 @@ unwrap_used = "warn"                  # banned in non-test code (docs/06 §6.3);
 expect_used = "warn"
 todo = "warn"
 mod_module_files = "warn"             # enforce `module.rs` + `module/` dir style, never `mod.rs` (docs/11 §11.1)
+
+# Everyday `cargo build` / `cargo run`: our own crates stay unoptimized (fast
+# rebuilds, full debug info), but every dependency is compiled optimized. The
+# UI's per-frame cost lives almost entirely in dependencies (egui's layout and
+# tessellation, image decoding, font rasterization), and unoptimized they are
+# 10-25x slower — measured: 45-75ms to build the grid's placeholder art and
+# ~85ms to open a card in a plain debug build, against 3ms and 7ms optimized.
+# Costs one slower first build; incremental builds are unaffected.
+[profile.dev.package."*"]
+opt-level = 3
+
+# An optimized build that keeps the debug-only dev tools (frame profiler,
+# automation, FPS readout — everything behind `cfg(debug_assertions)`):
+#   cargo build --profile perf      ->  target/perf/jellyrs.exe
+# Debug builds exaggerate CPU-bound work by an order of magnitude, so a
+# performance question is answered with this profile, not `dev` (docs/14 §14.7).
+[profile.perf]
+inherits = "release"
+debug-assertions = true

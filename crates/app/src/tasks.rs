@@ -43,7 +43,13 @@ pub(crate) async fn restore(
     account_id: String,
     auth_base: AuthContext,
 ) -> AppEvent {
-    let Some(token) = secrets::load_token(&account_id) else {
+    // The credential store is a blocking OS call: not for an async worker.
+    let lookup_id = account_id.clone();
+    let Some(token) = tokio::task::spawn_blocking(move || secrets::load_token(&lookup_id))
+        .await
+        .ok()
+        .flatten()
+    else {
         return AppEvent::RestoreFailed;
     };
     let auth = auth_base.with_token(token.clone());
@@ -54,7 +60,7 @@ pub(crate) async fn restore(
         Ok(user) => connected_event(server, None, Some(user), token),
         Err(api::Error::Unauthorized) => {
             // Token is stale — drop it so we don't keep retrying with it.
-            let _ = secrets::delete_token(&account_id);
+            let _ = tokio::task::spawn_blocking(move || secrets::delete_token(&account_id)).await;
             AppEvent::RestoreFailed
         }
         Err(_) => AppEvent::RestoreFailed,
@@ -71,10 +77,11 @@ pub(crate) async fn load_home(client: Client, user_id: String) -> AppEvent {
         client.latest_items(&user_id, 18),
         client.user_views(&user_id),
     );
+    let latest = row("recently added", latest);
     let data = HomeData::build(
         &row("continue watching", resume),
         &row("next up", next_up),
-        &row("recently added", latest),
+        &latest,
         &row("libraries", libraries),
     );
     AppEvent::HomeData(data)
