@@ -26,6 +26,12 @@ pub(crate) enum Preset {
     /// Glass materialising and morphing — and nothing else.
     /// Apple: `.bouncy` (`duration 0.5`, bounce `0.3`).
     Bouncy,
+    /// The squash and stretch of a knob being dragged: it widens with speed
+    /// and, when the drag stops, swings past round — taller than wide — before
+    /// it settles. Ours: Apple shows the behaviour (its slider thumb "keeps
+    /// its momentum and stretches") but gives no numbers; `duration 0.32,
+    /// bounce 0.5` was matched by eye to Apple's adoption-guide video.
+    Wobble,
     /// Card → detail → fullscreen. Ours: exactly the zoom the app shipped
     /// with (`2π / 0.42`, damping ratio `0.9`), which the owner approved.
     Expand,
@@ -47,12 +53,13 @@ pub(crate) enum Timing {
 
 impl Preset {
     /// Every preset, in the order the gallery shows them.
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::Press,
         Self::Hover,
         Self::Snappy,
         Self::Smooth,
         Self::Bouncy,
+        Self::Wobble,
         Self::Expand,
         Self::Fade,
         Self::FadeQuick,
@@ -67,6 +74,7 @@ impl Preset {
             Self::Snappy => Timing::Spring(Spring::from_duration_bounce(0.5, 0.15)),
             Self::Smooth => Timing::Spring(Spring::from_duration_bounce(0.5, 0.0)),
             Self::Bouncy => Timing::Spring(Spring::from_duration_bounce(0.5, 0.3)),
+            Self::Wobble => Timing::Spring(Spring::from_duration_bounce(0.32, 0.5)),
             Self::Expand => Timing::Spring(Spring::from_duration_bounce(0.42, 0.10)),
             Self::Fade => Timing::Ease { duration: 0.30 },
             Self::FadeQuick => Timing::Ease { duration: 0.15 },
@@ -79,7 +87,7 @@ impl Preset {
     pub(crate) fn is_movement(self) -> bool {
         matches!(
             self,
-            Self::Press | Self::Snappy | Self::Smooth | Self::Bouncy | Self::Expand
+            Self::Press | Self::Snappy | Self::Smooth | Self::Bouncy | Self::Wobble | Self::Expand
         )
     }
 
@@ -102,6 +110,7 @@ impl Preset {
             Self::Snappy => "snappy",
             Self::Smooth => "smooth",
             Self::Bouncy => "bouncy",
+            Self::Wobble => "wobble",
             Self::Expand => "expand",
             Self::Fade => "fade",
             Self::FadeQuick => "fade_quick",
@@ -117,6 +126,7 @@ impl Preset {
             Self::Snappy => "spring · duration 0.5 · bounce 0.15",
             Self::Smooth => "spring · duration 0.5 · bounce 0",
             Self::Bouncy => "spring · duration 0.5 · bounce 0.3",
+            Self::Wobble => "spring · duration 0.32 · bounce 0.5",
             Self::Expand => "spring · duration 0.42 · bounce 0.10",
             Self::Fade => "ease-in-out · 0.30 s",
             Self::FadeQuick => "ease-in-out · 0.15 s",
@@ -131,6 +141,7 @@ impl Preset {
             Self::Snappy => "Apple · .snappy",
             Self::Smooth => "Apple · .smooth",
             Self::Bouncy => "Apple · .bouncy",
+            Self::Wobble => "ours · matched by eye to Apple's slider video",
             Self::Hover => "ours · Apple publishes no hover timing",
             Self::Expand => "ours · the card zoom as shipped",
             Self::Fade => "curve Apple, duration ours",
@@ -147,6 +158,7 @@ impl Preset {
             Self::Snappy => "toggles, sliding pills, menus opening",
             Self::Smooth => "the default: larger things that must not bounce",
             Self::Bouncy => "glass appearing and morphing only",
+            Self::Wobble => "a dragged knob's squash and stretch",
             Self::Expand => "card → detail → fullscreen",
             Self::Fade => "content cross-fades; large movement when reduced",
             Self::FadeQuick => "small reveals; small movement when reduced",

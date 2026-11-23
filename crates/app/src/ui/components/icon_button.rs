@@ -1,10 +1,10 @@
 //! Icon button: a round button that is only an icon.
 
-use eframe::egui::{self, Align2, CursorIcon, Response, Role, Sense, Vec2, Widget, WidgetInfo};
+use eframe::egui::{self, Align2, CursorIcon, Response, Role, Vec2, Widget, WidgetInfo};
 
 use crate::ui::label;
 use crate::ui::material::{self, Glass, Liquid};
-use crate::ui::state::Interaction;
+use crate::ui::state::{self, Interaction};
 use crate::ui::tokens::{Size, color};
 use crate::widgets::icon;
 
@@ -46,7 +46,7 @@ impl<'a> IconButton<'a> {
 impl Widget for IconButton<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
         let side = self.size.height();
-        let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
+        let (rect, response) = state::pressable(ui, Vec2::splat(side));
         let enabled = ui.is_enabled();
         response
             .widget_info(|| WidgetInfo::selected(Role::Button, enabled, self.selected, self.label));

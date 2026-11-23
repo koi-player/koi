@@ -142,6 +142,18 @@ pub(crate) fn deform(rect: Rect, ix: &Interaction, elasticity: f32) -> Rect {
     Rect::from_center_size(rect.center() + lean, Vec2::new(size.x * sx, size.y * sy))
 }
 
+/// The area a glass panel captures and draws into for a control at `rect`:
+/// the control plus [`PANEL_PAD`], with its size rounded up to a step. The
+/// capture texture is as big as this area, so rounding means a control that
+/// is growing or stretching a little each frame reallocates it a few times
+/// in all rather than every frame.
+fn panel_for(rect: Rect) -> Rect {
+    const STEP: f32 = 16.0;
+    let size = rect.size() + Vec2::splat(2.0 * PANEL_PAD);
+    let stepped = Vec2::new((size.x / STEP).ceil() * STEP, (size.y / STEP).ceil() * STEP);
+    Rect::from_center_size(rect.center(), stepped)
+}
+
 /// A liquid surface to draw. Build one, then [`paint`](Self::paint) it.
 #[derive(Clone, Copy, Debug)]
 #[must_use = "a Liquid does nothing until it is painted"]
@@ -226,7 +238,7 @@ impl Liquid {
         };
         let opacity = (self.opacity * ix.opacity()).clamp(0.0, 1.0);
         let appear = self.appear.clamp(0.0, 1.15);
-        let panel = rect.expand(PANEL_PAD);
+        let panel = panel_for(rect);
         if opacity <= 0.003 || appear <= 0.003 || !ui.is_rect_visible(panel) {
             return body;
         }
@@ -350,6 +362,56 @@ pub(crate) fn solid(
             .gamma_multiply_u8(to_u8(255.0 * shade))
             .gamma_multiply(ix.opacity());
         ui.painter().rect_filled(body.rect, body.radius, fill);
+    }
+    body
+}
+
+/// A knob that is solid at rest and lifts into a clear glass lens while it
+/// is held — a slider's thumb, a toggle's knob, a segmented control's pill.
+/// This is Apple's rule for glass in the content layer: only the moving
+/// part, and only during interaction.
+///
+/// `rect` is the knob as its caller sized it for this frame (grown,
+/// stretched); `lifted` is how far it has turned to glass, `0.0..=1.0`;
+/// `solid` is its colour at rest. What is behind the knob shows through the
+/// lens bent, so draw that first.
+pub(crate) fn knob(
+    ui: &mut egui::Ui,
+    id: Id,
+    rect: Rect,
+    lifted: f32,
+    solid: Color32,
+    ix: &Interaction,
+) -> Body {
+    let lifted = lifted.clamp(0.0, 1.0);
+    let radius = rect.width().min(rect.height()) * 0.5;
+    let mut body = Body { rect, radius };
+    if lifted > 0.01 {
+        // Its caller already grew it for the press: the lens is told where
+        // the pointer is, not that it is pressed a second time.
+        let lens_ix = Interaction { press: 0.0, ..*ix };
+        body = Liquid::new(Glass::Clear)
+            .lens(liquid::BAUBLE_LENS)
+            .appear(lifted)
+            .brighten(liquid::LENS_LIFT * lifted)
+            .paint(ui, id, rect, &lens_ix);
+    }
+    let painter = ui.painter();
+    let fill = solid.gamma_multiply((1.0 - lifted) * ix.opacity());
+    if fill.a() > 0 {
+        painter.rect_filled(body.rect, body.radius, fill);
+    }
+    if lifted > 0.01 {
+        // The bright edge that makes a clear lens read as glass.
+        painter.rect_stroke(
+            body.rect,
+            body.radius,
+            Stroke::new(
+                1.0,
+                Color32::WHITE.gamma_multiply(liquid::LENS_RIM * lifted * ix.opacity()),
+            ),
+            StrokeKind::Inside,
+        );
     }
     body
 }

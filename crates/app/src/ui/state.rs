@@ -60,6 +60,26 @@ pub(crate) fn forced(ctx: &egui::Context) -> Option<Forced> {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Field>(field_id()).forced)
 }
 
+/// Allocates room for a control that is pressed like a button, and returns
+/// its rectangle and response.
+///
+/// egui on its own gives up on a press as soon as the pointer moves a few
+/// points or the button has been down for most of a second: the control
+/// stops being "pressed" and no click follows. A control here stays pressed
+/// for as long as the button is held on it — so the glass keeps answering
+/// while you hold and move — and it acts when the button is let go over it,
+/// however long that took. Let go somewhere else and nothing happens.
+/// `response.clicked()` is true in both cases.
+pub(crate) fn pressable(ui: &mut egui::Ui, size: Vec2) -> (Rect, Response) {
+    let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+    if response.drag_stopped() && !response.clicked() && ui.rect_contains_pointer(rect) {
+        response
+            .flags
+            .insert(egui::response::Flags::FAKE_PRIMARY_CLICKED);
+    }
+    (rect, response)
+}
+
 /// The raw facts an [`Interaction`] is built from.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Signals {
@@ -388,5 +408,101 @@ mod tests {
             Interaction::of_forced(Forced::Rest, rect),
             Interaction::rest()
         );
+    }
+}
+
+#[cfg(test)]
+mod press_tests {
+    use super::*;
+    use eframe::egui::{Event, PointerButton, RawInput, pos2, vec2};
+
+    /// One frame with a pressable control at the top-left; returns what it
+    /// saw: `(interaction, clicked)`.
+    fn frame(ctx: &egui::Context, time: f64, events: Vec<Event>) -> (Interaction, bool) {
+        let input = RawInput {
+            time: Some(time),
+            events,
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0))),
+            ..Default::default()
+        };
+        let mut seen = None;
+        let mut output = ctx.run_ui(input, |ui| {
+            let (rect, response) = pressable(ui, vec2(120.0, 44.0));
+            let ix = Interaction::track(ui, response.id, rect, &response);
+            seen = Some((ix, response.clicked()));
+        });
+        output.textures_delta.clear();
+        seen.unwrap()
+    }
+
+    fn button(pos: egui::Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        }
+    }
+
+    fn context() -> egui::Context {
+        let ctx = egui::Context::default();
+        crate::ui::motion::update_settings(&ctx, |s| {
+            s.forced = Some(crate::ui::motion::Policy::Full);
+        });
+        ctx
+    }
+
+    /// The bug the owner found: holding the button and moving the pointer
+    /// switched the control's light off, because egui stopped calling it
+    /// pressed.
+    #[test]
+    fn a_control_stays_pressed_while_the_pointer_moves_and_long_after() {
+        let ctx = context();
+        let inside = pos2(40.0, 25.0);
+        frame(&ctx, 0.0, vec![Event::PointerMoved(inside)]);
+        frame(&ctx, 0.1, vec![button(inside, true)]);
+        frame(&ctx, 0.2, vec![]);
+        // Moved well past egui's click distance, still over the control.
+        let (moved, _) = frame(&ctx, 0.6, vec![Event::PointerMoved(pos2(90.0, 30.0))]);
+        assert!(moved.press > 0.9, "press dropped on move: {moved:?}");
+        // Held for seconds: still pressed, the light fully spread.
+        let (held, clicked) = frame(&ctx, 3.0, vec![]);
+        assert!(held.press > 0.99 && held.hold > 0.99, "{held:?}");
+        assert!(held.pointer.is_some() && !clicked);
+        // Dragged off while held: still pressed, and it knows where to.
+        let (off, _) = frame(&ctx, 3.1, vec![Event::PointerMoved(pos2(260.0, 30.0))]);
+        assert!(off.press > 0.99, "{off:?}");
+        assert!(off.pointer.is_some_and(|pointer| pointer.x > 100.0));
+    }
+
+    #[test]
+    fn letting_go_over_the_control_acts_however_long_the_hold() {
+        let ctx = context();
+        let inside = pos2(40.0, 25.0);
+        frame(&ctx, 0.0, vec![Event::PointerMoved(inside)]);
+        frame(&ctx, 0.1, vec![button(inside, true)]);
+        frame(&ctx, 0.5, vec![Event::PointerMoved(pos2(95.0, 30.0))]);
+        let (_, clicked) = frame(&ctx, 2.5, vec![button(pos2(95.0, 30.0), false)]);
+        assert!(
+            clicked,
+            "a long, wandering press let go over the control must act"
+        );
+    }
+
+    #[test]
+    fn letting_go_somewhere_else_cancels() {
+        let ctx = context();
+        let inside = pos2(40.0, 25.0);
+        let outside = pos2(300.0, 200.0);
+        frame(&ctx, 0.0, vec![Event::PointerMoved(inside)]);
+        frame(&ctx, 0.1, vec![button(inside, true)]);
+        frame(&ctx, 0.3, vec![Event::PointerMoved(outside)]);
+        let (_, clicked) = frame(&ctx, 0.5, vec![button(outside, false)]);
+        assert!(!clicked, "letting go off the control must not act");
+        // And a plain quick click still works.
+        frame(&ctx, 1.0, vec![Event::PointerMoved(inside)]);
+        frame(&ctx, 1.1, vec![button(inside, true)]);
+        let (_, clicked) = frame(&ctx, 1.2, vec![button(inside, false)]);
+        assert!(clicked);
     }
 }

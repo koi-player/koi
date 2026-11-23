@@ -241,16 +241,25 @@ pub(crate) mod liquid {
     pub(crate) const SPILL_REACH: f32 = 72.0;
     pub(crate) const SPILL: f32 = 0.6;
 
-    /// A held knob (slider thumb, toggle knob) grows by this factor. (A
-    /// toggle's knob also turns from solid to a clear lens while held; a
-    /// slider's is glass all the time.)
+    /// A held knob is solid at rest and lifts into a clear glass lens while
+    /// it is held, growing by this factor: a toggle's knob, a slider's thumb,
+    /// a segmented control's pill. The slider and pill figures are measured
+    /// from Apple's adoption-guide videos (thumb about 1.4x, pill about 1.25x).
     pub(crate) const KNOB_GROW: f32 = 1.25;
+    pub(crate) const SLIDER_GROW: f32 = 1.4;
+    pub(crate) const PILL_GROW: f32 = 1.22;
+    /// The bright edge of a held lens.
+    pub(crate) const LENS_RIM: f32 = 0.6;
+    /// A clear lens's even lift, so it reads over a dark backdrop.
+    pub(crate) const LENS_LIFT: f32 = 0.08;
     /// How much harder a slider's bauble bends what is behind it than a
     /// flat sheet of the same glass.
     pub(crate) const BAUBLE_LENS: f32 = 1.6;
-    /// The most a dragged knob stretches along its travel, and the speed
-    /// (points per second) at which it gets there.
-    pub(crate) const KNOB_STRETCH: f32 = 0.18;
+    /// The most a dragged knob stretches along its travel (it thins by half
+    /// as much across), and the speed (points per second) at which it gets
+    /// there. When the drag stops the stretch swings the other way first —
+    /// see the `wobble` preset.
+    pub(crate) const KNOB_STRETCH: f32 = 0.22;
     pub(crate) const KNOB_STRETCH_SPEED: f32 = 900.0;
 
     /// A disabled control's opacity.

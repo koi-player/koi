@@ -4,11 +4,11 @@
 //! held — Apple's description of how toggles and sliders use the material
 //! (only the knob, and only during interaction).
 
-use eframe::egui::{self, CursorIcon, Rect, Response, Role, Sense, Vec2, Widget, WidgetInfo};
+use eframe::egui::{self, CursorIcon, Rect, Response, Role, Vec2, Widget, WidgetInfo};
 
-use crate::ui::material::{self, Body, Glass, Liquid};
+use crate::ui::material::{self, Body};
 use crate::ui::motion::{self, Preset};
-use crate::ui::state::Interaction;
+use crate::ui::state::{self, Interaction};
 use crate::ui::tokens::{color, liquid};
 
 const TRACK: Vec2 = Vec2::new(50.0, 30.0);
@@ -35,7 +35,7 @@ impl<'a> Toggle<'a> {
 
 impl Widget for Toggle<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
-        let (rect, mut response) = ui.allocate_exact_size(TRACK, Sense::click());
+        let (rect, mut response) = state::pressable(ui, TRACK);
         let enabled = ui.is_enabled();
         if response.clicked() {
             *self.on = !*self.on;
@@ -56,39 +56,27 @@ impl Widget for Toggle<'_> {
             Preset::Snappy,
         );
 
-        if ui.is_rect_visible(rect.expand(12.0)) {
+        if ui.is_rect_visible(rect.expand(16.0)) {
             let elasticity = motion::elasticity(&ctx);
-            let opacity = ix.opacity();
             let track_fill = color::TRACK
                 .lerp_to_gamma(color::POSITIVE, travel.clamp(0.0, 1.0))
-                .gamma_multiply(opacity);
+                .gamma_multiply(ix.opacity());
             ui.painter()
                 .rect_filled(rect, rect.height() * 0.5, track_fill);
 
-            // Pressed: the knob widens and becomes a lens.
-            let lens = ix.press.max(ix.hold).clamp(0.0, 1.0) * elasticity;
-            let knob_width = KNOB * (1.0 + KNOB_WIDEN * ix.press.clamp(0.0, 1.0) * elasticity);
+            // Pressed: the knob widens, grows and becomes a lens.
+            let lifted = ix.press.clamp(0.0, 1.0);
+            let knob_width = KNOB * (1.0 + KNOB_WIDEN * lifted * elasticity);
             let left = rect.left() + INSET + knob_width * 0.5;
             let right = rect.right() - INSET - knob_width * 0.5;
             let centre = egui::pos2(left + (right - left) * travel, rect.center().y);
-            let grow = 1.0 + (liquid::KNOB_GROW - 1.0) * lens;
+            let grow = 1.0 + (liquid::KNOB_GROW - 1.0) * lifted * elasticity;
             let knob = Rect::from_center_size(centre, Vec2::new(knob_width, KNOB) * grow);
-
-            if lens > 0.01 {
-                let knob_ix = Interaction {
-                    press: 0.0,
-                    pointer: ix.pointer.map(|p| p - (centre - rect.center())),
-                    ..ix
-                };
-                let _ = Liquid::new(Glass::Clear).appear(lens).paint(
-                    ui,
-                    id.with("knob"),
-                    knob,
-                    &knob_ix,
-                );
-            }
-            let solid = color::TEXT.gamma_multiply((1.0 - 0.9 * lens) * opacity);
-            ui.painter().rect_filled(knob, knob.height() * 0.5, solid);
+            let knob_ix = Interaction {
+                pointer: ix.pointer.map(|p| p - (centre - rect.center())),
+                ..ix
+            };
+            let _ = material::knob(ui, id.with("knob"), knob, lifted, color::TEXT, &knob_ix);
 
             material::focus_ring(
                 ui.painter(),

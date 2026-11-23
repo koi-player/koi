@@ -74,8 +74,8 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "button",
         title: "Button",
-        note: "A label that does something at once. Glass over artwork; prominent for the one main action; tinted for a primary action that stays glass; plain for quiet actions.",
-        motion: "press (grows in place, springs back) · hover (the rim nearest the pointer lights and the lensing deepens; nothing moves) · hold (light spreads, reaches neighbours)",
+        note: "A label that does something at once. Glass over artwork; prominent for the one main action; tinted for a primary action that stays glass; plain for quiet actions. It stays pressed for as long as you hold it, and acts when you let go over it.",
+        motion: "press (grows in place, springs back) · hover (the rim nearest the pointer lights and the lensing deepens; nothing moves) · hold (light pools at the pointer, follows it, spreads, reaches neighbours; dragged off, the button leans after it)",
         live: button_live,
         variants: &[
             ("glass · large", |ui, _| {
@@ -166,8 +166,8 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "slider",
         title: "Slider",
-        note: "A value picked by dragging a glass bauble along a track filled with the accent colour. With steps, each stop is a dot under the track and the bauble snaps to them. Track, fill and dots follow Apple; a bauble that is glass at rest is our choice (Apple's is solid until held).",
-        motion: "none while dragging (1:1) · press (bauble grows; stretch settles) · hold (light spreads)",
+        note: "A value picked by dragging, built to match Apple's adoption-guide video: an accent-filled track, and a thumb that is solid at rest and swells into a clear glass lens the moment it is pressed. With steps, each stop is a dot under the track and the thumb snaps to them.",
+        motion: "none while dragging (1:1) · press (thumb swells into a lens) · wobble (stretches with the drag, swings past round when it stops)",
         live: slider_live,
         variants: &[
             ("continuous", |ui, demo| {
@@ -185,8 +185,8 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "segmented",
         title: "Segmented control",
-        note: "One of a few closely related options. A glass track with a bright pill; press and drag along it and the pill follows.",
-        motion: "snappy (pill slides) · press (pill grows) · hover (light on the track)",
+        note: "One of a few closely related options, built to match Apple's adoption-guide video: a plain track and a lighter pill. Press and the pill swells into a glass lens; hold and drag and it follows the pointer, the labels under it reading as selected; let go and it settles on the nearest segment.",
+        motion: "press (pill follows the pointer and swells) · snappy (settles on a segment) · hover (faint highlight)",
         live: segmented_live,
         variants: &[("three segments", |ui, demo| {
             let _ = ui.add(Segmented::new(

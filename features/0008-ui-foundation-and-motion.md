@@ -280,7 +280,7 @@ Sources were fetched on 2026-11-23, not recalled. Apple's wording is paraphrased
 
 ### 3.3 The presets
 
-Eight named presets. A component names a preset; it never writes numbers.
+Nine named presets (eight at first; `wobble` was added for dragged knobs). A component names a preset; it never writes numbers.
 
 | Preset | Kind | Parameters | Where the numbers come from | Use it for |
 | --- | --- | --- | --- | --- |
@@ -292,6 +292,7 @@ Eight named presets. A component names a preset; it never writes numbers.
 | `expand` | spring | duration 0.42, bounce 0.10 | **Ours — exactly today's card zoom** (`omega = 2π/0.42`, `zeta = 0.9` in `library.rs`), which you said is the right direction. Sits between Apple's smooth and snappy. **Provisional:** you will compare it against Apple's `.snappy` with the gallery's A/B switch and decide (§6, answer 3); if `.snappy` wins, this preset is removed and the zoom uses `snappy` | Card → detail, detail → fullscreen, and any future "this thing becomes that thing" |
 | `fade` | ease | 0.30 s, ease-in-out (0.42, 0, 0.58, 1) | Curve: **Apple** `UnitCurve.easeInOut`. Duration: **ours**, today's art cross-fade (SwiftUI's default would be 0.35 s) | Content cross-fades; what large movements become under Reduced |
 | `fade_quick` | ease | 0.15 s, same curve | **Ours** | Small reveals; what small movements become under Reduced |
+| `wobble` | spring | duration 0.32, bounce 0.5 | **Ours** — added 2026-11-23, matched by eye to Apple's slider video. Apple documents the behaviour (a slider thumb keeps its momentum and stretches), not the numbers | A dragged knob's squash and stretch: wide while moving, then taller than wide for a moment when it stops |
 
 For reference, the springs in physical terms (mass 1; Apple's conversion is stiffness = (2π ÷ duration)², damping = (1 − bounce) × 4π ÷ duration, damping ratio = 1 − bounce). Overshoot and settle time are **calculated by me from the standard formulas, not published by Apple and not yet run**:
 
@@ -591,6 +592,14 @@ You clicked around the gallery and gave six points. What was done about each:
 | Optimise UI drawing | Measured first (table below), then: uniform locations cached instead of 28 lookups per glass control per frame; only the mip levels a glass style needs are built; a control nobody is near costs one lookup and no animation work; text is drawn once instead of five times | Measured, below |
 | No 1-pixel border round text — plain colours | The halo is gone everywhere, including the old detail view | Seen in screenshots |
 
+**Second round, the same day.** You sent Apple's two adoption-guide videos (slider and segmented control) and one more point:
+
+| Your feedback | What changed | Checked how |
+| --- | --- | --- |
+| Clicking and holding should also interact — it just stops the glass highlight | Found the cause with a test that plays pointer events: egui stops calling a button "pressed" as soon as the pointer moves a few points, or after most of a second, and then no click follows either. Controls now stay pressed for as long as the button is held, wherever the pointer goes; they act when it is let go over them and cancel when it is let go elsewhere. While held, the light follows the pointer and spreads | Three tests that simulate press, move, hold and release. **Not yet tried with a real mouse** |
+| The slider video | Thumb solid at rest; pressed, it swells (×1.4) into a clear lens with a bright edge; stretches with the drag and swings past round when it stops | Seen in screenshots (rest and pressed); the drag itself not tried |
+| The segmented-control video | Plain track; the pill swells into a lens when pressed, follows the pointer continuously while held, labels under it read as selected, and it settles on the nearest segment on release | Seen in screenshots (rest and pressed); the drag itself not tried |
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -750,17 +759,17 @@ Safe to leave out: column and outline views, token fields, combo boxes, colour a
 
 | # | You do | The glass does | Amount | Basis | Reduced / Off | Built |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Press and hold | Lights up from the pointer; the pool of light spreads through the control while held | even lift +0.07; pool 0.15, radius 1.5× the short side growing to 2.5× | Apple behaviour; numbers from an Android reimplementation | stays, as a fade | ✅ |
+| 1 | Press and hold | **Stays pressed for as long as the button is held, wherever the pointer goes** *(fixed 2026-11-23 — it used to let go as soon as the pointer moved)*. Lights up from the pointer; the pool of light follows the pointer and spreads through the control while held | even lift +0.07; pool 0.15, radius 1.5× the short side growing to 2.5× | Apple behaviour; numbers from an Android reimplementation | stays, as a fade | ✅ |
 | 2 | Press / release | Grows slightly, then springs back | +3 points on the long side, `press` spring | Apple: "scales and bounces"; iOS measures about 17 points, far too much for a mouse | no growth | ✅ |
 | 3 | Hover | **Only the light changes — nothing moves.** The border nearest the pointer lights up, the lensing deepens, the reflection swings toward the pointer *(changed 2026-11-23: a first version also lifted the control and laid a pool of light on its face; you found that unstable)* | rim light 0.22; lensing +22% | Apple: glass changes how it bends and reflects light; numbers ours | unchanged | ✅ |
 | 4 | Come near without touching | The edge nearest the pointer lights *(changed 2026-11-23: it no longer leans toward the pointer)* | reach 56 points | Ours | unchanged | ✅ |
-| 5 | Press a knob | A toggle's solid knob becomes a clear lens and grows. A slider's bauble is glass all the time (your choice — Apple's is solid until held) and grows | ×1.25 | Apple behaviour; numbers from the Android reimplementation, halved | no growth | ✅ |
-| 6 | Drag a slider fast | The knob stretches along its travel and springs back | up to 18% at 900 points/s | Apple: "preserves momentum and stretches"; numbers ours | no stretch | ✅ |
+| 5 | Press a knob | A slider's thumb, a toggle's knob and a segmented control's pill are solid at rest and swell into a clear glass lens with a bright edge while held | thumb ×1.4, pill ×1.22 (measured from Apple's videos), toggle knob ×1.25 | Apple behaviour, and Apple's own videos for the sizes | no growth; a cross-fade to glass | ✅ |
+| 6 | Drag a slider fast | The lens stretches along its travel; when the drag stops it swings past round — taller than wide — before settling | up to 22% at 900 points/s, on the `wobble` spring | Apple's video; numbers ours | no stretch | ✅ |
 | 7 | Press and drag off a control | It leans and stretches after the pointer. Pressing *inside* a control grows it in place and never shifts it | lean up to 4 points, stretch up to 6% | Third-party | none | ✅ |
 | 8 | Press near other glass | The light reaches the neighbours | within 72 points, up to 60% of the pressed control's light, one frame late | Apple behaviour (219, 12:11); method ours | stays, as a fade | ✅ |
 | 9 | Appear / disappear | Lensing comes up; it does not fade | `bouncy` | Apple (219, 2:55) | plain cross-fade | ✅ |
 | 10 | Two glass shapes close together | They merge into one shape | — | Apple behaviour; needs a multi-shape shader | — | ❌ |
-| 11 | Drag the selection of a segmented control | A glass lens follows the pointer and refracts the labels | — | Apple behaviour | — | partly: the pill follows the pointer from segment to segment, as a fill |
+| 11 | Press and drag a segmented control | The pill becomes a glass lens that follows the pointer along the track; labels under it read as selected; on release it settles on the nearest segment | follows on the `press` spring, settles on `snappy` | Apple's video | follows without growing | ✅ — except that the lens does not bend the neighbouring labels at its edges as Apple's does |
 
 **Not verified:** every number above (Apple publishes none); whether Apple's interactive glass reacts to hover alone on the Mac; how far and how strongly its light spreads to neighbours; the third-party claims of having measured iOS. The iPadOS pointer "magnetism" (the pointer snapping to controls) is reported gone in iPadOS 26 by a third party only, and is not implemented.
 
@@ -773,7 +782,8 @@ Researched 2026-11-23. Sizes are measured from Apple's guideline illustrations �
 - **Steps:** tick marks appear when a slider has a step. In the Mac illustration they are round dots 2 points wide, centred 5 points below the track, both ends included; Apple's examples use five and nine. A slider can be limited to tick values, in which case the thumb settles on the nearest one.
 - **Neutral value:** the fill can start from a point other than the minimum (Apple's example: playback speed anchored at 1×). Not built.
 - **Guidance:** label the ends, show the value on hover, do not use a slider for audio volume on iPhone.
-- **What ours does differently, on purpose:** the bauble is glass at rest (your choice), it is 34 × 22 points, and it snaps to steps while being dragged rather than on release.
+- **From Apple's adoption-guide video** (you supplied it on 2026-11-23; read frame by frame): at rest the thumb is a solid light capsule about 5 track-heights wide and 3.4 tall. Pressed, it swells to about 1.4× and turns into a clear lens with a thin bright edge; the fill is visible through it up to its centre. Moving fast it is wider and flatter; when it stops it is for a moment taller than wide.
+- **What ours does:** the same — a solid thumb (32 × 21 points) that swells into a lens when pressed. *An earlier version made the thumb glass at rest; the video shows it solid, so that was changed back.* It differs in snapping to steps while being dragged rather than on release, and it has no shadow under the lens.
 - **Not verified:** what tick marks look like on iPhone; whether the Mac thumb turns to glass while dragged; any shadow or haptic values.
 
 ## Decision log
@@ -791,6 +801,9 @@ Researched 2026-11-23. Sizes are measured from Apple's guideline illustrations �
 - 2026-11-23 — Controls use true-circle corners (egui's own rounded rectangles), matching the glass shader's shape, so a ring or a fill lines up with the glass edge exactly. The continuous (superellipse) corners stay for artwork — cards and posters — where the shape is large enough for the difference to show.
 - 2026-11-23 — A slider's bauble is glass at rest: the owner's choice, beyond Apple, whose thumb is solid until held (Appendix E).
 - 2026-11-23 — Candidate fonts are loaded at run time from the app's cache folder by the dev gallery; none is added to the repository or the app until one is chosen.
+- 2026-11-23 — Owner's second round (§8.4): press-and-hold must keep interacting; Apple's adoption-guide videos are the reference for the slider and the segmented control. Controls now keep their own idea of "pressed" (`ui::state::pressable`) instead of egui's, which gives up on movement and on time.
+- 2026-11-23 — The slider thumb is solid at rest again, as in Apple's video; the "glass bauble at rest" of the round before is withdrawn. The segmented control's track is a plain fill and only its pill becomes glass, while held — Apple's rule for glass in the content layer.
+- 2026-11-23 — A ninth motion preset, `wobble`, for a dragged knob's squash and stretch.
 - 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
@@ -804,4 +817,4 @@ Researched 2026-11-23. Sizes are measured from Apple's guideline illustrations �
 4. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.
 5. **Step 2** onward (§5). Before step 5, move `widgets/glass.rs` to `ui/material/` and finish its hardening (§8.2).
 
-Rules the owner has set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.
+Rules the owner has set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline; a control stays pressed, and keeps answering, for as long as the button is held; Apple's adoption-guide videos are the reference for how the slider and the segmented control look and move. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.

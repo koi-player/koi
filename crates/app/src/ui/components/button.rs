@@ -1,11 +1,11 @@
 //! Button: a label, optionally with an icon, that does something at once.
 
-use eframe::egui::{self, Align2, CursorIcon, Response, Role, Sense, Vec2, Widget, WidgetInfo};
+use eframe::egui::{self, Align2, CursorIcon, Response, Role, Vec2, Widget, WidgetInfo};
 
 use crate::ui::label;
 use crate::ui::material::{self, Body, CAPSULE, Glass, Liquid};
 use crate::ui::motion;
-use crate::ui::state::Interaction;
+use crate::ui::state::{self, Interaction};
 use crate::ui::tokens::{Size, color, text};
 use crate::widgets::icon;
 
@@ -95,7 +95,7 @@ impl Widget for Button<'_> {
             .max(self.min_width)
             .max(height);
 
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+        let (rect, response) = state::pressable(ui, Vec2::new(width, height));
         let enabled = ui.is_enabled();
         response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, self.label));
         let id = response.id;

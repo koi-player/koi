@@ -1,40 +1,41 @@
-//! Slider: pick a value by dragging a glass bauble along a track.
+//! Slider: pick a value by dragging a thumb along a track.
 //!
-//! The look follows Apple's 26 design where Apple documents one: a thin
-//! capsule track, filled with the accent colour from the minimum up to the
-//! thumb; a capsule-shaped thumb; optional steps shown as small dots just
-//! below the track, which the thumb snaps to. Apple's thumb is solid white
-//! at rest and turns to glass only while it is held; **ours is a glass
-//! bauble all the time — the owner's choice** (2026-11-23).
+//! Built to match Apple's adoption-guide video of the 26 slider
+//! (features/0008 Appendix E): a thin capsule track filled with the accent
+//! colour up to the thumb's centre; a capsule thumb that is solid at rest
+//! and, the moment it is pressed, swells into a clear glass lens with a
+//! bright edge — the track showing through it, bent. While dragged the lens
+//! stretches along its travel with the speed of the drag, and when the drag
+//! stops it swings past round (taller than wide) before settling. Let go and
+//! it shrinks back to the solid thumb.
 //!
-//! The bauble follows the pointer exactly while dragged: no animation is put
-//! between a hand and what it is moving. What is liquid is the bauble
-//! itself — it bends the track beneath it like a drop of glass, grows while
-//! held, stretches along its travel with the speed of the drag, and springs
-//! back when let go.
+//! The thumb follows the pointer exactly while dragged: no animation is put
+//! between a hand and what it is moving.
 //!
-//! Sizes are measured from Apple's guideline illustrations (track 6 points,
-//! tick dots 2 points wide, 5 points below the track) or ours (the bauble).
+//! Optional steps are shown as small dots just below the track, which the
+//! thumb snaps to — sizes measured from Apple's guideline illustration
+//! (track 6 points, dots 2 points wide, 5 points below the track).
 
 use std::ops::RangeInclusive;
 
 use eframe::egui::{self, CursorIcon, Key, Rect, Response, Sense, Vec2, Widget, WidgetInfo};
 
-use crate::ui::material::{self, Glass, Liquid};
+use crate::ui::material;
 use crate::ui::motion::{self, Preset};
 use crate::ui::state::Interaction;
 use crate::ui::tokens::{color, liquid};
 
-const HEIGHT: f32 = 36.0;
+/// Tall enough for the thumb at its largest.
+const HEIGHT: f32 = 40.0;
 const RAIL: f32 = 6.0;
-const BAUBLE: Vec2 = Vec2::new(34.0, 22.0);
+/// The thumb at rest. In Apple's video it is about 5 track-heights wide and
+/// 3.4 tall.
+const THUMB: Vec2 = Vec2::new(32.0, 21.0);
 /// Tick dots: radius, and how far below the track's bottom edge they sit.
 const TICK_RADIUS: f32 = 1.25;
 const TICK_DROP: f32 = 5.0;
 /// How much of the range one arrow-key press moves a slider without steps.
 const KEY_STEP: f32 = 0.05;
-/// A clear bauble's even lift at rest, so it reads over a dark backdrop.
-const BAUBLE_LIFT: f32 = 0.05;
 
 /// A slider. `ui.add(Slider::new(&mut volume, 0.0..=1.0, "Volume"))`.
 ///
@@ -65,7 +66,7 @@ impl<'a> Slider<'a> {
     }
 
     /// Makes the slider stepped: `ticks` evenly spaced values, both ends
-    /// included, each shown as a dot. The bauble snaps to them. Five to nine
+    /// included, each shown as a dot. The thumb snaps to them. Five to nine
     /// reads well; fewer than two means no steps.
     pub(crate) fn ticks(mut self, ticks: u16) -> Self {
         self.ticks = ticks;
@@ -92,19 +93,27 @@ fn snap(t: f32, ticks: u16) -> f32 {
     (t.clamp(0.0, 1.0) * intervals).round() / intervals
 }
 
+/// The thumb's size for a lens `lifted` this far (`0..=1`) and a stretch of
+/// `wobble` (positive: wider and thinner; negative: narrower and taller).
+fn thumb_size(lifted: f32, wobble: f32, elasticity: f32) -> Vec2 {
+    let grow = 1.0 + (liquid::SLIDER_GROW - 1.0) * lifted * elasticity;
+    let stretch = wobble * liquid::KNOB_STRETCH * elasticity;
+    Vec2::new(THUMB.x * (1.0 + stretch), THUMB.y * (1.0 - 0.5 * stretch)) * grow
+}
+
 impl Widget for Slider<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
-        let width = self.width.min(ui.available_width()).max(BAUBLE.x * 2.5);
+        let width = self.width.min(ui.available_width()).max(THUMB.x * 2.5);
         let (rect, mut response) =
             ui.allocate_exact_size(Vec2::new(width, HEIGHT), Sense::click_and_drag());
         let enabled = ui.is_enabled();
         let id = response.id;
         let ctx = ui.ctx().clone();
 
-        // The bauble's centre travels between these, so it never leaves the
-        // control's width.
-        let left = rect.left() + BAUBLE.x * 0.5;
-        let right = rect.right() - BAUBLE.x * 0.5;
+        // The thumb's centre travels between these, so at rest it never
+        // leaves the control's width.
+        let left = rect.left() + THUMB.x * 0.5;
+        let right = rect.right() - THUMB.x * 0.5;
         let span = self.range.end() - self.range.start();
         let mut t = snap(fraction(*self.value, &self.range), self.ticks);
 
@@ -134,22 +143,23 @@ impl Widget for Slider<'_> {
         response.widget_info(|| WidgetInfo::slider(enabled, f64::from(value), label));
         let ix = Interaction::track(ui, id, rect, &response);
 
-        // Stretch with the speed of the drag; spring back when it stops.
-        let elasticity = motion::elasticity(&ctx);
+        // The stretch follows the speed of the drag on a loose spring, so
+        // when the drag stops it swings through zero: wide, then tall, then
+        // round.
         let speed = if dragging {
             ui.input(|i| i.pointer.velocity().x).abs()
         } else {
             0.0
         };
-        let stretch = motion::animate(
+        let wobble = motion::animate(
             &ctx,
-            id.with("stretch"),
+            id.with("wobble"),
             (speed / liquid::KNOB_STRETCH_SPEED).min(1.0),
-            Preset::Press,
-        ) * liquid::KNOB_STRETCH
-            * elasticity;
+            Preset::Wobble,
+        )
+        .clamp(-1.0, 1.0);
 
-        if ui.is_rect_visible(rect.expand(12.0)) {
+        if ui.is_rect_visible(rect.expand(16.0)) {
             let opacity = ix.opacity();
             let centre = egui::pos2(left + (right - left) * t, rect.center().y);
             let rail = Rect::from_center_size(rect.center(), Vec2::new(rect.width(), RAIL));
@@ -166,25 +176,14 @@ impl Widget for Slider<'_> {
                 );
             }
 
-            // The bauble: clear glass over the track, so the track and its
-            // fill show through it bent, like through a drop.
-            let held = ix.press.max(ix.hold).clamp(0.0, 1.0) * elasticity;
-            let grow = 1.0 + (liquid::KNOB_GROW - 1.0) * held;
-            let bauble = Rect::from_center_size(
-                centre,
-                Vec2::new(BAUBLE.x * (1.0 + stretch), BAUBLE.y * (1.0 - 0.5 * stretch)) * grow,
-            );
-            // The bauble grows through its own rectangle, so it is told
-            // about the pointer but not about the press a second time.
-            let bauble_ix = Interaction {
-                press: 0.0,
+            let lifted = ix.press.clamp(0.0, 1.0);
+            let size = thumb_size(lifted, wobble, motion::elasticity(&ctx));
+            let thumb = Rect::from_center_size(centre, size);
+            let thumb_ix = Interaction {
                 pointer: ix.pointer.map(|p| p - (centre - rect.center())),
                 ..ix
             };
-            let body = Liquid::new(Glass::Clear)
-                .lens(liquid::BAUBLE_LENS)
-                .brighten(BAUBLE_LIFT + liquid::PRESS_FLOOD * ix.press.clamp(0.0, 1.0))
-                .paint(ui, id.with("bauble"), bauble, &bauble_ix);
+            let body = material::knob(ui, id.with("thumb"), thumb, lifted, color::TEXT, &thumb_ix);
             material::focus_ring(ui.painter(), body, ix.focus);
         }
 
@@ -221,5 +220,22 @@ mod tests {
         assert!((snap(0.37, 0) - 0.37).abs() < f32::EPSILON);
         assert!((snap(0.37, 1) - 0.37).abs() < f32::EPSILON);
         assert!(snap(-1.0, 0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn the_thumb_swells_when_held_and_squashes_and_stretches_with_the_drag() {
+        let rest = thumb_size(0.0, 0.0, 1.0);
+        assert!((rest - THUMB).length() < 1e-4);
+        // Held: bigger by the token factor, same proportions.
+        let held = thumb_size(1.0, 0.0, 1.0);
+        assert!((held.x / rest.x - liquid::SLIDER_GROW).abs() < 1e-4);
+        assert!((held.y / rest.y - liquid::SLIDER_GROW).abs() < 1e-4);
+        // Moving fast: wider and thinner. Swinging back: narrower and taller.
+        let fast = thumb_size(1.0, 1.0, 1.0);
+        assert!(fast.x > held.x && fast.y < held.y);
+        let rebound = thumb_size(1.0, -0.5, 1.0);
+        assert!(rebound.x < held.x && rebound.y > held.y);
+        // No elasticity (reduced motion, or off): the thumb keeps its size.
+        assert!((thumb_size(1.0, 1.0, 0.0) - THUMB).length() < 1e-4);
     }
 }
