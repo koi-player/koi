@@ -16,6 +16,11 @@ use std::thread::ThreadId;
 
 static UI_THREAD: OnceLock<ThreadId> = OnceLock::new();
 
+/// The functions caught blocking on the UI thread so far (each named once),
+/// and how many times in all — see [`violations`].
+#[cfg(debug_assertions)]
+static BROKEN: std::sync::Mutex<(u32, Vec<&'static str>)> = std::sync::Mutex::new((0, Vec::new()));
+
 /// Declare the calling thread to be the UI thread. Called at the start of
 /// every frame (only the first call does anything), so the rule applies
 /// from the first frame on; one-time setup before that — reading the config
@@ -37,18 +42,18 @@ pub(crate) fn is_ui_thread() -> bool {
 /// mistake doesn't flood the log. Debug builds only; free in release.
 ///
 /// It reports rather than panics: a frozen frame is a bug, not a reason to
-/// take the app down mid-session. `tools/dev/perf-run.ps1` counts these
-/// lines and says so if there are any.
+/// take the app down mid-session. Every scenario (`dev_scenario`) checks the
+/// count and fails if there are more than it allows — none, by default.
 #[track_caller]
 pub(crate) fn must_not_block(what: &'static str) {
     #[cfg(debug_assertions)]
     if is_ui_thread() {
-        static REPORTED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
-        let mut reported = REPORTED
+        let mut broken = BROKEN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !reported.contains(&what) {
-            reported.push(what);
+        broken.0 += 1;
+        if !broken.1.contains(&what) {
+            broken.1.push(what);
             tracing::error!(
                 what,
                 caller = %std::panic::Location::caller(),
@@ -60,23 +65,48 @@ pub(crate) fn must_not_block(what: &'static str) {
     let _ = what;
 }
 
+/// How many times blocking work has run on the UI thread since launch, and
+/// in which functions.
+#[cfg(debug_assertions)]
+pub(crate) fn violations() -> (u32, Vec<&'static str>) {
+    BROKEN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// One test, not two: the UI thread can be claimed once per process,
+    /// and tests share one.
     #[test]
-    fn only_the_claiming_thread_counts_as_the_ui_thread() {
-        // Tests share one process, so claim from a thread of our own rather
-        // than whichever test thread happens to run this.
+    fn only_the_claiming_thread_is_the_ui_thread_and_only_there_is_blocking_counted() {
+        #[cfg(debug_assertions)]
+        fn blocking_counted() -> u32 {
+            let before = violations().0;
+            must_not_block("ui_thread test: pretending to block");
+            violations().0 - before
+        }
+        #[cfg(not(debug_assertions))]
+        fn blocking_counted() -> u32 {
+            u32::from(is_ui_thread()) // nothing is counted in a release build
+        }
+
+        // Claim from a thread of our own rather than whichever test thread
+        // happens to run this.
         let on_ui = std::thread::spawn(|| {
             claim();
-            is_ui_thread()
+            (is_ui_thread(), blocking_counted())
         })
         .join()
         .unwrap();
-        let on_other = std::thread::spawn(is_ui_thread).join().unwrap();
+        let on_other = std::thread::spawn(|| (is_ui_thread(), blocking_counted()))
+            .join()
+            .unwrap();
 
-        assert!(on_ui);
-        assert!(!on_other);
+        assert_eq!(on_ui, (true, 1));
+        assert_eq!(on_other, (false, 0));
     }
 }

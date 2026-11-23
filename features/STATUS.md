@@ -2,7 +2,7 @@
 
 At-a-glance state of all features. Update this whenever a feature's status changes. Newest/active work near the top of each section.
 
-_Last updated: 2026-11-23_
+_Last updated: 2026-11-23 (features/0007)_
 
 ## 🔧 In progress
 
@@ -25,7 +25,9 @@ _Last updated: 2026-11-23_
 
 ## ✅ Done
 
-- _(none yet)_
+| # | Feature | Milestone | File | State |
+| --- | --- | --- | --- | --- |
+| 0007 | Agent test harness — headless UI tests + in-app scenario runner | tooling | [0007-agent-test-harness.md](0007-agent-test-harness.md) | **Done (2026-11-23).** Agents build, test, view and click the app with `cargo` alone: headless tests under `cargo test` (`egui_kittest` + the app's own glow painter offscreen, screenshots in `crates/app/tests/snapshots/`), and `cargo run -p jellyrs -- --scenario <name>` for the real app (real injected clicks, never focused; results in `target/scenario-runs/<name>/`; exit code 0/1/2/3). The standard performance scenario is `--scenario perf-standard` on `--profile perf`. `tools/dev/*.ps1` and the `dev_automation` command file are deleted. Verified live on the `perf` build against the real server: every step passes, 0 UI-thread rule violations, 0 error lines. See the file's "What the first live runs showed" for what it found about frame timings on this machine. |
 
 ## 🅿️ Parked / Blocked
 

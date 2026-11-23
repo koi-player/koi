@@ -1,0 +1,154 @@
+# The standard performance scenario: one walk through everything the app
+# does that has ever been slow — an idle grid, resizing, opening a card
+# (with its trailer preview), the zoom into fullscreen playback, steady
+# playback, resizing while playing and while paused, and closing and
+# reopening the player — each as its own profiler segment.
+#
+#   cargo run -p jellyrs --profile perf -- --scenario perf-standard
+#
+# Results: target/scenario-runs/perf-standard/ — read summary.txt first.
+#
+# Run it on the `perf` profile: a number from the everyday build is not a
+# performance measurement (docs/14 §14.7, docs/13 L-0011), and the summary
+# says which build produced it.
+#
+# Needs the saved login (the app restores its session against the real
+# server) and the title below in "Recently Added" — one known to play.
+# To measure another title, copy this file and change it.
+
+description = "Standard performance walk: grid, resize, card + trailer, fullscreen playback, resize while playing/paused, close and reopen"
+data = "session"
+timeout_s = 240
+
+# The second monitor, left of the primary one on the dev machine; the
+# window is never activated wherever it is. 1900x1100 — the largest size
+# the resize sweeps reach — has to fit on that monitor from this position.
+window.position = [-2400, 100]
+window.size = [1600, 1000]
+
+# Must be zero, always (ADR-0006): nothing may block the UI thread.
+expect.ui_thread_violations = 0
+expect.errors = 0
+
+# Late frames allowed per segment — counting only those of the app's own
+# doing (more than 4 ms of its measured work in the frame; see docs/14
+# §14.7 "Frame pacing"). These are NOT targets: each is what the app does
+# today plus headroom, so a regression fails the run while the known
+# hitches (docs/14 §14.7 "Known hitches") do not. When one of those is
+# fixed, lower its number in the same change.
+#
+# Measured on 2026-11-23, `perf` build, three consecutive runs (in brackets):
+#   - a newly loaded stream's first frame is one late frame of mpv's render
+#     (zoom-to-fullscreen [1 1 1]; close-and-reopen, three more loads of
+#     the film [6 5 4]; settle, the frame after the player closes [1 1 1]);
+#   - open-card [0 2 0] — measured WITHOUT a trailer playing: yt-dlp could
+#     not resolve one that evening. Its limit has room for a trailer's
+#     first frame, but that case has not been measured with this scenario;
+#   - a size mpv has not rendered at before costs one (resize-playback, the
+#     window resized on every frame for 8 s [9 10 2]);
+#   - everything else [0 0 0].
+expect.late_frames = 0
+expect.late_frames_in.resize-grid = 2
+expect.late_frames_in.open-card = 5
+expect.late_frames_in.zoom-to-fullscreen = 4
+expect.late_frames_in.steady-playback = 1
+expect.late_frames_in.resize-playback = 25
+expect.late_frames_in.steady-after-resize = 1
+expect.late_frames_in.resize-paused = 4
+expect.late_frames_in.close-and-reopen = 15
+expect.late_frames_in.settle = 3
+
+steps = [
+  # Everything up to the first segment is startup: session restore, the
+  # home request, the grid's posters arriving. Not measured against a limit.
+  { do = "wait_for", condition = "home_loaded", timeout_s = 30 },
+  { do = "wait_for", condition = "images_loaded", timeout_s = 30 },
+  { do = "wait", seconds = 1 },
+
+  { do = "segment", label = "idle-grid" },
+  { do = "wait", seconds = 3 },
+
+  { do = "segment", label = "resize-grid" },
+  { do = "resize_sweep", seconds = 5, from = [900, 600], to = [1900, 1100] },
+  { do = "resize", size = [1600, 1000] },
+  { do = "wait", seconds = 1 },
+
+  # Opening the card fetches its backdrop, larger poster and logo, and
+  # starts resolving its trailer (through yt-dlp), which then plays, muted,
+  # inside the card — when it resolves. Check the summary's LOG section for
+  # "trailer:" warnings before reading this segment as "with a trailer".
+  { do = "segment", label = "open-card" },
+  { do = "open_card", title = "Alien: Covenant" },
+  { do = "wait_for", condition = "card_open" },
+  { do = "wait", seconds = 6 },
+  # Evidence of what this segment measured: is the trailer playing in the
+  # card's top half, or is it still the backdrop?
+  { do = "screenshot", name = "card-open" },
+
+  { do = "segment", label = "zoom-to-fullscreen" },
+  { do = "press_play" },
+  { do = "wait_for", condition = "player_open" },
+  { do = "wait_for", condition = "picture_on_screen", timeout_s = 30 },
+  { do = "wait", seconds = 2 },
+
+  { do = "segment", label = "steady-playback" },
+  { do = "wait", seconds = 10 },
+  { do = "screenshot", name = "playing" },
+
+  { do = "segment", label = "resize-playback" },
+  { do = "resize_sweep", seconds = 8, from = [900, 600], to = [1900, 1100] },
+  { do = "resize", size = [1600, 1000] },
+
+  { do = "segment", label = "steady-after-resize" },
+  { do = "wait", seconds = 3 },
+
+  { do = "segment", label = "resize-paused" },
+  { do = "toggle_pause" },
+  { do = "wait", seconds = 0.5 },
+  { do = "resize_sweep", seconds = 4, from = [900, 600], to = [1900, 1100] },
+  { do = "resize", size = [1600, 1000] },
+  { do = "toggle_pause" },
+  { do = "wait", seconds = 1 },
+
+  # Three times round: back to the grid, the card again, play again. This is
+  # where the app used to freeze for 0.2s a time (docs/13 L-0010).
+  { do = "segment", label = "close-and-reopen" },
+  { do = "close_player" },
+  { do = "wait_for", condition = "card_closed" },
+  { do = "wait", seconds = 1 },
+  { do = "open_card", title = "Alien: Covenant" },
+  { do = "wait_for", condition = "card_open" },
+  { do = "wait", seconds = 2 },
+  { do = "press_play" },
+  { do = "wait_for", condition = "player_open" },
+  { do = "wait_for", condition = "picture_on_screen", timeout_s = 30 },
+  { do = "wait", seconds = 2 },
+
+  { do = "close_player" },
+  { do = "wait_for", condition = "card_closed" },
+  { do = "wait", seconds = 1 },
+  { do = "open_card", title = "Alien: Covenant" },
+  { do = "wait_for", condition = "card_open" },
+  { do = "wait", seconds = 2 },
+  { do = "press_play" },
+  { do = "wait_for", condition = "player_open" },
+  { do = "wait_for", condition = "picture_on_screen", timeout_s = 30 },
+  { do = "wait", seconds = 2 },
+
+  { do = "close_player" },
+  { do = "wait_for", condition = "card_closed" },
+  { do = "wait", seconds = 1 },
+  { do = "open_card", title = "Alien: Covenant" },
+  { do = "wait_for", condition = "card_open" },
+  { do = "wait", seconds = 2 },
+  { do = "press_play" },
+  { do = "wait_for", condition = "player_open" },
+  { do = "wait_for", condition = "picture_on_screen", timeout_s = 30 },
+  { do = "wait", seconds = 2 },
+
+  { do = "close_player" },
+  { do = "wait_for", condition = "player_closed" },
+  { do = "segment", label = "settle" },
+  { do = "wait", seconds = 2 },
+  { do = "screenshot", name = "grid-after" },
+]

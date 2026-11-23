@@ -37,9 +37,29 @@ const GUIDE: &[(&str, &str)] = &[
         "slices",
         "Named UI-thread time recorded with dev_perf::scope/add during the frame, e.g. mpv_render (mpv's render call), \
          ui_screen (the current screen's layout and logic), mpv_init (creating the player, once, at startup), mpv_update (mpv's per-frame housekeeping call), \
-         egui_pre_paint (egui's own work between App::ui returning and painting: tessellation plus uploading new textures and font glyphs), screenshot and perf_dump (this tooling itself — exclude those frames \
-         when judging the app). Slices can nest, so do not add them up. \
+         egui_pre_paint (egui's own work between App::ui returning and painting: tessellation plus uploading new textures and font glyphs), \
+         and the dev tooling's own: screenshot (a GL readback), perf_dump (building this report) and scenario (the scenario runner's per-frame step). \
+         Slices can nest, so do not add them up. \
          Whatever no slice covers is egui painting, the swap, or the OS.",
+    ),
+    (
+        "unpaced_hz",
+        "Present only when something is wrong with the run: a stretch of frames came at this rate, faster than any display refreshes, \
+         so vsync was not pacing the app (the compositor decides; seen to come and go on the dev machine with nothing of ours changed). \
+         refresh_hz_estimate, late and on_time_percent are then meaningless: rerun rather than read them.",
+    ),
+    (
+        "work_ms",
+        "All the UI-thread work the profiler measured in the frame: App::ui plus every slice recorded after it (egui's pre-paint step and the \n         paint callbacks, mpv's render among them). gap_ms minus work_ms is egui's own painting, the buffer swap with its wait for vsync, \n         and time the thread was not running at all.",
+    ),
+    (
+        "late_own_frames",
+        "Late frames whose work_ms was over the 4 ms budget (ADR-0006) and that carried no tooling slice: the app's own doing, \n         and what a scenario's late-frame limits count. The other late frames (late_frames - late_own_frames - late_tool_frames) spent \n         their time outside the app's measured code: the compositor, a GPU busy with something else, the OS. Many of those means \n         the machine was busy during the run, not that the app is slow.",
+    ),
+    (
+        "late_tool_frames",
+        "Late frames that carried a screenshot or perf_dump slice: the hitch was (at least partly) the tooling's own work, \
+         so a scenario does not count them against a late-frame limit. They are included in late_frames.",
     ),
     (
         "texture_kb / texture_mb",
@@ -62,6 +82,9 @@ struct Report<'a> {
     guide: BTreeMap<&'static str, &'static str>,
     refresh_hz_estimate: f32,
     refresh_known: bool,
+    /// Set when frames came faster than any display refreshes: see the guide.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unpaced_hz: Option<f32>,
     late_threshold_ms: f32,
     history_capacity_frames: usize,
     /// True when older frames had already been dropped to make room.
@@ -88,6 +111,8 @@ struct Stats {
     active_frames: usize,
     active_fps: f32,
     late_frames: usize,
+    late_own_frames: usize,
+    late_tool_frames: usize,
     /// Texture data handed to egui for upload, in megabytes.
     texture_mb: f32,
     /// Share of active frames that arrived on time, in percent.
@@ -123,6 +148,7 @@ struct FrameOut<'a> {
     unix_ms: u64,
     gap_ms: f32,
     ui_ms: f32,
+    work_ms: f32,
     active: bool,
     late: bool,
     texture_kb: u64,
@@ -163,6 +189,11 @@ fn stats<'a>(frames: impl Iterator<Item = &'a Frame> + Clone) -> Stats {
     let active: Vec<&Frame> = frames.clone().filter(|f| f.active).collect();
     let active_time: Duration = active.iter().map(|f| f.gap).sum();
     let late = active.iter().filter(|f| f.late).count();
+    let late_tool = active.iter().filter(|f| f.late && is_tool(f)).count();
+    let late_own = active
+        .iter()
+        .filter(|f| f.late && !is_tool(f) && f.over_budget())
+        .count();
 
     let mut by_name: Vec<Slice> = Vec::new();
     for slice in frames.clone().flat_map(|f| f.slices.iter()) {
@@ -187,6 +218,8 @@ fn stats<'a>(frames: impl Iterator<Item = &'a Frame> + Clone) -> Stats {
             active.len() as f32 / active_time.as_secs_f32()
         },
         late_frames: late,
+        late_own_frames: late_own,
+        late_tool_frames: late_tool,
         texture_mb: frames.clone().map(|f| f.texture_bytes).sum::<u64>() as f32 / (1024.0 * 1024.0),
         on_time_percent: if active.is_empty() {
             100.0
@@ -216,6 +249,7 @@ fn frame_out<'a>(frame: &Frame, segment: Option<&'a str>) -> FrameOut<'a> {
         unix_ms: frame.unix_ms,
         gap_ms: ms(frame.gap),
         ui_ms: ms(frame.ui),
+        work_ms: ms(frame.work),
         active: frame.active,
         late: frame.late,
         texture_kb: frame.texture_bytes / 1024,
@@ -250,44 +284,170 @@ pub(super) fn describe_slices(slices: &[Slice]) -> String {
     out
 }
 
-pub(super) fn write(perf: &Perf, path: &str, full: bool) -> std::io::Result<()> {
-    let history = &perf.history;
-    let first_seq = history.front().map_or(perf.next_seq, |f| f.seq);
-    let segment_of = |seq: u64| -> Option<&str> {
-        perf.marks
-            .iter()
-            .rev()
-            .find(|m| m.seq <= seq)
-            .map(|m| m.label.as_str())
-    };
+/// The slices that are the dev tooling's own heavy work rather than the
+/// app's. (`scenario`, the runner's per-frame step, is not among them: it is
+/// microseconds, and a frame is not excused for carrying it.)
+const TOOL_SLICES: [&str; 2] = ["screenshot", "perf_dump"];
 
+/// Whether `frame` carried tooling work — see `late_tool_frames` in [`GUIDE`].
+fn is_tool(frame: &Frame) -> bool {
+    frame.slices.iter().any(|s| TOOL_SLICES.contains(&s.name))
+}
+
+/// What the frames before the first mark are reported as, when there are
+/// marks at all — startup, typically.
+pub(crate) const BEFORE_FIRST_MARK: &str = "(before first mark)";
+
+/// Every segment as `(label, first frame, one past its last frame)`: the
+/// frames before the first mark (when there are marks, and such frames),
+/// then one per mark.
+fn segment_ranges(perf: &Perf) -> Vec<(&str, u64, u64)> {
     let first_mark = perf.marks.first().map_or(u64::MAX, |m| m.seq);
-    let before_marks = history.iter().filter(|f| f.seq < first_mark);
-    let unmarked =
-        (!perf.marks.is_empty() && before_marks.clone().next().is_some()).then(|| Segment {
-            label: "(before first mark)",
-            stats: stats(before_marks),
-        });
-    let segments = unmarked
+    let unmarked = (!perf.marks.is_empty() && perf.history.iter().any(|f| f.seq < first_mark))
+        .then_some((BEFORE_FIRST_MARK, 0, first_mark));
+    unmarked
         .into_iter()
         .chain(perf.marks.iter().enumerate().map(|(i, mark)| {
             let end = perf.marks.get(i + 1).map_or(u64::MAX, |next| next.seq);
-            Segment {
-                label: &mark.label,
-                stats: stats(history.iter().filter(|f| f.seq >= mark.seq && f.seq < end)),
-            }
+            (mark.label.as_str(), mark.seq, end)
         }))
-        .collect();
+        .collect()
+}
 
-    let mut worst: Vec<&Frame> = history.iter().filter(|f| f.active).collect();
+fn segment_of(perf: &Perf, seq: u64) -> Option<&str> {
+    perf.marks
+        .iter()
+        .rev()
+        .find(|m| m.seq <= seq)
+        .map(|m| m.label.as_str())
+}
+
+fn worst_frames(perf: &Perf, count: usize) -> Vec<&Frame> {
+    let mut worst: Vec<&Frame> = perf.history.iter().filter(|f| f.active).collect();
     worst.sort_by_key(|frame| std::cmp::Reverse(frame.gap));
-    worst.truncate(WORST_FRAMES);
+    worst.truncate(count);
+    worst
+}
+
+/// The report's headline figures as plain data — what the scenario runner
+/// prints in its text summary and checks its late-frame limits against.
+#[derive(Debug)]
+pub(crate) struct Summary {
+    pub(crate) refresh_hz: f32,
+    pub(crate) refresh_known: bool,
+    /// `Some(rate)` when frames were not being paced by a display (see
+    /// `dev_perf::UNPACED_ABOVE_HZ`): no frame-timing figure here means
+    /// anything then.
+    pub(crate) unpaced_hz: Option<f32>,
+    pub(crate) late_threshold_ms: f32,
+    pub(crate) segments: Vec<SegmentSummary>,
+    /// The slowest active frames, slowest first.
+    pub(crate) worst_frames: Vec<WorstFrame>,
+}
+
+#[derive(Debug)]
+pub(crate) struct SegmentSummary {
+    pub(crate) label: String,
+    pub(crate) seconds: f32,
+    pub(crate) active_fps: f32,
+    pub(crate) late_frames: usize,
+    /// How many of `late_frames` were the app's own doing: over the work
+    /// budget, and not carrying tooling work. Limits apply to these.
+    pub(crate) late_own_frames: usize,
+    /// How many of `late_frames` carried the tooling's own work.
+    pub(crate) late_tool_frames: usize,
+    pub(crate) on_time_percent: f32,
+    pub(crate) gap_p95_ms: f32,
+    pub(crate) gap_max_ms: f32,
+    pub(crate) texture_mb: f32,
+    /// The slice with the longest single call, tooling aside.
+    pub(crate) worst_slice: Option<(&'static str, f32)>,
+}
+
+#[derive(Debug)]
+pub(crate) struct WorstFrame {
+    pub(crate) segment: Option<String>,
+    pub(crate) gap_ms: f32,
+    pub(crate) work_ms: f32,
+    pub(crate) texture_kb: u64,
+    /// `"mpv_render=29.8ms ui_screen=1.2ms"`, or `"-"`.
+    pub(crate) slices: String,
+}
+
+/// How many of the worst frames the text summary lists.
+const SUMMARY_WORST_FRAMES: usize = 10;
+
+pub(super) fn summary(perf: &Perf) -> Summary {
+    let interval_ms = perf.refresh.interval_ms();
+    let segments = segment_ranges(perf)
+        .into_iter()
+        .map(|(label, start, end)| {
+            let s = stats(
+                perf.history
+                    .iter()
+                    .filter(|f| f.seq >= start && f.seq < end),
+            );
+            SegmentSummary {
+                label: label.to_owned(),
+                seconds: s.seconds,
+                active_fps: s.active_fps,
+                late_frames: s.late_frames,
+                late_own_frames: s.late_own_frames,
+                late_tool_frames: s.late_tool_frames,
+                on_time_percent: s.on_time_percent,
+                gap_p95_ms: s.active_gap_ms.p95,
+                gap_max_ms: s.active_gap_ms.max,
+                texture_mb: s.texture_mb,
+                worst_slice: s
+                    .slices
+                    .iter()
+                    .filter(|slice| !TOOL_SLICES.contains(&slice.name))
+                    .max_by(|a, b| a.max_ms.total_cmp(&b.max_ms))
+                    .map(|slice| (slice.name, slice.max_ms)),
+            }
+        })
+        .collect();
+    Summary {
+        refresh_hz: 1000.0 / interval_ms,
+        refresh_known: perf.refresh.known(),
+        unpaced_hz: perf.refresh.unpaced_hz(),
+        late_threshold_ms: interval_ms * LATE_FACTOR,
+        segments,
+        worst_frames: worst_frames(perf, SUMMARY_WORST_FRAMES)
+            .into_iter()
+            .map(|frame| WorstFrame {
+                segment: segment_of(perf, frame.seq).map(str::to_owned),
+                gap_ms: ms(frame.gap),
+                work_ms: ms(frame.work),
+                texture_kb: frame.texture_bytes / 1024,
+                slices: describe_slices(&frame.slices),
+            })
+            .collect(),
+    }
+}
+
+/// The full report as pretty-printed JSON. Building it borrows the history,
+/// so it happens on the caller's (the UI) thread; putting it on disk is the
+/// caller's to hand to another one.
+pub(super) fn json(perf: &Perf, full: bool) -> std::io::Result<Vec<u8>> {
+    let history = &perf.history;
+    let first_seq = history.front().map_or(perf.next_seq, |f| f.seq);
+    let segment_of = |seq: u64| segment_of(perf, seq);
+    let segments = segment_ranges(perf)
+        .into_iter()
+        .map(|(label, start, end)| Segment {
+            label,
+            stats: stats(history.iter().filter(|f| f.seq >= start && f.seq < end)),
+        })
+        .collect();
+    let worst = worst_frames(perf, WORST_FRAMES);
 
     let interval_ms = perf.refresh.interval_ms();
     let report = Report {
         guide: GUIDE.iter().copied().collect(),
         refresh_hz_estimate: 1000.0 / interval_ms,
         refresh_known: perf.refresh.known(),
+        unpaced_hz: perf.refresh.unpaced_hz(),
         late_threshold_ms: interval_ms * LATE_FACTOR,
         history_capacity_frames: super::HISTORY_CAP,
         history_truncated: first_seq > 0 && history.len() == super::HISTORY_CAP,
@@ -304,24 +464,7 @@ pub(super) fn write(perf: &Perf, path: &str, full: bool) -> std::io::Result<()> 
                 .collect()
         }),
     };
-    let json = serde_json::to_vec_pretty(&report).map_err(std::io::Error::other)?;
-    // Building the report had to happen here (it borrows the history);
-    // putting it on disk does not.
-    let path = path.to_owned();
-    std::thread::Builder::new()
-        .name("perf-report".to_owned())
-        .spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "runs on the perf-report thread, started for this one write"
-            )]
-            let written = std::fs::write(&path, json);
-            match written {
-                Ok(()) => tracing::info!(path, "perf: report written"),
-                Err(error) => tracing::error!(path, %error, "perf: couldn't write report"),
-            }
-        })
-        .map(|_| ())
+    serde_json::to_vec_pretty(&report).map_err(std::io::Error::other)
 }
 
 #[cfg(test)]
@@ -335,6 +478,7 @@ mod tests {
             unix_ms: 0,
             gap: Duration::from_millis(gap_ms),
             ui: Duration::from_millis(1),
+            work: Duration::from_millis(if late { 20 } else { 1 }),
             active,
             late,
             texture_bytes: 0,
@@ -357,6 +501,10 @@ mod tests {
         let s = stats(frames.iter());
 
         assert_eq!((s.frames, s.active_frames, s.late_frames), (11, 10, 1));
+        assert_eq!(
+            s.late_own_frames, 1,
+            "20ms of measured work: the app's doing"
+        );
         assert!(
             (s.active_fps - 10.0 / 0.120).abs() < 0.1,
             "{}",

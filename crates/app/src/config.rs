@@ -18,11 +18,6 @@ use uuid::Uuid;
 pub(crate) struct AppPaths {
     pub config_file: PathBuf,
     pub log_dir: PathBuf,
-    /// The cache dir itself (not a subfolder) — `dev_automation` builds its
-    /// own `automation/` subfolder under this. Debug-only consumer, hence
-    /// unused in a release build.
-    #[allow(dead_code, reason = "only read by dev_automation, debug-only")]
-    pub cache_dir: PathBuf,
 }
 
 impl AppPaths {
@@ -33,7 +28,6 @@ impl AppPaths {
         Ok(Self {
             config_file: dirs.config_dir().join("config.toml"),
             log_dir: dirs.cache_dir().join("logs"),
-            cache_dir: dirs.cache_dir().to_path_buf(),
         })
     }
 }

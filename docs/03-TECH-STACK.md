@@ -78,6 +78,8 @@ We still **minimize**: no GUI-state framework, no DB, no HTTP server framework, 
 | Concern | Crate | Notes |
 | --- | --- | --- |
 | Mock HTTP server | **`wiremock`** | Async; the gold standard for testing `reqwest`/tokio clients. (`httpmock`/`mockito` also work if you want a sync option.) |
+| Headless UI tests | **`egui_kittest`** (`snapshot` feature) | Finds widgets through egui's accessibility tree, clicks and types, compares frames with stored PNGs. Versioned with egui. Its `wgpu` feature is **not** used — frames are rendered by our own `egui_glow` test renderer ([ADR-0007](decisions/0007-headless-ui-tests.md), [doc 12 §12.10](12-TESTING.md)). |
+| A GL context for those tests | `glutin`, `glutin-winit`, `winit` | Direct dev-dependencies only so the test renderer can make a hidden GL context. eframe already compiles all three at the same versions and features: **no new crate**. Keep the versions in step with eframe's when it is upgraded. |
 | Snapshot tests | `insta` | Serde round-trips of big DTOs (`assert_json_snapshot!` + redactions). |
 | Property tests | `proptest` (or `quickcheck`) | Only for round-trips/invariants (tick math, DTO round-trips). |
 | Coverage | `cargo-llvm-cov` (tool) | Windows-friendly (unlike tarpaulin's ptrace backend). A diagnostic, not a target. |
@@ -138,6 +140,8 @@ This is a non-production experiment, so we **ride the cutting edge** (full polic
 | rustls + aws-lc-rs (default) | — | **cmake + C** | Active | Default; switch to ring if build pain |
 | native-tls | — | OpenSSL/Schannel/SecTransport | Active | Avoid (Linux OpenSSL pain) |
 | `serde`/`serde_json` | — | None | Universal | **Pick** |
+| `egui_kittest` + `snapshot` (dev-only) | 15 crates: `kittest`, `accesskit_consumer`, `dify` (+ `rayon`, `colored`, `getopts`), `open`, `tempfile` | None | Active (egui's own) | **Pick** — the app builds 212 crates; this is the whole cost of headless UI tests |
+| `egui_kittest`'s `wgpu` renderer | 42 more: `wgpu`, `wgpu-core`, `wgpu-hal`, `naga`, `windows`, `ash`, … | None | Active | Rejected — heavy, and cannot run our glow paint callbacks (no glass, no video in a screenshot). See [ADR-0007](decisions/0007-headless-ui-tests.md) |
 
 ## 3.9 Version-verification checklist (do this when scaffolding)
 

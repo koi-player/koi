@@ -577,6 +577,11 @@ fn step_luma_readback(gl: &glow::Context, key: &'static str, tex: glow::Texture)
 
         let write_slot_u8 = 1 - entry.readback_slot;
         let write_slot = usize::from(write_slot_u8);
+        // Whatever egui is painting into right now — the window, or an
+        // offscreen target when a UI test renders this (`ui_test::gl`) — is
+        // what gets bound again below; assuming "the window" here would send
+        // the rest of a test frame to the wrong place.
+        let painting_into = gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING);
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(entry.readback_fbo));
         gl.framebuffer_texture_2d(
             glow::FRAMEBUFFER,
@@ -599,7 +604,7 @@ fn step_luma_readback(gl: &glow::Context, key: &'static str, tex: glow::Texture)
             glow::PixelPackData::BufferOffset(0),
         );
         gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
-        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        gl.bind_framebuffer(glow::FRAMEBUFFER, painting_into);
 
         entry.readback_slot = write_slot_u8;
         entry.readback_writes = entry.readback_writes.saturating_add(1);

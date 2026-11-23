@@ -1,0 +1,42 @@
+# The scenario runner's own smoke test, and the shortest example of one:
+# open a card with a real click, look at it, close it again. Needs no
+# server and no saved login — `data = "preview"` shows built-in placeholder
+# items — so it runs anywhere the app builds.
+#
+#   cargo run -p jellyrs -- --scenario smoke
+#
+# Results: target/scenario-runs/smoke/ — read summary.txt first.
+
+description = "Open a card with a real click, screenshot it, close it (no server needed)"
+data = "preview"
+timeout_s = 60
+
+# The second monitor, left of the primary one on the dev machine. The window
+# is never activated wherever it opens; this only keeps it out of the way.
+window.position = [-2400, 100]
+window.size = [1280, 800]
+
+# The defaults, spelled out: nothing may block the UI thread and nothing may
+# log an error.
+expect.ui_thread_violations = 0
+expect.errors = 0
+
+steps = [
+  { do = "wait_for", condition = "home_loaded" },
+  { do = "screenshot", name = "grid" },
+
+  { do = "segment", label = "open" },
+  { do = "open_card", title = "Glasswing 3" },
+  { do = "wait_for", condition = "card_open" },
+  { do = "wait_for", condition = "widget", label = "Play" },
+  { do = "screenshot", name = "card-open" },
+
+  { do = "segment", label = "close" },
+  { do = "close_card" },
+  { do = "wait_for", condition = "card_closed" },
+
+  # Resizing is asked of the app itself, not of the OS from outside.
+  { do = "segment", label = "resize" },
+  { do = "resize", size = [1000, 700] },
+  { do = "screenshot", name = "grid-resized" },
+]

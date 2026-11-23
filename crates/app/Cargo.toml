@@ -32,3 +32,10 @@ uuid.workspace = true
 # pure FFI (windows-sys + byteorder, no cmake). macOS/Linux store features are an
 # M4 (cross-platform packaging) task. See ADR-0004.
 keyring = { workspace = true, features = ["windows-native"] }
+
+[dev-dependencies]
+# Headless UI tests — see the workspace manifest and `src/ui_test.rs`.
+egui_kittest.workspace = true
+glutin.workspace = true
+glutin-winit.workspace = true
+winit.workspace = true

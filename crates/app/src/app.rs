@@ -21,6 +21,19 @@ use crate::tasks;
 const CLIENT_NAME: &str = "JellyRS";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// What every `egui::Context` of ours needs before its first frame: the
+/// (placeholder) dark visuals and the icon font. Shared with the headless UI
+/// tests (`ui_test`), so a test frame is styled like the app's.
+pub(crate) fn prepare_context(ctx: &egui::Context) {
+    // Minimal placeholder styling — dark egui defaults, no custom
+    // fonts/colors yet, except the Lucide icon font (needed for the
+    // movie detail view's Play/Add/CC/etc. glyphs). The old theme/shell
+    // were dropped wholesale (AGENTS.md §7, 2026-11-23); a real design
+    // pass comes once the card interaction is settled.
+    ctx.set_visuals(egui::Visuals::dark());
+    install_icon_font(ctx);
+}
+
 /// Register the bundled Lucide icon font under its own family ("icons") —
 /// never a text fallback, so normal strings can't accidentally pull icon
 /// glyphs (`widgets::icon`).
@@ -71,12 +84,15 @@ pub(crate) struct JellyrsApp {
     /// doc). Shown on every screen, not just the library's.
     #[cfg(debug_assertions)]
     perf: crate::dev_perf::Perf,
-    /// Debug-only self-driving input + screenshot capture (features/0006
-    /// "Session 5" follow-up: "create a tool where you can interact with
-    /// the app without using my cursor... so you can fully work
-    /// independently") — see `dev_automation`'s module doc for the protocol.
+    /// Whether the home screen's items have arrived (or, in preview mode,
+    /// been made up) — what a scenario's `wait_for home_loaded` waits for.
     #[cfg(debug_assertions)]
-    automation: crate::dev_automation::Automation,
+    home_arrived: bool,
+    /// The scenario this run was started with, if any (`--scenario`): drives
+    /// the app through its own real input path, then writes its results and
+    /// closes the window — see `dev_scenario`'s module doc.
+    #[cfg(debug_assertions)]
+    scenario: Option<crate::dev_scenario::Runner>,
 }
 
 impl JellyrsApp {
@@ -87,18 +103,30 @@ impl JellyrsApp {
         runtime: tokio::runtime::Runtime,
         paths: AppPaths,
         config: Config,
+        #[cfg(debug_assertions)] scenario: Option<crate::dev_scenario::Launch>,
     ) -> Self {
-        // Minimal placeholder styling — dark egui defaults, no custom
-        // fonts/colors yet, except the Lucide icon font (needed for the
-        // movie detail view's Play/Add/CC/etc. glyphs). The old theme/shell
-        // were dropped wholesale (AGENTS.md §7, 2026-11-23); a real design
-        // pass comes once the card interaction this session is building is
-        // settled.
-        cc.egui_ctx.set_visuals(egui::Visuals::dark());
-        install_icon_font(&cc.egui_ctx);
+        prepare_context(&cc.egui_ctx);
         let (events_tx, events_rx) = std::sync::mpsc::channel();
+        // Dev builds start muted and stay so until a scenario's `mute` step
+        // says otherwise: they are run over and over while testing, and
+        // nobody wants a film's soundtrack each time (owner, 2026-11-24:
+        // "can u keep the app muted so i dont hear it"). Remembered by the
+        // player and honoured when playback starts.
         #[cfg(debug_assertions)]
-        let automation = crate::dev_automation::Automation::new(&paths.cache_dir, &cc.egui_ctx);
+        crate::player::force_mute(true);
+        #[cfg(debug_assertions)]
+        let preview = std::env::var("JELLYRS_DEV_PREVIEW_SHELL").is_ok()
+            || scenario
+                .as_ref()
+                .is_some_and(crate::dev_scenario::Launch::preview_data);
+        #[cfg(debug_assertions)]
+        let scenario = scenario.map(|launch| {
+            crate::dev_scenario::Runner::new(
+                launch,
+                &cc.egui_ctx,
+                paths.log_dir.join(crate::LOG_FILE_NAME),
+            )
+        });
         let mut app = Self {
             runtime,
             egui_ctx: cc.egui_ctx.clone(),
@@ -117,14 +145,16 @@ impl JellyrsApp {
             #[cfg(debug_assertions)]
             perf: crate::dev_perf::Perf::default(),
             #[cfg(debug_assertions)]
-            automation,
+            home_arrived: false,
+            #[cfg(debug_assertions)]
+            scenario,
         };
-        // Dev-only: render the connected shell with synthetic data, bypassing
-        // login/restore entirely, so UI work (e.g. the Liquid Glass topbar,
-        // features/0003) can be visually checked without a live Jellyfin
-        // server. Never set in normal use; not a supported/documented flag,
-        // just a shortcut for whoever's iterating on the shell next.
-        if std::env::var("JELLYRS_DEV_PREVIEW_SHELL").is_ok() {
+        // Dev-only: show the card screen with made-up items, bypassing
+        // login/restore entirely, so the UI can be worked on and tested
+        // without a Jellyfin server: a scenario with `data = "preview"`
+        // (`dev_scenario`), or the `JELLYRS_DEV_PREVIEW_SHELL` variable.
+        #[cfg(debug_assertions)]
+        if preview {
             app.apply_dev_preview(&cc.egui_ctx);
             return app;
         }
@@ -144,8 +174,10 @@ impl JellyrsApp {
     /// synthetic, colorful items (real `ImageStore` textures, not flat
     /// placeholders — the continuous-corner rendering and the detail-card
     /// transition both need varied content to judge against), bypassing
-    /// login/restore entirely. See `JELLYRS_DEV_PREVIEW_SHELL` in [`Self::new`].
+    /// login/restore entirely. See where [`Self::new`] calls it.
+    #[cfg(debug_assertions)]
     fn apply_dev_preview(&mut self, ctx: &egui::Context) {
+        self.home_arrived = true;
         self.screen = Screen::Connected(ConnectedView {
             account: Account {
                 id: "dev-preview".to_owned(),
@@ -326,6 +358,10 @@ impl JellyrsApp {
     /// Store the freshly-loaded home rows and kick off art prefetch for them.
     fn on_home_data(&mut self, data: HomeData) {
         self.home_loading = false;
+        #[cfg(debug_assertions)]
+        {
+            self.home_arrived = true;
+        }
         tracing::info!(latest_count = data.latest.len(), "home data loaded");
         if let Some(client) = &self.client {
             prefetch_home(
@@ -385,23 +421,25 @@ impl JellyrsApp {
         });
     }
 
-    /// The automation commands that act on the app itself rather than on a
-    /// screen (the frame profiler's, and play/pause) — see `dev_automation`.
+    /// What the app can say about itself this frame, for a scenario's
+    /// `wait_for` steps (`dev_scenario`). A handful of flags it already has.
     #[cfg(debug_assertions)]
-    fn apply_dev_commands(&mut self, commands: &[crate::dev_automation::Command]) {
-        for command in commands {
-            match command {
-                crate::dev_automation::Command::PerfMark { label } => self.perf.mark(label),
-                crate::dev_automation::Command::PerfDump { path, full } => {
-                    self.perf.dump(path, *full);
-                }
-                crate::dev_automation::Command::PerfReset => self.perf.reset(),
-                crate::dev_automation::Command::TogglePause => {
-                    tracing::info!("automation: toggle_pause");
-                    crate::player::toggle_pause();
-                }
-                _ => {}
-            }
+    fn world(&self) -> crate::dev_scenario::World {
+        let connected = matches!(self.screen, Screen::Connected(_));
+        let player_open = matches!(&self.screen, Screen::Connected(view) if view.playing.is_some());
+        crate::dev_scenario::World {
+            screen: match &self.screen {
+                Screen::Connect(_) => "the login form (is there a saved session to restore?)",
+                Screen::Connecting => "the connecting spinner",
+                Screen::Connected(_) if player_open => "the fullscreen player",
+                Screen::Connected(_) => "the card grid",
+            },
+            home_loaded: connected && self.home_arrived,
+            card_open: self.library.detail_open(),
+            card_closed: self.library.detail_closed(),
+            player_open,
+            picture_on_screen: crate::player::video_ready(),
+            images_loading: self.images.loading(),
         }
     }
 
@@ -466,6 +504,16 @@ fn prefetch_home(
 }
 
 impl eframe::App for JellyrsApp {
+    /// While a scenario runs, this is where its clicks go in and the real
+    /// mouse and keyboard are kept out — before egui has processed the
+    /// frame's input, which is the only place either can be done.
+    #[cfg(debug_assertions)]
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(scenario) = &mut self.scenario {
+            scenario.filter_input(raw_input);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // From here on this thread is "the UI thread" (ADR-0006).
         crate::ui_thread::claim();
@@ -481,13 +529,12 @@ impl eframe::App for JellyrsApp {
         }
 
         #[cfg(debug_assertions)]
-        let automation_commands = self.automation.pump();
-        #[cfg(debug_assertions)]
-        self.apply_dev_commands(&automation_commands);
-        #[cfg(debug_assertions)]
-        let automation_close_player = automation_commands
-            .iter()
-            .any(|c| matches!(c, crate::dev_automation::Command::ClosePlayer));
+        if self.scenario.is_some() {
+            let world = self.world();
+            if let Some(scenario) = &mut self.scenario {
+                scenario.tick(ui.ctx(), &world, &mut self.perf);
+            }
+        }
 
         #[cfg(debug_assertions)]
         let screen_scope = crate::dev_perf::scope("ui_screen");
@@ -503,15 +550,6 @@ impl eframe::App for JellyrsApp {
                     client,
                     runtime: self.runtime.handle(),
                 });
-                #[cfg(debug_assertions)]
-                library::debug_apply_automation(
-                    ui,
-                    &mut self.library,
-                    &self.home,
-                    &self.images,
-                    network.as_ref(),
-                    &automation_commands,
-                );
                 library::screen(
                     ui,
                     &mut self.library,
@@ -524,15 +562,6 @@ impl eframe::App for JellyrsApp {
 
         #[cfg(debug_assertions)]
         drop(screen_scope);
-
-        #[cfg(debug_assertions)]
-        if automation_close_player {
-            tracing::info!("automation: close_player");
-            crate::player::stop();
-            if let Screen::Connected(view) = &mut self.screen {
-                view.playing = None;
-            }
-        }
 
         match action {
             UiAction::Connect => self.start_login(),
@@ -574,11 +603,12 @@ impl eframe::App for JellyrsApp {
         // this has to run even when no video is showing.
         crate::player::service(ui);
 
-        // Last thing this frame, after every other layer has painted —
-        // see `Automation::maybe_capture_screenshot`'s doc comment for why
-        // the ordering matters.
+        // Last thing this frame, after every other layer has painted: a
+        // screenshot a scenario asked for must show the finished frame.
         #[cfg(debug_assertions)]
-        self.automation.maybe_capture_screenshot(ui);
+        if let Some(scenario) = &mut self.scenario {
+            scenario.end_frame(ui);
+        }
         #[cfg(debug_assertions)]
         self.perf.end_ui(ui.ctx());
     }
@@ -626,6 +656,11 @@ fn connecting_view(ui: &mut egui::Ui) {
     });
 }
 
+/// The names of the player view's two controls — what a screen reader says,
+/// and what the UI tests and scenarios find them by.
+pub(crate) const CLOSE_PLAYER_LABEL: &str = "Close player";
+pub(crate) const VIDEO_LABEL: &str = "Video";
+
 /// A minimal full-bleed player view (features/0005): the video fills the
 /// screen, a plain close button sits top-left, and the title shows next to
 /// it; clicking anywhere on the video toggles pause. Plain/unstyled for now,
@@ -636,6 +671,8 @@ fn player_view(ui: &mut egui::Ui, view: &mut ConnectedView) -> UiAction {
     crate::player::paint(ui, rect, 1.0);
 
     let video_click = ui.interact(rect, ui.id().with("player_video"), egui::Sense::click());
+    video_click
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, VIDEO_LABEL));
     if video_click.clicked() {
         crate::player::toggle_pause();
     }
@@ -644,7 +681,13 @@ fn player_view(ui: &mut egui::Ui, view: &mut ConnectedView) -> UiAction {
     ui.scope_builder(egui::UiBuilder::new().max_rect(bar_rect), |ui| {
         ui.horizontal_centered(|ui| {
             ui.add_space(12.0);
-            if ui.button("✕ Close").clicked() {
+            let close = ui.button("✕ Close");
+            // Its own name, not the button's text: "Close" alone is the
+            // detail card's control (`library::CLOSE_LABEL`).
+            close.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, CLOSE_PLAYER_LABEL)
+            });
+            if close.clicked() {
                 action = UiAction::StopPlaying;
             }
             if let Some(playing) = &view.playing {

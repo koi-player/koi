@@ -139,6 +139,18 @@ impl ImageStore {
         }
     }
 
+    /// How many images are still on their way (being fetched, decoded, or
+    /// waiting their turn to be handed to egui) — what a scenario's
+    /// `wait_for images_loaded` waits to reach zero.
+    #[cfg(debug_assertions)]
+    pub(crate) fn loading(&self) -> usize {
+        self.lock()
+            .slots
+            .values()
+            .filter(|slot| matches!(slot, Slot::Loading))
+            .count()
+    }
+
     /// Call once per frame, on the UI thread: hands egui the next images
     /// from the decoded queue, up to [`UPLOAD_BUDGET_BYTES`] (always at
     /// least one), and asks for another frame if any are left waiting.
