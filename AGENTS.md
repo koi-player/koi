@@ -17,6 +17,7 @@ This file tells any agent (or human) picking up JellyRS how to get oriented fast
    - Writing tests? → [12 Testing](docs/12-TESTING.md).
    - Setting up the machine / building / the editor? → [14 Dev Environment](docs/14-DEV-ENVIRONMENT.md).
    - Styling / building UI? → [15 Design System](docs/15-DESIGN-SYSTEM.md) (egui translation) + the source of truth in [`design/`](design/).
+   - Working in a git worktree? → [14 Dev Environment §14.8](docs/14-DEV-ENVIRONMENT.md): no setup needed, dependencies are not rebuilt (shared build directory), libmpv is found in the main checkout.
    - Chasing lag, or need to run/drive the app yourself? → [14 Dev Environment §14.7](docs/14-DEV-ENVIRONMENT.md) (never take focus; the frame profiler; `tools/dev/perf-run.ps1`).
 5. Confirm where we are in the [Roadmap](docs/07-ROADMAP.md). **Do not build ahead of the current milestone.**
 

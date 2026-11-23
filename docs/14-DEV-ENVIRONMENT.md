@@ -165,3 +165,26 @@ Launches inactive, walks startup → idle grid → resize → (browsing the `-Br
 6. Check the run wasn't disturbed. The owner may be watching the test window and can click in it: a `trailer: card opened` log line with no `automation: opened card` beside it, or playback pausing with no command sent, means a person did that — rerun rather than explain it.
 
 **Known hitches as of 2026-11-23** (after features/0006 "Round 10", `perf` build; none fixed): ~20–60ms `mpv_render` on the first frame of each newly loaded stream; ~130ms `mpv_init` once, during startup; a frame or two late while resizing during playback (96–98% on time); a single image bigger than the 1MB per-frame upload share (a 960-wide detail poster) can cost one frame. Fixed in Round 9: the 210–235ms freezes on close/reopen ([docs/13 L-0010](13-LESSONS-LEARNED.md)). Found to be debug-build artifacts in Round 10, not real: "image uploads stall for 45–75ms" and "opening a card takes 85ms" ([L-0011](13-LESSONS-LEARNED.md)).
+
+## 14.8 Worktrees and the shared build directory
+
+Several agents work on this repo at once, each in its own git worktree (under `.claude/worktrees/`). Two things make a fresh worktree usable with no setup and without rebuilding the world:
+
+**1. `.cargo/config.toml` is inherited.** Cargo reads `.cargo/config.toml` from the current folder *and every parent folder*, so a worktree under `.claude/worktrees/` picks up the main checkout's (gitignored, machine-specific) file by itself: the linker pin, the libmpv link path, and the setting below. Nothing needs copying. A worktree created somewhere else on disk does not get this.
+
+**2. One shared build directory.** That file sets
+
+```toml
+[build]
+build-dir = "C:/Users/Gebruiker/Projects/JellyRS/target/shared-build"
+```
+
+Cargo's `build-dir` holds *intermediate* artifacts — compiled dependencies, incremental data — separately from the *final* ones (the exe), which still go to each checkout's own `target/`. With every checkout pointing at the same build directory, the ~400 dependency crates are compiled once per profile for the whole machine, and a fresh worktree compiles only our own two crates. Measured (cargo 1.96, `dev` profile): a full build 2m50s; the first build in a new worktree 33s, compiling `api` and `jellyrs` only; rebuilding in either checkout afterwards compiles nothing — they do not invalidate each other.
+
+**libmpv comes along too.** `vendor/mpv/` is gitignored, so worktrees have none. `crates/app/build.rs` finds the main checkout's through the worktree's `.git` file (or `JELLYRS_MPV_DIR`), adds it to the link path, and copies `libmpv-2.dll` both next to the worktree's own exe and onto cargo's library path for `cargo run`/`cargo test`.
+
+Things to know:
+- **Cargo does not document sharing a build directory between checkouts**; the layout is described as internal and subject to change. It works on 1.96 as measured above. If a toolchain update breaks it, delete the `build-dir` line — everything falls back to per-checkout builds. (Cargo's documented tool for this is `sccache`; not installed here, and it would not share proc-macro crates.)
+- Two builds running at the same moment from different worktrees are expected to queue on the directory's lock rather than run in parallel. Not measured.
+- `cargo clean` in any checkout may empty the shared directory for all of them; the next build anywhere is a full one.
+- On a new machine: create `.cargo/config.toml` in the main checkout with the linker pin ([§14.1](#141-prerequisites)), the `-L` to `vendor/mpv`, and this `[build]` section with that machine's own absolute path.
