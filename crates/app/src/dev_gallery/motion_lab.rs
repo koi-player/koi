@@ -80,7 +80,7 @@ impl Lab {
             });
             label::show(ui, preset.purpose(), text::caption(), color::TEXT_SECONDARY);
             ui.add_space(space::XS);
-            layout::row(ui, space::L, |ui| {
+            layout::row_tall(ui, PLOT.y, space::L, |ui| {
                 let target = &mut self.targets[index];
                 let caption = if *target { "Reverse" } else { "Play" };
                 if ui

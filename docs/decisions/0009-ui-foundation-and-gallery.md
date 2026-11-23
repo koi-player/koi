@@ -1,8 +1,8 @@
 # ADR-0009 — UI foundation: shared components, screens that only compose, and the dev gallery
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-23
-- **Deciders:** Project owner (answered the open questions on 2026-11-23; go-ahead pending), via the AI agent that wrote [features/0008](../../features/0008-ui-foundation-and-motion.md)
+- **Deciders:** Project owner (answered the open questions and approved on 2026-11-23), via the AI agent that wrote [features/0008](../../features/0008-ui-foundation-and-motion.md)
 - **Related:** [features/0008 §1, §2, §4, §5](../../features/0008-ui-foundation-and-motion.md) (the gallery, the component set, the delete list, the migration), [ADR-0008](0008-motion-system.md) (motion), [ADR-0005](0005-liquid-glass-unsafe-scope.md) (scoped `unsafe` for the glass material), [ADR-0006](0006-ui-thread-never-waits.md), [02 Architecture](../02-ARCHITECTURE.md), [11 Code Organization](../11-CODE-ORGANIZATION.md), [15 Design System](../15-DESIGN-SYSTEM.md), feature 0007 (agent test harness)
 
 ## Context
@@ -52,4 +52,5 @@ The gallery is built first — before any existing screen is changed — and exi
 - **Positive:** a new screen is assembled from parts that already have states, motion, keyboard support and tests; the look is changed in one place; the gallery gives the owner one page to judge and tune everything, and gives the harness a stable, registry-driven screenshot target; reduced motion and the flat material are checked for every component by construction.
 - **Negative / costs:** more files and one more layer; an estimated 2,000–2,500 lines of new foundation and gallery code before the app looks any different; a gallery that must be kept honest (it is, only because the registry test fails otherwise); the source-scan guard is textual and can be defeated by someone determined — it catches accidents, not intent; forced states mean every component carries a small amount of code that exists for the gallery and tests.
 - **Not verified:** nothing is built. The cost of many glass panels in one frame is unmeasured and may need the material to share one backdrop capture between panels. Whether the glass shader draws in the harness's headless renderer depends on a decision in feature 0007.
+- **Built (2026-11-23):** `crates/app/src/ui/` and `crates/app/src/dev_gallery*` — see features/0008 §8. Of the enforcement described above, the registry test exists; the visibility restriction, the source scan of `screens/` and the lint on egui's animation calls do not yet, because there is no `screens/` directory until the first screen migrates and the old screens still use what those guards would forbid. The glass material was extended in place in `widgets/glass.rs` rather than moved under `ui/`, to stay mergeable with the test-harness branch.
 - **Follow-ups:** rewrite [docs/15](../15-DESIGN-SYSTEM.md) and the liquid-glass-ui skill around this structure; add the gallery line to [docs/09 §9.6](../09-PROJECT-RULES.md); document F2 and the new environment variables in [docs/14 §14.7](../14-DEV-ENVIRONMENT.md); promote `ui` to its own crate at M2; delete `design/` and archive features 0002 and 0004.

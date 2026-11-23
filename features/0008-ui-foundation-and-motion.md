@@ -1,6 +1,6 @@
 # Feature 0008 — UI foundation: dev gallery, shared components, motion system
 
-- **Status:** **Proposed — the owner answered all eight questions on 2026-11-23 ([§6](#6-decisions-answered-by-the-owner-2026-11-23)); awaiting the go-ahead to start step 0.** Documents only; no code has been changed.
+- **Status:** **In progress — approved by the owner on 2026-11-23; the first version of the foundation is built** (egui 0.37, the motion core, the liquid material's pointer interaction, seven components, the gallery). See [§8](#8-what-is-built-first-version) for exactly what exists and what does not, and "Resume here" at the bottom.
 - **Milestone:** M1 (foundational UI work, same as 0003/0006)
 - **Owner / last worked by:** AI agent on 2026-11-23
 - **Related docs:** draft [ADR-0008](../docs/decisions/0008-motion-system.md) (motion), draft [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md) (components + gallery), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0006](0006-ui-reset-and-card-grid.md) (the current UI), feature 0007 (agent test harness — another session), [docs/15](../docs/15-DESIGN-SYSTEM.md) (to be rewritten; outline in Appendix B)
@@ -16,6 +16,8 @@
 3. **A motion system** with eight named presets. Four are Apple's documented SwiftUI springs with their real parameters; the card zoom keeps exactly the feel it has today. One switch — full / reduced / off — sits in the core and every animation goes through it. It follows the Windows animation setting by default.
 4. **A delete list.** The look stays (poster grid, zoom to detail, Liquid Glass). `library.rs` (1,404 lines) is dissolved into components and two small screens; `motion.rs`, the `design/` folder (76 files) and the stale design documents go.
 5. **Ten small steps**, each checkable with the 0007 harness, each naming what it deletes.
+
+**Second round (2026-11-23).** You approved the egui upgrade and a first build, and asked for research on a good default component set, liquid inputs, and — "importantly" — interaction with the mouse and surrounding elements (hover and hold). That research is [Appendix D](#appendix-d--liquid-glass-components-and-pointer-interaction-research), the component set in §2.2 is revised from it, and [§8](#8-what-is-built-first-version) says what was built.
 
 **Your answers** to the eight questions are recorded in [§6](#6-decisions-answered-by-the-owner-2026-11-23), and the sections they affect have been updated. Three of them changed the proposal: Windows "animations off" now means fully **Off**; the card zoom gets a live switch between today's spring and Apple's `.snappy` so you can pick; and the multi-account code stays, with an account switcher added as its own step. The font is not settled — see [Appendix C](#appendix-c--font-shortlist).
 
@@ -163,6 +165,13 @@ crates/app/src/
 
 ### 2.2 The component set
 
+> **Revised 2026-11-23 from the research in Appendix D.** The tables below are the original proposal; the set Apple's own catalogue points to for an app like this is the priority list in **Appendix D.1**, and the seven built so far are in §8. The differences that matter:
+> - **Toggle, Slider and Segmented control moved up** — they are where the liquid behaviour shows most (knobs that lift into glass, a pill that follows the pointer), and you asked for inputs to be liquid.
+> - **Pop-up button and pull-down button** are Apple's two names for what this document called "Dropdown": one picks an exclusive option, the other holds actions. Both are a button plus a Menu.
+> - **Sheet, Alert and Popover** are three different things in Apple's set; this document's "Dialog" is the Alert. A settings panel is a Sheet.
+> - **Added to the list:** toolbar, sidebar, search field, list rows, progress indicator, scroll-edge fade, player transport controls. None is built yet.
+> - **Text fields:** Apple's own are not glass. Ours can be (your choice) — see §2.4.
+
 Sizes are `S` 28 / `M` 36 / `L` 44 px tall (project values). Every interactive component has the five states and returns an `egui::Response`.
 
 **Needed by the screens that exist today (steps 1–6):**
@@ -221,7 +230,8 @@ Later, when a screen needs them: Tooltip, ProgressBar / scrubber (with the M2 pl
 ### 2.4 Where the glass material applies
 
 - **Glass is for controls and floating surfaces** that sit above content: buttons over artwork, icon buttons, menus, the dialog sheet, the selected pill, a thumb while it is held. **Content is never glass**: posters, text, badges.
-- **No glass on glass.** A button inside a glass menu or dialog uses a plain highlight, not a second layer of glass. *(Both points follow Apple's guidance as I remember it from the HIG Materials page and WWDC25 session 219; I did not re-verify the exact wording in this pass — see §7.)*
+- **No glass on glass.** A button inside a glass menu or dialog uses a plain highlight, not a second layer of glass. *(Both points are now verified: the HIG Materials page keeps glass out of the content layer, with the held knob of a slider or toggle as the one exception, and WWDC25 session 219 at 13:13 says to always avoid glass on glass — Appendix D.2.)*
+- **Liquid inputs are our choice, with a boundary.** Apple's text and secure fields are not glass; only search fields that live in a bar are. A glass text field is right where the field floats directly over artwork (the login screen over a backdrop). Inside a glass sheet or a form it would be glass on glass — there the field is a plain fill. The same goes for a segmented control: its track is glass over content, a fill when it sits on glass.
 - **Three presets, by role:** `Control` (near-clear, strong rim — today's `control_style`, the one you tuned), `Regular` (frosted — menus, dialogs), `Clear` (see-through — kept for large surfaces over rich art). Components pick by role; a screen never passes a glass style.
 - **Labels on glass stay fixed white with a soft dark halo** — your decision from the Apple TV reference (0006 Session 3). It becomes a token, not a per-call helper.
 - **Flat fallback.** `Material::Flat` draws the same shape with a translucent fill and a rim using ordinary egui shapes. It is used when the GL shader fails to initialise (today the controls would simply not draw), in headless tests that cannot run the shader, and as the gallery's Material switch.
@@ -302,7 +312,7 @@ The `bouncy` row reproduces the example on Apple's `Spring` page (`Spring(durati
 | --- | --- | --- | --- |
 | Appears | lensing, specular and glow go 0 → 1 (not an opacity fade) | `bouncy` | Apple describes the behaviour; the curve choice is ours (0003) |
 | Hover | lensing +22%, specular +40% | `hover` | Ours, tuned by feel — Apple publishes neither |
-| Press | shape scales to 0.94 | `press` | Curve is Apple's; 0.94 is ours |
+| Press | shape **grows** about 3 points on its long side *(changed 2026-11-23: it used to shrink to 0.94. Apple says a pressed glass control "scales and bounces"; the third-party measurements of iOS all show it growing — Appendix D.3)* | `press` | Curve is Apple's; the amount is ours |
 | Release | springs back to 1.0 | `press` | same |
 | Opens into a menu / changes size | half-size and corner radius animate together | `snappy` | Apple describes the behaviour; the curve choice is ours |
 | Held thumb (slider, toggle) | plain → glass while held | `press` | Apple describes the behaviour |
@@ -441,7 +451,7 @@ The same Hero code produces all three.
 | `assets/fonts/JetBrainsMono-Medium.ttf` | — | Delete | No role left; egui's built-in monospace covers dev readouts |
 | `assets/fonts/README.md` | — | Rebuild | Says the fonts are loaded by `theme.rs`, which no longer exists |
 
-Roughly: about 1,900 lines of UI code are deleted or dissolved, about 1,200 are kept and moved (not counting the generated icon file), and the new foundation adds an estimated 2,000–2,500 including the gallery. **This is an estimate, not a measurement.** The gain is not fewer lines; it is that the second screen costs a fraction of the first.
+Roughly: about 1,900 lines of UI code are deleted or dissolved, about 1,200 are kept and moved (not counting the generated icon file), and the new foundation adds an estimated 2,000–2,500 including the gallery. **This is an estimate, not a measurement** — and it was too low: the first version (§8), which is only step 1 with seven components, is already about 5,300 lines including its tests and doc comments. The gain is not fewer lines; it is that the second screen costs a fraction of the first.
 
 ### 4.2 Design material and documents
 
@@ -479,6 +489,8 @@ Each step is one small change set that leaves `fmt` / `clippy -D warnings` / `te
 | **7** | **Menu, Dropdown, SegmentedControl, Toggle, Slider** — and their first real use | The five components; an account menu (Settings, Log out) replacing the plain "Log out" button; a small settings dialog with Motion as its first row (§6 answer 7) | The plain "Log out" button | Menu: open, arrow keys, Enter, Esc, click outside, reverse mid-open. Changing Motion in settings changes the next animation and survives a restart |
 | **8** | **Account switcher** (§6 answer 5) | The account menu lists the saved accounts with their avatars, switches between them, and has "Add account…" (which reuses the login screen with a Cancel). May move to its own feature file if it grows | The `dead_code` allowances on `Config::set_active`, `ImageSource::User`, `ImageKey::user`, `ConnectedView.account` — they have callers again | Scenario with two fixture accounts: switch, add, cancel adding, log out of one and land on the other; the active account survives a restart |
 | **9** | **Sweep** | Source-scan guard on for all of `screens/`; Definition of Done line; docs/15 brought to final | Every remaining `#[allow(dead_code)]` except the generated icon file and a narrowed one in `media.rs`; 0003 and 0006 closed | The guards themselves: a deliberately bad screen file fails the scan; a component without a gallery entry fails the registry test |
+
+**Done so far (2026-11-23):** an added step before step 1 — the egui 0.34.3 → 0.37 upgrade (commit `8cb400d`) — and most of step 1, with three more components than step 1 planned (text field, toggle, slider, segmented control instead of waiting for steps 2 and 7). §8 lists what is and is not done.
 
 Steps 1–3 can each land in a session. Step 5 is the only large one, and by then every part it uses is already in the gallery and tested. Steps 6 and 7 can swap; step 8 needs step 7's Menu. The Home rebuild (hero, resume, next up) and navigation chrome come **after** this feature, built from these components — they are not part of it.
 
@@ -524,13 +536,56 @@ All eight questions were put to the owner one by one. Where the answer differs f
 
 ---
 
+## 8. What is built (first version)
+
+Built on 2026-11-23 on branch `claude/hungry-wiles-8184b5`. `cargo fmt`, `cargo clippy --all-targets --all-features -D warnings` and `cargo test` are green. **What "built" means here is stated per row — most of it has been compiled and unit-tested, and only part of it has been looked at on screen.**
+
+### 8.1 What exists
+
+| Piece | Where | Verified how |
+| --- | --- | --- |
+| egui / eframe / egui_glow 0.37.0 | `Cargo.toml`, commit `8cb400d` | Builds, lints, all pre-existing tests pass |
+| Motion core: closed-form springs, the eight presets, the policy, the clock, `animate` / `presence` / `release` | `crates/app/src/ui/motion/` | 20 unit tests: the closed form against a fine numerical integration in all three damping regimes; Apple's worked example; frame-rate independence; retargeting without a jump; settle times never early; Off asks for no frames; Reduced cross-fades in place; slow motion and pause |
+| Windows animation setting → policy; `motion` in the config file; `JELLYRS_MOTION` | `ui/motion/policy.rs`, `config.rs`, `app.rs` | Compiles; mapping unit-tested. **The Windows call itself has not been exercised with the setting switched off** |
+| Design tokens (colours, sizes, radii, spacing, type styles, every interaction amount) | `ui/tokens.rs` | Compiles; used by everything below |
+| Inter registered as the UI typeface under its own family names (egui's default font untouched, so existing screens look the same) | `ui/fonts.rs` | See §8.3 |
+| Interaction state: hover, press, hold, focus, pointer proximity, light spilling from a pressed neighbour; forced states | `ui/state.rs` | Unit tests for the proximity falloff, the spill falloff and the forced pictures |
+| Liquid material: grow on press, lift on hover, lean toward a nearby pointer, stretch after a dragged-off pointer, a pool of light at the pointer that spreads while held, rim light swinging toward the pointer, materialise by lensing, cross-fade by opacity; flat fallback | `ui/material.rs`, `widgets/glass.rs` | Unit tests for the geometry; **the shader changes are checked only by running the app — see §8.3** |
+| Layout helpers: row, wrap, stack, section, reflowing grid | `ui/layout.rs` | Unit tests for the grid maths |
+| Components: **Button** (glass / prominent / tinted / plain, three sizes, icon), **IconButton**, **TextField** (liquid, icon, password, error), **Toggle**, **Slider**, **Segmented control**, **Surface** | `ui/components/` | A test draws all of them in every state under all three policies without a window; small unit tests for slider and segment maths |
+| The gallery: F2, `JELLYRS_DEV_GALLERY`, the pinned bar (motion policy, speed, pause, step, replay, backdrop, material, card-zoom A/B), motion presets with play / reverse / scrub / curve, transitions, a section per component with "try it" and a state grid, neighbours, stress | `dev_gallery.rs`, `dev_gallery/` | The registry test (every file in `ui/components/` has an entry); a test that an untouched gallery stops asking for frames; **see §8.3 for what was seen on screen** |
+
+### 8.2 What is not done, against step 1 as written
+
+- **The existing screens are untouched** (the login, the grid, the detail view, the player). That is by design for step 1, but it also means they do not yet use the new components.
+- **The old `motion.rs` is a thin layer over the new driver**, so the card zoom and the existing glass controls obey the policy and the A/B switch — but the detail view's art cross-fades still use egui's own timer and do not.  Under Reduced the card zoom **jumps** rather than cross-fades until step 5 rebuilds it on `presence`.
+- **Re-reading the Windows setting while the app runs** (on regaining focus) is not built; it is read once at start.
+- **Neighbouring glass does not merge.** Apple's containers blend nearby shapes into one; ours share light but not shape. That needs the shader to draw several shapes in one pass (Appendix D.3, item 6).
+- **Material hardening is partial:** panels are keyed by `egui::Id` and scale with the display; uniform lookups are not cached and capture textures of controls that are gone are not freed.
+- **No headless screenshot tests yet** — those come with the 0007 harness. The scenario runner has no gallery commands yet.
+- **Not built at all:** Menu, pop-up and pull-down buttons, Sheet / Alert / Popover, MediaCard, Hero, Scrim, Badge, Spinner, Notice, toolbar, sidebar, search field.
+- **Paper cleanup (step 0) is not done:** `design/` is still there, features 0002 / 0004 are not archived, `docs/15` is not rewritten.
+
+### 8.3 What was seen on screen
+
+The app was launched without taking focus, on the second monitor, with the gallery open (`JELLYRS_DEV_GALLERY`), and screenshots were read back from the window (2026-11-23, debug build, 144 Hz display):
+
+- **Seen and correct:** the pinned bar and navigation; every motion preset with its curve (the bouncy one visibly overshoots, the smooth ones do not); the Button, Icon button, Text field, Toggle, Slider, Segmented control and Surface sections with their state grids — rest, hover, pressed, focused and disabled are visibly different, the pressed state shows the pool of light, the focus ring and the error ring draw, the three glass kinds differ; the glass refracts the posters behind it; jumping to a section by name works; Inter draws with kerning.
+- **Seen:** a few seconds after launch the frame profiler reads "idle (drawing on demand)" — the gallery does not keep the app awake.
+- **Not seen — nobody has moved a mouse over it yet.** Hover, press, hold, drag, the lean toward the pointer, light reaching neighbours, the knob stretching, the pill following a drag, keyboard focus and typing have only been checked through the forced-state stills and the unit tests. The app is driven without a real pointer on purpose (it must not take focus), so **the feel of every interaction is unverified until the owner tries it.**
+- **Not checked:** the Reduced and Off policies on screen (unit-tested only); the Bright / Dark / Busy / Moving backdrops; the Flat material; display scaling above 100%; cost under the Stress section; an optimized build.
+- **One layout bug was found this way and fixed** (rows stretching to the full height of their container).
+
+Also to know: `cargo clippy --release` reports two unused-code warnings in `player/control.rs` and `ui_thread.rs`. Both are in files this work did not touch and are there on `main`; nothing in the new code is flagged in a release build.
+
 ## Appendix A — Task checklist
 
 - [x] Proposal, draft ADRs, docs/15 outline, STATUS entry
 - [x] Owner answers §6 (2026-11-23)
-- [ ] Owner's go-ahead to start; ADR-0008 / ADR-0009 marked Accepted
+- [x] Owner's go-ahead (2026-11-23); ADR-0008 / ADR-0009 marked Accepted
+- [x] egui 0.34.3 → 0.37 (commit `8cb400d`)
 - [ ] Step 0 — paper cleanup
-- [ ] Step 1 — gallery, motion core, Surface / Button / IconButton, card-zoom A/B switch
+- [~] Step 1 — gallery, motion core, Surface / Button / IconButton, card-zoom A/B switch — **built**, plus TextField / Toggle / Slider / Segmented and the liquid pointer interaction; open: see §8.2
 - [ ] Step 2 — tokens, fonts and the font comparison, TextField / Spinner / Notice → login
 - [ ] Step 3 — Scrim / Dialog → log-out confirmation
 - [ ] Step 4 — MediaCard → grid
@@ -606,14 +661,103 @@ All are under the SIL Open Font License and may be bundled with their licence te
 
 **Not verified:** whether the candidates other than Inter also lack a `kern` table (expected; no font files were downloaded); the variable-font cache collision (read, not run); Inter 4.1's static file sizes; Manrope's licence; whether egui 0.37 changes anything else that affects us — the upgrade has not been tried. The similarity percentages are one website's own metric, not a standard.
 
+## Appendix D — Liquid Glass components and pointer interaction (research)
+
+Researched 2026-11-23 from Apple's Human Interface Guidelines, the SwiftUI / UIKit / AppKit reference, and WWDC25 sessions 219 ("Meet Liquid Glass"), 356, 323, 310 and 284 — fetched, not recalled. Apple's text is paraphrased. Third-party numbers are labelled as such.
+
+### D.1 A good default component set
+
+Apple's catalogue has about seventy components in eight groups. For a desktop media app in this style, in priority order:
+
+| # | Apple's name | Variants | Glass? | When to use it rather than its neighbour | Built |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Button | glass, prominent glass, bordered, plain; sizes; roles (cancel, destructive, close, confirm) | only floating or in bars | Glass over artwork or video; a plain fill inside a form or on glass | ✅ |
+| 2 | Toolbar | grouped items, one prominent action | yes | Window-level commands | |
+| 3 | Sidebar | up to two levels | yes (regular) | Many sections; a tab bar when few | |
+| 4 | Search field | in a toolbar, or inline | toolbar yes, inline no | Global search versus filtering in place | |
+| 5 | Collection | grid, shelf | no | Poster browsing | (layout helper only) |
+| 6 | Poster lockup | poster, card, monogram | no — a focus highlight | One focusable media unit | |
+| 7 | Text field / secure field | bordered, plain | **no (Apple)** | Short input | ✅ (liquid — ours) |
+| 8 | Slider | plain, with ticks | knob, while dragged | Scrubber, volume | ✅ |
+| 9 | Toggle | switch, checkbox | knob, while held | Switch for a setting that takes effect at once; checkbox in dense lists | ✅ (switch) |
+| 10 | Menu / context menu | with icons | yes | A context menu's items must also be reachable elsewhere | |
+| 11 | Pop-up button | — | its menu | Pick one exclusive option (audio track, sort order) | |
+| 12 | Pull-down button | — | its menu | Three or more actions that belong to the button ("More") | |
+| 13 | Segmented control | 2–7 segments | selection, while interacting | Switch between closely related views — not top-level navigation | ✅ |
+| 14 | Sheet | modal | yes, with dimming | A scoped task: add a server, settings | |
+| 15 | Alert | 1–3 buttons | yes | Rare, critical, irreversible | |
+| 16 | Popover | — | yes | A small transient panel; never for a warning | |
+| 17 | Progress indicator | bar, spinner | no | Known versus unknown duration | |
+| 18 | List / table | grouped form | no | Settings, episode lists | |
+| 19 | Scroll view with edge fade | soft, hard | — | Under any floating bar | |
+| 20 | Player transport controls | — | clear glass, with dimming | Over video only | |
+| — | Surface (ours) | regular, clear, control | yes | The glass the others are made from | ✅ |
+
+Safe to leave out: column and outline views, token fields, combo boxes, colour and image wells, path controls, panels, action sheets (use a menu or an alert), steppers, gauges, charts, and all the "system experiences".
+
+### D.2 Apple's rules for where glass goes
+
+- **No glass in the content layer.** Lists, tables, posters and backgrounds are not glass. The one exception is the knob of a slider or toggle, and only while it is being used.
+- **Never glass on glass.** What sits on glass uses fills, transparency and vibrancy.
+- **Apply glass to the control, not its inner parts**, and use custom glass sparingly.
+- **Regular** is the default variant: adaptive, any size, right for surfaces with text (alerts, sidebars, popovers). **Clear** is for media-rich content only, with bold bright content on top, and a dimming layer behind it — the HIG gives a dark layer at 35% opacity over bright content, none over dark content. Never mix the two in one place.
+- **Tint** only a primary action or a status; colour the background, not the label; do not tint several controls.
+- **Shapes** are concentric: a capsule (radius half the height), a fixed radius, or the parent's radius minus the padding. On the Mac, small and medium controls stay rounded rectangles and large ones become capsules. Apple gives no absolute radii.
+- **Hit targets:** 28 points by default and 20 at minimum on the Mac; 44 and 28 on touch. Apple publishes no Mac control *heights*.
+- **Text fields:** nothing in Apple's material says they are glass. The text-field guideline has not changed since 2023; the only glass text input is a search field in a bar.
+
+### D.3 How Liquid Glass answers a pointer and its neighbours
+
+**What Apple documents** (behaviour only — it publishes no numbers for any of this):
+
+- Interactive glass reacts to touch *and pointer*; a pressed control scales, bounces and shimmers.
+- On contact it flexes and lights up at once, with a gel-like give that follows the interaction (session 219, 3:38).
+- The light starts under the contact point, spreads through the element, **and carries onto nearby glass** (219, 12:05).
+- Slider thumbs, toggle knobs and the selected segment turn into glass while they are being used; a slider thumb keeps its momentum and stretches (219 4:10, 323 1:09, 284 17:43).
+- Nearby glass shapes in one container blend into each other as they get close, like droplets, and separate again; glass cannot sample other glass, which is why they share a container.
+- With a pointer (iPadOS): a highlight materialises under bar buttons and segments; free-standing glass controls lift — scale up slightly, gain a shadow and a soft specular highlight that marks where the pointer is.
+- Glass answers a pointer more quietly than a finger (HIG, Motion).
+- Reduce Motion lowers the effects and switches off the elastic behaviour; Reduce Transparency makes the glass frostier.
+
+**What we implement**, in the order of the research's priorities. The amounts are in `ui/tokens.rs` (`liquid`), all ours, started from third-party measurements of the touch versions and roughly halved for a mouse:
+
+| # | You do | The glass does | Amount | Basis | Reduced / Off | Built |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Press and hold | Lights up from the pointer; the pool of light spreads through the control while held | even lift +0.07; pool 0.15, radius 1.5× the short side growing to 2.5× | Apple behaviour; numbers from an Android reimplementation | stays, as a fade | ✅ |
+| 2 | Press / release | Grows slightly, then springs back | +3 points on the long side, `press` spring | Apple: "scales and bounces"; iOS measures about 17 points, far too much for a mouse | no growth | ✅ |
+| 3 | Hover | Light follows the pointer; the rim light swings toward it; a free-standing control lifts | pool 0.07; lift 1.5% | Apple's pointer "lift" and "highlight"; numbers ours | light only | ✅ |
+| 4 | Come near without touching | The control leans toward the pointer and its nearest edge lights | reach 56 points; lean up to 1.5 points | Third-party only (a React reimplementation's "elasticity") | light only | ✅ |
+| 5 | Press a knob (slider, toggle) | The solid knob becomes a clear lens and grows | ×1.25 | Apple behaviour; numbers from the Android reimplementation, halved | no lens | ✅ |
+| 6 | Drag a slider fast | The knob stretches along its travel and springs back | up to 18% at 900 points/s | Apple: "preserves momentum and stretches"; numbers ours | no stretch | ✅ |
+| 7 | Press and drag off a control | It leans and stretches after the pointer | lean up to 4 points, stretch up to 6% | Third-party | none | ✅ |
+| 8 | Press near other glass | The light reaches the neighbours | within 72 points, up to 60% of the pressed control's light, one frame late | Apple behaviour (219, 12:11); method ours | stays, as a fade | ✅ |
+| 9 | Appear / disappear | Lensing comes up; it does not fade | `bouncy` | Apple (219, 2:55) | plain cross-fade | ✅ |
+| 10 | Two glass shapes close together | They merge into one shape | — | Apple behaviour; needs a multi-shape shader | — | ❌ |
+| 11 | Drag the selection of a segmented control | A glass lens follows the pointer and refracts the labels | — | Apple behaviour | — | partly: the pill follows the pointer from segment to segment, as a fill |
+
+**Not verified:** every number above (Apple publishes none); whether Apple's interactive glass reacts to hover alone on the Mac; how far and how strongly its light spreads to neighbours; the third-party claims of having measured iOS. The iPadOS pointer "magnetism" (the pointer snapping to controls) is reported gone in iPadOS 26 by a third party only, and is not implemented.
+
 ## Decision log
 
 - 2026-11-23 — Owner, mid-session: the current poster → zoom-into-detail is the right direction for animation and looks. Consequence: the zoom's spring is kept unchanged as the `expand` preset instead of being replaced by an Apple preset; §4 treats the visible result of 0006 as fixed and only moves the code.
 - 2026-11-23 — Owner answered the eight questions (§6). Against my recommendation on two: Windows "animations off" maps to **Off**, not Reduced; and the unused multi-account code is **kept**, with an account switcher added as step 8. Deferred to the gallery by the owner: the card zoom spring (A/B switch) and the font (research first — Appendix C).
 - 2026-11-23 — Font research (Appendix C): egui / epaint 0.34.3 applies no `GPOS` kerning and no OpenType features, so the bundled Inter is drawn unkerned; epaint 0.37.0 shapes with `harfrust` and fixes kerning. Recommendation added: upgrade egui before judging fonts, ideally before step 1. Not in the migration table yet — it needs the owner's yes.
+- 2026-11-23 — Owner, second round: "Yes upgrade and research what a good set of default components is. Look into Apple Liquid glass docs for reference. Inputs can be liquid too and importantly: interact with the mouse and surrounding elements (e.g. hover and hold) research this and then you are approved to make a first version of the design. Make sure we make base logic so we can build pages/ui more easily." Read as: approval of the proposal as amended, and the go-ahead to build step 1.
+- 2026-11-23 — Pressing glass now **grows** it slightly instead of shrinking it to 0.94 (Appendix D.3). The old glass controls in `library.rs` keep their shrink until step 5 moves them onto the components.
+- 2026-11-23 — Liquid text fields are built although Apple's own are not glass — the owner's choice, bounded to fields over artwork (§2.4).
+- 2026-11-23 — The gallery's own chrome (bar, navigation, section panels) is plain dark panels, not glass: its controls are glass, and glass does not go on glass.
+- 2026-11-23 — New code went into new files only (`ui/`, `dev_gallery*`), with small hooks in `app.rs`, `main.rs`, `config.rs`, `motion.rs` and additive changes to `widgets/glass.rs`, because the 0007 harness session is changing `app.rs` and `library.rs` on its own branch at the same time. The glass module was therefore extended in place rather than moved to `ui/material/` as §2.1 plans; the move waits for step 5.
+- 2026-11-23 — One more scoped `unsafe`: the single Win32 call that reads the animation setting (`ui/motion/policy.rs`), recorded in ADR-0008.
 - 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
 ## Resume here 👈
 
-The owner has answered every question (§6); nothing is built. **Next: get the owner's go-ahead, mark ADR-0008 and ADR-0009 Accepted, do step 0 (docs only), then step 1.** Before step 1, read the 0007 harness feature file and its notes in the shared notes folder — the specimen registry (§1.5) and the motion clock (§3.4) are the two places the designs must agree, and which renderer the headless screenshots use decides whether they need the flat material. **One new question for the owner came out of the font research: upgrade egui 0.34.3 → 0.37 first (Appendix C.3, point 2)?** If yes, it becomes its own step before step 1, and the 0007 harness must target the same version. Three choices stay open for the owner to make by looking, and each has a gallery control built for it: the card zoom spring, the Play button look, and the font.
+**The first version is built; the owner has not yet tried it.** Start the app (a dev build), press **F2**, and read §8 for what exists. Next, in this order:
+
+1. **Owner feedback on feel** — the gallery exists so the amounts in `ui/tokens.rs` (`liquid`) can be tuned by eye. Expect changes there before anything else.
+2. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.
+3. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.
+4. **Step 2** onward (§5). Before step 5, move `widgets/glass.rs` to `ui/material/` and finish its hardening (§8.2).
+
+Open for the owner to decide by looking, each with a gallery control: the card zoom spring (bar → "Card zoom"), glass or solid Play button (Button section), the font (step 2). Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.

@@ -321,29 +321,24 @@ impl Gallery {
                 caption(ui, "STATES");
                 ui.add_space(space::XS);
                 layout::row(ui, 0.0, |ui| {
-                    ui.add_space(STATE_LABEL);
+                    cell(ui, egui::vec2(STATE_LABEL, 16.0), |_| {});
                     for forced in Forced::ALL {
-                        ui.allocate_ui(egui::vec2(STATE_CELL, 16.0), |ui| {
+                        cell(ui, egui::vec2(STATE_CELL, 16.0), |ui| {
                             label::show(ui, forced.label(), text::caption(), color::TEXT_TERTIARY);
                         });
                     }
                 });
                 for (name, draw) in specimen.variants {
-                    layout::row(ui, 0.0, |ui| {
-                        ui.allocate_ui(egui::vec2(STATE_LABEL, 20.0), |ui| {
+                    layout::row_tall(ui, STATE_ROW, 0.0, |ui| {
+                        cell(ui, egui::vec2(STATE_LABEL, STATE_ROW), |ui| {
                             label::show(ui, *name, text::caption(), color::TEXT_SECONDARY);
                         });
                         for forced in Forced::ALL {
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(STATE_CELL, 56.0),
-                                Layout::left_to_right(Align::Center),
-                                |ui| {
-                                    ui.set_min_size(egui::vec2(STATE_CELL, 56.0));
-                                    state::force(ui.ctx(), Some(forced));
-                                    draw(ui, &mut self.demo);
-                                    state::force(ui.ctx(), None);
-                                },
-                            );
+                            cell(ui, egui::vec2(STATE_CELL, STATE_ROW), |ui| {
+                                state::force(ui.ctx(), Some(forced));
+                                draw(ui, &mut self.demo);
+                                state::force(ui.ctx(), None);
+                            });
                         }
                     });
                 }
@@ -362,6 +357,8 @@ impl Gallery {
 
 /// Width of the row-name column of a state grid.
 const STATE_LABEL: f32 = 132.0;
+/// Height of one row of a state grid.
+const STATE_ROW: f32 = 60.0;
 
 fn policy_word(policy: Policy) -> &'static str {
     match policy {
@@ -373,6 +370,14 @@ fn policy_word(policy: Policy) -> &'static str {
 
 fn caption(ui: &mut egui::Ui, text_value: &str) {
     label::show(ui, text_value, text::caption(), color::TEXT_TERTIARY);
+}
+
+/// A fixed-size cell of a grid row, its content centred vertically.
+fn cell(ui: &mut egui::Ui, size: egui::Vec2, add: impl FnOnce(&mut egui::Ui)) {
+    ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_size(size);
+        add(ui);
+    });
 }
 
 /// A dark translucent panel for the gallery's own chrome and text.

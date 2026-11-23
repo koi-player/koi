@@ -127,6 +127,15 @@ A build with unoptimized dependencies is 10–25× slower at exactly the things 
 
 **Commands** go one JSON object per line into `<cache dir>/automation/commands.jsonl` (`dev_automation.rs` has the full list): `open_card`, `press_play`, `close_player`, `toggle_pause`, `mute`, `screenshot`, and the profiler's `perf_mark` / `perf_dump` / `perf_reset`. Append with a writer that shares the file (`Send-Jelly` does) — the app re-reads it every frame.
 
+### The component and motion gallery (`dev_gallery`)
+
+One page showing every shared component in every state and every motion preset (features/0008 §1). Dev builds only.
+
+- **F2** toggles it from any screen; it needs no server and no login. F3 (the profiler) works on top of it.
+- `JELLYRS_DEV_GALLERY=1` starts the app in it; `JELLYRS_DEV_GALLERY=slider` (a component's file name, or `motion`, `transitions`, `neighbours`, `stress`) also scrolls to that section — which is how to screenshot one section without a pointer.
+- `JELLYRS_MOTION=full|reduced|off|system` sets the motion policy for one run (it otherwise comes from `motion` in the config file, default `system`). **A test or a scenario should always set it**: with `system`, a machine with Windows animations switched off runs with motion off.
+- The bar at the top of the gallery acts on the whole app — motion policy, slow motion, pause and step, which spring the card zoom uses — so set it there, press F2, and the real screens run that way.
+
 ### Frame pacing — the model
 
 The app draws **on demand, paced to the display**: a frame is produced when something asks for one (an animation step, a video frame, input), and vsync aligns it to the display's refresh. That is the same model as `requestAnimationFrame` in a browser — while anything is moving the app runs at the display's rate (measured: 143.9–144.0fps on a 144Hz display through playback and resizing), and when nothing is, it sleeps. There is deliberately no always-on render loop.

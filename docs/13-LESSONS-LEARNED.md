@@ -33,6 +33,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0012 — The text renderer silently dropped kerning: check what the renderer supports before judging (or blaming) a font
+
+- **Date:** 2026-11-23
+- **What happened:** While choosing a UI font, research into egui 0.34.3's text code found it reads only the legacy `kern` table and has no code for `GPOS`, where every modern font keeps its kerning. The bundled Inter has `GPOS` only, so it had been drawn with no kerning at all since it was added. Nobody had noticed; a font comparison done on that version would have compared spacing bugs, not typefaces.
+- **Root cause:** A font was chosen from how it looks elsewhere, without checking what our renderer actually does with it. Dependencies were also three minor versions behind — egui 0.37 shapes text properly.
+- **Fix:** Upgraded egui / eframe / egui_glow 0.34.3 → 0.37.0 (features/0008 Appendix C). Still missing in 0.37: any way to switch OpenType features on, so tabular numerals need a font that has them by default.
+- **Guard:** Before picking or judging a font, read the renderer's own code for kerning, hinting and feature support (features/0008 Appendix C.1 is the checklist). And keep dependencies current, as [doc 06 §6.1](06-RUST-GUIDELINES.md) already says — this one cost visible quality for months.
+
 ### L-0011 — "Images lag the UI" was mostly the debug build: measure optimized before designing a fix
 - **Date:** 2026-11-23 · **Type:** debugging methodology · **Severity:** med (nearly built machinery for a problem that wasn't there)
 - **What happened:** the owner felt image loading lag the UI. The logs agreed: 45–75ms frames as posters arrived, with almost no time in our own UI code. I wrote that up as "likely texture uploads on the UI thread" and proposed a per-frame upload queue as the fix.

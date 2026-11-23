@@ -4,11 +4,11 @@ At-a-glance state of all features. Update this whenever a feature's status chang
 
 _Last updated: 2026-11-23_
 
-## 📝 Proposed (awaiting owner go-ahead)
+## 🔧 In progress — UI foundation
 
 | # | Feature | Milestone | File | State |
 | --- | --- | --- | --- | --- |
-| 0008 | UI foundation: dev gallery, shared components, motion system | M1 (foundational) | [0008-ui-foundation-and-motion.md](0008-ui-foundation-and-motion.md) | **Proposed 2026-11-23 — documents only, nothing built.** A dev-only in-app gallery (F2) showing every component, state and animation; about 16 shared components with ground rules and guards; a motion system (closed-form springs, eight presets — four of them Apple's documented SwiftUI springs — and one full / reduced / off policy that follows the Windows animation setting); an inventory of what is kept, rebuilt and deleted; a ten-step migration, gallery first. Draft [ADR-0008](../docs/decisions/0008-motion-system.md) and [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md). **The owner answered all eight questions on 2026-11-23 (its §6)**: Windows "animations off" means fully Off; the multi-account code stays and an account switcher is step 8; card zoom spring, Play button look and the font are left for the owner to pick in the gallery. **Waiting on the owner's go-ahead to start step 0.** |
+| 0008 | UI foundation: dev gallery, shared components, motion system | M1 (foundational) | [0008-ui-foundation-and-motion.md](0008-ui-foundation-and-motion.md) | **Approved 2026-11-23; first version built the same day.** egui upgraded 0.34.3 → 0.37 (text now kerned). New `crates/app/src/ui/`: motion core (closed-form springs, eight presets, one full / reduced / off policy following the Windows animation setting), design tokens, interaction state, the liquid material's pointer behaviour (press, hold, hover, lean, light reaching neighbours), layout helpers, and seven components — Button, IconButton, TextField, Toggle, Slider, Segmented, Surface. New dev gallery: **F2**, or `JELLYRS_DEV_GALLERY=1`. `fmt` / `clippy -D warnings` / `test` green (79 tests). The gallery was looked at on screen through screenshots; **no interaction has been tried with a real mouse yet — the feel is the owner's to judge.** The existing screens are not migrated. Read its §8 for exactly what is and is not done, and "Resume here". |
 
 ## 🔧 In progress
 
@@ -27,7 +27,7 @@ _Last updated: 2026-11-23_
 ## 📋 Planned (next up)
 
 - Real-server verification of the card grid + playback (0005/0006).
-- **UI foundation (0008), once approved** — gallery and motion core first, then the existing screens moved onto shared components one at a time. Home and chrome come after it, built from those components.
+- **UI foundation (0008), continued** — owner feedback on the feel, merge with the 0007 harness branch, paper cleanup (step 0), then the existing screens moved onto the shared components one at a time (steps 2–9). Home and chrome come after it, built from those components.
 - A new design pass (owner wants to explore concepts before more UI is built) → Home screen rebuild (hero/resume/next-up/libraries) on top of the card grid → chrome/navigation → `docs/15-DESIGN-SYSTEM.md` rewrite.
 
 ## ✅ Done

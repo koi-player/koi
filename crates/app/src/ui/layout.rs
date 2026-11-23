@@ -7,7 +7,7 @@
 use eframe::egui::{self, Align, Layout, Pos2, Rect, Vec2};
 
 use super::label;
-use super::tokens::{color, space, text};
+use super::tokens::{Size, color, space, text};
 
 /// How many columns of at least `min_cell` fit in `available`, with `gap`
 /// between them. Always at least one.
@@ -75,12 +75,27 @@ impl Grid {
     }
 }
 
-/// A row of things, centred on one line, `gap` apart.
+/// A row of things, centred on one line, `gap` apart. The line is as tall
+/// as a small control; use [`row_tall`] when it holds something taller.
 pub(crate) fn row<R>(ui: &mut egui::Ui, gap: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
-        add(ui)
-    })
+    row_tall(ui, Size::Small.height(), gap, add)
+}
+
+/// A row `height` points tall, its contents centred on that line.
+pub(crate) fn row_tall<R>(
+    ui: &mut egui::Ui,
+    height: f32,
+    gap: f32,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.allocate_ui_with_layout(
+        Vec2::new(ui.available_width(), height),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+            add(ui)
+        },
+    )
     .inner
 }
 

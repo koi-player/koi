@@ -249,7 +249,7 @@ fn button_live(ui: &mut egui::Ui, demo: &mut Demo) {
 }
 
 fn icon_button_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row(ui, space::M, |ui| {
+    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
         if ui
             .add(IconButton::new(lucide::X, "Close").size(Size::Large))
             .clicked()
@@ -295,7 +295,7 @@ fn text_field_live(ui: &mut egui::Ui, demo: &mut Demo) {
 }
 
 fn toggle_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row(ui, space::M, |ui| {
+    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
         let _ = ui.add(Toggle::new(&mut demo.autoplay, "Autoplay trailers"));
         label::show(ui, "Autoplay trailers", text::body(), color::TEXT);
         ui.add_space(space::XL);
@@ -338,7 +338,7 @@ fn slider_live(ui: &mut egui::Ui, demo: &mut Demo) {
 }
 
 fn segmented_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row(ui, space::L, |ui| {
+    layout::row_tall(ui, Size::Large.height(), space::L, |ui| {
         let _ = ui.add(Segmented::new(
             &mut demo.quality,
             &["Auto", "1080p", "720p"],
@@ -398,7 +398,7 @@ fn surface_live(ui: &mut egui::Ui, _demo: &mut Demo) {
 /// A tight row of glass controls: press and hold one and its light reaches
 /// the others.
 pub(super) fn neighbours(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row(ui, space::S, |ui| {
+    layout::row_tall(ui, Size::Large.height(), space::S, |ui| {
         for (name, glyph) in [
             ("Previous", lucide::SKIP_BACK),
             ("Rewind", lucide::REWIND),
