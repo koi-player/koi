@@ -6,7 +6,9 @@ are `include_bytes!`'d into the binary by `crates/app/src/ui/fonts.rs`.
 | File | Family / role | License | Source |
 | --- | --- | --- | --- |
 | `Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-SemiBold.ttf`, `Inter-Bold.ttf` | Inter **4.1**, static files — the single UI family, chosen by the owner on 2026-11-23 after comparing candidates in the dev gallery. All four come from the same release, so their vertical metrics are identical (2048 units per em, ascender 1984, descender −494) | SIL Open Font License 1.1 (`Inter-OFL.txt`) | The `Inter-4.1.zip` release of the upstream [rsms/inter](https://github.com/rsms/inter) project |
-| `lucide.ttf` | Lucide — icons. A replacement is being considered (features/0008 Appendix F) | ISC | <https://lucide.dev> |
+| `lucide.ttf` | Lucide — icons. Kept by the owner on 2026-11-24 after comparing it with Phosphor (features/0008 Appendix F) | ISC | <https://lucide.dev> |
+
+**Not in this folder, on purpose:** Segoe UI, which the labels on buttons and other controls are drawn in (the owner's choice, 2026-11-24). It is Microsoft's and may not be redistributed, so `ui/fonts.rs` reads it from the PC's own font folder when the app starts; where it is missing, controls use Inter.
 | `JetBrainsMono-Medium.ttf` | JetBrains Mono — technical readouts | OFL-1.1 | <https://github.com/JetBrains/JetBrainsMono> |
 
 **Why Inter, not SF Pro:** SF Pro (Apple's own system font) is licensed for use

@@ -206,11 +206,74 @@ pub(crate) mod text {
         font(size, family::CONTROL)
     }
 
+    /// A badge's few characters.
+    #[must_use]
+    pub(crate) fn badge() -> FontId {
+        font(11.5, family::SEMIBOLD)
+    }
+
     /// Text the user types.
     #[must_use]
     pub(crate) fn input(size: f32) -> FontId {
         font(size, family::REGULAR)
     }
+}
+
+/// A drop-down list — what a menu and a select open. Ours: Apple publishes
+/// no menu metrics for the 26 design.
+pub(crate) mod menu {
+    /// A row's height, and the room between the rows and the panel's edge.
+    pub(crate) const ROW: f32 = 30.0;
+    pub(crate) const INSET: f32 = 5.0;
+    /// Padding left and right of a row's text; the gap after a check mark.
+    pub(crate) const PAD_X: f32 = 10.0;
+    pub(crate) const MARK_GAP: f32 = 8.0;
+    /// Between the list and the control it dropped from, and between the
+    /// list and the edge of the window.
+    pub(crate) const GAP: f32 = 6.0;
+    pub(crate) const MARGIN: f32 = 8.0;
+    pub(crate) const RADIUS: f32 = 13.0;
+    /// The highlighted row: its corner, and how white (of 255).
+    pub(crate) const HIGHLIGHT_RADIUS: f32 = 8.0;
+    pub(crate) const HIGHLIGHT: f32 = 30.0;
+    /// The shadow under the list.
+    pub(crate) const SHADOW: f32 = 0.45;
+}
+
+/// Checkboxes and radio buttons. Ours.
+pub(crate) mod choice {
+    /// The box (or ring), its corner, and the gap to its label.
+    pub(crate) const BOX: f32 = 20.0;
+    pub(crate) const BOX_RADIUS: f32 = 6.0;
+    pub(crate) const GAP: f32 = 9.0;
+    /// The tick's size, and the radio dot's diameter.
+    pub(crate) const MARK: f32 = 14.0;
+    pub(crate) const DOT: f32 = 8.0;
+    /// How far the box shrinks on each side while pressed.
+    pub(crate) const PRESS_SHRINK: f32 = 1.5;
+}
+
+/// Progress indicators. Ours; the bar matches the slider's track.
+pub(crate) mod progress {
+    pub(crate) const BAR_WIDTH: f32 = 220.0;
+    pub(crate) const BAR_HEIGHT: f32 = 6.0;
+    /// The spinner: across, its line, how much of the ring is drawn (in
+    /// turns), and the seconds one turn takes.
+    pub(crate) const SPINNER: f32 = 20.0;
+    pub(crate) const SPINNER_STROKE: f32 = 2.5;
+    pub(crate) const SPINNER_SWEEP: f32 = 0.28;
+    pub(crate) const SPIN_SECONDS: f32 = 0.9;
+}
+
+/// Badges. Ours.
+pub(crate) mod badge {
+    use super::Color32;
+
+    pub(crate) const HEIGHT: f32 = 20.0;
+    pub(crate) const PAD_X: f32 = 7.0;
+    /// A quiet badge's fill.
+    pub(crate) const FILL: Color32 = Color32::from_rgba_premultiplied(40, 40, 40, 40);
+    pub(crate) const DISABLED: f32 = 0.4;
 }
 
 /// How Liquid Glass answers the pointer. Apple documents the behaviours
@@ -279,7 +342,7 @@ pub(crate) mod liquid {
     /// it is held, growing by this factor: a toggle's knob, a slider's thumb,
     /// a segmented control's pill. The slider and pill figures are measured
     /// from Apple's adoption-guide videos (thumb about 1.4x, pill about 1.25x).
-    pub(crate) const KNOB_GROW: f32 = 1.25;
+    pub(crate) const KNOB_GROW: f32 = 1.45;
     pub(crate) const SLIDER_GROW: f32 = 1.4;
     pub(crate) const PILL_GROW: f32 = 1.22;
     /// A lens, as against a pane of glass: it bends light only this far in

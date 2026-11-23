@@ -103,6 +103,7 @@ impl JellyrsApp {
         // settled.
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         crate::ui::fonts::install(&cc.egui_ctx);
+        crate::ui::fonts::use_system_for_controls(&cc.egui_ctx);
         start_motion(&cc.egui_ctx, config.motion);
         crate::ui::material::set_glassiness(&cc.egui_ctx, glassiness(config.glass_intensity));
         let (events_tx, events_rx) = std::sync::mpsc::channel();

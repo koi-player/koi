@@ -6,6 +6,11 @@
 //!
 //! Click it, press Space or Enter on it, or take the knob and drag it: a
 //! dragged knob follows the pointer and stays on the side it is let go on.
+//!
+//! The shape follows Apple's 26 switch: a long, low track with a capsule
+//! knob rather than a round one. The held lens is larger than the track and
+//! overhangs its edges, and a knob dragged past an end follows a little way
+//! before it stops.
 
 use eframe::egui::{self, CursorIcon, Rect, Response, Role, Vec2, Widget, WidgetInfo};
 
@@ -14,11 +19,10 @@ use crate::ui::motion::{self, Preset};
 use crate::ui::state::{self, Interaction};
 use crate::ui::tokens::{color, liquid};
 
-const TRACK: Vec2 = Vec2::new(50.0, 30.0);
-const KNOB: f32 = 24.0;
+const TRACK: Vec2 = Vec2::new(54.0, 26.0);
+/// The knob at rest: a capsule.
+const KNOB: Vec2 = Vec2::new(32.0, 20.0);
 const INSET: f32 = 3.0;
-/// How much wider the knob gets while pressed.
-const KNOB_WIDEN: f32 = 0.3;
 /// How far sideways the pointer has to go before a press becomes a drag of
 /// the knob rather than a click.
 const DRAG_SLOP: f32 = 4.0;
@@ -39,12 +43,28 @@ impl<'a> Toggle<'a> {
     }
 }
 
+/// Where the knob's centre is when it is off and when it is on.
+fn ends(rect: Rect) -> (f32, f32) {
+    (
+        rect.left() + INSET + KNOB.x * 0.5,
+        rect.right() - INSET - KNOB.x * 0.5,
+    )
+}
+
 /// Where a knob dragged to the horizontal position `x` sits between off
-/// (`0.0`) and on (`1.0`) on a switch occupying `rect`.
+/// (`0.0`) and on (`1.0`) on a switch occupying `rect`. Dragged past an
+/// end it goes on a little way — a few points at most — and then holds.
 fn travel_at(x: f32, rect: Rect) -> f32 {
-    let left = rect.left() + INSET + KNOB * 0.5;
-    let right = rect.right() - INSET - KNOB * 0.5;
-    ((x - left) / (right - left).max(1.0)).clamp(0.0, 1.0)
+    let (left, right) = ends(rect);
+    let span = (right - left).max(1.0);
+    let past = if x < left {
+        x - left
+    } else if x > right {
+        x - right
+    } else {
+        0.0
+    };
+    ((x - left) / span).clamp(0.0, 1.0) + material::give(past, KNOB.y) / span
 }
 
 impl Widget for Toggle<'_> {
@@ -107,15 +127,14 @@ impl Widget for Toggle<'_> {
             ui.painter()
                 .rect_filled(rect, rect.height() * 0.5, track_fill);
 
-            // Pressed: the knob widens, grows and becomes a lens. It moves
-            // along the track only — never up or down.
+            // Pressed: the knob swells into a lens larger than the track,
+            // overhanging its edges. It moves along the track only — never
+            // up or down.
             let lifted = ix.press.clamp(0.0, 1.0);
-            let knob_width = KNOB * (1.0 + KNOB_WIDEN * lifted * elasticity);
-            let left = rect.left() + INSET + knob_width * 0.5;
-            let right = rect.right() - INSET - knob_width * 0.5;
+            let (left, right) = ends(rect);
             let centre = egui::pos2(left + (right - left) * travel, rect.center().y);
             let grow = 1.0 + (liquid::KNOB_GROW - 1.0) * lifted * elasticity;
-            let knob = Rect::from_center_size(centre, Vec2::new(knob_width, KNOB) * grow);
+            let knob = Rect::from_center_size(centre, KNOB * grow);
             let knob_ix = Interaction {
                 pointer: ix.pointer.map(|p| p - (centre - rect.center())),
                 ..ix
@@ -214,6 +233,23 @@ mod tests {
                 "lens at {lens:?}, track at {rect:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_knob_dragged_past_an_end_goes_a_little_further_and_then_holds() {
+        let rect = Rect::from_min_size(pos2(100.0, 100.0), TRACK);
+        let (left, right) = ends(rect);
+        assert!(travel_at(left, rect).abs() < f32::EPSILON);
+        assert!((travel_at(right, rect) - 1.0).abs() < f32::EPSILON);
+        assert!((travel_at((left + right) * 0.5, rect) - 0.5).abs() < 1e-4);
+        // Past the on end: beyond 1, by more the further it is pulled, but
+        // never by more than a few points of travel.
+        let span = right - left;
+        let near = travel_at(right + 10.0, rect);
+        let far = travel_at(right + 4000.0, rect);
+        assert!(near > 1.0 && far > near);
+        assert!((far - 1.0) * span <= liquid::LEAN_PRESS + 1e-3);
+        assert!(travel_at(left - 4000.0, rect) < 0.0);
     }
 
     #[test]

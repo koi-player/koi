@@ -33,6 +33,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0014 — Glass drawn in the wrong place at the window's edge: a paint callback's viewport is not always the rectangle you asked for
+
+- **Date:** 2026-11-24
+- **What happened:** The owner sent a screenshot of a glass button, partly off the right edge of the window, drawn wrongly. Every glass control that hung off any edge of the window had been drawn like that since the material was written.
+- **Root cause:** The shader treated the viewport egui hands a paint callback as the control's whole rectangle and put the glass shape at its centre. egui clamps that viewport to the window (`ViewportInPixels::from_points`), so for a control hanging off an edge it is only the part on screen — and the shape was centred in that part. Nothing in the gallery or the screenshots ever put glass at the window's edge, so it was never seen.
+- **Fix:** The callback computes where the control's centre really is, from its unclamped rectangle, and passes it to the shader (`u_panelCenter`). Wrapping rows also stop at the visible edge now (`layout::wrap`), which is what had pushed the button there.
+- **Guard:** `a_panel_hanging_off_the_window_keeps_its_centre_where_it_is` covers the arithmetic. The general rule: **when a framework hands back a rectangle, read how it derives it before assuming it is the one passed in** — clamping to the screen is common. And look at the edges: narrow the window when taking screenshots of a page, not only the comfortable size.
+
 ### L-0013 — A switch that did nothing for a day: `Context::add_font` ignores a font it already knows
 
 - **Date:** 2026-11-24

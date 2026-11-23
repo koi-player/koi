@@ -1,6 +1,6 @@
 # Feature 0008 — UI foundation: dev gallery, shared components, motion system
 
-- **Status:** **In progress — approved by the owner on 2026-11-23; the first version of the foundation is built** (egui 0.37, the motion core, the liquid material's pointer interaction, seven components, the gallery). See [§8](#8-what-is-built-first-version) for exactly what exists and what does not, and "Resume here" at the bottom.
+- **Status:** **In progress — approved by the owner on 2026-11-23; the first version of the foundation is built** (egui 0.37, the motion core, the liquid material's pointer interaction, thirteen components, the gallery). See [§8](#8-what-is-built-first-version) for exactly what exists and what does not, and "Resume here" at the bottom.
 - **Milestone:** M1 (foundational UI work, same as 0003/0006)
 - **Owner / last worked by:** AI agent on 2026-11-23
 - **Related docs:** draft [ADR-0008](../docs/decisions/0008-motion-system.md) (motion), draft [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md) (components + gallery), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0006](0006-ui-reset-and-card-grid.md) (the current UI), feature 0007 (agent test harness — another session), [docs/15](../docs/15-DESIGN-SYSTEM.md) (to be rewritten; outline in Appendix B)
@@ -628,6 +628,17 @@ Glass drawing cost was **not re-measured** after this round.
 | — | **A mistake of mine, found while doing this:** the "UI font" switch on the Typography page has never switched anything. egui ignores a request to register a font whose name it already knows, and every candidate was already registered for the side-by-side samples. **Your choice of Inter was made from those samples, which were always real**, so it stands — but if you used the switch and saw no difference, that is why. Fixed, with a test that switches after a frame has been drawn (docs/13 L-0013) | Test |
 | Icon font: yes, download | Phosphor Regular, Bold and Fill (1.43 MB) are in the app's cache folder under `icon-candidates/` — not in the repository or the app. New **Icons** page in the gallery: 23 media icons in Lucide and in each Phosphor weight at 16, 20 and 24 px, and both sets beside Inter text the way buttons and list rows pair them, including a selected (filled) state | Seen in a screenshot |
 
+**Fifth round, 2026-11-24.**
+
+| Your feedback | What changed | Checked how |
+| --- | --- | --- |
+| Inter for text, Segoe UI for buttons, Lucide for icons | **Buttons are now Segoe UI Semibold**, everything else Inter. Segoe UI is Windows' own font and may not be shipped inside the app, so it is read from this PC's font folder when the app starts; where it is missing, buttons fall back to Inter. **Lucide stays**; Phosphor is not adopted (the Icons page stays in the gallery, and says so). Which *weight* of Segoe UI is my assumption — Semibold, what the page showed unless you changed it. Say if you chose another | Screenshots |
+| Toggles a bit flatter; the handle can go over the edge a bit | Track 54 × 26 (was 50 × 30) with a capsule knob 32 × 20 (was a 24-point circle). Held, the lens is larger than the track (× 1.45) and overhangs its edges. A knob dragged past an end follows a little way — at most 4 points — and then holds | Screenshot of rest and pressed; a test for the overshoot. I have no Apple footage of the switch, so this is from memory of its shape, not measured as the slider and segmented control were |
+| Missing a dropdown, select, checkbox and other common elements | Six new components, each in the gallery with its states: **Checkbox**, **Radio button**, **Select** (pick one from a drop-down — Apple's pop-up button), **Menu** (a button that drops down actions — Apple's pull-down button), **Progress** (bar and spinner), **Badge** (4K, HDR, New). Select and Menu share one floating list on frosted glass: it opens below its button (above when there is no room), closes on a choice, a press elsewhere, Escape or Tab, and works from the keyboard | Tests play the pointer and the keyboard at each. Seen in screenshots, including an open list. **None tried with a real mouse** |
+| The screenshot: a button that does not fit on screen | Two faults. **(1)** A glass control hanging partly off the edge of the window was drawn in the wrong place: egui hands over only the part that is on screen, and the shader took that part for the whole control and centred the glass in it. It now draws the glass where the control really is. **(2)** A wrapping row could run off the visible page instead of wrapping, when something else on the page had stretched it wider than the window. Wrapping rows now stop at what can be seen | A test for each; a screenshot of a narrow window with the Stress buttons wrapping and a glass panel cut cleanly by the window edge (docs/13 L-0014) |
+
+Still missing from the list of common elements (Appendix D.1), not built in this round: tooltip, sheet and alert (dialogs), popover, search field, sidebar, toolbar, list rows. A menu's rows cannot yet have icons, separators, or be disabled one by one.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -707,6 +718,8 @@ All are under the SIL Open Font License and may be bundled with their licence te
 
 ### C.3 Recommendation
 
+**Decided (2026-11-24): Inter for text, Segoe UI for the labels on buttons and other controls.** Segoe UI is read from the PC's own font folder at start-up (it is Microsoft's and cannot be bundled); without it, controls use Inter.
+
 **Decided (2026-11-23): Inter.** You compared the candidates on the Typography page and kept Inter. Inter 4.1 Regular, Medium, Semibold and Bold are bundled (`crates/app/assets/fonts/`). Inter Display for large titles and a tabular-digits build are not done — say if you want them. The page stays in the gallery for comparing later.
 
 What was recommended before the decision:
@@ -747,15 +760,15 @@ Apple's catalogue has about seventy components in eight groups. For a desktop me
 | 6 | Poster lockup | poster, card, monogram | no — a focus highlight | One focusable media unit | |
 | 7 | Text field / secure field | bordered, plain | **no (Apple)** | Short input | ✅ (liquid — ours) |
 | 8 | Slider | plain, with ticks | knob, while dragged | Scrubber, volume | ✅ |
-| 9 | Toggle | switch, checkbox | knob, while held | Switch for a setting that takes effect at once; checkbox in dense lists | ✅ (switch) |
+| 9 | Toggle | switch, checkbox | knob, while held | Switch for a setting that takes effect at once; checkbox in dense lists | ✅ (switch, checkbox, radio) |
 | 10 | Menu / context menu | with icons | yes | A context menu's items must also be reachable elsewhere | |
-| 11 | Pop-up button | — | its menu | Pick one exclusive option (audio track, sort order) | |
-| 12 | Pull-down button | — | its menu | Three or more actions that belong to the button ("More") | |
+| 11 | Pop-up button | — | its menu | Pick one exclusive option (audio track, sort order) | ✅ (`Select`) |
+| 12 | Pull-down button | — | its menu | Three or more actions that belong to the button ("More") | ✅ (`Menu`) |
 | 13 | Segmented control | 2–7 segments | selection, while interacting | Switch between closely related views — not top-level navigation | ✅ |
 | 14 | Sheet | modal | yes, with dimming | A scoped task: add a server, settings | |
 | 15 | Alert | 1–3 buttons | yes | Rare, critical, irreversible | |
 | 16 | Popover | — | yes | A small transient panel; never for a warning | |
-| 17 | Progress indicator | bar, spinner | no | Known versus unknown duration | |
+| 17 | Progress indicator | bar, spinner | no | Known versus unknown duration | ✅ (`Progress`) |
 | 18 | List / table | grouped form | no | Settings, episode lists | |
 | 19 | Scroll view with edge fade | soft, hard | — | Under any floating bar | |
 | 20 | Player transport controls | — | clear glass, with dimming | Over video only | |
@@ -846,6 +859,8 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 
 **Not verified:** how any of these looks drawn by egui at 14–20 px — nothing has been rendered; the stroke figures are geometry. Whether Framework7's glyphs derive from Apple's.
 
+**Decided (2026-11-24): Lucide stays.** You compared the two on the Icons page and kept Lucide. Phosphor is not adopted; its files remain only in the app's cache folder.
+
 **Built (2026-11-24):** you approved the download. Phosphor Regular, Bold and Fill are in the app's cache folder (`icon-candidates/`), and the gallery has an Icons page (F2 → Icons) showing Lucide and Phosphor side by side and next to Inter text. **Next: you look and decide.** If Phosphor wins, the three files move into `crates/app/assets/fonts/`, `widgets/icon.rs` gets a weight per text weight, and the 12 Lucide glyphs in use are swapped. Sources and the full list of candidates are in the session notes (`0008-ui-foundation-notes.md`).
 
 ## Decision log
@@ -877,17 +892,23 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-24 — Cursors come from one place (`state::cursor`): pointing hand on what can be pressed, not-allowed on what is disabled. A group of controls is disabled with `state::enabled`, not egui's `add_enabled_ui`, which would fade them a second time.
 - 2026-11-24 — Control labels have their own font family (`ui-control`), so their typeface and weight can differ from the rest of the text. Which font and weight they should be is the owner's to choose on the Typography page; the default is unchanged (Inter Semibold).
 - 2026-11-24 — `ui/fonts.rs` owns the full set of font definitions and hands egui a complete set on every change (`Context::set_fonts`). `Context::add_font` is not used: it cannot change what an installed font is bound to (docs/13 L-0013).
+- 2026-11-24 — Owner's fifth round (§8.4). **Fonts: Inter for text, Segoe UI (the system's, read at start-up) for control labels. Icons: Lucide stays.**
+- 2026-11-24 — The toggle takes Apple's 26 shape: a long low track, a capsule knob, a held lens larger than the track.
+- 2026-11-24 — Menus and selects share one floating list (`ui/popup.rs`), always on frosted glass. The control that opened a list keeps keyboard focus while it is open; rows are pressed, never focused.
+- 2026-11-24 — Checkbox, radio button, progress and badge are not glass, as Apple's are not.
+- 2026-11-24 — A spinner is the one thing allowed to animate without a preset: it has no end state to settle on. It asks for no frames when motion is off, and the gallery shows one only on request so the page still comes to rest.
+- 2026-11-24 — `layout::wrap` wraps at the visible edge, not only at the layout's.
 - 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
 ## Resume here 👈
 
-**The first version is built and the owner has tried it four times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
+**The first version is built and the owner has tried it five times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
-1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs` (`liquid`). **Waiting on the owner:** which font and weight for buttons (gallery → Typography → "Buttons"; default still Inter Semibold); Lucide or Phosphor (gallery → Icons); whether the text-field glitch and the line-height shift are gone (neither was seen by me with a real mouse). None of rounds three and four has been tried with a real mouse or keyboard by anyone but the owner.
+1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`. Thirteen components exist; the next most useful missing ones are tooltip, sheet / alert, popover and search field (Appendix D.1). Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
 2. **Shared backdrop capture for neighbouring glass** — the one real drawing optimisation left (§8.4).
 3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.
 4. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.
 5. **Step 2** onward (§5). Before step 5, move `widgets/glass.rs` to `ui/material/` and finish its hardening (§8.2).
 
-Rules the owner has set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline; a control stays pressed, and keeps answering, for as long as the button is held; Apple's adoption-guide videos are the reference for how the slider and the segmented control look and move; glass is clear unless the setting or the component's job says otherwise; everything works from the keyboard and answers a drag; Inter is the font for text (buttons may get another); a line of text has one height, whatever is in it; a knob moves along its track only; a disabled control cannot be used and shows the not-allowed cursor. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.
+Rules the owner has set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline; a control stays pressed, and keeps answering, for as long as the button is held; Apple's adoption-guide videos are the reference for how the slider and the segmented control look and move; glass is clear unless the setting or the component's job says otherwise; everything works from the keyboard and answers a drag; Inter is the font for text and Segoe UI for control labels; Lucide is the icon set; a line of text has one height, whatever is in it; a knob moves along its track only; a disabled control cannot be used and shows the not-allowed cursor. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.

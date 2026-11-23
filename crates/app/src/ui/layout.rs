@@ -100,12 +100,34 @@ pub(crate) fn row_tall<R>(
 }
 
 /// A row that wraps onto more lines when it runs out of width.
+///
+/// "Width" is what can be seen: the room the layout offers, or the visible
+/// area if that is narrower. A page can be laid out wider than its window —
+/// one long fixed row is enough to stretch it — and a wrapping row that
+/// trusted the layout alone would then run off the edge instead of wrapping.
 pub(crate) fn wrap<R>(ui: &mut egui::Ui, gap: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
-        add(ui)
-    })
+    let width = wrap_width(
+        ui.available_width(),
+        ui.cursor().left(),
+        ui.clip_rect().right(),
+    );
+    ui.allocate_ui_with_layout(
+        Vec2::new(width, 0.0),
+        Layout::left_to_right(Align::Center).with_main_wrap(true),
+        |ui| {
+            ui.set_max_width(width);
+            ui.spacing_mut().item_spacing = Vec2::new(gap, gap);
+            add(ui)
+        },
+    )
     .inner
+}
+
+/// The width a wrapping row may use: what the layout offers from `left`,
+/// but never past `visible_right`, and never nothing.
+#[must_use]
+fn wrap_width(available: f32, left: f32, visible_right: f32) -> f32 {
+    available.min(visible_right - left).max(1.0)
 }
 
 /// A column of things, `gap` apart.
@@ -138,6 +160,16 @@ pub(crate) fn section<R>(
 mod tests {
     use super::*;
     use eframe::egui::{pos2, vec2};
+
+    #[test]
+    fn a_wrapping_row_stops_at_what_can_be_seen() {
+        // The layout offers less than is visible: the layout decides.
+        assert!((wrap_width(300.0, 20.0, 900.0) - 300.0).abs() < f32::EPSILON);
+        // The page was stretched wider than its window: the window decides.
+        assert!((wrap_width(1400.0, 20.0, 900.0) - 880.0).abs() < f32::EPSILON);
+        // Starting beyond the visible edge: a sliver, never nothing or less.
+        assert!((wrap_width(1400.0, 950.0, 900.0) - 1.0).abs() < f32::EPSILON);
+    }
 
     #[test]
     fn columns_fill_the_width_and_never_drop_to_zero() {

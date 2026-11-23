@@ -27,6 +27,7 @@ pub(crate) mod label;
 pub(crate) mod layout;
 pub(crate) mod material;
 pub(crate) mod motion;
+pub(crate) mod popup;
 pub(crate) mod state;
 #[cfg(test)]
 pub(crate) mod testing;

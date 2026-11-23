@@ -6,16 +6,22 @@
 use eframe::egui;
 
 use crate::ui::components::{
-    Button, ButtonKind, IconButton, Segmented, Slider, Surface, TextField, Toggle,
+    Badge, Button, ButtonKind, Checkbox, IconButton, Menu, Progress, Radio, Segmented, Select,
+    Slider, Surface, TextField, Toggle,
 };
 use crate::ui::label;
 use crate::ui::layout;
 use crate::ui::material::Glass;
+use crate::ui::popup;
 use crate::ui::state;
 use crate::ui::tokens::{Size, color, space, text};
 use crate::widgets::icon::lucide;
 
 /// The values the gallery's live specimens act on.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "a bag of unrelated demo values, one per control"
+)]
 pub(super) struct Demo {
     pub(super) last: String,
     server: String,
@@ -30,6 +36,16 @@ pub(super) struct Demo {
     quality: usize,
     tab: usize,
     favourite: bool,
+    remember: bool,
+    resume: bool,
+    streaming: usize,
+    audio: usize,
+    sort: usize,
+    /// When the sample spinner stops, in seconds of app time.
+    busy_until: f64,
+    /// Open the sample select's list on the first frame — set by
+    /// `JELLYRS_GALLERY_POPUP`, so a screenshot can show an open list.
+    open_list: bool,
 }
 
 impl Default for Demo {
@@ -48,6 +64,13 @@ impl Default for Demo {
             quality: 1,
             tab: 0,
             favourite: false,
+            remember: true,
+            resume: false,
+            streaming: 0,
+            audio: 0,
+            sort: 1,
+            busy_until: 0.0,
+            open_list: std::env::var_os("JELLYRS_GALLERY_POPUP").is_some(),
         }
     }
 }
@@ -152,8 +175,8 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "toggle",
         title: "Toggle",
-        note: "A switch. The knob is solid at rest and lifts into a clear lens only while it is held — Apple's rule for knobs: glass only on the moving part, only during interaction.",
-        motion: "snappy (knob travel) · press (knob widens) · hold (knob becomes a lens)",
+        note: "A switch, shaped like Apple's: a long low track and a capsule knob. The knob is solid at rest and lifts into a clear lens only while it is held — larger than the track, overhanging its edges. It can be dragged; pulled past an end it follows a little way.",
+        motion: "snappy (knob travel) · press (knob swells into a lens, and follows a drag)",
         live: toggle_live,
         variants: &[
             ("on", |ui, demo| {
@@ -163,6 +186,83 @@ pub(super) const SPECIMENS: &[Specimen] = &[
                 let _ = ui.add(Toggle::new(&mut demo.subtitles, "Subtitles"));
             }),
         ],
+    },
+    Specimen {
+        name: "checkbox",
+        title: "Checkbox",
+        note: "An on/off choice with its label, for dense lists and for forms confirmed afterwards; a toggle is for a setting that takes effect at once. Not glass — Apple's is a plain filled box. Pressing the words ticks the box.",
+        motion: "snappy (the tick arrives and leaves) · press (the box shrinks a touch) · hover (a faint lift)",
+        live: checkbox_live,
+        variants: &[
+            ("off", |ui, _| {
+                let mut off = false;
+                let _ = ui.add(Checkbox::new(&mut off, "Subtitles"));
+            }),
+            ("on", |ui, _| {
+                let mut on = true;
+                let _ = ui.add(Checkbox::new(&mut on, "Subtitles"));
+            }),
+        ],
+    },
+    Specimen {
+        name: "radio",
+        title: "Radio button",
+        note: "One of a few options that exclude each other, one per line with its own words. A segmented control when the options are short and switch a view; a select when there are many.",
+        motion: "snappy (the dot arrives and leaves) · press (the ring shrinks a touch) · hover (a faint lift)",
+        live: radio_live,
+        variants: &[
+            ("off", |ui, _| {
+                let mut selected = 1;
+                let _ = ui.add(Radio::new(&mut selected, 0, "Original"));
+            }),
+            ("on", |ui, _| {
+                let mut selected = 0;
+                let _ = ui.add(Radio::new(&mut selected, 0, "Original"));
+            }),
+        ],
+    },
+    Specimen {
+        name: "select",
+        title: "Select",
+        note: "Pick one of a list from a drop-down — Apple's pop-up button. The button is the app's standard glass and shows the current choice; the list is frosted glass (text has to stay readable over anything) with a check on the current one. Space, Enter or an arrow opens it; arrows move; Enter chooses; Escape closes.",
+        motion: "snappy (the list materialises and leaves) · press, hover, hold — as Button",
+        live: select_live,
+        variants: &[
+            ("medium", |ui, _| {
+                let mut selected = 0;
+                let _ = ui.add(Select::new(&mut selected, &AUDIO, "Audio track"));
+            }),
+            ("small", |ui, _| {
+                let mut selected = 1;
+                let _ = ui.add(Select::new(&mut selected, &SORT, "Sort by").size(Size::Small));
+            }),
+        ],
+    },
+    Specimen {
+        name: "menu",
+        title: "Menu",
+        note: "A button that drops down a list of actions — Apple's pull-down button. For three or more actions that belong together; for one or two, use buttons. It remembers nothing: the button always shows the same label.",
+        motion: "snappy (the list materialises and leaves) · press, hover, hold — as Button",
+        live: menu_live,
+        variants: &[("medium", |ui, _| {
+            let _ = Menu::new("More", &ACTIONS).show(ui);
+        })],
+    },
+    Specimen {
+        name: "progress",
+        title: "Progress",
+        note: "How far along something is: a bar when that is known, a spinner when it is not. Not glass. The spinner keeps the app drawing while it is on screen, so show one only while something is really happening; with motion off it is a still ring.",
+        motion: "smooth (the bar glides to a new value) · the spinner turns once every 0.9 s — not a preset: it has no end to settle on",
+        live: progress_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "badge",
+        title: "Badge",
+        note: "A short fact in a small box — 4K, HDR, New, a count. It says something and does nothing: it cannot be pressed. Quiet by default; solid for the one fact that has to stand out.",
+        motion: "none",
+        live: badge_live,
+        variants: &[],
     },
     Specimen {
         name: "slider",
@@ -320,6 +420,129 @@ fn toggle_live(ui: &mut egui::Ui, demo: &mut Demo) {
         text::caption(),
         color::TEXT_SECONDARY,
     );
+}
+
+const AUDIO: [&str; 4] = [
+    "English · 5.1",
+    "English · Stereo",
+    "Dutch · 5.1",
+    "Japanese · Stereo",
+];
+const SORT: [&str; 3] = ["Name", "Date added", "Release year"];
+const ACTIONS: [&str; 4] = [
+    "Play next",
+    "Add to queue",
+    "Mark as watched",
+    "Show in library",
+];
+const DIRECT: [&str; 3] = [
+    "Automatic — let the server decide",
+    "Always original quality",
+    "Always convert to 1080p",
+];
+
+fn checkbox_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::stack(ui, space::S, |ui| {
+        let _ = ui.add(Checkbox::new(&mut demo.remember, "Remember me on this PC"));
+        let _ = ui.add(Checkbox::new(&mut demo.resume, "Resume where I left off"));
+        state::enabled(ui, false, |ui| {
+            let mut locked = true;
+            let _ = ui.add(Checkbox::new(&mut locked, "Set by your server"));
+        });
+    });
+}
+
+fn radio_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::stack(ui, space::S, |ui| {
+        for (value, words) in DIRECT.iter().enumerate() {
+            let _ = ui.add(Radio::new(&mut demo.streaming, value, words));
+        }
+    });
+}
+
+fn select_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row_tall(ui, Size::Medium.height(), space::M, |ui| {
+        label::show(ui, "Audio", text::label(), color::TEXT);
+        let audio = ui.add(Select::new(&mut demo.audio, &AUDIO, "Audio track"));
+        if std::mem::take(&mut demo.open_list) {
+            popup::set_open(ui.ctx(), audio.id, true, Some(demo.audio));
+        }
+        ui.add_space(space::L);
+        label::show(ui, "Sort by", text::label(), color::TEXT);
+        let _ = ui.add(Select::new(&mut demo.sort, &SORT, "Sort by").size(Size::Small));
+    });
+    label::show(
+        ui,
+        "Press one, or give it focus and press an arrow key.",
+        text::caption(),
+        color::TEXT_SECONDARY,
+    );
+}
+
+fn menu_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row_tall(ui, Size::Medium.height(), space::M, |ui| {
+        if let Some(action) = Menu::new("More", &ACTIONS).show(ui).chosen
+            && let Some(name) = ACTIONS.get(action)
+        {
+            (*name).clone_into(&mut demo.last);
+        }
+        if let Some(order) = Menu::new("Sort", &SORT).size(Size::Small).show(ui).chosen
+            && let Some(name) = SORT.get(order)
+        {
+            demo.last = format!("sort by {name}");
+        }
+    });
+    note(ui, demo);
+}
+
+fn progress_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row(ui, space::L, |ui| {
+        let _ = ui.add(Progress::bar(demo.position, "Download"));
+        label::show(
+            ui,
+            format!("{:.0}%", demo.position * 100.0),
+            text::caption(),
+            color::TEXT_SECONDARY,
+        );
+        // A spinner keeps the app drawing, so the page shows one only for
+        // a few seconds at a time, on request.
+        let now = ui.input(|i| i.time);
+        if now < demo.busy_until {
+            let _ = ui.add(Progress::spinner("Connecting"));
+            label::show(ui, "Connecting…", text::caption(), color::TEXT_SECONDARY);
+        } else if ui
+            .add(Button::new("Spin for 4 seconds").size(Size::Small))
+            .clicked()
+        {
+            demo.busy_until = now + 4.0;
+        }
+    });
+    layout::row(ui, space::L, |ui| {
+        if ui.add(Button::new("Add 20%").size(Size::Small)).clicked() {
+            demo.position = if demo.position >= 0.999 {
+                0.0
+            } else {
+                (demo.position + 0.2).min(1.0)
+            };
+        }
+        label::show(
+            ui,
+            "The bar glides to its new length; at 100% the button starts it over.",
+            text::caption(),
+            color::TEXT_SECONDARY,
+        );
+    });
+}
+
+fn badge_live(ui: &mut egui::Ui, _demo: &mut Demo) {
+    layout::row(ui, space::S, |ui| {
+        for fact in ["4K", "HDR", "Dolby Vision", "5.1", "CC"] {
+            let _ = ui.add(Badge::new(fact));
+        }
+        ui.add_space(space::M);
+        let _ = ui.add(Badge::new("New").solid(color::ACCENT));
+        let _ = ui.add(Badge::new("12").solid(color::DESTRUCTIVE));
+    });
 }
 
 fn slider_live(ui: &mut egui::Ui, demo: &mut Demo) {

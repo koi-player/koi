@@ -1,6 +1,7 @@
-//! The gallery's icons page: the bundled icon font (Lucide) next to a
-//! candidate to replace it (Phosphor), at the sizes the app uses and beside
-//! the text they would sit with.
+//! The gallery's icons page: the bundled icon font (Lucide) next to the
+//! alternative that was considered (Phosphor), at the sizes the app uses and
+//! beside the text they would sit with. **Decided 2026-11-24: Lucide stays.**
+//! The page is kept so the comparison can be looked at again.
 //!
 //! Why compare at all (features/0008 Appendix F): Lucide has one stroke
 //! weight, about half as heavy again as Inter Regular beside it, and no
@@ -121,7 +122,7 @@ impl Icons {
     pub(super) fn show(&mut self, ui: &mut egui::Ui) {
         label::show(
             ui,
-            "Lucide is what the app uses today: one stroke weight, no filled icons. Phosphor is the candidate: a weight to go with each text weight, and a fill for every icon to show a selected state.",
+            "Lucide is the app's icon set — kept by the owner on 2026-11-24 after this comparison: one stroke weight, no filled icons. Phosphor is the alternative that was considered: a weight to go with each text weight, and a fill for every icon.",
             text::caption(),
             color::TEXT_SECONDARY,
         );

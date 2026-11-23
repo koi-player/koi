@@ -308,6 +308,25 @@ pub(crate) fn install(ctx: &egui::Context) {
     });
 }
 
+/// The typeface control labels are drawn in where this PC has it: Windows'
+/// own Segoe UI — the owner's choice for buttons (2026-11-24), with Inter
+/// for everything else. It is read from the system's font folder; it is
+/// Microsoft's and may not be shipped with the app.
+pub(crate) const SYSTEM_CONTROL_FACE: &str = "Segoe UI";
+
+/// Draws control labels in the system's own UI typeface, if it is found;
+/// otherwise they stay in the UI typeface. Reads files: call it once,
+/// after [`install`], before the first frame.
+pub(crate) fn use_system_for_controls(ctx: &egui::Context) {
+    let mut found = Vec::new();
+    load_system(&mut found);
+    if found.is_empty() {
+        return;
+    }
+    register(ctx, &found);
+    use_for_controls(ctx, SYSTEM_CONTROL_FACE, CONTROL_WEIGHT);
+}
+
 /// Makes `typefaces` available under their own family names
 /// ([`Typeface::family`]) without changing the UI font. A typeface whose
 /// name is already installed replaces it.

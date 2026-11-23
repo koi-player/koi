@@ -123,6 +123,7 @@ out vec4 fragColor;
 
 uniform sampler2D u_tex;
 uniform vec2 u_panelSize;
+uniform vec2 u_panelCenter;
 uniform vec2 u_shapeHalfSize;
 uniform float u_cornerRadius;
 uniform float u_bevelWidth;
@@ -193,7 +194,11 @@ vec3 faceColorMatrix(vec3 c, float white, float black, float sat, float maxLuma)
 
 void main() {
     vec2 pixelPos = v_uv * u_panelSize;
-    vec2 panelCenter = u_panelSize * 0.5;
+    // Where the panel's centre is in what was captured. Normally the
+    // middle of it — but a panel that hangs off the edge of the window is
+    // captured and drawn only where it is on screen, and its centre is
+    // then off to one side, or outside altogether.
+    vec2 panelCenter = u_panelCenter;
     vec2 p = pixelPos - panelCenter - u_shapeOffset;
 
     float sdEdge = sdRoundedBox(p, u_shapeHalfSize, u_cornerRadius);
@@ -320,9 +325,10 @@ void main() {
 /// it).
 /// Every uniform the shader has, in the order [`SharedGl::uniforms`] keeps
 /// their locations.
-const UNIFORMS: [&str; 31] = [
+const UNIFORMS: [&str; 32] = [
     "u_tex",
     "u_panelSize",
+    "u_panelCenter",
     "u_shapeHalfSize",
     "u_cornerRadius",
     "u_bevelWidth",
@@ -1136,6 +1142,31 @@ pub(crate) fn apply_dynamic(style: GlassStyle, interaction: GlassInteraction) ->
     }
 }
 
+/// Where the centre of a panel occupying `panel` (in points) is, in pixels,
+/// measured from the top-left of the part of it that is on screen —
+/// `left_px`, `top_px`, as egui reports it.
+///
+/// egui clamps a paint callback's viewport to the window. A panel that is
+/// wholly on screen has its centre in the middle of that viewport; one
+/// that hangs off an edge does not, and drawing it as if it did put the
+/// glass in the wrong place (the owner's screenshot, 2026-11-24). The
+/// rounding matches egui's own, so the two agree to the pixel.
+#[must_use]
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "pixel coordinates, far inside f32's exact range"
+)]
+fn panel_center_px(panel: Rect, pixels_per_point: f32, left_px: i32, top_px: i32) -> (f32, f32) {
+    let left = (pixels_per_point * panel.min.x).round();
+    let right = (pixels_per_point * panel.max.x).round();
+    let top = (pixels_per_point * panel.min.y).round();
+    let bottom = (pixels_per_point * panel.max.y).round();
+    (
+        (left + right) * 0.5 - left_px as f32,
+        (top + bottom) * 0.5 - top_px as f32,
+    )
+}
+
 /// Draws one glass panel: `key` must be a distinct, stable name per panel —
 /// it's the capture-texture map's key, and panels in different screen
 /// regions can't share one capture.
@@ -1244,6 +1275,8 @@ pub(crate) fn glass_panel(
             // exact-integer range in practice.
             #[allow(clippy::cast_precision_loss)]
             gl.uniform_2_f32(loc("u_panelSize").as_ref(), w as f32, h as f32);
+            let center = panel_center_px(info.viewport, ppp, vp.left_px, vp.top_px);
+            gl.uniform_2_f32(loc("u_panelCenter").as_ref(), center.0, center.1);
             gl.uniform_2_f32(
                 loc("u_shapeHalfSize").as_ref(),
                 shape.half.x * ppp,
@@ -1331,6 +1364,27 @@ const _: () = assert!(MATERIALIZE_OMEGA > 0.0);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The owner's screenshot: a glass button hanging off the edge of the
+    /// window was drawn as if the part still on screen were the whole of
+    /// it.
+    #[test]
+    fn a_panel_hanging_off_the_window_keeps_its_centre_where_it_is() {
+        use egui::pos2;
+        // Wholly on screen: egui's viewport is the panel, and the centre
+        // is its middle.
+        let panel = Rect::from_min_max(pos2(100.0, 40.0), pos2(260.0, 84.0));
+        assert_eq!(panel_center_px(panel, 1.0, 100, 40), (80.0, 22.0));
+        assert_eq!(panel_center_px(panel, 1.5, 150, 60), (120.0, 33.0));
+        // Its right half is past the edge of an 180-point window: egui
+        // gives a viewport from 100 to 180. The centre is where it was —
+        // at the very edge of what is on screen, not in the middle of it.
+        assert_eq!(panel_center_px(panel, 1.0, 100, 40), (80.0, 22.0));
+        // Hanging off the left and top: the viewport starts at 0, and
+        // the centre can be outside it altogether.
+        let off = Rect::from_min_max(pos2(-150.0, -30.0), pos2(10.0, 14.0));
+        assert_eq!(panel_center_px(off, 1.0, 0, 0), (-70.0, -8.0));
+    }
 
     #[test]
     fn materialize_in_scales_lensing_from_zero() {
