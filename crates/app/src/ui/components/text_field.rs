@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    self, Align, Align2, CursorIcon, FontId, Frame, Galley, Layout, Margin, Rect, Response,
+    self, Align, Align2, CursorIcon, FontId, Frame, Galley, Id, Layout, Margin, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, TextBuffer, TextEdit, UiBuilder, Vec2, Widget,
     emath::GuiRounding as _,
 };
@@ -116,6 +116,32 @@ fn lay_out_line(
     ui.fonts_mut(|fonts| fonts.layout_job(job))
 }
 
+/// The field's glass body, its error outline and its focus ring.
+fn paint_body(ui: &mut egui::Ui, id: Id, rect: Rect, ix: &Interaction, error: bool) {
+    // A field does not lean after a pointer dragged off it the way a button
+    // does — the text in it stays put, and the glass must stay with the
+    // text. The light still follows the pointer along it.
+    let half = rect.size() * 0.5;
+    let glass_ix = Interaction {
+        pointer: ix
+            .pointer
+            .map(|p| Vec2::new(p.x.clamp(-half.x, half.x), p.y.clamp(-half.y, half.y))),
+        ..*ix
+    };
+    let body = Liquid::new(Glass::Standard)
+        .radius(radius::FIELD)
+        .paint(ui, id, rect, &glass_ix);
+    if error {
+        ui.painter().rect_stroke(
+            body.rect,
+            body.radius,
+            Stroke::new(1.5, color::DESTRUCTIVE.gamma_multiply(ix.opacity())),
+            StrokeKind::Inside,
+        );
+    }
+    material::focus_ring(ui.painter(), body, ix.focus);
+}
+
 impl Widget for TextField<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
         let height = self.size.height();
@@ -127,10 +153,13 @@ impl Widget for TextField<'_> {
         let enabled = ui.is_enabled();
 
         // The editable part sits on top of the body, so the body's own
-        // response never sees the pointer over the text: read the facts
-        // directly.
+        // response never sees the pointer over the text. Whether the button
+        // is held on the editable part is known only once it has been
+        // added, so that is remembered from the frame before.
+        let held_id = id.with("held");
         let pointer_over = enabled && ui.rect_contains_pointer(rect);
-        let pressing = pointer_over && ui.input(|i| i.pointer.primary_down());
+        let held_on_text = ui.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
+        let pressing = enabled && (body_response.is_pointer_button_down_on() || held_on_text);
         let focused = ui.memory(|m| m.has_focus(edit_id));
         let ix = Interaction::track_signals(
             ui,
@@ -146,18 +175,7 @@ impl Widget for TextField<'_> {
             ui.memory_mut(|m| m.request_focus(edit_id));
         }
 
-        let body = Liquid::new(Glass::Standard)
-            .radius(radius::FIELD)
-            .paint(ui, id, rect, &ix);
-        if self.error {
-            ui.painter().rect_stroke(
-                body.rect,
-                body.radius,
-                Stroke::new(1.5, color::DESTRUCTIVE.gamma_multiply(ix.opacity())),
-                StrokeKind::Inside,
-            );
-        }
-        material::focus_ring(ui.painter(), body, ix.focus);
+        paint_body(ui, id, rect, &ix, self.error);
 
         // The text is placed from the field's own rectangle, not from the
         // body the material shaped: a press grows the glass, and the line
@@ -216,12 +234,20 @@ impl Widget for TextField<'_> {
         if response.gained_focus() {
             response.scroll_to_me(None);
         }
-
-        if enabled {
-            response.on_hover_cursor(CursorIcon::Text)
-        } else {
-            response
+        let held = enabled && response.is_pointer_button_down_on();
+        if held != held_on_text {
+            ui.data_mut(|d| d.insert_temp(held_id, held));
         }
+
+        // The cursor speaks for the whole field, padding included.
+        if ui.rect_contains_pointer(rect) || held {
+            ui.ctx().set_cursor_icon(if enabled {
+                CursorIcon::Text
+            } else {
+                CursorIcon::NotAllowed
+            });
+        }
+        response
     }
 }
 

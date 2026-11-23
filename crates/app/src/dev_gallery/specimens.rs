@@ -11,6 +11,7 @@ use crate::ui::components::{
 use crate::ui::label;
 use crate::ui::layout;
 use crate::ui::material::Glass;
+use crate::ui::state;
 use crate::ui::tokens::{Size, color, space, text};
 use crate::widgets::icon::lucide;
 
@@ -252,7 +253,7 @@ fn button_live(ui: &mut egui::Ui, demo: &mut Demo) {
         {
             "Cancel".clone_into(&mut demo.last);
         }
-        ui.add_enabled_ui(false, |ui| {
+        state::enabled(ui, false, |ui| {
             let _ = ui.add(Button::new("Unavailable"));
         });
     });

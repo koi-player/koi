@@ -216,11 +216,7 @@ impl Widget for Segmented<'_> {
             );
         }
 
-        if enabled {
-            response.on_hover_cursor(CursorIcon::PointingHand)
-        } else {
-            response
-        }
+        state::cursor(ui, response, CursorIcon::PointingHand)
     }
 }
 
@@ -262,16 +258,8 @@ fn paint(
     };
     let lifted = ix.press.clamp(0.0, 1.0);
     let grow = 1.0 + (liquid::PILL_GROW - 1.0) * lifted * elasticity;
-    // Held, it gives a little toward a pointer pulled above or below.
-    let give = ix
-        .pointer
-        .map_or(0.0, |p| material::give(p.y, track.rect.height()))
-        * lifted
-        * elasticity;
-    let pill = track
-        .slot(slot)
-        .scale_from_center(grow)
-        .translate(Vec2::new(0.0, give));
+    // The pill moves along the track only — never up or down.
+    let pill = track.slot(slot).scale_from_center(grow);
 
     // Underneath: the track, a faint highlight on the segment the pointer is
     // over, and the labels in their quiet colour.
@@ -398,6 +386,19 @@ mod tests {
         assert_eq!(chosen, 0);
         let (.., chosen) = show(&mut stage, vec![moved(rect.center())]);
         assert_eq!(chosen, 1);
+        // Pulled well below the control: the pill stays on the track's line.
+        show(
+            &mut stage,
+            vec![moved(pos2(rect.center().x, rect.bottom() + 80.0))],
+        );
+        for _ in 0..30 {
+            show(&mut stage, vec![]);
+        }
+        assert!(!stage.glass.is_empty(), "the held pill is a glass lens");
+        for lens in &stage.glass {
+            assert!((lens.center().y - rect.center().y).abs() < 0.01, "{lens:?}");
+        }
+        show(&mut stage, vec![moved(rect.center())]);
         let (.., chosen) = show(&mut stage, vec![button(rect.center(), false)]);
         assert_eq!(chosen, 1, "it stays where it was let go");
     }

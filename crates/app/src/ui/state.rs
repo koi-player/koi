@@ -11,7 +11,7 @@
 //! The gallery and tests can [`force`] a state, which is how every state of
 //! a component can be drawn side by side without a pointer (ADR-0009).
 
-use eframe::egui::{self, EventFilter, Id, Key, Rect, Response, Vec2};
+use eframe::egui::{self, CursorIcon, EventFilter, Id, Key, Rect, Response, Vec2};
 
 use super::motion::{self, Preset};
 use super::tokens::liquid;
@@ -102,6 +102,38 @@ pub(crate) fn keep_arrows(ui: &egui::Ui, id: Id, vertical: bool) {
 #[must_use]
 pub(crate) fn key_held(ui: &egui::Ui, response: &Response) -> bool {
     response.has_focus() && ui.input(|i| i.key_down(Key::Space) || i.key_down(Key::Enter))
+}
+
+/// Shows the cursor that says what the control under the pointer will do:
+/// `icon` over a control that can be used (and for as long as it is held,
+/// wherever the pointer goes), "not allowed" over one that is disabled.
+pub(crate) fn cursor(ui: &egui::Ui, response: Response, icon: CursorIcon) -> Response {
+    if !ui.is_enabled() {
+        if ui.rect_contains_pointer(response.rect) {
+            ui.ctx().set_cursor_icon(CursorIcon::NotAllowed);
+        }
+    } else if response.hovered() || response.is_pointer_button_down_on() {
+        ui.ctx().set_cursor_icon(icon);
+    }
+    response
+}
+
+/// Adds `add`'s controls enabled or disabled. Use this rather than egui's
+/// own `add_enabled_ui`: the components already draw themselves disabled,
+/// and egui's would fade them a second time on top of that.
+pub(crate) fn enabled<R>(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    ui.scope(|ui| {
+        if !enabled {
+            ui.visuals_mut().disabled_alpha = 1.0;
+            ui.disable();
+        }
+        add(ui)
+    })
+    .inner
 }
 
 /// The raw facts an [`Interaction`] is built from.
@@ -245,8 +277,11 @@ impl Interaction {
         let pressed = enabled && signals.pressed;
         let focused = enabled && signals.focused;
 
-        // Something else is being dragged: this control stays asleep.
-        let busy_elsewhere = ctx.dragged_id().is_some_and(|dragged| dragged != id);
+        // Something else is being dragged: this control stays asleep —
+        // unless it is the one being pressed. (A text field's editable part
+        // is a widget of its own; dragging a selection in it must not make
+        // the field lose sight of the pointer.)
+        let busy_elsewhere = !pressed && ctx.dragged_id().is_some_and(|dragged| dragged != id);
         let pointer_pos = if enabled && !busy_elsewhere {
             ctx.pointer_latest_pos()
         } else {
@@ -457,6 +492,46 @@ mod tests {
         assert_eq!(
             Interaction::of_forced(Forced::Rest, rect),
             Interaction::rest()
+        );
+    }
+}
+
+#[cfg(test)]
+mod drag_tests {
+    use super::*;
+    use crate::ui::testing::{Stage, button, moved};
+    use eframe::egui::{Sense, pos2, vec2};
+
+    /// A text field is two widgets: its body, and the editable text on top
+    /// of it. Dragging a selection drags the text widget — and the body,
+    /// which is the one being pressed, must go on knowing where the pointer
+    /// is. It used to lose it, and its light jumped to the middle.
+    #[test]
+    fn a_pressed_control_keeps_the_pointer_while_a_part_of_it_is_dragged() {
+        let mut stage = Stage::new();
+        let show = |stage: &mut Stage, events: Vec<egui::Event>, pressed: bool| {
+            stage.frame(events, |ui| {
+                let (rect, inner) = ui.allocate_exact_size(vec2(200.0, 36.0), Sense::drag());
+                let body = ui.scope_id().with("body");
+                let signals = Signals {
+                    hovered: true,
+                    pressed,
+                    focused: false,
+                };
+                let ix = Interaction::track_signals(ui, body, rect, signals);
+                (ix, inner.dragged())
+            })
+        };
+        let start = pos2(180.0, 20.0);
+        show(&mut stage, vec![moved(start)], false);
+        show(&mut stage, vec![button(start, true)], true);
+        show(&mut stage, vec![moved(pos2(150.0, 22.0))], true);
+        let (ix, inner_dragged) = show(&mut stage, vec![moved(pos2(120.0, 22.0))], true);
+        assert!(inner_dragged, "the part on top is what egui calls dragged");
+        assert!(ix.press > 0.2, "{ix:?}");
+        assert!(
+            ix.pointer.is_some(),
+            "the body still knows where the pointer is"
         );
     }
 }

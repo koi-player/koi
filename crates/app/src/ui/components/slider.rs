@@ -229,11 +229,8 @@ impl Widget for Slider<'_> {
                 );
             }
 
-            // Held, the thumb gives a little toward a pointer pulled above
-            // or below the track.
-            let give =
-                ix.pointer.map_or(0.0, |p| material::give(p.y, THUMB.y)) * lifted * elasticity;
-            let centre = egui::pos2(at_x, rect.center().y + give);
+            // The thumb moves along the track only — never up or down.
+            let centre = egui::pos2(at_x, rect.center().y);
             let thumb = Rect::from_center_size(centre, thumb_size(lifted, wobble, elasticity));
             let thumb_ix = Interaction {
                 pointer: ix.pointer.map(|p| p - (centre - rect.center())),
@@ -244,11 +241,7 @@ impl Widget for Slider<'_> {
             material::focus_ring(ui.painter(), body, ix.focus);
         }
 
-        if enabled {
-            response.on_hover_cursor(CursorIcon::PointingHand)
-        } else {
-            response
-        }
+        state::cursor(ui, response, CursorIcon::PointingHand)
     }
 }
 
@@ -375,5 +368,14 @@ mod tests {
         // Dragged far past the end, and well below the slider: at the end.
         let (_, dragged) = show(&mut stage, vec![moved(pos2(rect.right() + 200.0, 300.0))]);
         assert!((dragged - 1.0).abs() < f32::EPSILON);
+        // And the thumb is still on the line of the track: it moves
+        // sideways only.
+        for _ in 0..30 {
+            show(&mut stage, vec![]);
+        }
+        assert!(!stage.glass.is_empty(), "the held thumb is a glass lens");
+        for lens in &stage.glass {
+            assert!((lens.center().y - rect.center().y).abs() < 0.01, "{lens:?}");
+        }
     }
 }

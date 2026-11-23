@@ -2,7 +2,9 @@
 //! keyboard events at it, so a component's behaviour under a mouse or a
 //! keyboard can be checked without either.
 
-use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
+use eframe::egui::{
+    self, CursorIcon, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, pos2, vec2,
+};
 
 /// One simulated frame's worth of time, in seconds.
 const FRAME: f64 = 1.0 / 60.0;
@@ -11,6 +13,10 @@ const FRAME: f64 = 1.0 / 60.0;
 pub(crate) struct Stage {
     pub(crate) ctx: egui::Context,
     time: f64,
+    /// The cursor the last frame asked for.
+    pub(crate) cursor: CursorIcon,
+    /// Where the last frame drew glass: the area of each glass panel.
+    pub(crate) glass: Vec<Rect>,
 }
 
 impl Stage {
@@ -21,7 +27,12 @@ impl Stage {
         crate::ui::motion::update_settings(&ctx, |s| {
             s.forced = Some(crate::ui::motion::Policy::Full);
         });
-        Self { ctx, time: 0.0 }
+        Self {
+            ctx,
+            time: 0.0,
+            cursor: CursorIcon::Default,
+            glass: Vec::new(),
+        }
     }
 
     /// Runs one frame with `events` and returns what `add` returned.
@@ -42,6 +53,15 @@ impl Stage {
             result = Some(add(ui));
         });
         output.textures_delta.clear();
+        self.cursor = output.platform_output.cursor_icon;
+        self.glass = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                Shape::Callback(callback) => Some(callback.rect),
+                _ => None,
+            })
+            .collect();
         result.unwrap()
     }
 

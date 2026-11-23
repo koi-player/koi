@@ -375,8 +375,13 @@ impl Gallery {
                         });
                         for forced in Forced::ALL {
                             cell(ui, egui::vec2(STATE_CELL, STATE_ROW), |ui| {
+                                // A forced state is a picture; the disabled
+                                // one is also really disabled, so it cannot
+                                // be used and shows the right cursor.
                                 state::force(ui.ctx(), Some(forced));
-                                draw(ui, &mut self.demo);
+                                state::enabled(ui, forced != Forced::Disabled, |ui| {
+                                    draw(ui, &mut self.demo);
+                                });
                                 state::force(ui.ctx(), None);
                             });
                         }

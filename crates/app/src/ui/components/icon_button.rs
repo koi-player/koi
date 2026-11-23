@@ -71,10 +71,6 @@ impl Widget for IconButton<'_> {
             );
         }
 
-        if enabled {
-            response.on_hover_cursor(CursorIcon::PointingHand)
-        } else {
-            response
-        }
+        state::cursor(ui, response, CursorIcon::PointingHand)
     }
 }

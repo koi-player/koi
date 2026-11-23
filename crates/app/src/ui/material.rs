@@ -498,7 +498,8 @@ pub(crate) fn knob_fill(
 /// The glass part of a knob that is solid at rest and lifts into a clear
 /// lens while it is held — a slider's thumb, a toggle's knob, a segmented
 /// control's pill. This is Apple's rule for glass among content: only the
-/// moving part, and only during interaction.
+/// moving part, and only during interaction. The lens is clear whatever the
+/// app's glass setting says: Apple's is, and the owner chose to keep it so.
 ///
 /// `rect` is the knob as its caller sized it for this frame (grown,
 /// stretched); `lifted` is how far it has turned to glass, `0.0..=1.0`.

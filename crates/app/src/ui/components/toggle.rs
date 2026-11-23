@@ -107,14 +107,13 @@ impl Widget for Toggle<'_> {
             ui.painter()
                 .rect_filled(rect, rect.height() * 0.5, track_fill);
 
-            // Pressed: the knob widens, grows and becomes a lens, and gives
-            // a little toward a pointer pulled above or below it.
+            // Pressed: the knob widens, grows and becomes a lens. It moves
+            // along the track only — never up or down.
             let lifted = ix.press.clamp(0.0, 1.0);
             let knob_width = KNOB * (1.0 + KNOB_WIDEN * lifted * elasticity);
             let left = rect.left() + INSET + knob_width * 0.5;
             let right = rect.right() - INSET - knob_width * 0.5;
-            let give = ix.pointer.map_or(0.0, |p| material::give(p.y, KNOB)) * lifted * elasticity;
-            let centre = egui::pos2(left + (right - left) * travel, rect.center().y + give);
+            let centre = egui::pos2(left + (right - left) * travel, rect.center().y);
             let grow = 1.0 + (liquid::KNOB_GROW - 1.0) * lifted * elasticity;
             let knob = Rect::from_center_size(centre, Vec2::new(knob_width, KNOB) * grow);
             let knob_ix = Interaction {
@@ -134,11 +133,7 @@ impl Widget for Toggle<'_> {
             );
         }
 
-        if enabled {
-            response.on_hover_cursor(CursorIcon::PointingHand)
-        } else {
-            response
-        }
+        state::cursor(ui, response, CursorIcon::PointingHand)
     }
 }
 
@@ -160,6 +155,7 @@ mod tests {
         let rect = show(&mut stage, vec![], &mut on).rect;
         let at = rect.center();
         show(&mut stage, vec![moved(at)], &mut on);
+        assert_eq!(stage.cursor, CursorIcon::PointingHand);
         show(&mut stage, vec![button(at, true)], &mut on);
         assert!(!on, "nothing happens until the button is let go");
         let response = show(&mut stage, vec![button(at, false)], &mut on);
@@ -191,6 +187,53 @@ mod tests {
         show(&mut stage, vec![moved(start)], &mut on);
         show(&mut stage, vec![button(start, false)], &mut on);
         assert!(on, "a drag that ends where it began changes nothing");
+    }
+
+    /// The owner's rule: the knob travels along the track and nowhere
+    /// else, however far above or below the pointer is pulled.
+    #[test]
+    fn a_held_knob_never_leaves_the_line_of_the_track() {
+        let mut stage = Stage::new();
+        let mut on = false;
+        let rect = show(&mut stage, vec![], &mut on).rect;
+        let at = rect.center();
+        show(&mut stage, vec![moved(at)], &mut on);
+        show(&mut stage, vec![button(at, true)], &mut on);
+        show(
+            &mut stage,
+            vec![moved(pos2(at.x + 8.0, at.y + 90.0))],
+            &mut on,
+        );
+        for _ in 0..30 {
+            show(&mut stage, vec![], &mut on);
+        }
+        assert!(!stage.glass.is_empty(), "the held knob is a glass lens");
+        for lens in &stage.glass {
+            assert!(
+                (lens.center().y - rect.center().y).abs() < 0.01,
+                "lens at {lens:?}, track at {rect:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_disabled_switch_cannot_be_used_and_says_so_with_its_cursor() {
+        let mut stage = Stage::new();
+        let mut on = false;
+        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
+            stage.frame(events, |ui| {
+                state::enabled(ui, false, |ui| ui.add(Toggle::new(&mut on, "Off limits")));
+                on
+            })
+        };
+        let at = pos2(30.0, 20.0);
+        show(&mut stage, vec![moved(at)]);
+        assert_eq!(stage.cursor, CursorIcon::NotAllowed);
+        show(&mut stage, vec![button(at, true)]);
+        assert!(
+            !show(&mut stage, vec![button(at, false)]),
+            "a click does nothing"
+        );
     }
 
     #[test]
