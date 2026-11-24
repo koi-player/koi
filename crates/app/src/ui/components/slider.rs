@@ -236,8 +236,22 @@ impl Widget for Slider<'_> {
                 pointer: ix.pointer.map(|p| p - (centre - rect.center())),
                 ..ix
             };
-            material::knob_fill(ui.painter(), thumb, lifted, color::TEXT, &thumb_ix);
-            let body = material::knob_lens(ui, id.with("thumb"), thumb, lifted, &thumb_ix);
+            material::knob_fill(
+                ui.painter(),
+                thumb,
+                material::CAPSULE,
+                lifted,
+                color::TEXT,
+                &thumb_ix,
+            );
+            let body = material::knob_lens(
+                ui,
+                id.with("thumb"),
+                thumb,
+                material::CAPSULE,
+                lifted,
+                &thumb_ix,
+            );
             material::focus_ring(ui.painter(), body, ix.focus);
         }
 

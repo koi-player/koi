@@ -1,19 +1,24 @@
 //! Segmented control: pick one of a few closely related options.
 //!
 //! Built to match Apple's adoption-guide video of the 26 segmented control:
-//! a plain capsule track with a lighter pill on the chosen segment. Press
-//! the control and the pill swells into a clear glass lens with a soft
-//! shadow; keep holding and drag, and the lens follows the pointer along the
-//! track. What is under the lens reads as selected and is magnified a
-//! little; at the lens's edges the neighbouring labels are bent into it.
-//! Let go and it settles on the nearest segment and shrinks back to the
-//! pill.
+//! a capsule track with a lighter pill on the chosen segment. Press the
+//! control and the pill swells into a clear glass lens with a soft shadow;
+//! keep holding and drag, and the lens follows the pointer along the track.
+//! What is under the lens reads as selected and is magnified a little.
+//!
+//! **The choice changes when the control is let go, not before** — while it
+//! is held, the lens only shows where the choice would land. Let go and it
+//! settles on the nearest segment and shrinks back to the pill.
+//!
+//! The track is the app's standard glass, so it follows the glass setting
+//! (the owner's choice — Apple's own track is a plain fill). The lens is
+//! always clear.
+//!
+//! A segment is a word, or — with [`Segmented::icons`] — an icon with the
+//! word under it, as in Apple's taller segmented controls.
 //!
 //! With keyboard focus: the left and right arrow keys move the choice, Home
 //! and End go to the first and last option.
-//!
-//! The track is a fill, not glass: in Apple's design only the moving part
-//! is glass, and only while it is being used.
 
 use eframe::egui::{
     self, Align2, Color32, CursorIcon, FontId, Id, Key, Rect, Response, Role, Sense, Vec2, Widget,
@@ -21,10 +26,11 @@ use eframe::egui::{
 };
 
 use crate::ui::label;
-use crate::ui::material::{self, Body};
+use crate::ui::material::{self, Body, Glass, Liquid};
 use crate::ui::motion::{self, Preset};
 use crate::ui::state::{self, Interaction};
-use crate::ui::tokens::{Size, color, liquid, text};
+use crate::ui::tokens::{Size, color, liquid, segmented, text};
+use crate::widgets::icon;
 
 /// Space between the track's edge and the pill.
 const INSET: f32 = 3.0;
@@ -39,6 +45,7 @@ const PILL: Color32 = Color32::from_rgba_premultiplied(58, 58, 58, 58);
 pub(crate) struct Segmented<'a> {
     selected: &'a mut usize,
     options: &'a [&'a str],
+    icons: &'a [char],
     label: &'a str,
     size: Size,
 }
@@ -48,6 +55,7 @@ impl<'a> Segmented<'a> {
         Self {
             selected,
             options,
+            icons: &[],
             label,
             size: Size::Small,
         }
@@ -55,6 +63,14 @@ impl<'a> Segmented<'a> {
 
     pub(crate) fn size(mut self, size: Size) -> Self {
         self.size = size;
+        self
+    }
+
+    /// Gives each option an icon, drawn above its word; the control is
+    /// taller for it. One icon per option, in the same order — any other
+    /// number and the control stays words only.
+    pub(crate) fn icons(mut self, icons: &'a [char]) -> Self {
+        self.icons = icons;
         self
     }
 }
@@ -152,41 +168,119 @@ fn keyed(selected: usize, count: usize, to: Move) -> usize {
     }
 }
 
+/// How one segment's content is laid out.
+#[derive(Clone)]
+struct Content<'a> {
+    options: &'a [&'a str],
+    /// One per option, or empty for words only.
+    icons: &'a [char],
+    font: FontId,
+    icon_size: f32,
+}
+
+impl Content<'_> {
+    /// Draws every segment's content in `ink`.
+    fn draw(&self, painter: &egui::Painter, track: Track, ink: Color32) {
+        for (index, option) in self.options.iter().enumerate() {
+            let centre = track.slot(as_slot(index)).center();
+            let Some(glyph) = self.icons.get(index) else {
+                label::draw(
+                    painter,
+                    centre,
+                    Align2::CENTER_CENTER,
+                    option,
+                    self.font.clone(),
+                    ink,
+                );
+                continue;
+            };
+            // The icon above, the word below, the pair centred together.
+            let words = text::line_height(self.font.size);
+            let block = self.icon_size + segmented::STACK_GAP + words;
+            let top = centre.y - block * 0.5;
+            label::draw(
+                painter,
+                egui::pos2(centre.x, top + self.icon_size * 0.5),
+                Align2::CENTER_CENTER,
+                &glyph.to_string(),
+                icon::font(self.icon_size),
+                ink,
+            );
+            label::draw(
+                painter,
+                egui::pos2(centre.x, top + block - words * 0.5),
+                Align2::CENTER_CENTER,
+                option,
+                self.font.clone(),
+                ink,
+            );
+        }
+    }
+}
+
 impl Widget for Segmented<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
-        let font = text::control(self.size.text());
         let count = self.options.len().max(1);
+        let stacked = !self.icons.is_empty() && self.icons.len() == self.options.len();
+        let content = Content {
+            options: self.options,
+            icons: if stacked { self.icons } else { &[] },
+            font: if stacked {
+                text::control(segmented::STACK_TEXT)
+            } else {
+                text::control(self.size.text())
+            },
+            icon_size: segmented::STACK_ICON,
+        };
         let widest = self
             .options
             .iter()
-            .map(|option| label::measure(ui, option, font.clone()).x)
+            .map(|option| label::measure(ui, option, content.font.clone()).x)
             .fold(0.0_f32, f32::max);
-        let segment_width = widest + 2.0 * self.size.pad_x();
-        let size = Vec2::new(
-            segment_width * as_slot(count) + 2.0 * INSET,
-            self.size.height(),
-        );
+        let (segment_width, height) = if stacked {
+            (
+                (widest + 2.0 * self.size.pad_x()).max(segmented::STACK_MIN_WIDTH),
+                segmented::STACK_HEIGHT,
+            )
+        } else {
+            (widest + 2.0 * self.size.pad_x(), self.size.height())
+        };
+        let size = Vec2::new(segment_width * as_slot(count) + 2.0 * INSET, height);
 
         let (rect, mut response) = ui.allocate_exact_size(size, Sense::click_and_drag());
         let enabled = ui.is_enabled();
+        let id = response.id;
         let track = Track {
             rect,
             left: rect.left() + INSET,
             segment_width,
             count,
         };
-        let before = (*self.selected).min(count - 1);
+        let mut selected = (*self.selected).min(count - 1);
 
-        // While the button is held the pill is under the pointer, and the
-        // choice is whichever segment it is over.
+        // While the button is held the pill is under the pointer — but the
+        // choice is made only when it is let go, wherever the pill is then.
+        let held_id = id.with("held-at");
         let held_at = if enabled && response.is_pointer_button_down_on() {
             response.interact_pointer_pos().map(|pos| pos.x)
         } else {
             None
         };
-        let mut selected = held_at.map_or(before, |x| track.segment_at(x));
+        let was_held_at = ui.data(|d| d.get_temp::<f32>(held_id));
+        match (held_at, was_held_at) {
+            (Some(x), _) => {
+                ui.data_mut(|d| d.insert_temp(held_id, x));
+            }
+            (None, Some(x)) => {
+                ui.data_mut(|d| d.remove::<f32>(held_id));
+                if enabled {
+                    selected = track.segment_at(x);
+                }
+            }
+            (None, None) => {}
+        }
         if enabled && response.has_focus() {
-            state::keep_arrows(ui, response.id, false);
+            state::keep_arrows(ui, id, false);
             if let Some(to) = Move::read(ui) {
                 selected = keyed(selected, count, to);
             }
@@ -201,54 +295,28 @@ impl Widget for Segmented<'_> {
             WidgetInfo::labeled(Role::RadioGroup, enabled, format!("{name}: {chosen}"))
         });
 
-        let ix = Interaction::track(ui, response.id, rect, &response);
+        let ix = Interaction::track(ui, id, rect, &response);
         if ui.is_rect_visible(rect.expand(16.0)) {
             let pill_at = held_at.map(|x| track.slot_at(x));
-            paint(
-                ui,
-                response.id,
-                track,
-                &ix,
-                self.options,
-                selected,
-                pill_at,
-                &font,
-            );
+            paint(ui, id, track, &ix, &content, selected, pill_at);
         }
 
         state::cursor(ui, response, CursorIcon::PointingHand)
     }
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "one control's worth of layout and state, passed once"
-)]
 fn paint(
     ui: &mut egui::Ui,
     id: Id,
     track: Track,
     ix: &Interaction,
-    options: &[&str],
+    content: &Content<'_>,
     selected: usize,
     pill_at: Option<f32>,
-    font: &FontId,
 ) {
     let ctx = ui.ctx().clone();
     let opacity = ix.opacity();
     let elasticity = motion::elasticity(&ctx);
-    let labels = |painter: &egui::Painter, ink: Color32| {
-        for (index, option) in options.iter().enumerate() {
-            label::draw(
-                painter,
-                track.slot(as_slot(index)).center(),
-                Align2::CENTER_CENTER,
-                option,
-                font.clone(),
-                ink.gamma_multiply(opacity),
-            );
-        }
-    };
 
     // Held: the pill keeps up with the pointer on a quick spring. Otherwise
     // it slides to the chosen segment.
@@ -260,24 +328,35 @@ fn paint(
     let grow = 1.0 + (liquid::PILL_GROW - 1.0) * lifted * elasticity;
     // The pill moves along the track only — never up or down.
     let pill = track.slot(slot).scale_from_center(grow);
+    let pill_radius = pill.height() * 0.5;
 
-    // Underneath: the track, a faint highlight on the segment the pointer is
-    // over, and the labels in their quiet colour.
+    // Underneath: the track — the app's standard glass, answering the
+    // pointer with its light but not pressed in itself (the pill is what a
+    // press moves) — and a faint highlight on the segment under the pointer.
     let radius = track.rect.height() * 0.5;
+    let track_ix = Interaction {
+        press: 0.0,
+        hold: 0.0,
+        ..*ix
+    };
+    let body = Liquid::new(Glass::Standard).radius(radius).paint(
+        ui,
+        id.with("track"),
+        track.rect,
+        &track_ix,
+    );
     let painter = ui.painter().clone();
-    painter.rect_filled(track.rect, radius, color::TRACK.gamma_multiply(opacity));
     if let Some(pointer) = ix.pointer.filter(|_| ix.hover > 0.01 && lifted < 0.01) {
         let index = track.segment_at(track.rect.center().x + pointer.x);
         if index != selected {
-            let hover = track.slot(as_slot(index));
             painter.rect_filled(
-                hover,
-                hover.height() * 0.5,
+                track.slot(as_slot(index)),
+                pill_radius,
                 Color32::from_white_alpha(material::to_u8(16.0 * ix.hover)),
             );
         }
     }
-    // Quiet labels beside the pill, selected-colour labels inside it — so
+    // Quiet content beside the pill, selected-colour content inside it — so
     // whatever the pill is over reads as chosen, mid-slide too. Both are
     // drawn before the lens, which is what lets the lens bend them: one
     // picture under the glass, never a second copy on top of it.
@@ -287,7 +366,11 @@ fn paint(
     ];
     for side in beside {
         if side.is_positive() {
-            labels(&painter.with_clip_rect(side), color::TEXT_SECONDARY);
+            content.draw(
+                &painter.with_clip_rect(side),
+                track,
+                color::TEXT_SECONDARY.gamma_multiply(opacity),
+            );
         }
     }
     let pill_ix = Interaction {
@@ -296,16 +379,27 @@ fn paint(
             .map(|p| p - (pill.center() - track.rect.center())),
         ..*ix
     };
-    material::knob_fill(&painter, pill, lifted, PILL, &pill_ix);
-    labels(&painter.with_clip_rect(pill), color::TEXT);
+    material::knob_fill(&painter, pill, pill_radius, lifted, PILL, &pill_ix);
+    content.draw(
+        &painter.with_clip_rect(pill),
+        track,
+        color::TEXT.gamma_multiply(opacity),
+    );
 
     // The lens: clear glass over all of that while the control is held.
-    let _ = material::knob_lens(ui, id.with("pill-lens"), pill, lifted, &pill_ix);
+    let _ = material::knob_lens(
+        ui,
+        id.with("pill-lens"),
+        pill,
+        pill_radius,
+        lifted,
+        &pill_ix,
+    );
 
     material::focus_ring(
         &painter,
         Body {
-            rect: track.rect,
+            rect: body.rect,
             radius,
         },
         ix.focus,
@@ -316,6 +410,7 @@ fn paint(
 mod tests {
     use super::*;
     use crate::ui::testing::{Stage, button, key, moved};
+    use crate::widgets::icon::lucide;
     use eframe::egui::{pos2, vec2};
 
     #[test]
@@ -359,33 +454,47 @@ mod tests {
     }
 
     #[test]
-    fn arrows_change_a_focused_control_and_dragging_follows_the_pointer() {
+    fn arrows_change_a_focused_control() {
         let mut stage = Stage::new();
         let mut selected = 0_usize;
         let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
             stage.frame(events, |ui| {
                 let response = ui.add(Segmented::new(&mut selected, &["One", "Two", "Three"], "T"));
-                (response.id, response.rect, response.has_focus(), selected)
+                (response.id, response.has_focus(), selected)
             })
         };
-        let (id, rect, ..) = show(&mut stage, vec![]);
+        let (id, ..) = show(&mut stage, vec![]);
         stage.ctx.memory_mut(|m| m.request_focus(id));
         show(&mut stage, vec![]);
         show(&mut stage, vec![]);
-        let (_, _, focused, chosen) = show(&mut stage, vec![key(Key::ArrowRight, true)]);
+        let (_, focused, chosen) = show(&mut stage, vec![key(Key::ArrowRight, true)]);
         assert_eq!(chosen, 1);
         assert!(focused, "the arrow moved the choice, not the focus");
         show(&mut stage, vec![key(Key::ArrowRight, false)]);
         let (.., chosen) = show(&mut stage, vec![key(Key::End, true)]);
         assert_eq!(chosen, 2);
+    }
 
-        // Press on the first segment and drag to the middle one.
+    /// The owner's rule: holding the control and moving over the options
+    /// changes nothing yet; the choice is made by letting go.
+    #[test]
+    fn the_choice_is_made_on_release_not_while_the_control_is_held() {
+        let mut stage = Stage::new();
+        let mut selected = 2_usize;
+        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
+            stage.frame(events, |ui| {
+                let response = ui.add(Segmented::new(&mut selected, &["One", "Two", "Three"], "T"));
+                (response.rect, response.changed(), selected)
+            })
+        };
+        let (rect, ..) = show(&mut stage, vec![]);
         let first = pos2(rect.left() + 10.0, rect.center().y);
         show(&mut stage, vec![moved(first)]);
-        let (.., chosen) = show(&mut stage, vec![button(first, true)]);
-        assert_eq!(chosen, 0);
+        let (_, changed, chosen) = show(&mut stage, vec![button(first, true)]);
+        assert_eq!(chosen, 2, "pressed on the first option: nothing yet");
+        assert!(!changed);
         let (.., chosen) = show(&mut stage, vec![moved(rect.center())]);
-        assert_eq!(chosen, 1);
+        assert_eq!(chosen, 2, "dragged over the middle one: still nothing");
         // Pulled well below the control: the pill stays on the track's line.
         show(
             &mut stage,
@@ -394,12 +503,44 @@ mod tests {
         for _ in 0..30 {
             show(&mut stage, vec![]);
         }
-        assert!(!stage.glass.is_empty(), "the held pill is a glass lens");
-        for lens in &stage.glass {
-            assert!((lens.center().y - rect.center().y).abs() < 0.01, "{lens:?}");
+        assert!(stage.glass.len() >= 2, "a glass track and the held lens");
+        for glass in &stage.glass {
+            assert!(
+                (glass.center().y - rect.center().y).abs() < 0.01,
+                "{glass:?}"
+            );
         }
         show(&mut stage, vec![moved(rect.center())]);
-        let (.., chosen) = show(&mut stage, vec![button(rect.center(), false)]);
-        assert_eq!(chosen, 1, "it stays where it was let go");
+        let (_, changed, chosen) = show(&mut stage, vec![button(rect.center(), false)]);
+        assert_eq!(chosen, 1, "let go over the middle one: chosen");
+        assert!(changed);
+
+        // A plain click, without moving, chooses too.
+        show(&mut stage, vec![moved(first)]);
+        show(&mut stage, vec![button(first, true)]);
+        let (.., chosen) = show(&mut stage, vec![button(first, false)]);
+        assert_eq!(chosen, 0);
+    }
+
+    #[test]
+    fn icons_make_it_taller_and_a_wrong_number_of_them_is_ignored() {
+        let mut stage = Stage::new();
+        let (mut a, mut b, mut c) = (0_usize, 0_usize, 0_usize);
+        let options = ["Films", "Series"];
+        let (plain, stacked, mismatched) = stage.frame(vec![], |ui| {
+            let plain = ui.add(Segmented::new(&mut a, &options, "A")).rect;
+            let icons = [lucide::FILM, lucide::TV];
+            let stacked = ui
+                .add(Segmented::new(&mut b, &options, "B").icons(&icons))
+                .rect;
+            let one = [lucide::FILM];
+            let mismatched = ui
+                .add(Segmented::new(&mut c, &options, "C").icons(&one))
+                .rect;
+            (plain, stacked, mismatched)
+        });
+        assert!((stacked.height() - segmented::STACK_HEIGHT).abs() < f32::EPSILON);
+        assert!(stacked.height() > plain.height());
+        assert!((mismatched.height() - plain.height()).abs() < f32::EPSILON);
     }
 }

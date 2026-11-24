@@ -162,7 +162,8 @@ mod tests {
         assert!(open, "the list is open");
         assert!(!stage.glass.is_empty(), "and drawn on glass");
 
-        // The third row, counted down from under the control.
+        // The list opens with the current choice (the first row) over the
+        // control, so the third row is two rows further down.
         let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
             stage.frame(events, |ui| {
                 let response = ui.add(Select::new(&mut selected, &OPTIONS, "Audio"));
@@ -172,7 +173,7 @@ mod tests {
         };
         let row = pos2(
             rect.left() + 30.0,
-            rect.bottom() + crate::ui::tokens::menu::GAP + crate::ui::tokens::menu::INSET + 75.0,
+            rect.center().y + 2.0 * crate::ui::tokens::menu::ROW,
         );
         show(&mut stage, vec![moved(row)]);
         show(&mut stage, vec![button(row, true)]);

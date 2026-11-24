@@ -24,7 +24,7 @@ use crate::ui::label;
 use crate::ui::material::{self, Glass, Liquid};
 use crate::ui::state::{Interaction, Signals};
 use crate::ui::tokens::{Size, color, radius, text};
-use crate::widgets::icon;
+use crate::widgets::icon::{self, lucide};
 
 /// What a hidden character is shown as.
 const MASK: char = '\u{2022}';
@@ -40,6 +40,8 @@ pub(crate) struct TextField<'a> {
     error: bool,
     size: Size,
     width: f32,
+    radius: f32,
+    clearable: bool,
 }
 
 impl<'a> TextField<'a> {
@@ -54,6 +56,8 @@ impl<'a> TextField<'a> {
             error: false,
             size: Size::default(),
             width: 280.0,
+            radius: radius::FIELD,
+            clearable: false,
         }
     }
 
@@ -82,6 +86,20 @@ impl<'a> TextField<'a> {
 
     pub(crate) fn width(mut self, width: f32) -> Self {
         self.width = width;
+        self
+    }
+
+    /// Makes the field a capsule rather than a rounded rectangle — the
+    /// shape of a search field.
+    pub(crate) fn capsule(mut self) -> Self {
+        self.radius = material::CAPSULE;
+        self
+    }
+
+    /// Shows a button at the end of the field, while there is something
+    /// in it, that empties it.
+    pub(crate) fn clearable(mut self, clearable: bool) -> Self {
+        self.clearable = clearable;
         self
     }
 }
@@ -117,7 +135,7 @@ fn lay_out_line(
 }
 
 /// The field's glass body, its error outline and its focus ring.
-fn paint_body(ui: &mut egui::Ui, id: Id, rect: Rect, ix: &Interaction, error: bool) {
+fn paint_body(ui: &mut egui::Ui, id: Id, rect: Rect, radius: f32, ix: &Interaction, error: bool) {
     // A field does not lean after a pointer dragged off it the way a button
     // does — the text in it stays put, and the glass must stay with the
     // text. The light still follows the pointer along it.
@@ -129,7 +147,7 @@ fn paint_body(ui: &mut egui::Ui, id: Id, rect: Rect, ix: &Interaction, error: bo
         ..*ix
     };
     let body = Liquid::new(Glass::Standard)
-        .radius(radius::FIELD)
+        .radius(radius)
         .paint(ui, id, rect, &glass_ix);
     if error {
         ui.painter().rect_stroke(
@@ -140,6 +158,90 @@ fn paint_body(ui: &mut egui::Ui, id: Id, rect: Rect, ix: &Interaction, error: bo
         );
     }
     material::focus_ring(ui.painter(), body, ix.focus);
+}
+
+/// The button at the end of a field that empties it. Takes its room off
+/// the end of `inner`. Returns whether it was pressed, and whether the
+/// pointer is over it.
+fn clear_button(ui: &egui::Ui, id: Id, inner: &mut Rect, size: Size, opacity: f32) -> (bool, bool) {
+    let glyph = size.icon();
+    let hit = Rect::from_center_size(
+        egui::pos2(inner.right() - glyph * 0.5, inner.center().y),
+        Vec2::splat(glyph + 10.0),
+    );
+    inner.max.x -= glyph + 8.0;
+    // Pressed, never focused: the keyboard stays with the text.
+    let response = ui.interact(hit, id.with("clear"), Sense::CLICK);
+    let ink = if response.hovered() {
+        color::TEXT
+    } else {
+        color::TEXT_SECONDARY
+    };
+    label::draw(
+        ui.painter(),
+        hit.center(),
+        Align2::CENTER_CENTER,
+        &lucide::CIRCLE_X.to_string(),
+        icon::font(glyph),
+        ink.gamma_multiply(opacity),
+    );
+    (response.clicked(), response.hovered())
+}
+
+/// The editable line itself: one line of text in a line box of a fixed
+/// height, centred in `inner`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one field's worth of settings, passed once"
+)]
+fn edit_line(
+    ui: &mut egui::Ui,
+    edit_id: Id,
+    inner: Rect,
+    typed: &mut String,
+    hint: &str,
+    password: bool,
+    size: Size,
+    opacity: f32,
+) -> Response {
+    let font = text::input(size.text());
+    let line_height = text::line_height(font.size);
+    let line = line_box(inner, line_height, ui.pixels_per_point());
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(line)
+            .layout(Layout::left_to_right(Align::Min)),
+    );
+    child.set_opacity(opacity);
+    // egui's theme gives a text edit a minimum height (its
+    // `interact_size`); the line box is the only height this one has.
+    child.spacing_mut().interact_size.y = 0.0;
+    {
+        let visuals = child.visuals_mut();
+        visuals.selection.bg_fill = color::ACCENT.gamma_multiply(0.55);
+        visuals.selection.stroke = Stroke::new(1.0, color::TEXT);
+        visuals.text_cursor.stroke = Stroke::new(1.5, color::TEXT);
+    }
+    let hint = RichText::new(hint)
+        .font(font.clone())
+        .color(color::TEXT_TERTIARY)
+        .line_height(Some(line_height));
+    let typed_font = font.clone();
+    let mut layouter = |ui: &egui::Ui, buffer: &dyn TextBuffer, _wrap_width: f32| {
+        lay_out_line(ui, buffer.as_str(), password, &typed_font, line_height)
+    };
+    child.add(
+        TextEdit::singleline(typed)
+            .id(edit_id)
+            .frame(Frame::NONE)
+            .margin(Margin::ZERO)
+            .hint_text(hint)
+            .password(password)
+            .font(font)
+            .text_color(color::TEXT)
+            .layouter(&mut layouter)
+            .desired_width(line.width()),
+    )
 }
 
 impl Widget for TextField<'_> {
@@ -175,7 +277,7 @@ impl Widget for TextField<'_> {
             ui.memory_mut(|m| m.request_focus(edit_id));
         }
 
-        paint_body(ui, id, rect, &ix, self.error);
+        paint_body(ui, id, rect, self.radius, &ix, self.error);
 
         // The text is placed from the field's own rectangle, not from the
         // body the material shaped: a press grows the glass, and the line
@@ -192,45 +294,30 @@ impl Widget for TextField<'_> {
             );
             inner.min.x += self.size.icon() + 9.0;
         }
-
-        let font = text::input(self.size.text());
-        let line_height = text::line_height(font.size);
-        let line = line_box(inner, line_height, ui.pixels_per_point());
-        let mut child = ui.new_child(
-            UiBuilder::new()
-                .max_rect(line)
-                .layout(Layout::left_to_right(Align::Min)),
-        );
-        child.set_opacity(ix.opacity());
-        // egui's theme gives a text edit a minimum height (its
-        // `interact_size`); the line box is the only height this one has.
-        child.spacing_mut().interact_size.y = 0.0;
-        {
-            let visuals = child.visuals_mut();
-            visuals.selection.bg_fill = color::ACCENT.gamma_multiply(0.55);
-            visuals.selection.stroke = Stroke::new(1.0, color::TEXT);
-            visuals.text_cursor.stroke = Stroke::new(1.5, color::TEXT);
+        let mut cleared = false;
+        let mut over_clear = false;
+        if self.clearable && enabled && !self.text.is_empty() {
+            (cleared, over_clear) = clear_button(ui, id, &mut inner, self.size, ix.opacity());
+            if cleared {
+                self.text.clear();
+            }
         }
-        let hint = RichText::new(self.hint)
-            .font(font.clone())
-            .color(color::TEXT_TERTIARY)
-            .line_height(Some(line_height));
-        let password = self.password;
-        let typed_font = font.clone();
-        let mut layouter = |ui: &egui::Ui, buffer: &dyn TextBuffer, _wrap_width: f32| {
-            lay_out_line(ui, buffer.as_str(), password, &typed_font, line_height)
-        };
-        let edit = TextEdit::singleline(self.text)
-            .id(edit_id)
-            .frame(Frame::NONE)
-            .margin(Margin::ZERO)
-            .hint_text(hint)
-            .password(password)
-            .font(font)
-            .text_color(color::TEXT)
-            .layouter(&mut layouter)
-            .desired_width(line.width());
-        let response = child.add(edit);
+
+        let mut response = edit_line(
+            ui,
+            edit_id,
+            inner,
+            self.text,
+            self.hint,
+            self.password,
+            self.size,
+            ix.opacity(),
+        );
+        if cleared {
+            // Emptied by its button: say so, and stay ready to type.
+            response.mark_changed();
+            ui.memory_mut(|m| m.request_focus(edit_id));
+        }
         if response.gained_focus() {
             response.scroll_to_me(None);
         }
@@ -239,8 +326,11 @@ impl Widget for TextField<'_> {
             ui.data_mut(|d| d.insert_temp(held_id, held));
         }
 
-        // The cursor speaks for the whole field, padding included.
-        if ui.rect_contains_pointer(rect) || held {
+        // The cursor speaks for the whole field, padding included — except
+        // over the clear button, which is pressed, not typed in.
+        if over_clear {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        } else if ui.rect_contains_pointer(rect) || held {
             ui.ctx().set_cursor_icon(if enabled {
                 CursorIcon::Text
             } else {

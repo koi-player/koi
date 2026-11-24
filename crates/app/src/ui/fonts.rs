@@ -175,8 +175,9 @@ pub(crate) fn bundled() -> Typeface {
 }
 
 /// The weight control labels are drawn in unless [`use_for_controls`] says
-/// otherwise.
-pub(crate) const CONTROL_WEIGHT: Weight = Weight::Semibold;
+/// otherwise: regular — the owner's choice (2026-11-24), and what macOS
+/// itself uses on buttons.
+pub(crate) const CONTROL_WEIGHT: Weight = Weight::Regular;
 
 /// Everything this module has installed. Kept in egui's memory; cheap to
 /// copy (the font files are shared, not copied).
@@ -594,14 +595,14 @@ mod tests {
         frame(&ctx);
         let first = |family: &str| fonts_of(&installed(&ctx).definitions(), family)[0].clone();
         assert_eq!(first(family::REGULAR), "Inter-regular");
-        assert_eq!(first(family::CONTROL), "Inter-semibold");
+        assert_eq!(first(family::CONTROL), "Inter-regular");
 
         use_as_ui(&ctx, "Other");
         assert_eq!(in_use(&ctx).0, "Other");
         assert_eq!(first(family::REGULAR), "Other-regular");
         assert_eq!(first(family::BOLD), "Other-bold");
         // Control labels follow the UI font until they are given their own.
-        assert_eq!(first(family::CONTROL), "Other-semibold");
+        assert_eq!(first(family::CONTROL), "Other-regular");
         // And egui was handed exactly these definitions.
         frame(&ctx);
         let live = ctx.fonts(|fonts| fonts.definitions().clone());

@@ -140,7 +140,7 @@ pub(crate) mod family {
     pub(crate) const BOLD: &str = "ui-bold";
     /// The labels on controls — buttons, segmented controls. A family of
     /// its own, so their typeface and weight can be chosen apart from the
-    /// rest of the text (the UI typeface's semibold unless told otherwise).
+    /// rest of the text (the UI typeface's regular unless told otherwise).
     pub(crate) const CONTROL: &str = "ui-control";
 }
 
@@ -223,7 +223,7 @@ pub(crate) mod text {
 /// no menu metrics for the 26 design.
 pub(crate) mod menu {
     /// A row's height, and the room between the rows and the panel's edge.
-    pub(crate) const ROW: f32 = 30.0;
+    pub(crate) const ROW: f32 = 28.0;
     pub(crate) const INSET: f32 = 5.0;
     /// Padding left and right of a row's text; the gap after a check mark.
     pub(crate) const PAD_X: f32 = 10.0;
@@ -233,11 +233,56 @@ pub(crate) mod menu {
     pub(crate) const GAP: f32 = 6.0;
     pub(crate) const MARGIN: f32 = 8.0;
     pub(crate) const RADIUS: f32 = 13.0;
-    /// The highlighted row: its corner, and how white (of 255).
+    /// The highlighted row's corner. Its fill is the accent colour, as on
+    /// macOS.
     pub(crate) const HIGHLIGHT_RADIUS: f32 = 8.0;
-    pub(crate) const HIGHLIGHT: f32 = 30.0;
-    /// The shadow under the list.
-    pub(crate) const SHADOW: f32 = 0.45;
+    /// The shadow under the list — deeper than a control's: Apple describes
+    /// a menu as thicker glass that "casts deeper, richer shadows".
+    pub(crate) const SHADOW: f32 = 0.55;
+    /// How much a floating panel of *clear* glass darkens what is behind
+    /// it, so its text stays readable; none of it is left by the time the
+    /// glass setting reaches frosted, which does that job itself. (Apple
+    /// pairs clear glass with a dimming layer for the same reason.)
+    pub(crate) const CLEAR_DIM: f32 = 0.6;
+}
+
+/// A tooltip. Ours; the delay is in the range desktop systems use.
+pub(crate) mod tooltip {
+    /// How long the pointer rests on a control before its tooltip shows,
+    /// in seconds.
+    pub(crate) const DELAY: f64 = 0.6;
+    pub(crate) const PAD_X: f32 = 9.0;
+    pub(crate) const PAD_Y: f32 = 5.0;
+    pub(crate) const RADIUS: f32 = 9.0;
+}
+
+/// A popover. Ours.
+pub(crate) mod popover {
+    /// Room between the panel's edge and its content.
+    pub(crate) const PAD: f32 = 14.0;
+    pub(crate) const RADIUS: f32 = 16.0;
+}
+
+/// A dialog (alert or sheet). Ours.
+pub(crate) mod dialog {
+    pub(crate) const WIDTH: f32 = 400.0;
+    /// Padding round the content, and the gap between its parts and
+    /// between its buttons.
+    pub(crate) const PAD: f32 = 22.0;
+    pub(crate) const GAP: f32 = 10.0;
+    /// How dark the page behind goes.
+    pub(crate) const SCRIM: f32 = 0.45;
+}
+
+/// A segmented control whose options have an icon above their word. Ours,
+/// in the proportions of Apple's taller segmented controls and tab bars.
+pub(crate) mod segmented {
+    pub(crate) const STACK_HEIGHT: f32 = 54.0;
+    pub(crate) const STACK_MIN_WIDTH: f32 = 68.0;
+    /// The icon, the word's size, and the gap between them.
+    pub(crate) const STACK_ICON: f32 = 18.0;
+    pub(crate) const STACK_TEXT: f32 = 11.5;
+    pub(crate) const STACK_GAP: f32 = 3.0;
 }
 
 /// Checkboxes and radio buttons. Ours.

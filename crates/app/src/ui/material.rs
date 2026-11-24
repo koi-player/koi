@@ -485,13 +485,15 @@ pub(crate) fn solid(
 pub(crate) fn knob_fill(
     painter: &Painter,
     rect: Rect,
+    radius: f32,
     lifted: f32,
     solid: Color32,
     ix: &Interaction,
 ) {
     let fill = solid.gamma_multiply((1.0 - lifted.clamp(0.0, 1.0)) * ix.opacity());
     if fill.a() > 0 {
-        painter.rect_filled(rect, rect.width().min(rect.height()) * 0.5, fill);
+        let radius = radius.min(rect.width().min(rect.height()) * 0.5);
+        painter.rect_filled(rect, radius, fill);
     }
 }
 
@@ -510,11 +512,12 @@ pub(crate) fn knob_lens(
     ui: &mut egui::Ui,
     id: Id,
     rect: Rect,
+    radius: f32,
     lifted: f32,
     ix: &Interaction,
 ) -> Body {
     let lifted = lifted.clamp(0.0, 1.0);
-    let radius = rect.width().min(rect.height()) * 0.5;
+    let radius = radius.min(rect.width().min(rect.height()) * 0.5);
     let mut body = Body { rect, radius };
     if lifted <= 0.01 {
         return body;
@@ -523,6 +526,7 @@ pub(crate) fn knob_lens(
     // pointer is, not that it is pressed a second time.
     let lens_ix = Interaction { press: 0.0, ..*ix };
     body = Liquid::new(Glass::Clear)
+        .radius(radius)
         .lens(liquid::LENS_MAGNIFY)
         .shadow(liquid::LENS_SHADOW)
         .appear(lifted)

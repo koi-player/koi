@@ -139,8 +139,22 @@ impl Widget for Toggle<'_> {
                 pointer: ix.pointer.map(|p| p - (centre - rect.center())),
                 ..ix
             };
-            material::knob_fill(ui.painter(), knob, lifted, color::TEXT, &knob_ix);
-            let _ = material::knob_lens(ui, id.with("knob"), knob, lifted, &knob_ix);
+            material::knob_fill(
+                ui.painter(),
+                knob,
+                material::CAPSULE,
+                lifted,
+                color::TEXT,
+                &knob_ix,
+            );
+            let _ = material::knob_lens(
+                ui,
+                id.with("knob"),
+                knob,
+                material::CAPSULE,
+                lifted,
+                &knob_ix,
+            );
 
             material::focus_ring(
                 ui.painter(),

@@ -6,8 +6,8 @@
 use eframe::egui;
 
 use crate::ui::components::{
-    Badge, Button, ButtonKind, Checkbox, IconButton, Menu, Progress, Radio, Segmented, Select,
-    Slider, Surface, TextField, Toggle,
+    Badge, Button, ButtonKind, Checkbox, Dialog, IconButton, Menu, Popover, Progress, Radio,
+    SearchField, Segmented, Select, Slider, Surface, TextField, Toggle, Tooltip,
 };
 use crate::ui::label;
 use crate::ui::layout;
@@ -46,6 +46,10 @@ pub(super) struct Demo {
     /// Open the sample select's list on the first frame — set by
     /// `JELLYRS_GALLERY_POPUP`, so a screenshot can show an open list.
     open_list: bool,
+    query: String,
+    asking: bool,
+    adding: bool,
+    library: usize,
 }
 
 impl Default for Demo {
@@ -71,6 +75,10 @@ impl Default for Demo {
             sort: 1,
             busy_until: 0.0,
             open_list: std::env::var_os("JELLYRS_GALLERY_POPUP").is_some(),
+            query: String::new(),
+            asking: std::env::var_os("JELLYRS_GALLERY_DIALOG").is_some(),
+            adding: false,
+            library: 0,
         }
     }
 }
@@ -171,6 +179,47 @@ pub(super) const SPECIMENS: &[Specimen] = &[
                 );
             }),
         ],
+    },
+    Specimen {
+        name: "search_field",
+        title: "Search field",
+        note: "A text field for finding things: a capsule with a magnifying glass at its start and, once something is typed, a button at its end that clears it. Escape clears it too. The one text field Apple itself makes of glass.",
+        motion: "press, hover, hold — as Text field",
+        live: search_live,
+        variants: &[
+            ("empty", |ui, _| {
+                let mut query = String::new();
+                let _ = ui.add(SearchField::new(&mut query, "Search").width(170.0));
+            }),
+            ("typed", |ui, _| {
+                let mut query = "alien".to_owned();
+                let _ = ui.add(SearchField::new(&mut query, "Search").width(170.0));
+            }),
+        ],
+    },
+    Specimen {
+        name: "tooltip",
+        title: "Tooltip",
+        note: "A few words that name a control when the pointer rests on it — for controls with no words of their own. It shows after 0.6 s, under the control, and goes the moment the pointer leaves or a button is pressed. It can never be hovered, clicked or focused itself.",
+        motion: "fade-quick (arrives and leaves)",
+        live: tooltip_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "popover",
+        title: "Popover",
+        note: "A small panel of controls that opens from the control it belongs to. It closes on a press outside it, on Escape, or on its own control again; it does not dim or block the page. Never for a warning — that is a dialog.",
+        motion: "snappy (the panel materialises and leaves)",
+        live: popover_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "dialog",
+        title: "Dialog",
+        note: "A panel in the middle of the window that has to be answered first — an alert (a question and one to three buttons) or a sheet (a small task). The page behind is dimmed and cannot be used; Escape closes it without choosing. The button that goes ahead sits at the right.",
+        motion: "smooth (the panel materialises; the page dims with it)",
+        live: dialog_live,
+        variants: &[],
     },
     Specimen {
         name: "toggle",
@@ -286,16 +335,24 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "segmented",
         title: "Segmented control",
-        note: "One of a few closely related options, built to match Apple's adoption-guide video: a plain track and a lighter pill. Press and the pill swells into a glass lens; hold and drag and it follows the pointer, the labels under it reading as selected; let go and it settles on the nearest segment.",
+        note: "One of a few closely related options, built to match Apple's adoption-guide video. The track is the app's standard glass. Press and the pill swells into a clear lens; hold and drag and it follows the pointer — but the choice is only made when you let go. An option is a word, or an icon with the word under it.",
         motion: "press (pill follows the pointer and swells) · snappy (settles on a segment) · hover (faint highlight)",
         live: segmented_live,
-        variants: &[("three segments", |ui, demo| {
-            let _ = ui.add(Segmented::new(
-                &mut demo.quality,
-                &["Auto", "1080p", "720p"],
-                "Quality",
-            ));
-        })],
+        variants: &[
+            ("three segments", |ui, demo| {
+                let _ = ui.add(Segmented::new(
+                    &mut demo.quality,
+                    &["Auto", "1080p", "720p"],
+                    "Quality",
+                ));
+            }),
+            ("with icons", |ui, demo| {
+                let _ = ui.add(
+                    Segmented::new(&mut demo.library, &LIBRARIES[..2], "Library")
+                        .icons(&LIBRARY_ICONS[..2]),
+                );
+            }),
+        ],
     },
     Specimen {
         name: "surface",
@@ -422,6 +479,8 @@ fn toggle_live(ui: &mut egui::Ui, demo: &mut Demo) {
     );
 }
 
+const LIBRARIES: [&str; 4] = ["Films", "Series", "Music", "Collections"];
+const LIBRARY_ICONS: [char; 4] = [lucide::FILM, lucide::TV, lucide::MUSIC, lucide::LIBRARY];
 const AUDIO: [&str; 4] = [
     "English · 5.1",
     "English · Stereo",
@@ -545,6 +604,105 @@ fn badge_live(ui: &mut egui::Ui, _demo: &mut Demo) {
     });
 }
 
+fn search_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
+        let _ = ui.add(SearchField::new(&mut demo.query, "Search your library"));
+        let _ = ui.add(
+            SearchField::new(&mut demo.query, "Search")
+                .size(Size::Small)
+                .width(180.0),
+        );
+    });
+    label::show(
+        ui,
+        "Both fields show the same text. Type, then press the button at the end, or Escape.",
+        text::caption(),
+        color::TEXT_SECONDARY,
+    );
+}
+
+fn tooltip_live(ui: &mut egui::Ui, _demo: &mut Demo) {
+    layout::row_tall(ui, Size::Large.height(), space::S, |ui| {
+        for (glyph, words) in [
+            (lucide::PLUS, "Add to list"),
+            (lucide::HEART, "Favourite"),
+            (lucide::SETTINGS, "Playback settings"),
+        ] {
+            let response = ui.add(IconButton::new(glyph, words));
+            Tooltip::new(words).show(ui, &response);
+        }
+    });
+    label::show(
+        ui,
+        "Rest the pointer on a button for a moment.",
+        text::caption(),
+        color::TEXT_SECONDARY,
+    );
+}
+
+fn popover_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
+        let anchor = ui.add(Button::new("Playback").icon(lucide::SETTINGS));
+        let _ = Popover::new(egui::vec2(270.0, 124.0)).show(ui, &anchor, |ui| {
+            ui.spacing_mut().item_spacing.y = space::S;
+            layout::row(ui, space::M, |ui| {
+                let _ = ui.add(Toggle::new(&mut demo.autoplay, "Autoplay trailers"));
+                label::show(ui, "Autoplay trailers", text::body(), color::TEXT);
+            });
+            label::show(ui, "Volume", text::caption(), color::TEXT_SECONDARY);
+            let _ = ui.add(Slider::new(&mut demo.volume, 0.0..=1.0, "Volume").width(240.0));
+        });
+    });
+    label::show(
+        ui,
+        "Press the button; use what is inside; press anywhere else to close it.",
+        text::caption(),
+        color::TEXT_SECONDARY,
+    );
+}
+
+fn dialog_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
+        if ui.add(Button::new("Remove server…")).clicked() {
+            demo.asking = true;
+        }
+        if ui.add(Button::new("Add server…")).clicked() {
+            demo.adding = true;
+        }
+    });
+    let alert = [
+        ("Cancel", ButtonKind::Plain),
+        ("Remove", ButtonKind::Tinted),
+    ];
+    if let Some(pressed) = Dialog::new("Remove this server?")
+        .message("Your sign-in for it is forgotten. What you have watched stays on the server.")
+        .buttons(&alert)
+        .show(ui, &mut demo.asking)
+        && let Some((words, _)) = alert.get(pressed)
+    {
+        demo.last = format!("alert: {words}");
+    }
+    let sheet = [
+        ("Cancel", ButtonKind::Plain),
+        ("Connect", ButtonKind::Prominent),
+    ];
+    if let Some(pressed) = Dialog::new("Add a server")
+        .message("The address of your Jellyfin server.")
+        .buttons(&sheet)
+        .show_with(ui, &mut demo.adding, Size::Medium.height(), |ui| {
+            let _ = ui.add(
+                TextField::new(&mut demo.server, "https://media.example.org")
+                    .icon(lucide::SERVER)
+                    .width(356.0),
+            );
+        })
+        && let Some((words, _)) = sheet.get(pressed)
+    {
+        demo.last = format!("sheet: {words}");
+    }
+    note(ui, demo);
+}
+
 fn slider_live(ui: &mut egui::Ui, demo: &mut Demo) {
     layout::row(ui, space::L, |ui| {
         let _ = ui.add(Slider::new(&mut demo.volume, 0.0..=1.0, "Volume"));
@@ -601,9 +759,12 @@ fn segmented_live(ui: &mut egui::Ui, demo: &mut Demo) {
             .size(Size::Medium),
         );
     });
+    ui.add_space(space::S);
+    let _ = ui.add(Segmented::new(&mut demo.library, &LIBRARIES, "Library").icons(&LIBRARY_ICONS));
+    ui.add_space(space::XS);
     label::show(
         ui,
-        "Press and drag along a track; arrow keys when focused.",
+        "Press and drag along a track — nothing changes until you let go. Arrow keys when focused.",
         text::caption(),
         color::TEXT_SECONDARY,
     );

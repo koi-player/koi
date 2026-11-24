@@ -1,0 +1,320 @@
+//! Dialog: a panel in the middle of the window that has to be answered
+//! before anything else — Apple's alert (a question with one to three
+//! buttons) and sheet (a small task, such as adding a server).
+//!
+//! While it is open the page behind is dimmed and cannot be used, and the
+//! keyboard stays inside the dialog. Escape closes it without choosing a
+//! button. Keep alerts rare: for something that is not critical, do not
+//! interrupt (Apple's rule).
+//!
+//! Buttons are listed in reading order and laid out from the right, so the
+//! last one listed — the one that goes ahead — sits at the right edge, as
+//! on macOS.
+
+use eframe::egui::{
+    self, Align, Area, Color32, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2, pos2,
+};
+
+use super::button::{Button, Kind};
+use crate::ui::label;
+use crate::ui::material;
+use crate::ui::motion::{self, Preset};
+use crate::ui::popup;
+use crate::ui::tokens::{Size, color, dialog, radius, text};
+
+/// A dialog.
+///
+/// ```ignore
+/// let buttons = [("Cancel", ButtonKind::Plain), ("Remove", ButtonKind::Tinted)];
+/// if let Some(1) = Dialog::new("Remove this server?")
+///     .message("Your sign-in for it is forgotten.")
+///     .buttons(&buttons)
+///     .show(ui, &mut asking)
+/// { … }
+/// ```
+#[must_use = "a Dialog does nothing until it is shown"]
+pub(crate) struct Dialog<'a> {
+    title: &'a str,
+    message: Option<&'a str>,
+    buttons: &'a [(&'a str, Kind)],
+    width: f32,
+}
+
+/// How tall the parts of a dialog are, top to bottom.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Heights {
+    title: f32,
+    message: f32,
+    content: f32,
+    buttons: f32,
+}
+
+impl Heights {
+    /// The whole panel: the parts that are there, a gap between each two,
+    /// and padding round them.
+    fn total(&self) -> f32 {
+        let parts = [self.title, self.message, self.content, self.buttons];
+        let present = parts.iter().filter(|part| **part > 0.0).count();
+        #[allow(clippy::cast_precision_loss, reason = "at most four parts")]
+        let gaps = present.saturating_sub(1) as f32 * dialog::GAP;
+        parts.iter().sum::<f32>() + gaps + 2.0 * dialog::PAD
+    }
+}
+
+impl<'a> Dialog<'a> {
+    pub(crate) fn new(title: &'a str) -> Self {
+        Self {
+            title,
+            message: None,
+            buttons: &[],
+            width: dialog::WIDTH,
+        }
+    }
+
+    /// A sentence or two under the title.
+    pub(crate) fn message(mut self, message: &'a str) -> Self {
+        self.message = Some(message);
+        self
+    }
+
+    /// The buttons, in reading order; the last one sits at the right edge.
+    pub(crate) fn buttons(mut self, buttons: &'a [(&'a str, Kind)]) -> Self {
+        self.buttons = buttons;
+        self
+    }
+
+    pub(crate) fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Shows the dialog while `*open`. Returns the index of the button
+    /// pressed on this frame — the dialog has then closed itself.
+    pub(crate) fn show(self, ui: &egui::Ui, open: &mut bool) -> Option<usize> {
+        self.show_with(ui, open, 0.0, |_| {})
+    }
+
+    /// Like [`show`](Self::show), with `add` drawing `content_height`
+    /// points of the caller's own controls between the message and the
+    /// buttons — a sheet.
+    pub(crate) fn show_with(
+        self,
+        ui: &egui::Ui,
+        open: &mut bool,
+        content_height: f32,
+        add: impl FnOnce(&mut egui::Ui),
+    ) -> Option<usize> {
+        let ctx = ui.ctx().clone();
+        let id = egui::Id::unique(("jellyrs.ui.dialog", self.title));
+        if *open && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            *open = false;
+        }
+        let presence = motion::presence(&ctx, id.with("presence"), *open, Preset::Smooth);
+        if !presence.visible {
+            return None;
+        }
+        let fade = popup::fade_of(presence);
+        let screen = ctx.content_rect();
+        let inner_width = self.width - 2.0 * dialog::PAD;
+        let message_font = text::body();
+        let heights = Heights {
+            title: text::line_height(text::heading().size),
+            message: self.message.map_or(0.0, |message| {
+                let rows = ui
+                    .painter()
+                    .layout(
+                        message.to_owned(),
+                        message_font.clone(),
+                        Color32::WHITE,
+                        inner_width,
+                    )
+                    .rows
+                    .len();
+                #[allow(clippy::cast_precision_loss, reason = "a few lines of text")]
+                let rows = rows.max(1) as f32;
+                rows * text::line_height(message_font.size)
+            }),
+            content: content_height.max(0.0),
+            buttons: if self.buttons.is_empty() {
+                0.0
+            } else {
+                Size::Medium.height()
+            },
+        };
+        let panel = Rect::from_center_size(screen.center(), Vec2::new(self.width, heights.total()));
+
+        let mut pressed = None;
+        let area = Area::new(id.with("area"))
+            .order(Order::Foreground)
+            .fixed_pos(screen.min)
+            .interactable(*open)
+            .show(&ctx, |ui| {
+                // The dimmed page: it takes every press that misses the
+                // panel, so nothing behind can be used.
+                let _ = ui.interact(screen, id.with("scrim"), Sense::click());
+                ui.painter().rect_filled(
+                    screen,
+                    0.0,
+                    Color32::from_black_alpha(material::to_u8(
+                        255.0
+                            * dialog::SCRIM
+                            * presence.opacity
+                            * presence.progress.clamp(0.0, 1.0),
+                    )),
+                );
+                let _ = popup::panel(ui, id.with("glass"), panel, radius::PANEL, presence);
+
+                let inner = panel.shrink(dialog::PAD);
+                let mut content = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(inner)
+                        .layout(Layout::top_down(Align::Min)),
+                );
+                content.set_opacity(fade);
+                content.spacing_mut().item_spacing.y = dialog::GAP;
+                label::show(&mut content, self.title, text::heading(), color::TEXT);
+                if let Some(message) = self.message {
+                    label::show(&mut content, message, message_font, color::TEXT_SECONDARY);
+                }
+                if heights.content > 0.0 {
+                    content.allocate_ui(Vec2::new(inner_width, heights.content), add);
+                }
+                if !self.buttons.is_empty() {
+                    let row = Rect::from_min_max(
+                        pos2(inner.left(), inner.bottom() - heights.buttons),
+                        inner.max,
+                    );
+                    let mut buttons = ui.new_child(
+                        UiBuilder::new()
+                            .max_rect(row)
+                            .layout(Layout::right_to_left(Align::Center)),
+                    );
+                    buttons.set_opacity(fade);
+                    buttons.spacing_mut().item_spacing.x = dialog::GAP;
+                    // Laid out from the right: the last listed goes first.
+                    for (index, (words, kind)) in self.buttons.iter().enumerate().rev() {
+                        if buttons.add(Button::new(words).kind(*kind)).clicked() {
+                            pressed = Some(index);
+                        }
+                    }
+                }
+            });
+        if *open {
+            // The keyboard stays inside the dialog while it is open.
+            ctx.memory_mut(|memory| memory.set_modal_layer(area.response.layer_id));
+        }
+        if pressed.is_some() {
+            *open = false;
+        }
+        pressed.filter(|_| presence.visible)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::testing::{Stage, button, key, moved};
+
+    const BUTTONS: [(&str, Kind); 2] = [("Cancel", Kind::Plain), ("Remove", Kind::Tinted)];
+
+    #[test]
+    fn a_dialog_is_as_tall_as_its_parts_with_gaps_between_them() {
+        let alert = Heights {
+            title: 25.0,
+            message: 38.0,
+            content: 0.0,
+            buttons: 36.0,
+        };
+        assert!((alert.total() - (99.0 + 2.0 * dialog::GAP + 2.0 * dialog::PAD)).abs() < 1e-3);
+        let bare = Heights {
+            title: 25.0,
+            message: 0.0,
+            content: 0.0,
+            buttons: 0.0,
+        };
+        assert!((bare.total() - (25.0 + 2.0 * dialog::PAD)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn it_blocks_the_page_reports_its_button_and_closes() {
+        let mut stage = Stage::new();
+        let mut open = false;
+        let mut behind = 0_u32;
+        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
+            stage.frame(events, |ui| {
+                let page = ui.add(Button::new("On the page"));
+                if page.clicked() {
+                    behind += 1;
+                }
+                let pressed = Dialog::new("Remove this server?")
+                    .message("Your sign-in for it is forgotten.")
+                    .buttons(&BUTTONS)
+                    .show(ui, &mut open);
+                (page.rect, pressed, open, behind)
+            })
+        };
+        let (page, ..) = show(&mut stage, vec![]);
+        assert!(stage.glass.len() == 1, "closed: only the page's button");
+
+        // Open it (the caller sets the flag), and let it arrive.
+        open = true;
+        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
+            stage.frame(events, |ui| {
+                let page = ui.add(Button::new("On the page"));
+                if page.clicked() {
+                    behind += 1;
+                }
+                let pressed = Dialog::new("Remove this server?")
+                    .message("Your sign-in for it is forgotten.")
+                    .buttons(&BUTTONS)
+                    .show(ui, &mut open);
+                (pressed, open, behind)
+            })
+        };
+        for _ in 0..40 {
+            show(&mut stage, vec![]);
+        }
+        // A press on the page's button, behind the dialog: nothing.
+        let at = page.center();
+        show(&mut stage, vec![moved(at)]);
+        show(&mut stage, vec![button(at, true)]);
+        let (_, open_now, clicks) = show(&mut stage, vec![button(at, false)]);
+        assert_eq!(clicks, 0, "the page behind cannot be used");
+        assert!(open_now);
+
+        // The rightmost button is the last one listed. Find it by pressing
+        // near the panel's bottom-right corner.
+        let screen = stage.ctx.content_rect();
+        let near_corner = pos2(
+            screen.center().x + dialog::WIDTH * 0.5 - dialog::PAD - 20.0,
+            // Read off the glass the dialog drew: its panel is the largest.
+            stage.glass.iter().map(Rect::bottom).fold(0.0_f32, f32::max)
+                - 12.0
+                - dialog::PAD
+                - Size::Medium.height() * 0.5,
+        );
+        show(&mut stage, vec![moved(near_corner)]);
+        show(&mut stage, vec![button(near_corner, true)]);
+        let (pressed, open_now, _) = show(&mut stage, vec![button(near_corner, false)]);
+        assert_eq!(pressed, Some(1), "the button that goes ahead");
+        assert!(!open_now, "and the dialog has closed");
+    }
+
+    #[test]
+    fn escape_closes_it_without_choosing() {
+        let mut stage = Stage::new();
+        let mut open = true;
+        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
+            stage.frame(events, |ui| {
+                let pressed = Dialog::new("Sign out?")
+                    .buttons(&BUTTONS)
+                    .show(ui, &mut open);
+                (pressed, open)
+            })
+        };
+        show(&mut stage, vec![]);
+        let (pressed, open_now) = show(&mut stage, vec![key(Key::Escape, true)]);
+        assert_eq!(pressed, None);
+        assert!(!open_now);
+    }
+}
