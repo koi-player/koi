@@ -7,11 +7,12 @@ use eframe::egui;
 use super::{Demo, note};
 use crate::ui::components::{
     Button, ButtonKind, Dialog, IconButton, ListRow, Menu, MenuItem, Popover, Select, Sidebar,
-    SidebarEntry, Slider, Surface, TextField, Toggle, Toolbar, Tooltip,
+    SidebarEntry, Slider, Surface, TabBar, TextField, Toggle, Toolbar, Tooltip,
 };
 use crate::ui::label;
 use crate::ui::layout;
 use crate::ui::material::Glass;
+use crate::ui::motion;
 use crate::ui::popup;
 use crate::ui::state;
 use crate::ui::tokens::{Size, color, space, text};
@@ -267,6 +268,75 @@ pub(super) fn list_row_live(ui: &mut egui::Ui, demo: &mut Demo) {
             });
         });
     note(ui, demo);
+}
+
+pub(super) const NAVIGATION: [SidebarEntry<'static>; 7] = [
+    SidebarEntry::Header("LIBRARY"),
+    SidebarEntry::Item {
+        icon: lucide::HOUSE,
+        label: "Home",
+    },
+    SidebarEntry::Item {
+        icon: lucide::FILM,
+        label: "Films",
+    },
+    SidebarEntry::Item {
+        icon: lucide::TV,
+        label: "Series",
+    },
+    SidebarEntry::Item {
+        icon: lucide::MUSIC,
+        label: "Music",
+    },
+    SidebarEntry::Header("YOU"),
+    SidebarEntry::Item {
+        icon: lucide::HEART,
+        label: "Favourites",
+    },
+];
+
+/// Seconds the tab bar stays in each shape when it changes on its own.
+const TAB_CYCLE: f64 = 1.2;
+
+pub(super) fn tab_bar_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    let (stage, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width().min(900.0), 340.0),
+        egui::Sense::hover(),
+    );
+    if demo.tab_cycle {
+        demo.tab_open = (motion::now(ui.ctx()) / TAB_CYCLE).rem_euclid(2.0) >= 1.0;
+        ui.ctx().request_repaint();
+    }
+    // A stand-in for a window: the bar floats over whatever is behind it.
+    ui.painter().rect_stroke(
+        stage,
+        crate::ui::tokens::radius::PANEL,
+        egui::Stroke::new(1.0, color::SEPARATOR),
+        egui::StrokeKind::Inside,
+    );
+    let place = NAVIGATION
+        .iter()
+        .filter_map(|entry| match entry {
+            SidebarEntry::Item { label, .. } => Some(*label),
+            SidebarEntry::Header(_) => None,
+        })
+        .nth(demo.tab_place)
+        .unwrap_or_default();
+    let _ = TabBar::new(&mut demo.tab_place, &mut demo.tab_open, &NAVIGATION, "Main").show(
+        ui,
+        stage,
+        |ui| {
+            let mut page =
+                ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect().shrink(space::L)));
+            label::show(&mut page, place, text::heading(), color::TEXT);
+            label::show(
+                &mut page,
+                "The page goes here. Press the button at the bar's left end.",
+                text::caption(),
+                color::TEXT_SECONDARY,
+            );
+        },
+    );
 }
 
 pub(super) fn sidebar_live(ui: &mut egui::Ui, demo: &mut Demo) {

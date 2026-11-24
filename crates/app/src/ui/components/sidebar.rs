@@ -95,7 +95,7 @@ impl<'a> Sidebar<'a> {
 }
 
 /// A heading over a group of rows; `spaced` adds room above it.
-fn header(ui: &mut egui::Ui, words: &str, spaced: bool) {
+pub(super) fn header(ui: &mut egui::Ui, words: &str, spaced: bool) {
     if spaced {
         ui.add_space(sidebar::GROUP_GAP);
     }
@@ -114,7 +114,7 @@ fn header(ui: &mut egui::Ui, words: &str, spaced: bool) {
 }
 
 /// One place. Returns whether it was pressed.
-fn row(ui: &mut egui::Ui, glyph: char, words: &str, current: bool) -> bool {
+pub(super) fn row(ui: &mut egui::Ui, glyph: char, words: &str, current: bool) -> bool {
     let size = Vec2::new(ui.available_width(), sidebar::ROW);
     let (rect, response) = state::pressable(ui, size);
     let enabled = ui.is_enabled();

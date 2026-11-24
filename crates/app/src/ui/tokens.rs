@@ -282,6 +282,28 @@ pub(crate) mod sidebar {
     pub(crate) const SHADOW: f32 = 0.3;
 }
 
+/// A tab bar that opens into a sidebar. Ours: Apple publishes the
+/// behaviour, not the measurements.
+pub(crate) mod tab_bar {
+    /// The bar: its height, its distance from the window's edges (the
+    /// sidebar keeps the same distance), and the room at its ends.
+    pub(crate) const HEIGHT: f32 = 44.0;
+    pub(crate) const MARGIN: f32 = 12.0;
+    pub(crate) const PAD: f32 = 4.0;
+    /// A tab: its height, the padding beside its content, its icon, the
+    /// gap between icon and word, the word's size, and the gap between
+    /// tabs.
+    pub(crate) const TAB_HEIGHT: f32 = 36.0;
+    pub(crate) const TAB_PAD_X: f32 = 12.0;
+    pub(crate) const ICON: f32 = 16.0;
+    pub(crate) const ICON_GAP: f32 = 7.0;
+    pub(crate) const TEXT: f32 = 13.5;
+    pub(crate) const GAP: f32 = 2.0;
+    /// How wide it is as a sidebar.
+    pub(crate) const SIDEBAR_WIDTH: f32 = 240.0;
+    pub(crate) const SHADOW: f32 = 0.35;
+}
+
 /// A toolbar. Ours.
 pub(crate) mod toolbar {
     pub(crate) const HEIGHT: f32 = 44.0;

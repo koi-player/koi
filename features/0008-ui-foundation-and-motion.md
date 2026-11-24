@@ -1,6 +1,6 @@
 # Feature 0008 — UI foundation: dev gallery, shared components, motion system
 
-- **Status:** **In progress — approved by the owner on 2026-11-23; the first version of the foundation is built** (egui 0.37, the motion core, the liquid material's pointer interaction, twenty components, the gallery). See [§8](#8-what-is-built-first-version) for exactly what exists and what does not, and "Resume here" at the bottom.
+- **Status:** **In progress — approved by the owner on 2026-11-23; the first version of the foundation is built** (egui 0.37, the motion core, the liquid material's pointer interaction, twenty-one components, the gallery). See [§8](#8-what-is-built-first-version) for exactly what exists and what does not, and "Resume here" at the bottom.
 - **Milestone:** M1 (foundational UI work, same as 0003/0006)
 - **Owner / last worked by:** AI agent on 2026-11-23
 - **Related docs:** draft [ADR-0008](../docs/decisions/0008-motion-system.md) (motion), draft [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md) (components + gallery), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0006](0006-ui-reset-and-card-grid.md) (the current UI), feature 0007 (agent test harness — another session), [docs/15](../docs/15-DESIGN-SYSTEM.md) (to be rewritten; outline in Appendix B)
@@ -706,6 +706,32 @@ Not done: neighbouring glass controls still each copy what is behind them. Shari
 
 Still large, left as they are: `widgets/glass.rs` (1,200 lines, a quarter of it shader; step 5 moves it), `ui/material.rs`, `ui/motion/driver.rs`, `ui/fonts.rs`, `ui/state.rs` (600–760 lines each, a third or more of each being tests).
 
+**Tab bar that opens into a sidebar, 2026-11-24.** You asked for "the iPadOS top bar, that morphs into a side menu".
+
+*What Apple publishes* (Human Interface Guidelines, "Tab bars" and "Sidebars"; SwiftUI's sidebar-adaptable tab view): on iPad the tab bar floats near the top of the screen over the content; a button at its leading end turns it into a sidebar on the leading edge, and the same button turns it back; Apple's own words for the change are that the tab bar *morphs* into the sidebar; in a wide window a tab shows its icon and its word side by side; the sidebar can show headed groups that the bar does not. Its advice: five tabs or fewer, one word each. *What Apple does not publish*, so ours: every measurement, the capsule shape, how the current tab is marked, and where the button sits on the sidebar.
+
+*What is built* — `TabBar` (`ui/components/tab_bar.rs`), the twenty-first component, in the gallery as "Tab bar":
+
+| | |
+| --- | --- |
+| As a bar | A capsule of glass centred at the top, as wide as its tabs: the button, then each place as icon and word. A pill sits behind the current tab and slides when the choice changes. |
+| As a sidebar | The same glass down the leading edge, 240 wide: the button in its top corner, then the places as rows under their headings — the rows the Sidebar component uses. |
+| The change | One piece of glass throughout. Its rectangle and its corner travel between the two shapes on the `expand` spring (0.42 s). The tabs fade out over the first two fifths, the rows fade in over the last two fifths, so the two are never on screen together. Everything on the glass is placed from the glass's own corner, so it travels with it. The button is drawn once, stays in the leading top corner the whole way and never fades. |
+| The page | The caller draws its page through the component, which puts it *under* the glass and gives it the area the glass leaves free: below the bar, or beside the sidebar. That area moves with the change. |
+| Glass | `Glass::Panel`, like the other floating panels: it follows the glass setting but is never fully clear. Tabs, rows and the button are plain — no glass on glass. |
+
+*Measured.* Optimized dev-tools build, moving backdrop, the bar opening and closing without pause for 10 seconds at 144 Hz, RTX 3080, two runs: 144.0 frames a second, 1 frame late of 1,440 in each run, UI-thread time 3.0 ms a frame (the whole gallery page is laid out each frame, as in the other measurements).
+
+*Seen and not seen.* Seen in screenshots: the bar, the sidebar, and frames caught part-way between them (`JELLYRS_GALLERY_SIDEBAR=cycle` makes the gallery's sample open and close on its own). A test presses the button, checks there is still exactly one piece of glass and that it has the sidebar's shape, presses a row, and presses the button again. **Not tried with a real mouse or keyboard. Keyboard use is not tested**: the button, the tabs and the rows are ordinary pressable controls, which take focus and answer Space and Enter elsewhere in the foundation, but nothing checks it here.
+
+*Not built:*
+
+- A search tab pinned at the bar's trailing end (Apple has one).
+- Places that appear only in the sidebar: the bar shows every place, headings left out.
+- Anything for a bar wider than its window — it is held inside the window and its last tabs are cut off. With five one-word tabs that takes a window narrower than about 510 points.
+- Letting the user rearrange or hide tabs; the bottom tab bar Apple uses in a narrow window.
+- A page that runs under the sidebar. The page is moved aside; a screen that wants artwork under the glass can draw it over the whole area itself.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -820,9 +846,10 @@ Apple's catalogue has about seventy components in eight groups. For a desktop me
 | # | Apple's name | Variants | Glass? | When to use it rather than its neighbour | Built |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Button | glass, prominent glass, bordered, plain; sizes; roles (cancel, destructive, close, confirm) | only floating or in bars | Glass over artwork or video; a plain fill inside a form or on glass | ✅ |
-| 2 | Toolbar | grouped items, one prominent action | yes | Window-level commands | |
-| 3 | Sidebar | up to two levels | yes (regular) | Many sections; a tab bar when few | |
-| 4 | Search field | in a toolbar, or inline | toolbar yes, inline no | Global search versus filtering in place | |
+| 2 | Toolbar | grouped items, one prominent action | yes | Window-level commands | ✅ (`Toolbar`) |
+| 3 | Sidebar | up to two levels | yes (regular) | Many sections; a tab bar when few | ✅ (`Sidebar`, one level) |
+| 3a | Tab bar | at the top; opens into a sidebar and back | yes | A few top-level places, one word each; Apple says to try it before a sidebar | ✅ (`TabBar`) |
+| 4 | Search field | in a toolbar, or inline | toolbar yes, inline no | Global search versus filtering in place | ✅ (`SearchField`) |
 | 5 | Collection | grid, shelf | no | Poster browsing | (layout helper only) |
 | 6 | Poster lockup | poster, card, monogram | no — a focus highlight | One focusable media unit | |
 | 7 | Text field / secure field | bordered, plain | **no (Apple)** | Short input | ✅ (liquid — ours) |
@@ -997,6 +1024,9 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-24 — Owner's eighth round (§8.4). **What pops up arrives fast and leaves faster**: a tenth preset, `pop`, for arriving; `fade_quick` for leaving. `popup::presence` is the one place that says so.
 - 2026-11-24 — **Glass fades with the ui it is drawn in** (`Ui::opacity`). Glass is drawn by the GPU outside egui's own fading; without this a fading container showed glass bodies with no labels.
 - 2026-11-24 — A toolbar is one piece of glass and what sits on it is plain: `IconButton::plain()`. It draws its glass from the size it measured the frame before, so it has none on its very first frame.
+- 2026-11-24 — **The tab bar and the sidebar it opens into are one component and one piece of glass** (§8.4). Two components cross-fading would show two panels at once and could not share the button.
+- 2026-11-24 — **The tab bar draws the caller's page itself**, through a closure, instead of handing back a rectangle. Glass shows what was drawn before it, so the page has to be drawn first, and where the page goes depends on how far open the bar is.
+- 2026-11-24 — The tab bar's sidebar moves the page aside instead of lying over it. A screen that wants artwork under the glass draws it over the whole area.
 - 2026-11-24 — Clean-up before the merge (§8.4). **Dead code is checked in dev builds**, where the gallery is the foundation's caller, and allowed only in release builds, which have no gallery. Anything kept ahead of its first caller carries its own `allow` with the reason.
 - 2026-11-24 — **Sharing one backdrop capture between neighbouring glass is dropped.** A capture is only right if nothing was drawn under the control since it was taken, and a paint callback cannot know that.
 - 2026-11-24 — Glass capture textures unused for ten seconds are freed.
@@ -1008,7 +1038,7 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 
 **The first version is built and the owner has tried it eight times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
-1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`, the timings in `ui/motion/preset.rs`. Twenty components exist — every row of Appendix D.1 that is a single control. What is left there is assembled from them (collection, poster lockup, player transport) or belongs to a screen (scroll edge fade), so the next step is the migration (§5), starting with a real screen. Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
+1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`, the timings in `ui/motion/preset.rs`. Twenty-one components exist — every row of Appendix D.1 that is a single control, and the tab bar that opens into a sidebar (the newest; the owner has not tried it yet). What is left there is assembled from them (collection, poster lockup, player transport) or belongs to a screen (scroll edge fade), so the next step is the migration (§5), starting with a real screen. Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
 2. **Frame pacing while the window is resized** — about one frame in five takes two refresh intervals; the same before and after this branch (§8.4, clean-up). Not looked into.
 3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.
 4. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.

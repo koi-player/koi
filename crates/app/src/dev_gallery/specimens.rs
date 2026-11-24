@@ -23,7 +23,7 @@ use controls::{
 };
 use panels::{
     ACTIONS, AUDIO, SORT, dialog_live, list_row_live, menu_live, popover_live, select_live,
-    sidebar_live, surface_live, toolbar_live, tooltip_live,
+    sidebar_live, surface_live, tab_bar_live, toolbar_live, tooltip_live,
 };
 pub(super) use panels::{neighbours, stress};
 
@@ -63,6 +63,11 @@ pub(super) struct Demo {
     adding: bool,
     library: usize,
     place: usize,
+    tab_place: usize,
+    tab_open: bool,
+    /// `JELLYRS_GALLERY_SIDEBAR=cycle`: the tab bar opens and closes on
+    /// its own, for looking at and measuring the change itself.
+    tab_cycle: bool,
 }
 
 impl Default for Demo {
@@ -94,6 +99,9 @@ impl Default for Demo {
             adding: false,
             library: 0,
             place: 1,
+            tab_place: 1,
+            tab_open: std::env::var_os("JELLYRS_GALLERY_SIDEBAR").is_some(),
+            tab_cycle: std::env::var("JELLYRS_GALLERY_SIDEBAR").is_ok_and(|v| v == "cycle"),
         }
     }
 }
@@ -400,6 +408,14 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         note: "A capsule of glass holding a few controls that belong together. What sits on it is not glass: plain icon buttons, so there is one piece of glass and not glass on glass. It is as wide as what is in it.",
         motion: "hover and press on its buttons — a faint fill, no glass of their own",
         live: toolbar_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "tab_bar",
+        title: "Tab bar",
+        note: "The app's top-level places as a capsule of glass floating at the top — which opens into a sidebar and closes back. iPadOS's navigation: the button at the bar's leading end turns it into a sidebar on the leading edge, the same button turns it back, and one piece of glass does both. Few tabs, one word each.",
+        motion: "expand (the glass travels between bar and sidebar while their contents cross over) · snappy (the pill under the current tab slides)",
+        live: tab_bar_live,
         variants: &[],
     },
     Specimen {
