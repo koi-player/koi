@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use eframe::egui::{self, Align2, Area, Order, Rect, Response, Sense, Vec2, pos2};
+use eframe::egui::{self, Align2, Area, Order, Response, Sense, Vec2, pos2};
 
 use crate::ui::label;
 use crate::ui::motion::{self, Preset};
@@ -96,19 +96,13 @@ impl<'a> Tooltip<'a> {
     }
 }
 
-/// Where a tooltip for `anchor` would go — for tests.
-#[cfg(test)]
-fn placed(anchor: Rect, size: Vec2, screen: Rect) -> Rect {
-    popup::place_centred(anchor, size, screen)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ui::components::IconButton;
     use crate::ui::testing::{Stage, button, moved};
     use crate::widgets::icon::lucide;
-    use eframe::egui::vec2;
+    use eframe::egui::{Rect, vec2};
 
     #[test]
     fn it_waits_for_the_pointer_to_rest_and_then_is_due() {
@@ -122,7 +116,7 @@ mod tests {
     fn it_sits_centred_under_its_control() {
         let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
         let anchor = Rect::from_min_size(pos2(300.0, 100.0), vec2(36.0, 36.0));
-        let tip = placed(anchor, vec2(90.0, 26.0), screen);
+        let tip = popup::place_centred(anchor, vec2(90.0, 26.0), screen);
         assert!((tip.center().x - anchor.center().x).abs() < 1e-3);
         assert!(tip.top() > anchor.bottom());
     }

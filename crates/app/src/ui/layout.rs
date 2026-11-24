@@ -12,6 +12,7 @@ use super::tokens::{Size, color, space, text};
 /// How many columns of at least `min_cell` fit in `available`, with `gap`
 /// between them. Always at least one.
 #[must_use]
+#[allow(dead_code, reason = "for the first page built on the foundation")]
 pub(crate) fn columns_for(available: f32, min_cell: f32, gap: f32) -> usize {
     let fit = ((available + gap) / (min_cell + gap).max(1.0)).floor();
     #[allow(
@@ -26,12 +27,14 @@ pub(crate) fn columns_for(available: f32, min_cell: f32, gap: f32) -> usize {
 /// A grid of equal cells that reflows with the available width — the layout
 /// behind a poster grid.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[allow(dead_code, reason = "for the first page built on the foundation")]
 pub(crate) struct Grid {
     pub(crate) columns: usize,
     pub(crate) cell: Vec2,
     pub(crate) gap: Vec2,
 }
 
+#[allow(dead_code, reason = "for the first page built on the foundation")]
 impl Grid {
     /// A grid of `cell`-sized cells filling `available` width.
     #[must_use]
@@ -140,6 +143,7 @@ pub(crate) fn stack<R>(ui: &mut egui::Ui, gap: f32, add: impl FnOnce(&mut egui::
 }
 
 /// A titled block of a page: heading, optional note, then its content.
+#[allow(dead_code, reason = "for the first page built on the foundation")]
 pub(crate) fn section<R>(
     ui: &mut egui::Ui,
     heading: &str,

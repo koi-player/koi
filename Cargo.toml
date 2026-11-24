@@ -128,3 +128,12 @@ opt-level = 3
 [profile.perf]
 inherits = "release"
 debug-assertions = true
+
+# ...except in the renderer. With debug assertions, egui_glow calls glGetError
+# after every mesh and every paint callback. That call makes the graphics
+# driver stop and catch up each time, so the app is paced quite differently
+# from a release build, where the call is not made — and the glass, which is
+# all paint callbacks, is where it shows. Measured here, it should behave as
+# it will when shipped.
+[profile.perf.package.egui_glow]
+debug-assertions = false

@@ -44,8 +44,8 @@ pub(crate) enum Glass {
     /// The app's standard glass: as clear or as frosted as the glassiness
     /// setting says. What a component uses unless it has a reason not to.
     Standard,
-    /// Frosted whatever the setting: a panel with text on it — a menu, a
-    /// dialog — which has to stay readable over anything.
+    /// Frosted whatever the setting: for a surface that must not follow it.
+    /// (What floats over the page with text on it is [`Self::Panel`].)
     Frosted,
     /// Clear whatever the setting: a lens, or a large surface over rich
     /// artwork with bold content on it.

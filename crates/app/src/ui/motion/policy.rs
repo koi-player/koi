@@ -39,20 +39,6 @@ pub(crate) enum Setting {
 }
 
 impl Setting {
-    /// Every choice, in the order a picker shows them.
-    pub(crate) const ALL: [Self; 4] = [Self::System, Self::Full, Self::Reduced, Self::Off];
-
-    /// The label a picker shows.
-    #[must_use]
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::System => "System",
-            Self::Full => "Full",
-            Self::Reduced => "Reduced",
-            Self::Off => "Off",
-        }
-    }
-
     /// Parses the `JELLYRS_MOTION` environment variable's value.
     #[must_use]
     pub(crate) fn parse(text: &str) -> Option<Self> {

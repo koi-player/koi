@@ -1,0 +1,508 @@
+//! The list a [`Menu`] and a [`Select`] drop down: rows on a floating
+//! glass panel.
+//!
+//! A list of actions drops below its button (above when there is no room).
+//! A list with a current choice opens *over* its button with that choice
+//! under the pointer, as a macOS pop-up button does. Choosing a row does not
+//! move it. It closes when a row is chosen, when the pointer is pressed
+//! anywhere else, and on Escape or Tab.
+//!
+//! While it is open the anchor keeps the keyboard: the arrow keys, Home and
+//! End move the highlight (skipping separators and rows that are switched
+//! off), typing a letter jumps to a row that starts with it, Enter or Space
+//! chooses the highlighted row.
+//!
+//! What here is Apple's and what is ours is set out in features/0008
+//! Appendix G: the behaviour above, the row layout (check mark, icon,
+//! words, shortcut) and the accent-coloured highlight follow macOS; every
+//! measurement is ours, because Apple publishes none.
+//!
+//! [`Menu`]: crate::ui::components::Menu
+//! [`Select`]: crate::ui::components::Select
+
+use eframe::egui::{
+    self, Align2, Area, Event, EventFilter, FontId, Id, Key, Order, Rect, Sense, Stroke, Vec2, pos2,
+};
+
+use super::item::{Item, Rows};
+use super::{fade_of, grown, grown_radius, out_of_sight, panel, place, place_over, presence};
+use crate::ui::label;
+use crate::ui::tokens::{Size, color, menu, text};
+use crate::widgets::icon::{self, lucide};
+
+/// A list to drop down.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct List<'a> {
+    pub(crate) rows: Rows<'a>,
+    /// The row shown with a check mark — the current choice of a select.
+    /// `None` for a menu of actions, which has no check column at all.
+    pub(crate) checked: Option<usize>,
+}
+
+/// What a list remembers between frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct State {
+    open: bool,
+    /// The row the keyboard or the pointer is on.
+    highlight: Option<usize>,
+    /// Where the list is, measured from its anchor's corner — worked out
+    /// once, when it opens, and kept until it has gone.
+    offset: Option<Vec2>,
+}
+
+fn state(ctx: &egui::Context, id: Id) -> State {
+    ctx.data(|d| d.get_temp::<State>(id.with("popup")))
+        .unwrap_or_default()
+}
+
+fn set_state(ctx: &egui::Context, id: Id, state: State) {
+    ctx.data_mut(|d| d.insert_temp(id.with("popup"), state));
+}
+
+/// Where the list of the anchor `id` sits, measured from the anchor's
+/// corner — for tests.
+#[cfg(test)]
+pub(crate) fn offset_of(ctx: &egui::Context, id: Id) -> Option<Vec2> {
+    state(ctx, id).offset
+}
+
+/// Whether the list of the anchor `id` is open.
+#[must_use]
+pub(crate) fn is_open(ctx: &egui::Context, id: Id) -> bool {
+    state(ctx, id).open
+}
+
+/// Opens the list of the anchor `id` with `highlight` on a row, or closes it.
+pub(crate) fn set_open(ctx: &egui::Context, id: Id, open: bool, highlight: Option<usize>) {
+    let before = state(ctx, id);
+    set_state(
+        ctx,
+        id,
+        State {
+            open,
+            highlight: highlight.filter(|_| open),
+            // Opening places it afresh; closing leaves it where it is
+            // while it goes.
+            offset: before.offset.filter(|_| !open),
+        },
+    );
+    ctx.request_repaint();
+}
+
+/// Keeps the up and down arrow keys for the focused anchor `id`, so that
+/// pressing one opens its list rather than moving keyboard focus to the
+/// control below. Call it on every frame the anchor has focus.
+pub(crate) fn keep_arrows(ui: &egui::Ui, id: Id) {
+    ui.memory_mut(|memory| {
+        memory.set_focus_lock_filter(
+            id,
+            EventFilter {
+                vertical_arrows: true,
+                ..EventFilter::default()
+            },
+        );
+    });
+}
+
+/// A key that acts on an open list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Act {
+    Down,
+    Up,
+    First,
+    Last,
+    Choose,
+    Close,
+}
+
+impl Act {
+    fn read(ctx: &egui::Context) -> Option<Self> {
+        ctx.input(|i| {
+            [
+                (Key::Escape, Self::Close),
+                (Key::Tab, Self::Close),
+                (Key::Enter, Self::Choose),
+                (Key::Space, Self::Choose),
+                (Key::ArrowDown, Self::Down),
+                (Key::ArrowUp, Self::Up),
+                (Key::Home, Self::First),
+                (Key::End, Self::Last),
+            ]
+            .into_iter()
+            .find_map(|(key, act)| i.key_pressed(key).then_some(act))
+        })
+    }
+}
+
+/// Where the highlight goes for a movement key, among `count` rows of which
+/// `choosable` says which can be chosen. Separators and rows that are
+/// switched off are stepped over. It stops at the ends; from nowhere, Down
+/// starts at the top and Up at the bottom.
+fn moved(
+    highlight: Option<usize>,
+    count: usize,
+    choosable: impl Fn(usize) -> bool,
+    act: Act,
+) -> Option<usize> {
+    let first = (0..count).find(|row| choosable(*row));
+    let last = (0..count).rev().find(|row| choosable(*row));
+    match (act, highlight) {
+        (Act::First, _) | (Act::Down, None) => first,
+        (Act::Last, _) | (Act::Up, None) => last,
+        (Act::Down, Some(row)) => (row + 1..count).find(|next| choosable(*next)).or(Some(row)),
+        (Act::Up, Some(row)) => (0..row.min(count))
+            .rev()
+            .find(|previous| choosable(*previous))
+            .or(Some(row)),
+        (Act::Choose | Act::Close, row) => row,
+    }
+}
+
+/// The row a typed letter jumps to: the next one after `highlight` that can
+/// be chosen and whose words start with it, going round to the top; `None`
+/// if no row does.
+#[must_use]
+fn type_select(rows: Rows<'_>, highlight: Option<usize>, typed: char) -> Option<usize> {
+    let starts = |index: &usize| {
+        rows.get(*index)
+            .and_then(|item| item.choosable().map(|row| row.label))
+            .and_then(|label| label.chars().next())
+            .is_some_and(|first| first.to_lowercase().eq(typed.to_lowercase()))
+    };
+    let count = rows.len();
+    let from = highlight.map_or(0, |row| row + 1).min(count);
+    (from..count).chain(0..from).find(starts)
+}
+
+/// How a list's rows are laid out: how big it is, where each row starts,
+/// and how wide its columns are.
+struct Layout {
+    size: Vec2,
+    /// The top of each item, measured from the list's top.
+    tops: Vec<f32>,
+    /// Width of the check-mark column and of the icon column (each with its
+    /// gap), or nothing when the list has none.
+    mark: f32,
+    icon: f32,
+}
+
+impl Layout {
+    fn of(ui: &egui::Ui, list: &List<'_>, font: &FontId, min_width: f32) -> Self {
+        let mut tops = Vec::with_capacity(list.rows.len());
+        let mut y = menu::INSET;
+        let (mut words, mut keys, mut any_icon) = (0.0_f32, 0.0_f32, false);
+        for item in list.rows.iter() {
+            tops.push(y);
+            y += item.height();
+            if let Item::Row(row) = item {
+                words = words.max(label::measure(ui, row.label, font.clone()).x);
+                any_icon |= row.icon.is_some();
+                if let Some(shortcut) = row.shortcut {
+                    keys = keys.max(label::measure(ui, shortcut, text::caption()).x);
+                }
+            }
+        }
+        let column = Size::Small.icon() + menu::MARK_GAP;
+        let mark = list.checked.map_or(0.0, |_| column);
+        let icon = if any_icon { column } else { 0.0 };
+        let shortcut = if keys > 0.0 {
+            keys + menu::SHORTCUT_GAP
+        } else {
+            0.0
+        };
+        let width = mark + icon + words + shortcut + 2.0 * (menu::PAD_X + menu::INSET);
+        Self {
+            size: Vec2::new(width.max(min_width), y + menu::INSET),
+            tops,
+            mark,
+            icon,
+        }
+    }
+
+    /// How far down the list the middle of row `row` is.
+    fn row_centre(&self, row: usize) -> f32 {
+        self.tops.get(row).copied().unwrap_or(menu::INSET) + menu::ROW * 0.5
+    }
+}
+
+/// Draws the rows of a list inside `rect` and takes the pointer's part in
+/// it: the row under a moving pointer is highlighted, a pressed row is
+/// returned as chosen.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one list's worth of layout and state, passed once"
+)]
+fn rows(
+    ui: &egui::Ui,
+    id: Id,
+    rect: Rect,
+    list: &List<'_>,
+    layout: &Layout,
+    font: &FontId,
+    fade: f32,
+    now: &mut State,
+) -> Option<usize> {
+    let pointer_moved = ui.input(|i| i.pointer.delta() != Vec2::ZERO);
+    let painter = ui.painter().clone();
+    let glyph = Size::Small.icon();
+    let mut chosen = None;
+    for (index, item) in list.rows.iter().enumerate() {
+        let top = rect.top() + layout.tops.get(index).copied().unwrap_or_default();
+        let area = Rect::from_min_size(
+            pos2(rect.left() + menu::INSET, top),
+            Vec2::new(rect.width() - 2.0 * menu::INSET, item.height()),
+        );
+        let Item::Row(row) = item else {
+            // A hairline between groups, inset to line up with the words.
+            painter.hline(
+                area.left() + menu::PAD_X..=area.right() - menu::PAD_X,
+                area.center().y,
+                Stroke::new(1.0, color::SEPARATOR.gamma_multiply(2.0 * fade)),
+            );
+            continue;
+        };
+        if row.enabled {
+            // A row is pressed, never focused: the anchor keeps focus.
+            let response = ui.interact(area, id.with(("popup-row", index)), Sense::CLICK);
+            if response.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                if pointer_moved {
+                    now.highlight = Some(index);
+                }
+            }
+            if response.clicked() {
+                chosen = Some(index);
+            }
+        }
+        let highlighted = row.enabled && now.highlight == Some(index);
+        if highlighted {
+            let fill = if row.destructive {
+                color::DESTRUCTIVE
+            } else {
+                color::ACCENT
+            };
+            painter.rect_filled(area, menu::HIGHLIGHT_RADIUS, fill.gamma_multiply(fade));
+        }
+        let ink = match (row.enabled, highlighted, row.destructive) {
+            (false, ..) => color::TEXT_TERTIARY,
+            (true, false, true) => color::DESTRUCTIVE,
+            _ => color::TEXT,
+        }
+        .gamma_multiply(fade);
+        let mut x = area.left() + menu::PAD_X;
+        if list.checked == Some(index) {
+            label::draw(
+                &painter,
+                pos2(x, area.center().y),
+                Align2::LEFT_CENTER,
+                &lucide::CHECK.to_string(),
+                icon::font(glyph),
+                ink,
+            );
+        }
+        x += layout.mark;
+        if let Some(symbol) = row.icon {
+            label::draw(
+                &painter,
+                pos2(x, area.center().y),
+                Align2::LEFT_CENTER,
+                &symbol.to_string(),
+                icon::font(glyph),
+                ink,
+            );
+        }
+        x += layout.icon;
+        label::draw(
+            &painter,
+            pos2(x, area.center().y),
+            Align2::LEFT_CENTER,
+            row.label,
+            font.clone(),
+            ink,
+        );
+        if let Some(shortcut) = row.shortcut {
+            let quiet = if highlighted {
+                color::TEXT
+            } else {
+                color::TEXT_TERTIARY
+            };
+            label::draw(
+                &painter,
+                pos2(area.right() - menu::PAD_X, area.center().y),
+                Align2::RIGHT_CENTER,
+                shortcut,
+                text::caption(),
+                quiet.gamma_multiply(fade),
+            );
+        }
+    }
+    chosen
+}
+
+/// What the keyboard does to an open list on this frame. Returns the row
+/// chosen, if one was.
+fn keys(ctx: &egui::Context, list: &List<'_>, now: &mut State) -> Option<usize> {
+    let rows = list.rows;
+    match Act::read(ctx) {
+        Some(Act::Close) => now.open = false,
+        Some(Act::Choose) => return now.highlight.filter(|row| rows.choosable(*row)),
+        Some(act) => {
+            now.highlight = moved(now.highlight, rows.len(), |row| rows.choosable(row), act);
+        }
+        None => {
+            // A typed letter jumps to a row that starts with it.
+            let typed = ctx.input(|i| {
+                i.events.iter().find_map(|event| match event {
+                    Event::Text(text) => text.chars().next().filter(|c| !c.is_whitespace()),
+                    _ => None,
+                })
+            });
+            if let Some(row) = typed.and_then(|c| type_select(rows, now.highlight, c)) {
+                now.highlight = Some(row);
+            }
+        }
+    }
+    None
+}
+
+/// Draws the list of the anchor `id` (occupying `anchor`) while it is open
+/// or closing, and handles its keys and clicks. Returns the row chosen on
+/// this frame; the list has then been closed.
+pub(crate) fn show(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Option<usize> {
+    let ctx = ui.ctx().clone();
+    let mut now = state(&ctx, id);
+    let before = now;
+    // Scrolled out of sight with its list open: the list goes too, rather
+    // than hang in the air or stick to the edge of the window.
+    if now.open && out_of_sight(anchor, ui.clip_rect()) {
+        now.open = false;
+    }
+    let presence = presence(&ctx, id.with("popup-presence"), now.open);
+    if !presence.visible {
+        if now != before {
+            set_state(&ctx, id, now);
+        }
+        return None;
+    }
+
+    let font = text::body();
+    let layout = Layout::of(ui, list, &font, anchor.width());
+    // Placed once, when it opens, and from then on carried with its anchor:
+    // choosing a row does not move the list, and scrolling moves it with
+    // the button it belongs to.
+    let offset = *now.offset.get_or_insert_with(|| {
+        let screen = ctx.content_rect();
+        let placed = match list.checked {
+            Some(row) => place_over(anchor, layout.size, screen, layout.row_centre(row)),
+            None => place(anchor, layout.size, screen),
+        };
+        placed.min - anchor.min
+    });
+    let rect = Rect::from_min_size(anchor.min + offset, layout.size);
+
+    let mut chosen = None;
+    if now.open {
+        // The anchor keeps the keyboard while its list is open.
+        ui.memory_mut(|memory| {
+            memory.set_focus_lock_filter(
+                id,
+                EventFilter {
+                    vertical_arrows: true,
+                    escape: true,
+                    ..EventFilter::default()
+                },
+            );
+        });
+        chosen = keys(&ctx, list, &mut now);
+    }
+
+    let fade = fade_of(presence);
+    let area = Area::new(id.with("popup-area"))
+        .order(Order::Foreground)
+        .fixed_pos(rect.min)
+        .interactable(now.open)
+        .show(&ctx, |ui| {
+            let (rect, _) = ui.allocate_exact_size(rect.size(), Sense::hover());
+            // The panel grows out of the control that opened it; the rows
+            // are where they will end up, and come into view as it grows.
+            let body = grown(anchor, rect, presence.progress);
+            let corner = grown_radius(anchor, menu::RADIUS, presence.progress);
+            let _ = panel(ui, id.with("popup-glass"), body, corner, presence);
+            ui.set_clip_rect(body);
+            if let Some(row) = rows(ui, id, rect, list, &layout, &font, fade, &mut now) {
+                chosen = Some(row);
+            }
+        });
+
+    // Pressed anywhere else: closed. A press on the anchor itself is the
+    // anchor's to handle (it closes an open list too).
+    if now.open && area.response.clicked_elsewhere() && !ui.rect_contains_pointer(anchor) {
+        now.open = false;
+    }
+    if chosen.is_some() {
+        now.open = false;
+    }
+    if now != before {
+        set_state(&ctx, id, now);
+        ctx.request_repaint();
+    }
+    chosen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ITEMS: [Item<'static>; 6] = [
+        Item::new("Play next"),
+        Item::new("Download").disabled(),
+        Item::Separator,
+        Item::new("Play from start"),
+        Item::Separator,
+        Item::new("Remove").destructive(),
+    ];
+
+    #[test]
+    fn the_highlight_moves_through_the_rows_and_stops_at_the_ends() {
+        let all = |_| true;
+        assert_eq!(moved(None, 3, all, Act::Down), Some(0));
+        assert_eq!(moved(None, 3, all, Act::Up), Some(2));
+        assert_eq!(moved(Some(0), 3, all, Act::Down), Some(1));
+        assert_eq!(moved(Some(2), 3, all, Act::Down), Some(2), "no wrapping");
+        assert_eq!(moved(Some(0), 3, all, Act::Up), Some(0));
+        assert_eq!(moved(Some(1), 3, all, Act::First), Some(0));
+        assert_eq!(moved(Some(1), 3, all, Act::Last), Some(2));
+        assert_eq!(moved(None, 0, all, Act::Down), None, "an empty list");
+    }
+
+    #[test]
+    fn the_highlight_steps_over_separators_and_rows_that_are_switched_off() {
+        let rows = Rows::Items(&ITEMS);
+        let ok = |row| rows.choosable(row);
+        // From the first row, Down passes the disabled row and the line.
+        assert_eq!(moved(Some(0), 6, ok, Act::Down), Some(3));
+        assert_eq!(moved(Some(3), 6, ok, Act::Down), Some(5));
+        assert_eq!(moved(Some(5), 6, ok, Act::Up), Some(3));
+        assert_eq!(moved(Some(3), 6, ok, Act::Up), Some(0));
+        assert_eq!(moved(None, 6, ok, Act::Last), Some(5));
+        // A list with nothing to choose has no highlight.
+        let dead = [Item::Separator, Item::new("x").disabled()];
+        let none = Rows::Items(&dead);
+        assert_eq!(moved(None, 2, |row| none.choosable(row), Act::Down), None);
+    }
+
+    #[test]
+    fn a_typed_letter_jumps_to_the_next_row_that_starts_with_it() {
+        let words = ["English", "Dutch", "Danish", "Estonian"];
+        let rows = Rows::Words(&words);
+        assert_eq!(type_select(rows, None, 'd'), Some(1));
+        assert_eq!(type_select(rows, Some(1), 'D'), Some(2), "the next one");
+        assert_eq!(type_select(rows, Some(2), 'd'), Some(1), "round to the top");
+        assert_eq!(type_select(rows, Some(0), 'e'), Some(3));
+        assert_eq!(type_select(rows, None, 'x'), None);
+        assert_eq!(type_select(Rows::Words(&[]), None, 'a'), None);
+        // It never lands on a row that cannot be chosen.
+        assert_eq!(type_select(Rows::Items(&ITEMS), None, 'd'), None);
+        assert_eq!(type_select(Rows::Items(&ITEMS), Some(0), 'p'), Some(3));
+    }
+}

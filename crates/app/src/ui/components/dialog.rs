@@ -39,7 +39,6 @@ pub(crate) struct Dialog<'a> {
     title: &'a str,
     message: Option<&'a str>,
     buttons: &'a [(&'a str, Kind)],
-    width: f32,
 }
 
 /// How tall the parts of a dialog are, top to bottom.
@@ -87,7 +86,6 @@ impl<'a> Dialog<'a> {
             title,
             message: None,
             buttons: &[],
-            width: dialog::WIDTH,
         }
     }
 
@@ -100,11 +98,6 @@ impl<'a> Dialog<'a> {
     /// The buttons, in reading order; the last one sits at the right edge.
     pub(crate) fn buttons(mut self, buttons: &'a [(&'a str, Kind)]) -> Self {
         self.buttons = buttons;
-        self
-    }
-
-    pub(crate) fn width(mut self, width: f32) -> Self {
-        self.width = width;
         self
     }
 
@@ -135,7 +128,7 @@ impl<'a> Dialog<'a> {
         }
         let fade = popup::fade_of(presence);
         let screen = ctx.content_rect();
-        let inner_width = self.width - 2.0 * dialog::PAD;
+        let inner_width = dialog::WIDTH - 2.0 * dialog::PAD;
         let message_font = text::body();
         let heights = Heights {
             title: text::line_height(text::heading().size),
@@ -152,8 +145,9 @@ impl<'a> Dialog<'a> {
         // It arrives a touch small and settles to size, fading in as it does;
         // it leaves the same way, quicker.
         let arriving = presence.progress.clamp(0.0, 1.1);
-        let panel = Rect::from_center_size(screen.center(), Vec2::new(self.width, heights.total()))
-            .scale_from_center(dialog::ARRIVE_SCALE + (1.0 - dialog::ARRIVE_SCALE) * arriving);
+        let panel =
+            Rect::from_center_size(screen.center(), Vec2::new(dialog::WIDTH, heights.total()))
+                .scale_from_center(dialog::ARRIVE_SCALE + (1.0 - dialog::ARRIVE_SCALE) * arriving);
         let glass = motion::Presence {
             opacity: fade,
             ..presence

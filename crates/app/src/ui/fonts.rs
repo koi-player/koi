@@ -189,8 +189,6 @@ struct Installed {
     /// The typeface and weight of control labels, when that is not simply
     /// the UI typeface at [`CONTROL_WEIGHT`].
     controls: Option<(String, Weight)>,
-    /// One-file fonts with a family of their own: icon sets.
-    extras: Vec<(String, Arc<FontData>)>,
 }
 
 impl Installed {
@@ -224,15 +222,6 @@ impl Installed {
             ))),
             FontFamily::Name(ICONS.into()),
         );
-        for (name, data) in &self.extras {
-            bind(
-                &mut defs,
-                name,
-                data,
-                FontFamily::Name(name.as_str().into()),
-            );
-        }
-
         let mut text_families = Vec::new();
         for typeface in &self.typefaces {
             for (file, families) in typeface.bindings(typeface.name == self.ui) {
@@ -344,16 +333,6 @@ pub(crate) fn register(ctx: &egui::Context, typefaces: &[Typeface]) {
                 None => installed.typefaces.push(typeface),
             }
         }
-    });
-}
-
-/// Makes a one-file font available under the family `family` — an icon set
-/// to compare with the bundled one. It is never a fallback for text.
-pub(crate) fn register_single(ctx: &egui::Context, family: &str, bytes: Vec<u8>) {
-    let data = Arc::new(FontData::from_owned(bytes));
-    update(ctx, |installed| {
-        installed.extras.retain(|(name, _)| name != family);
-        installed.extras.push((family.to_owned(), data));
     });
 }
 
@@ -631,13 +610,11 @@ mod tests {
     fn text_falls_back_to_eguis_fonts_and_icon_fonts_never_do() {
         let ctx = egui::Context::default();
         install(&ctx);
-        register_single(&ctx, "icons-test", vec![0]);
         let defs = installed(&ctx).definitions();
         let text = fonts_of(&defs, family::REGULAR);
         assert_eq!(text[0], "Inter-regular");
         assert!(text.len() > 1, "then egui's own fonts: {text:?}");
         assert_eq!(fonts_of(&defs, ICONS), ["Lucide"]);
-        assert_eq!(fonts_of(&defs, "icons-test"), ["icons-test"]);
         // egui's own families are left as they were.
         let untouched = FontDefinitions::default();
         assert_eq!(

@@ -15,8 +15,14 @@ pub(crate) mod preset;
 pub(crate) mod spring;
 
 pub(crate) use driver::{
-    Presence, Settings, animate, animate_from, animate_spring, current, elasticity, is_animating,
-    now, policy, presence, release, set, settings, update_settings,
+    Presence, animate, animate_from, animate_spring, elasticity, now, policy, presence, set,
+    settings, update_settings,
 };
+// The rest of the entry points ADR-0008 lists. Their first callers are the
+// card zoom, when it moves off its own spring (features/0008 §5): `release`
+// hands a drag's speed to a spring and `current` reads one mid-flight — and
+// the test harness (features/0007), which waits on `is_animating`.
+#[allow(unused_imports, reason = "see the comment above")]
+pub(crate) use driver::{current, is_animating, release};
 pub(crate) use policy::{Policy, Setting};
 pub(crate) use preset::{Preset, Timing};

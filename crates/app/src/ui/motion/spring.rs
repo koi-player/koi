@@ -54,18 +54,6 @@ impl Spring {
         }
     }
 
-    /// Stiffness for a mass of 1 (for display next to Apple's numbers).
-    #[must_use]
-    pub(crate) fn stiffness(self) -> f32 {
-        self.omega * self.omega
-    }
-
-    /// Damping coefficient for a mass of 1.
-    #[must_use]
-    pub(crate) fn damping(self) -> f32 {
-        2.0 * self.zeta * self.omega
-    }
-
     /// The spring's state `t` seconds after it was at `offset` from its
     /// target, moving at `velocity`. Returns `(offset, velocity)` at `t`.
     ///
@@ -188,16 +176,11 @@ mod tests {
         // Apple's `Spring` overview: Spring(duration: 0.5, bounce: 0.3) is
         // (mass 1.0, stiffness 157.9, damping 17.6).
         let spring = Spring::from_duration_bounce(0.5, 0.3);
-        assert!(
-            (spring.stiffness() - 157.9).abs() < 0.1,
-            "{}",
-            spring.stiffness()
-        );
-        assert!(
-            (spring.damping() - 17.6).abs() < 0.1,
-            "{}",
-            spring.damping()
-        );
+        // For a mass of 1: stiffness is omega squared, damping 2 zeta omega.
+        let stiffness = spring.omega * spring.omega;
+        let damping = 2.0 * spring.zeta * spring.omega;
+        assert!((stiffness - 157.9).abs() < 0.1, "{stiffness}");
+        assert!((damping - 17.6).abs() < 0.1, "{damping}");
     }
 
     #[test]

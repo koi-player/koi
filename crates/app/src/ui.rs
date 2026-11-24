@@ -4,21 +4,28 @@
 //!
 //! - [`tokens`] — every colour, size, spacing step and interaction amount.
 //! - [`motion`] — springs, presets and the full / reduced / off policy.
+//! - [`fonts`] — the typefaces, and which one draws what.
+//! - [`label`] — drawing and measuring text.
 //! - [`state`] — what a control knows about the pointer and its neighbours.
 //! - [`material`] — the liquid body of a control and how it answers.
+//! - [`popup`] — what floats over the page: its panel, its place, its list.
 //! - [`layout`] — pages, sections, rows and grids.
 //! - [`components`] — the shared components, one file each.
+//! - `testing` — test builds only: plays pointer and key events at a component.
 //!
 //! This module is the seed of the `ui` crate planned for M2 (docs/02).
 //!
 //! Only the dev gallery uses this so far: the existing screens move onto it
 //! one at a time (features/0008 §5).
-#![allow(
-    dead_code,
-    unused_imports,
-    reason = "the foundation is built ahead of the screens that will use it: today \
-              only the dev gallery (dev builds) does. Each migration step in \
-              features/0008 §5 gives more of it a caller; the last step removes this."
+#![cfg_attr(
+    not(debug_assertions),
+    allow(
+        dead_code,
+        unused_imports,
+        reason = "a release build has no dev gallery, so nothing in it calls the \
+                  foundation until the screens move onto it (features/0008 §5). Dev \
+                  builds check it in full: there, anything unused is an error."
+    )
 )]
 
 pub(crate) mod components;

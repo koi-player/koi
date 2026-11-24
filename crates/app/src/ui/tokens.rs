@@ -51,6 +51,7 @@ pub(crate) mod space {
     pub(crate) const XL: f32 = 24.0;
     pub(crate) const XXL: f32 = 32.0;
     /// Margin around a page's content.
+    #[allow(dead_code, reason = "for the first page built on the foundation")]
     pub(crate) const PAGE: f32 = 28.0;
 }
 
@@ -80,8 +81,6 @@ pub(crate) enum Size {
 }
 
 impl Size {
-    pub(crate) const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
-
     /// The control's height.
     #[must_use]
     pub(crate) fn height(self) -> f32 {
@@ -119,15 +118,6 @@ impl Size {
             Self::Small => 14.0,
             Self::Medium => 16.0,
             Self::Large => 18.0,
-        }
-    }
-
-    #[must_use]
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Small => "small",
-            Self::Medium => "medium",
-            Self::Large => "large",
         }
     }
 }
@@ -172,6 +162,7 @@ pub(crate) mod text {
 
     /// A page title.
     #[must_use]
+    #[allow(dead_code, reason = "for the first page built on the foundation")]
     pub(crate) fn title() -> FontId {
         font(28.0, family::BOLD)
     }

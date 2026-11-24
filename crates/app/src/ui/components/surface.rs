@@ -13,7 +13,6 @@ use crate::ui::tokens::{radius, space};
 #[must_use = "a Surface does nothing until it is shown"]
 pub(crate) struct Surface {
     glass: Glass,
-    radius: f32,
     padding: f32,
     appear: f32,
     opacity: f32,
@@ -23,16 +22,10 @@ impl Surface {
     pub(crate) fn new(glass: Glass) -> Self {
         Self {
             glass,
-            radius: radius::PANEL,
             padding: space::L,
             appear: 1.0,
             opacity: 1.0,
         }
-    }
-
-    pub(crate) fn radius(mut self, radius: f32) -> Self {
-        self.radius = radius;
-        self
     }
 
     /// Space between the glass edge and the content.
@@ -60,7 +53,7 @@ impl Surface {
     ) -> R {
         let id = ui.scope_id().with(name);
         let _ = Liquid::new(self.glass)
-            .radius(self.radius)
+            .radius(radius::PANEL)
             .appear(self.appear)
             .opacity(self.opacity)
             .paint(ui, id, rect, &Interaction::rest());

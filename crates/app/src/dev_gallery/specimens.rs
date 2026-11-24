@@ -3,20 +3,29 @@
 //! that every component file has an entry — a component is not done until
 //! it is here (ADR-0009).
 
+mod controls;
+mod panels;
+
 use eframe::egui;
 
 use crate::ui::components::{
-    Badge, Button, ButtonKind, Checkbox, Dialog, IconButton, ListRow, Menu, MenuItem, Popover,
-    Progress, Radio, SearchField, Segmented, Select, Sidebar, SidebarEntry, Slider, Surface,
-    TextField, Toggle, Toolbar, Tooltip,
+    Button, ButtonKind, Checkbox, IconButton, ListRow, Menu, Radio, SearchField, Segmented, Select,
+    Slider, TextField, Toggle,
 };
 use crate::ui::label;
-use crate::ui::layout;
-use crate::ui::material::Glass;
-use crate::ui::popup;
-use crate::ui::state;
-use crate::ui::tokens::{Size, color, space, text};
+use crate::ui::tokens::{Size, color, text};
 use crate::widgets::icon::lucide;
+
+use controls::{
+    LIBRARIES, LIBRARY_ICONS, badge_live, button_live, checkbox_live, icon_button_live,
+    progress_live, radio_live, search_live, segmented_live, slider_live, text_field_live,
+    toggle_live,
+};
+use panels::{
+    ACTIONS, AUDIO, SORT, dialog_live, list_row_live, menu_live, popover_live, select_live,
+    sidebar_live, surface_live, toolbar_live, tooltip_live,
+};
+pub(super) use panels::{neighbours, stress};
 
 /// The values the gallery's live specimens act on.
 #[allow(
@@ -215,7 +224,7 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         name: "popover",
         title: "Popover",
         note: "A small panel of controls that opens from the control it belongs to. It closes on a press outside it, on Escape, or on its own control again; it does not dim or block the page. Never for a warning — that is a dialog.",
-        motion: "snappy (the panel materialises and leaves)",
+        motion: "pop (grows out of its control) · fade-quick (leaves)",
         live: popover_live,
         variants: &[],
     },
@@ -223,7 +232,7 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         name: "dialog",
         title: "Dialog",
         note: "A panel in the middle of the window that has to be answered first — an alert (a question and one to three buttons) or a sheet (a small task). The page behind is dimmed and cannot be used; Escape closes it without choosing. The button that goes ahead sits at the right.",
-        motion: "smooth (the panel materialises; the page dims with it)",
+        motion: "pop (fades in and settles to size; the page dims with it) · fade-quick (leaves)",
         live: dialog_live,
         variants: &[],
     },
@@ -279,8 +288,8 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "select",
         title: "Select",
-        note: "Pick one of a list from a drop-down — Apple's pop-up button. The button is the app's standard glass and shows the current choice; the list is frosted glass (text has to stay readable over anything) with a check on the current one. Space, Enter or an arrow opens it; arrows move; Enter chooses; Escape closes.",
-        motion: "snappy (the list materialises and leaves) · press, hover, hold — as Button",
+        note: "Pick one of a list from a drop-down — Apple's pop-up button. The button is the app's standard glass and shows the current choice; the list is a floating glass panel that opens over the button with the current choice in place, a check mark on it. Space, Enter or an arrow opens it; arrows move; Enter chooses; Escape closes.",
+        motion: "pop (the list grows out of its button) · fade-quick (it leaves) · press, hover, hold — as Button",
         live: select_live,
         variants: &[
             ("medium", |ui, _| {
@@ -297,7 +306,7 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         name: "menu",
         title: "Menu",
         note: "A button that drops down a list of actions — Apple's pull-down button. For three or more actions that belong together; for one or two, use buttons. Rows can have an icon, a keyboard shortcut, be switched off or destructive, and be grouped by separators, laid out as on macOS. It remembers nothing: the button always shows the same label.",
-        motion: "snappy (the list grows out of its button and goes back into it) · press, hover, hold — as Button",
+        motion: "pop (the list grows out of its button) · fade-quick (it leaves) · press, hover, hold — as Button",
         live: menu_live,
         variants: &[("medium", |ui, _| {
             let _ = Menu::new("More", &ACTIONS).show(ui);
@@ -396,7 +405,7 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "surface",
         title: "Surface",
-        note: "A piece of glass that holds other things — a bar, a panel, a dialog's sheet. Regular (frosted) for text; clear only over rich artwork with bold content. What sits on it is not glass.",
+        note: "A piece of glass that holds other things — a bar, a panel. Four kinds: standard (follows the app's glass setting), frosted and clear (always that), and panel (follows the setting but never fully clear — for text). What sits on it is not glass.",
         motion: "bouncy (appears by its lensing coming up) — see Transitions",
         live: surface_live,
         variants: &[],
@@ -410,642 +419,6 @@ fn note(ui: &mut egui::Ui, demo: &Demo) {
         text::caption(),
         color::TEXT_SECONDARY,
     );
-}
-
-fn button_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::wrap(ui, space::M, |ui| {
-        if ui
-            .add(Button::new("Play").icon(lucide::PLAY).size(Size::Large))
-            .clicked()
-        {
-            "Play (glass)".clone_into(&mut demo.last);
-        }
-        if ui
-            .add(
-                Button::new("Play")
-                    .icon(lucide::PLAY)
-                    .kind(ButtonKind::Prominent)
-                    .size(Size::Large),
-            )
-            .clicked()
-        {
-            "Play (prominent)".clone_into(&mut demo.last);
-        }
-        if ui
-            .add(Button::new("Add to list").icon(lucide::PLUS))
-            .clicked()
-        {
-            "Add to list".clone_into(&mut demo.last);
-        }
-        if ui
-            .add(Button::new("Connect").kind(ButtonKind::Tinted))
-            .clicked()
-        {
-            "Connect".clone_into(&mut demo.last);
-        }
-        if ui
-            .add(Button::new("Cancel").kind(ButtonKind::Plain))
-            .clicked()
-        {
-            "Cancel".clone_into(&mut demo.last);
-        }
-        state::enabled(ui, false, |ui| {
-            let _ = ui.add(Button::new("Unavailable"));
-        });
-    });
-    note(ui, demo);
-}
-
-fn icon_button_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
-        if ui
-            .add(IconButton::new(lucide::X, "Close").size(Size::Large))
-            .clicked()
-        {
-            "Close".clone_into(&mut demo.last);
-        }
-        if ui.add(IconButton::new(lucide::PLUS, "Add")).clicked() {
-            "Add".clone_into(&mut demo.last);
-        }
-        if ui
-            .add(IconButton::new(lucide::HEART, "Favourite").selected(demo.favourite))
-            .clicked()
-        {
-            demo.favourite = !demo.favourite;
-            demo.last = format!("Favourite = {}", demo.favourite);
-        }
-        let _ = ui.add(IconButton::new(lucide::SETTINGS, "Settings").size(Size::Small));
-    });
-    note(ui, demo);
-}
-
-fn text_field_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::stack(ui, space::M, |ui| {
-        let _ = ui.add(TextField::new(&mut demo.server, "Server address").icon(lucide::SERVER));
-        let _ = ui.add(TextField::new(&mut demo.user, "Username").icon(lucide::USER));
-        let _ = ui.add(
-            TextField::new(&mut demo.password, "Password")
-                .icon(lucide::LOCK)
-                .password(true),
-        );
-        let _ = ui.add(
-            TextField::new(&mut demo.wrong, "Server address")
-                .error(true)
-                .size(Size::Large),
-        );
-    });
-    label::show(
-        ui,
-        "Click to focus, type, select, paste; Tab moves between them.",
-        text::caption(),
-        color::TEXT_SECONDARY,
-    );
-}
-
-fn toggle_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
-        let _ = ui.add(Toggle::new(&mut demo.autoplay, "Autoplay trailers"));
-        label::show(ui, "Autoplay trailers", text::body(), color::TEXT);
-        ui.add_space(space::XL);
-        let _ = ui.add(Toggle::new(&mut demo.subtitles, "Subtitles"));
-        label::show(ui, "Subtitles", text::body(), color::TEXT);
-    });
-    label::show(
-        ui,
-        "Press and hold a knob to see it lift into glass.",
-        text::caption(),
-        color::TEXT_SECONDARY,
-    );
-}
-
-const LIBRARIES: [&str; 4] = ["Films", "Series", "Music", "Collections"];
-const LIBRARY_ICONS: [char; 4] = [lucide::FILM, lucide::TV, lucide::MUSIC, lucide::LIBRARY];
-const AUDIO: [&str; 4] = [
-    "English · 5.1",
-    "English · Stereo",
-    "Dutch · 5.1",
-    "Japanese · Stereo",
-];
-const SORT: [&str; 3] = ["Name", "Date added", "Release year"];
-/// A menu with everything a row can have.
-const MORE: [MenuItem<'static>; 8] = [
-    MenuItem::new("Play next")
-        .icon(lucide::PLAY)
-        .shortcut("Enter"),
-    MenuItem::new("Add to queue")
-        .icon(lucide::LIST_PLUS)
-        .shortcut("Q"),
-    MenuItem::new("Download").icon(lucide::DOWNLOAD).disabled(),
-    MenuItem::Separator,
-    MenuItem::new("Mark as watched")
-        .icon(lucide::CIRCLE_CHECK)
-        .shortcut("W"),
-    MenuItem::new("Show in library").icon(lucide::FOLDER_OPEN),
-    MenuItem::Separator,
-    MenuItem::new("Remove from server")
-        .icon(lucide::TRASH_2)
-        .destructive(),
-];
-const ACTIONS: [&str; 4] = [
-    "Play next",
-    "Add to queue",
-    "Mark as watched",
-    "Show in library",
-];
-const DIRECT: [&str; 3] = [
-    "Automatic — let the server decide",
-    "Always original quality",
-    "Always convert to 1080p",
-];
-
-fn checkbox_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::stack(ui, space::S, |ui| {
-        let _ = ui.add(Checkbox::new(&mut demo.remember, "Remember me on this PC"));
-        let _ = ui.add(Checkbox::new(&mut demo.resume, "Resume where I left off"));
-        state::enabled(ui, false, |ui| {
-            let mut locked = true;
-            let _ = ui.add(Checkbox::new(&mut locked, "Set by your server"));
-        });
-    });
-}
-
-fn radio_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::stack(ui, space::S, |ui| {
-        for (value, words) in DIRECT.iter().enumerate() {
-            let _ = ui.add(Radio::new(&mut demo.streaming, value, words));
-        }
-    });
-}
-
-fn select_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row_tall(ui, Size::Medium.height(), space::M, |ui| {
-        label::show(ui, "Audio", text::label(), color::TEXT);
-        let audio = ui.add(Select::new(&mut demo.audio, &AUDIO, "Audio track"));
-        // Once it has scrolled into view: a list whose button is out of
-        // sight closes at once.
-        if demo.open_list && ui.is_rect_visible(audio.rect) {
-            demo.open_list = false;
-            popup::set_open(ui.ctx(), audio.id, true, Some(demo.audio));
-        }
-        ui.add_space(space::L);
-        label::show(ui, "Sort by", text::label(), color::TEXT);
-        let _ = ui.add(Select::new(&mut demo.sort, &SORT, "Sort by").size(Size::Small));
-    });
-    label::show(
-        ui,
-        "Press one, or give it focus and press an arrow key.",
-        text::caption(),
-        color::TEXT_SECONDARY,
-    );
-}
-
-fn menu_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row_tall(ui, Size::Medium.height(), space::M, |ui| {
-        let more = Menu::with_items("More", &MORE).show(ui);
-        if demo.open_menu && ui.is_rect_visible(more.response.rect) {
-            demo.open_menu = false;
-            popup::set_open(ui.ctx(), more.response.id, true, Some(0));
-        }
-        if let Some(name) = more
-            .chosen
-            .and_then(|row| MORE.get(row))
-            .and_then(MenuItem::label)
-        {
-            name.clone_into(&mut demo.last);
-        }
-        if let Some(action) = Menu::new("Plain", &ACTIONS).show(ui).chosen
-            && let Some(name) = ACTIONS.get(action)
-        {
-            (*name).clone_into(&mut demo.last);
-        }
-        if let Some(order) = Menu::new("Sort", &SORT).size(Size::Small).show(ui).chosen
-            && let Some(name) = SORT.get(order)
-        {
-            demo.last = format!("sort by {name}");
-        }
-    });
-    note(ui, demo);
-}
-
-fn progress_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row(ui, space::L, |ui| {
-        let _ = ui.add(Progress::bar(demo.position, "Download"));
-        label::show(
-            ui,
-            format!("{:.0}%", demo.position * 100.0),
-            text::caption(),
-            color::TEXT_SECONDARY,
-        );
-        // A spinner keeps the app drawing, so the page shows one only for
-        // a few seconds at a time, on request.
-        let now = ui.input(|i| i.time);
-        if now < demo.busy_until {
-            let _ = ui.add(Progress::spinner("Connecting"));
-            label::show(ui, "Connecting…", text::caption(), color::TEXT_SECONDARY);
-        } else if ui
-            .add(Button::new("Spin for 4 seconds").size(Size::Small))
-            .clicked()
-        {
-            demo.busy_until = now + 4.0;
-        }
-    });
-    layout::row(ui, space::L, |ui| {
-        if ui.add(Button::new("Add 20%").size(Size::Small)).clicked() {
-            demo.position = if demo.position >= 0.999 {
-                0.0
-            } else {
-                (demo.position + 0.2).min(1.0)
-            };
-        }
-        label::show(
-            ui,
-            "The bar glides to its new length; at 100% the button starts it over.",
-            text::caption(),
-            color::TEXT_SECONDARY,
-        );
-    });
-}
-
-fn badge_live(ui: &mut egui::Ui, _demo: &mut Demo) {
-    layout::row(ui, space::S, |ui| {
-        for fact in ["4K", "HDR", "Dolby Vision", "5.1", "CC"] {
-            let _ = ui.add(Badge::new(fact));
-        }
-        ui.add_space(space::M);
-        let _ = ui.add(Badge::new("New").solid(color::ACCENT));
-        let _ = ui.add(Badge::new("12").solid(color::DESTRUCTIVE));
-    });
-}
-
-fn search_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
-        let _ = ui.add(SearchField::new(&mut demo.query, "Search your library"));
-        let _ = ui.add(
-            SearchField::new(&mut demo.query, "Search")
-                .size(Size::Small)
-                .width(180.0),
-        );
-    });
-    label::show(
-        ui,
-        "Both fields show the same text. Type, then press the button at the end, or Escape.",
-        text::caption(),
-        color::TEXT_SECONDARY,
-    );
-}
-
-fn tooltip_live(ui: &mut egui::Ui, _demo: &mut Demo) {
-    layout::row_tall(ui, Size::Large.height(), space::S, |ui| {
-        for (glyph, words) in [
-            (lucide::PLUS, "Add to list"),
-            (lucide::HEART, "Favourite"),
-            (lucide::SETTINGS, "Playback settings"),
-        ] {
-            let response = ui.add(IconButton::new(glyph, words));
-            Tooltip::new(words).show(ui, &response);
-        }
-    });
-    label::show(
-        ui,
-        "Rest the pointer on a button for a moment.",
-        text::caption(),
-        color::TEXT_SECONDARY,
-    );
-}
-
-fn popover_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
-        let anchor = ui.add(Button::new("Playback").icon(lucide::SETTINGS));
-        let _ = Popover::new(egui::vec2(270.0, 124.0)).show(ui, &anchor, |ui| {
-            ui.spacing_mut().item_spacing.y = space::S;
-            layout::row(ui, space::M, |ui| {
-                let _ = ui.add(Toggle::new(&mut demo.autoplay, "Autoplay trailers"));
-                label::show(ui, "Autoplay trailers", text::body(), color::TEXT);
-            });
-            label::show(ui, "Volume", text::caption(), color::TEXT_SECONDARY);
-            let _ = ui.add(Slider::new(&mut demo.volume, 0.0..=1.0, "Volume").width(240.0));
-        });
-    });
-    label::show(
-        ui,
-        "Press the button; use what is inside; press anywhere else to close it.",
-        text::caption(),
-        color::TEXT_SECONDARY,
-    );
-}
-
-fn dialog_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
-        if ui.add(Button::new("Remove server…")).clicked() {
-            demo.asking = true;
-        }
-        if ui.add(Button::new("Add server…")).clicked() {
-            demo.adding = true;
-        }
-    });
-    let alert = [
-        ("Cancel", ButtonKind::Glass),
-        ("Remove", ButtonKind::Tinted),
-    ];
-    if let Some(pressed) = Dialog::new("Remove this server?")
-        .message("Your sign-in for it is forgotten. What you have watched stays on the server.")
-        .buttons(&alert)
-        .show(ui, &mut demo.asking)
-        && let Some((words, _)) = alert.get(pressed)
-    {
-        demo.last = format!("alert: {words}");
-    }
-    let sheet = [
-        ("Cancel", ButtonKind::Glass),
-        ("Connect", ButtonKind::Prominent),
-    ];
-    if let Some(pressed) = Dialog::new("Add a server")
-        .message("The address of your Jellyfin server.")
-        .buttons(&sheet)
-        .show_with(ui, &mut demo.adding, Size::Medium.height(), |ui| {
-            let _ = ui.add(
-                TextField::new(&mut demo.server, "https://media.example.org")
-                    .icon(lucide::SERVER)
-                    .width(352.0),
-            );
-        })
-        && let Some((words, _)) = sheet.get(pressed)
-    {
-        demo.last = format!("sheet: {words}");
-    }
-    note(ui, demo);
-}
-
-const PLACES: [SidebarEntry<'static>; 8] = [
-    SidebarEntry::Header("LIBRARY"),
-    SidebarEntry::Item {
-        icon: lucide::HOUSE,
-        label: "Home",
-    },
-    SidebarEntry::Item {
-        icon: lucide::FILM,
-        label: "Films",
-    },
-    SidebarEntry::Item {
-        icon: lucide::TV,
-        label: "Series",
-    },
-    SidebarEntry::Item {
-        icon: lucide::MUSIC,
-        label: "Music",
-    },
-    SidebarEntry::Header("YOU"),
-    SidebarEntry::Item {
-        icon: lucide::HEART,
-        label: "Favourites",
-    },
-    SidebarEntry::Item {
-        icon: lucide::DOWNLOAD,
-        label: "Downloads",
-    },
-];
-
-fn list_row_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    let (stage, _) = ui.allocate_exact_size(
-        egui::vec2(
-            ui.available_width().min(460.0),
-            4.0 * 44.0 + 58.0 + 2.0 * space::S,
-        ),
-        egui::Sense::hover(),
-    );
-    Surface::new(Glass::Panel)
-        .padding(space::S)
-        .show(ui, "list-rows", stage, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            if ui
-                .add(
-                    ListRow::new("Server")
-                        .subtitle("media.example.org · signed in as alex")
-                        .icon(lucide::SERVER)
-                        .chevron(true),
-                )
-                .clicked()
-            {
-                "Server".clone_into(&mut demo.last);
-            }
-            if ui
-                .add(
-                    ListRow::new("Audio language")
-                        .icon(lucide::LANGUAGES)
-                        .value("English")
-                        .chevron(true),
-                )
-                .clicked()
-            {
-                "Audio language".clone_into(&mut demo.last);
-            }
-            let _ = ListRow::new("Autoplay trailers")
-                .icon(lucide::PLAY)
-                .show_with(ui, |ui| {
-                    let _ = ui.add(Toggle::new(&mut demo.autoplay, "Autoplay trailers"));
-                });
-            let _ = ListRow::new("Quality")
-                .icon(lucide::MONITOR)
-                .show_with(ui, |ui| {
-                    let _ = ui.add(
-                        Select::new(&mut demo.quality, &["Auto", "1080p", "720p"], "Quality")
-                            .size(Size::Small),
-                    );
-                });
-            state::enabled(ui, false, |ui| {
-                let _ = ui.add(
-                    ListRow::new("Downloads")
-                        .icon(lucide::DOWNLOAD)
-                        .value("Off"),
-                );
-            });
-        });
-    note(ui, demo);
-}
-
-fn sidebar_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    let (stage, _) = ui.allocate_exact_size(egui::vec2(220.0, 300.0), egui::Sense::hover());
-    let _ = Sidebar::new(&mut demo.place, &PLACES, "Library").show(ui, stage);
-}
-
-fn toolbar_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row_tall(ui, 44.0, space::M, |ui| {
-        Toolbar::new("history").show(ui, |ui| {
-            for (glyph, words) in [
-                (lucide::ARROW_LEFT, "Back"),
-                (lucide::ARROW_RIGHT, "Forward"),
-            ] {
-                let response = ui.add(IconButton::new(glyph, words).plain());
-                Tooltip::new(words).show(ui, &response);
-                if response.clicked() {
-                    words.clone_into(&mut demo.last);
-                }
-            }
-        });
-        Toolbar::new("transport").show(ui, |ui| {
-            for (glyph, words) in [
-                (lucide::SKIP_BACK, "Previous"),
-                (lucide::PLAY, "Play"),
-                (lucide::SKIP_FORWARD, "Next"),
-            ] {
-                if ui.add(IconButton::new(glyph, words).plain()).clicked() {
-                    words.clone_into(&mut demo.last);
-                }
-            }
-        });
-        Toolbar::new("view").show(ui, |ui| {
-            let subtitles = ui.add(
-                IconButton::new(lucide::CAPTIONS, "Subtitles")
-                    .plain()
-                    .selected(demo.subtitles),
-            );
-            if subtitles.clicked() {
-                demo.subtitles = !demo.subtitles;
-            }
-            let _ = ui.add(IconButton::new(lucide::VOLUME_2, "Volume").plain());
-            let _ = ui.add(IconButton::new(lucide::MAXIMIZE, "Full screen").plain());
-        });
-    });
-    note(ui, demo);
-}
-
-fn slider_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row(ui, space::L, |ui| {
-        let _ = ui.add(Slider::new(&mut demo.volume, 0.0..=1.0, "Volume"));
-        label::show(
-            ui,
-            format!("volume {:.2}", demo.volume),
-            text::caption(),
-            color::TEXT_SECONDARY,
-        );
-    });
-    layout::row(ui, space::L, |ui| {
-        let _ = ui.add(Slider::new(&mut demo.position, 0.0..=1.0, "Position").width(420.0));
-        label::show(
-            ui,
-            format!("position {:.2}", demo.position),
-            text::caption(),
-            color::TEXT_SECONDARY,
-        );
-    });
-    layout::row(ui, space::L, |ui| {
-        let _ = ui.add(
-            Slider::new(&mut demo.speed, 0.5..=2.0, "Speed")
-                .ticks(7)
-                .width(300.0),
-        );
-        label::show(
-            ui,
-            format!("speed {:.2}x — 7 steps", demo.speed),
-            text::caption(),
-            color::TEXT_SECONDARY,
-        );
-    });
-    label::show(
-        ui,
-        "Drag fast, then let go: the bauble stretches and springs back. Arrow keys move it when focused — one step at a time on a stepped slider.",
-        text::caption(),
-        color::TEXT_SECONDARY,
-    );
-}
-
-fn segmented_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row_tall(ui, Size::Large.height(), space::L, |ui| {
-        let _ = ui.add(Segmented::new(
-            &mut demo.quality,
-            &["Auto", "1080p", "720p"],
-            "Quality",
-        ));
-        let _ = ui.add(
-            Segmented::new(
-                &mut demo.tab,
-                &["Overview", "Episodes", "Cast", "More like this"],
-                "Detail tab",
-            )
-            .size(Size::Medium),
-        );
-    });
-    ui.add_space(space::S);
-    let _ = ui.add(Segmented::new(&mut demo.library, &LIBRARIES, "Library").icons(&LIBRARY_ICONS));
-    ui.add_space(space::XS);
-    label::show(
-        ui,
-        "Press and drag along a track — nothing changes until you let go. Arrow keys when focused.",
-        text::caption(),
-        color::TEXT_SECONDARY,
-    );
-}
-
-fn surface_live(ui: &mut egui::Ui, _demo: &mut Demo) {
-    let (stage, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width().min(960.0), 150.0),
-        egui::Sense::hover(),
-    );
-    #[allow(clippy::cast_precision_loss, reason = "a handful of panels")]
-    let count = Glass::ALL.len() as f32;
-    let width = (stage.width() - (count - 1.0) * space::L) / count;
-    for (index, glass) in Glass::ALL.into_iter().enumerate() {
-        #[allow(clippy::cast_precision_loss, reason = "a handful of panels")]
-        let left = stage.left() + index as f32 * (width + space::L);
-        let rect = egui::Rect::from_min_size(
-            egui::pos2(left, stage.top()),
-            egui::vec2(width, stage.height()),
-        );
-        let name: &'static str = match glass {
-            Glass::Standard => "surface-standard",
-            Glass::Frosted => "surface-frosted",
-            Glass::Clear => "surface-clear",
-            Glass::Panel => "surface-panel",
-        };
-        Surface::new(glass).show(ui, name, rect, |ui| {
-            label::show(ui, glass.label(), text::subheading(), color::TEXT);
-            label::show(
-                ui,
-                match glass {
-                    Glass::Standard => "Follows the app's glass setting. Controls.",
-                    Glass::Frosted => "Always frosted. Menus, dialogs, panels with text.",
-                    Glass::Clear => "Always clear. Lenses; large surfaces over artwork.",
-                    Glass::Panel => {
-                        "Follows the setting, never fully clear. Lists, popovers, dialogs."
-                    }
-                },
-                text::caption(),
-                color::TEXT_SECONDARY,
-            );
-        });
-    }
-}
-
-/// A tight row of glass controls: press and hold one and its light reaches
-/// the others.
-pub(super) fn neighbours(ui: &mut egui::Ui, demo: &mut Demo) {
-    layout::row_tall(ui, Size::Large.height(), space::S, |ui| {
-        for (name, glyph) in [
-            ("Previous", lucide::SKIP_BACK),
-            ("Rewind", lucide::REWIND),
-            ("Play", lucide::PLAY),
-            ("Forward", lucide::FAST_FORWARD),
-            ("Next", lucide::SKIP_FORWARD),
-        ] {
-            if ui
-                .add(IconButton::new(glyph, name).size(Size::Large))
-                .clicked()
-            {
-                name.clone_into(&mut demo.last);
-            }
-        }
-        ui.add_space(space::S);
-        let _ = ui.add(Button::new("Audio & subtitles").size(Size::Large));
-    });
-}
-
-/// Many of one component at once, to read its cost off the frame profiler.
-pub(super) fn stress(ui: &mut egui::Ui) {
-    layout::wrap(ui, space::S, |ui| {
-        for _ in 0..60 {
-            let _ = ui.add(Button::new("Glass").size(Size::Small));
-        }
-    });
 }
 
 #[cfg(test)]

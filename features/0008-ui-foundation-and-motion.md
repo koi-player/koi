@@ -675,6 +675,37 @@ Not built: sub-menus, section headers, a row with a check mark inside a menu of 
 
 Twenty components now.
 
+**Clean-up and performance before the merge, 2026-11-24.** You asked for the code and comments to be cleaned up and performance made "perfect". What I can report is what was measured; "perfect" is not something a measurement can show.
+
+*Performance.* Optimized dev-tools build, the gallery's Stress section on its moving backdrop (about 65 glass controls on screen, the whole gallery page laid out every frame), 10 seconds of continuous frames at 144 Hz, RTX 3080, three runs each:
+
+| | Before | After |
+| --- | --- | --- |
+| UI-thread time per frame | 3.5 ms | 3.0 ms (2.5–3.4) |
+| Frames that missed their slot | 1–4 of 1,440 | 1–4 of 1,440 |
+| Frame gap, 95th percentile | 7.8–8.0 ms | 7.7–7.8 ms |
+| At rest | no frames drawn | no frames drawn |
+
+What changed:
+
+- **Glass, per control:** its 32 numbers were uploaded to the GPU one by one, each found by comparing names; they now go up in one call. Pixels outside the glass shape — most of a small control's area — no longer run the shader. Three GPU objects per control that were created for a feature never switched on are gone.
+- **A leak closed:** every glass control ever drawn kept a GPU texture for as long as the app ran. Textures not drawn for ten seconds are now given back.
+- **Controls out of sight** skip their interaction bookkeeping.
+- **The measuring build was wrong in one way, and is fixed.** With debug assertions on, the renderer asks the graphics driver for errors after every draw, which makes the driver stop and catch up each time; a release build does not do that. The `perf` profile now builds the renderer as a release build does (docs/13 L-0015).
+
+Not improved, and not caused by this branch: **while the window is being resized, about one frame in five takes two refresh intervals.** It is the same before and after these changes and only shows once the renderer is built as in release. It needs its own look.
+
+Not done: neighbouring glass controls still each copy what is behind them. Sharing one copy between them cannot be done safely — the app cannot know what else was drawn in between — so that idea is dropped, not postponed.
+
+*Code.*
+
+- Unused code is now an error in dev builds (it was silenced for the whole foundation). What had no caller was deleted; the few things kept ahead of their first use each say why.
+- The Icons comparison page is removed — Phosphor was turned down. Its font files are still in the app's cache folder (`icon-candidates/`) and can be deleted.
+- The floating-list module and the gallery's specimen file, the two largest new files, are split into smaller ones.
+- Comments and gallery text that no longer matched the code are corrected.
+
+Still large, left as they are: `widgets/glass.rs` (1,200 lines, a quarter of it shader; step 5 moves it), `ui/material.rs`, `ui/motion/driver.rs`, `ui/fonts.rs`, `ui/state.rs` (600–760 lines each, a third or more of each being tests).
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -897,6 +928,8 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 
 **Decided (2026-11-24): Lucide stays.** You compared the two on the Icons page and kept Lucide. Phosphor is not adopted; its files remain only in the app's cache folder.
 
+**Removed (2026-11-24, clean-up before the merge):** the Icons page, since Phosphor was turned down. The comparison is in the history (`git show 457a8d0`).
+
 **Built (2026-11-24):** you approved the download. Phosphor Regular, Bold and Fill are in the app's cache folder (`icon-candidates/`), and the gallery has an Icons page (F2 → Icons) showing Lucide and Phosphor side by side and next to Inter text. **Next: you look and decide.** If Phosphor wins, the three files move into `crates/app/assets/fonts/`, `widgets/icon.rs` gets a weight per text weight, and the 12 Lucide glyphs in use are swapped. Sources and the full list of candidates are in the session notes (`0008-ui-foundation-notes.md`).
 
 ## Appendix G — Menus in Apple's Liquid Glass (research, 2026-11-24)
@@ -964,6 +997,10 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-24 — Owner's eighth round (§8.4). **What pops up arrives fast and leaves faster**: a tenth preset, `pop`, for arriving; `fade_quick` for leaving. `popup::presence` is the one place that says so.
 - 2026-11-24 — **Glass fades with the ui it is drawn in** (`Ui::opacity`). Glass is drawn by the GPU outside egui's own fading; without this a fading container showed glass bodies with no labels.
 - 2026-11-24 — A toolbar is one piece of glass and what sits on it is plain: `IconButton::plain()`. It draws its glass from the size it measured the frame before, so it has none on its very first frame.
+- 2026-11-24 — Clean-up before the merge (§8.4). **Dead code is checked in dev builds**, where the gallery is the foundation's caller, and allowed only in release builds, which have no gallery. Anything kept ahead of its first caller carries its own `allow` with the reason.
+- 2026-11-24 — **Sharing one backdrop capture between neighbouring glass is dropped.** A capture is only right if nothing was drawn under the control since it was taken, and a paint callback cannot know that.
+- 2026-11-24 — Glass capture textures unused for ten seconds are freed.
+- 2026-11-24 — The `perf` profile builds the renderer without debug assertions, as a release build does (docs/13 L-0015).
 - 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
@@ -972,7 +1009,7 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 **The first version is built and the owner has tried it eight times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
 1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`, the timings in `ui/motion/preset.rs`. Twenty components exist — every row of Appendix D.1 that is a single control. What is left there is assembled from them (collection, poster lockup, player transport) or belongs to a screen (scroll edge fade), so the next step is the migration (§5), starting with a real screen. Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
-2. **Shared backdrop capture for neighbouring glass** — the one real drawing optimisation left (§8.4).
+2. **Frame pacing while the window is resized** — about one frame in five takes two refresh intervals; the same before and after this branch (§8.4, clean-up). Not looked into.
 3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.
 4. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.
 5. **Step 2** onward (§5). Before step 5, move `widgets/glass.rs` to `ui/material/` and finish its hardening (§8.2).

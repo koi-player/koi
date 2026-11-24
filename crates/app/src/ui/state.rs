@@ -54,12 +54,6 @@ pub(crate) fn force(ctx: &egui::Context, state: Option<Forced>) {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Field>(field_id()).forced = state);
 }
 
-/// The state components are currently forced into, if any.
-#[must_use]
-pub(crate) fn forced(ctx: &egui::Context) -> Option<Forced> {
-    ctx.data_mut(|d| d.get_temp_mut_or_default::<Field>(field_id()).forced)
-}
-
 /// Allocates room for a control that is pressed like a button, and returns
 /// its rectangle and response.
 ///
@@ -265,6 +259,19 @@ impl Interaction {
     /// part sits on top of its body.
     pub(crate) fn track_signals(ui: &egui::Ui, id: Id, rect: Rect, signals: Signals) -> Self {
         let ctx = ui.ctx();
+        // A control that cannot be seen, and is neither held nor focused,
+        // has nothing to answer: no pointer can be near it. A long page
+        // lays out far more controls than it shows, and this spares each of
+        // them the look-up below. (One that was mid-animation when it left
+        // simply finishes when it is next seen.)
+        let in_play =
+            signals.pressed || signals.focused || ui.is_rect_visible(rect.expand(liquid::REACH));
+        if !in_play {
+            return Self {
+                enabled: ui.is_enabled(),
+                ..Self::rest()
+            };
+        }
         // One look at the shared field tells this control everything the
         // rest of the UI has to say to it.
         let seen = look(ctx, id, rect);

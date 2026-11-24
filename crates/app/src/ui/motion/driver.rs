@@ -231,6 +231,7 @@ pub(crate) fn now(ctx: &egui::Context) -> f64 {
 /// Whether any animation was still moving on this frame or the last one.
 /// A test running under the full policy steps frames until this is false.
 #[must_use]
+#[allow(dead_code, reason = "an ADR-0008 entry point; see `ui::motion`")]
 pub(crate) fn is_animating(ctx: &egui::Context) -> bool {
     let clock = tick(ctx);
     clock.moving_frame_plus_one + 1 >= clock.frame_plus_one && clock.moving_frame_plus_one != 0
@@ -385,6 +386,7 @@ pub(crate) fn presence(ctx: &egui::Context, id: Id, open: bool, preset: Preset) 
 /// A drag being let go: carry on from `value`, moving at `velocity` (units
 /// per second), toward `target`. Later frames call [`animate`] with the same
 /// `id` and `target`.
+#[allow(dead_code, reason = "an ADR-0008 entry point; see `ui::motion`")]
 pub(crate) fn release(
     ctx: &egui::Context,
     id: Id,
@@ -420,6 +422,7 @@ pub(crate) fn set(ctx: &egui::Context, id: Id, value: f32) {
 
 /// The value and velocity stored under `id` right now, if any.
 #[must_use]
+#[allow(dead_code, reason = "an ADR-0008 entry point; see `ui::motion`")]
 pub(crate) fn current(ctx: &egui::Context, id: Id) -> Option<(f32, f32)> {
     let clock = tick(ctx);
     load(ctx, id).map(|anim| {

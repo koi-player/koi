@@ -23,20 +23,6 @@ pub(crate) enum Kind {
     Plain,
 }
 
-impl Kind {
-    pub(crate) const ALL: [Self; 4] = [Self::Glass, Self::Prominent, Self::Tinted, Self::Plain];
-
-    #[must_use]
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Glass => "glass",
-            Self::Prominent => "prominent",
-            Self::Tinted => "tinted",
-            Self::Plain => "plain",
-        }
-    }
-}
-
 /// A button. `ui.add(Button::new("Play").icon(icon::lucide::PLAY))`.
 #[must_use = "a Button does nothing until it is added to a Ui"]
 pub(crate) struct Button<'a> {

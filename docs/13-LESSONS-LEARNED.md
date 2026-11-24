@@ -33,6 +33,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0015 — A faster build that looked slower: the measuring build paced the GPU differently from a release build
+
+- **Date:** 2026-11-24
+- **What happened:** A change that cut the UI thread's time per frame by 13% appeared to make frames *later*: in the resize benchmark the new build missed four to nine frames per run where the old one missed none to six. Three hours went into bisecting a regression that was not in the change.
+- **Root cause:** The `perf` profile turned on debug assertions for every crate. With them, egui_glow calls `glGetError` after every mesh and every paint callback. That call forces the graphics driver to finish everything queued so far, so the app was being paced by dozens of forced stops per frame — which a release build never makes. How long those stops took depended on how fast the app issued its other calls, so making the app's own work cheaper moved time around rather than removing it, and the driver changed mode from run to run. Two further mistakes made it worse: comparing one baseline run against several new ones, and using a benchmark (resizing the window) whose late frames come mostly from the resize itself.
+- **Fix:** `[profile.perf.package.egui_glow] debug-assertions = false`. Measured that way, old and new pace identically. A second benchmark was added for judging pace: steady animation, nothing resized.
+- **Guard:** docs/14 §14.7 says what the `perf` profile does and does not share with a release build, and that with the renderer built this way the profiler's `glass` slice shows only the time to *issue* GL calls — the driver does the work later — so glass is judged by time per frame and by late frames, not by that slice. The rules that would have saved the afternoon: **compare the same number of runs on each side; measure pace with a benchmark that does nothing but draw; and before bisecting a regression, check that the build you measure with behaves like the build you ship.**
+
 ### L-0014 — Glass drawn in the wrong place at the window's edge: a paint callback's viewport is not always the rectangle you asked for
 
 - **Date:** 2026-11-24

@@ -2,8 +2,8 @@
 //!
 //! Lucide (ISC-licensed, generous coverage, already vetted for this project —
 //! see `assets/fonts/README.md`) bundled as `lucide.ttf`, registered as the
-//! "icons" font family (`install_icon_font` in `main.rs`). [`lucide`] gives a
-//! `char` per icon; render inline with [`text`].
+//! "icons" font family by `ui::fonts::install`. [`lucide`] gives a `char` per
+//! icon; render inline with [`text`].
 
 use eframe::egui::{Color32, FontFamily, FontId, RichText};
 
