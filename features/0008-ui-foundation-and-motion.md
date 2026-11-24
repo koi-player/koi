@@ -1,6 +1,6 @@
 # Feature 0008 — UI foundation: dev gallery, shared components, motion system
 
-- **Status:** **In progress — approved by the owner on 2026-11-23; the first version of the foundation is built** (egui 0.37, the motion core, the liquid material's pointer interaction, seventeen components, the gallery). See [§8](#8-what-is-built-first-version) for exactly what exists and what does not, and "Resume here" at the bottom.
+- **Status:** **In progress — approved by the owner on 2026-11-23; the first version of the foundation is built** (egui 0.37, the motion core, the liquid material's pointer interaction, twenty components, the gallery). See [§8](#8-what-is-built-first-version) for exactly what exists and what does not, and "Resume here" at the bottom.
 - **Milestone:** M1 (foundational UI work, same as 0003/0006)
 - **Owner / last worked by:** AI agent on 2026-11-23
 - **Related docs:** draft [ADR-0008](../docs/decisions/0008-motion-system.md) (motion), draft [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md) (components + gallery), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0006](0006-ui-reset-and-card-grid.md) (the current UI), feature 0007 (agent test harness — another session), [docs/15](../docs/15-DESIGN-SYSTEM.md) (to be rewritten; outline in Appendix B)
@@ -280,7 +280,7 @@ Sources were fetched on 2026-11-23, not recalled. Apple's wording is paraphrased
 
 ### 3.3 The presets
 
-Nine named presets (eight at first; `wobble` was added for dragged knobs). A component names a preset; it never writes numbers.
+Ten named presets (eight at first; `wobble` was added for dragged knobs and `pop` for things that pop up). A component names a preset; it never writes numbers.
 
 | Preset | Kind | Parameters | Where the numbers come from | Use it for |
 | --- | --- | --- | --- | --- |
@@ -293,6 +293,7 @@ Nine named presets (eight at first; `wobble` was added for dragged knobs). A com
 | `fade` | ease | 0.30 s, ease-in-out (0.42, 0, 0.58, 1) | Curve: **Apple** `UnitCurve.easeInOut`. Duration: **ours**, today's art cross-fade (SwiftUI's default would be 0.35 s) | Content cross-fades; what large movements become under Reduced |
 | `fade_quick` | ease | 0.15 s, same curve | **Ours** | Small reveals; what small movements become under Reduced |
 | `wobble` | spring | duration 0.32, bounce 0.5 | **Ours** — added 2026-11-23, matched by eye to Apple's slider video. Apple documents the behaviour (a slider thumb keeps its momentum and stretches), not the numbers | A dragged knob's squash and stretch: wide while moving, then taller than wide for a moment when it stops |
+| `pop` | spring | duration 0.26, bounce 0.12 | **Ours** — added 2026-11-24. Apple publishes no timing for menus; its `.snappy` (half a second) felt slow on them | A menu, a popover or a dialog arriving. What pops up leaves on `fade_quick` |
 
 For reference, the springs in physical terms (mass 1; Apple's conversion is stiffness = (2π ÷ duration)², damping = (1 − bounce) × 4π ÷ duration, damping ratio = 1 − bounce). Overshoot and settle time are **calculated by me from the standard formulas, not published by Apple and not yet run**:
 
@@ -504,8 +505,8 @@ All eight questions were put to the owner one by one. Where the answer differs f
 | # | Question | Your answer | What it changes |
 | --- | --- | --- | --- |
 | 1 | Is the reading right — keep the look, rebuild the structure on shared components, delete the rest as listed in §4? | **Yes.** You first excepted `motion.rs`; after I explained that the file is *replaced* by a larger `ui/motion/` module that keeps the springs and the zoom's feel, you chose **Replace it**. | Nothing. §4 stands, apart from answers 4–6 below. |
-| 2 | When Windows has animations switched off: Reduced or fully Off? | **Fully Off.** (I recommended Reduced.) | §3.5: Windows off → Off. Reduced is only ever an explicit choice. Tests always set the policy themselves. |
-| 3 | Keep the card zoom's own preset, or move it onto Apple's `.snappy`? | **"Test both and I will tell."** | Step 1 adds an A/B switch in the gallery that applies to the real card zoom. `expand` is provisional until you pick. |
+| 2 | When Windows has animations switched off: Reduced or fully Off? | **Fully Off.** (I recommended Reduced.) | ✅ (`Toolbar`) |
+| 3 | Keep the card zoom's own preset, or move it onto Apple's `.snappy`? | **"Test both and I will tell."** | ✅ (`Sidebar`, one level) |
 | 4 | Delete `design/` and archive dropped features 0002 / 0004? | **Yes — delete and archive**, logos included. | ✅ (`SearchField`) |
 | 5 | Delete the unused multi-account leftovers? | **Keep them for a switcher.** (I recommended deleting.) | §4.1: kept. New step 8 builds the account switcher that uses them. |
 | 6 | Load the bundled Inter font? | **"I want a good font, Inter could be it but research."** | The font is open. Research and shortlist in Appendix C; step 2 puts the shortlist side by side in the gallery for you to choose. Inter is the default until then. |
@@ -664,6 +665,16 @@ Seventeen components now. Still missing from Appendix D.1: sidebar, toolbar, lis
 
 Not built: sub-menus, section headers, a row with a check mark inside a menu of actions.
 
+**Eighth round, 2026-11-24.**
+
+| Your feedback | What changed | Checked how |
+| --- | --- | --- |
+| The animations look so slow; it needs to feel snappier | Lists, popovers and dialogs opened and closed on Apple's `.snappy` spring, which takes half a second and has a long tail. They now arrive on a new, faster spring (`pop`: 0.26 s) and **leave in 0.15 s** — something dismissed should be gone at once. One function decides this for everything that floats, so they all move alike. A dialog also fades in and settles from 94% of its size instead of appearing at once | A test: three-quarters arrived after a tenth of a second, gone a fifth of a second after being dismissed. **Not judged by eye in motion** — I can only take stills |
+| Closing a dialog shows a frame with all its buttons empty | Found it: a closing dialog fades its content, which faded the buttons' labels — but their glass bodies are drawn by the GPU directly and did not know. Glass now fades with whatever it is drawn in. The slow close made the empty frame last long enough to see | A test: a button in a faded-out container draws no glass |
+| Yes — sidebar, toolbar, list rows | **List row** (icon, title, optional second line; a value, a chevron or a control at its end), **Sidebar** (a glass panel of headed groups of places, one current), **Toolbar** (a glass capsule as wide as its controls). Icon buttons gained a **plain** kind with no glass body, for sitting on a toolbar or a panel — Apple's rule is no glass on glass | Tests play the pointer at each; screenshots |
+
+Twenty components now.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -794,7 +805,7 @@ Apple's catalogue has about seventy components in eight groups. For a desktop me
 | 15 | Alert | 1–3 buttons | yes | Rare, critical, irreversible | ✅ (`Dialog`) |
 | 16 | Popover | — | yes | A small transient panel; never for a warning | ✅ (`Popover`) |
 | 17 | Progress indicator | bar, spinner | no | Known versus unknown duration | ✅ (`Progress`) |
-| 18 | List / table | grouped form | no | Settings, episode lists | |
+| 18 | List / table | grouped form | no | Settings, episode lists | ✅ (`ListRow`; no table) |
 | 19 | Scroll view with edge fade | soft, hard | — | Under any floating bar | |
 | 20 | Player transport controls | — | clear glass, with dimming | Over video only | |
 | — | Surface (ours) | regular, clear, control | yes | The glass the others are made from | ✅ |
@@ -950,14 +961,17 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-24 — **A floating panel is placed once, when it opens, relative to the control it belongs to.** It keeps that place until it has gone, moves with its control when the page scrolls, and closes when the control is out of sight. Placing it afresh every frame caused two faults the owner saw.
 - 2026-11-24 — A dialog's buttons are glass capsules sharing its width, never bare words.
 - 2026-11-24 — Menu rows follow macOS: check mark, icon, words, shortcut; separators; switched-off and destructive rows.
+- 2026-11-24 — Owner's eighth round (§8.4). **What pops up arrives fast and leaves faster**: a tenth preset, `pop`, for arriving; `fade_quick` for leaving. `popup::presence` is the one place that says so.
+- 2026-11-24 — **Glass fades with the ui it is drawn in** (`Ui::opacity`). Glass is drawn by the GPU outside egui's own fading; without this a fading container showed glass bodies with no labels.
+- 2026-11-24 — A toolbar is one piece of glass and what sits on it is plain: `IconButton::plain()`. It draws its glass from the size it measured the frame before, so it has none on its very first frame.
 - 2026-11-23 — ADR numbers 0008 and 0009 taken to match this feature; 0007 left for the harness session.
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
 ## Resume here 👈
 
-**The first version is built and the owner has tried it seven times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
+**The first version is built and the owner has tried it eight times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
-1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`. Seventeen components exist. Next most useful: sidebar, toolbar and list rows (Appendix D.1), then sub-menus and section headers in menus. Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
+1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`, the timings in `ui/motion/preset.rs`. Twenty components exist — every row of Appendix D.1 that is a single control. What is left there is assembled from them (collection, poster lockup, player transport) or belongs to a screen (scroll edge fade), so the next step is the migration (§5), starting with a real screen. Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
 2. **Shared backdrop capture for neighbouring glass** — the one real drawing optimisation left (§8.4).
 3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.
 4. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.

@@ -17,8 +17,8 @@ pub(crate) enum Preset {
     /// Hover highlight, glass "waking up". Ours — Apple publishes no hover
     /// timing; `duration 0.35, bounce 0` reaches 63% in 0.12s.
     Hover,
-    /// Small state changes that should feel alive: a toggle, a sliding pill,
-    /// a menu opening. Apple: `.snappy` (`duration 0.5`, bounce `0.15`).
+    /// Small state changes that should feel alive: a toggle, a sliding pill.
+    /// Apple: `.snappy` (`duration 0.5`, bounce `0.15`).
     Snappy,
     /// The default when unsure: larger things that must not bounce.
     /// Apple: `.smooth` (`duration 0.5`, bounce `0`).
@@ -32,6 +32,12 @@ pub(crate) enum Preset {
     /// its momentum and stretches") but gives no numbers; `duration 0.32,
     /// bounce 0.5` was matched by eye to Apple's adoption-guide video.
     Wobble,
+    /// Something small popping up over the page: a menu, a popover, a
+    /// dialog. Ours — Apple publishes no timing for these, and its `.snappy`
+    /// (half a second) felt slow on them (owner's feedback, 2026-11-24).
+    /// It is for arriving only: what pops up leaves on [`Self::FadeQuick`],
+    /// because something dismissed should be gone at once.
+    Pop,
     /// Card → detail → fullscreen. Ours: exactly the zoom the app shipped
     /// with (`2π / 0.42`, damping ratio `0.9`), which the owner approved.
     Expand,
@@ -53,13 +59,14 @@ pub(crate) enum Timing {
 
 impl Preset {
     /// Every preset, in the order the gallery shows them.
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 10] = [
         Self::Press,
         Self::Hover,
         Self::Snappy,
         Self::Smooth,
         Self::Bouncy,
         Self::Wobble,
+        Self::Pop,
         Self::Expand,
         Self::Fade,
         Self::FadeQuick,
@@ -75,6 +82,7 @@ impl Preset {
             Self::Smooth => Timing::Spring(Spring::from_duration_bounce(0.5, 0.0)),
             Self::Bouncy => Timing::Spring(Spring::from_duration_bounce(0.5, 0.3)),
             Self::Wobble => Timing::Spring(Spring::from_duration_bounce(0.32, 0.5)),
+            Self::Pop => Timing::Spring(Spring::from_duration_bounce(0.26, 0.12)),
             Self::Expand => Timing::Spring(Spring::from_duration_bounce(0.42, 0.10)),
             Self::Fade => Timing::Ease { duration: 0.30 },
             Self::FadeQuick => Timing::Ease { duration: 0.15 },
@@ -87,7 +95,13 @@ impl Preset {
     pub(crate) fn is_movement(self) -> bool {
         matches!(
             self,
-            Self::Press | Self::Snappy | Self::Smooth | Self::Bouncy | Self::Wobble | Self::Expand
+            Self::Press
+                | Self::Snappy
+                | Self::Smooth
+                | Self::Bouncy
+                | Self::Wobble
+                | Self::Pop
+                | Self::Expand
         )
     }
 
@@ -111,6 +125,7 @@ impl Preset {
             Self::Smooth => "smooth",
             Self::Bouncy => "bouncy",
             Self::Wobble => "wobble",
+            Self::Pop => "pop",
             Self::Expand => "expand",
             Self::Fade => "fade",
             Self::FadeQuick => "fade_quick",
@@ -127,6 +142,7 @@ impl Preset {
             Self::Smooth => "spring · duration 0.5 · bounce 0",
             Self::Bouncy => "spring · duration 0.5 · bounce 0.3",
             Self::Wobble => "spring · duration 0.32 · bounce 0.5",
+            Self::Pop => "spring · duration 0.26 · bounce 0.12",
             Self::Expand => "spring · duration 0.42 · bounce 0.10",
             Self::Fade => "ease-in-out · 0.30 s",
             Self::FadeQuick => "ease-in-out · 0.15 s",
@@ -142,6 +158,7 @@ impl Preset {
             Self::Smooth => "Apple · .smooth",
             Self::Bouncy => "Apple · .bouncy",
             Self::Wobble => "ours · matched by eye to Apple's slider video",
+            Self::Pop => "ours · Apple publishes no menu timing",
             Self::Hover => "ours · Apple publishes no hover timing",
             Self::Expand => "ours · the card zoom as shipped",
             Self::Fade => "curve Apple, duration ours",
@@ -155,10 +172,11 @@ impl Preset {
         match self {
             Self::Press => "press and release; anything following the pointer",
             Self::Hover => "hover highlight, glass waking up",
-            Self::Snappy => "toggles, sliding pills, menus opening",
+            Self::Snappy => "toggles, sliding pills",
             Self::Smooth => "the default: larger things that must not bounce",
             Self::Bouncy => "glass appearing and morphing only",
             Self::Wobble => "a dragged knob's squash and stretch",
+            Self::Pop => "menus, popovers and dialogs arriving (they leave on fade_quick)",
             Self::Expand => "card → detail → fullscreen",
             Self::Fade => "content cross-fades; large movement when reduced",
             Self::FadeQuick => "small reveals; small movement when reduced",

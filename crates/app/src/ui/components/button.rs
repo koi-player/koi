@@ -146,7 +146,7 @@ impl Widget for Button<'_> {
 }
 
 /// A plain button's body: nothing at rest, a faint fill under the pointer.
-fn plain_body(ui: &egui::Ui, rect: egui::Rect, ix: &Interaction) -> Body {
+pub(super) fn plain_body(ui: &egui::Ui, rect: egui::Rect, ix: &Interaction) -> Body {
     let body_rect = material::deform(rect, ix, motion::elasticity(ui.ctx()));
     let body = Body {
         rect: body_rect,

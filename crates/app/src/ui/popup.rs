@@ -71,6 +71,15 @@ pub(crate) fn panel(
     body
 }
 
+/// How a floating panel comes and goes: it pops up quickly, and leaves
+/// quicker still — something dismissed should be gone at once. Every list,
+/// popover and dialog asks here, so they all move alike.
+#[must_use]
+pub(crate) fn presence(ctx: &egui::Context, id: Id, open: bool) -> motion::Presence {
+    let preset = if open { Preset::Pop } else { Preset::FadeQuick };
+    motion::presence(ctx, id, open, preset)
+}
+
 /// How visible what is on a panel is, for its presence.
 #[must_use]
 pub(crate) fn fade_of(presence: motion::Presence) -> f32 {
@@ -643,7 +652,7 @@ pub(crate) fn show(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Opti
     if now.open && out_of_sight(anchor, ui.clip_rect()) {
         now.open = false;
     }
-    let presence = motion::presence(&ctx, id.with("popup-presence"), now.open, Preset::Snappy);
+    let presence = presence(&ctx, id.with("popup-presence"), now.open);
     if !presence.visible {
         if now != before {
             set_state(&ctx, id, now);
@@ -728,6 +737,31 @@ mod tests {
         Item::Separator,
         Item::new("Remove").destructive(),
     ];
+
+    /// The owner found the half-second menu slow. What pops up is nearly
+    /// there in a tenth of a second, and gone a fifth of a second after it
+    /// is dismissed.
+    #[test]
+    fn a_floating_panel_arrives_quickly_and_leaves_quicker() {
+        use crate::ui::testing::Stage;
+        let mut stage = Stage::new();
+        let id = Id::unique("popup-test");
+        // Sixty frames a second: seven frames is a little over a tenth.
+        let mut arriving = presence(&stage.ctx, id, false);
+        for _ in 0..7 {
+            arriving = stage.frame(vec![], |ui| presence(ui.ctx(), id, true));
+        }
+        assert!(arriving.progress > 0.75, "{arriving:?}");
+        for _ in 0..30 {
+            stage.frame(vec![], |ui| presence(ui.ctx(), id, true));
+        }
+        // Dismissed: not a trace left a fifth of a second later.
+        let mut leaving = arriving;
+        for _ in 0..12 {
+            leaving = stage.frame(vec![], |ui| presence(ui.ctx(), id, false));
+        }
+        assert!(!leaving.visible, "{leaving:?}");
+    }
 
     #[test]
     fn the_highlight_moves_through_the_rows_and_stops_at_the_ends() {

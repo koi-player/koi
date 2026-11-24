@@ -6,8 +6,9 @@
 use eframe::egui;
 
 use crate::ui::components::{
-    Badge, Button, ButtonKind, Checkbox, Dialog, IconButton, Menu, MenuItem, Popover, Progress,
-    Radio, SearchField, Segmented, Select, Slider, Surface, TextField, Toggle, Tooltip,
+    Badge, Button, ButtonKind, Checkbox, Dialog, IconButton, ListRow, Menu, MenuItem, Popover,
+    Progress, Radio, SearchField, Segmented, Select, Sidebar, SidebarEntry, Slider, Surface,
+    TextField, Toggle, Toolbar, Tooltip,
 };
 use crate::ui::label;
 use crate::ui::layout;
@@ -52,6 +53,7 @@ pub(super) struct Demo {
     asking: bool,
     adding: bool,
     library: usize,
+    place: usize,
 }
 
 impl Default for Demo {
@@ -82,6 +84,7 @@ impl Default for Demo {
             asking: std::env::var_os("JELLYRS_GALLERY_DIALOG").is_some(),
             adding: false,
             library: 0,
+            place: 1,
         }
     }
 }
@@ -356,6 +359,39 @@ pub(super) const SPECIMENS: &[Specimen] = &[
                 );
             }),
         ],
+    },
+    Specimen {
+        name: "list_row",
+        title: "List row",
+        note: "One line of a list or a settings form: an icon, a title with an optional second line, and at its end a value, a chevron or a control. A row that leads somewhere is pressed as a whole; a row with a control leaves the pressing to its control. Not glass — put a group of rows on a surface.",
+        motion: "hover (a faint fill under the pointer) · press (a little more)",
+        live: list_row_live,
+        variants: &[
+            ("leads somewhere", |ui, _| {
+                ui.set_max_width(190.0);
+                let _ = ui.add(ListRow::new("Playback").icon(lucide::PLAY).chevron(true));
+            }),
+            ("current", |ui, _| {
+                ui.set_max_width(190.0);
+                let _ = ui.add(ListRow::new("Playback").icon(lucide::PLAY).selected(true));
+            }),
+        ],
+    },
+    Specimen {
+        name: "sidebar",
+        title: "Sidebar",
+        note: "The app's top-level places down the side of the window: a panel of glass with headed groups of rows, one of them current. For many places, at most two levels; a segmented control when there are only a few.",
+        motion: "hover and press on a row, as List row",
+        live: sidebar_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "toolbar",
+        title: "Toolbar",
+        note: "A capsule of glass holding a few controls that belong together. What sits on it is not glass: plain icon buttons, so there is one piece of glass and not glass on glass. It is as wide as what is in it.",
+        motion: "hover and press on its buttons — a faint fill, no glass of their own",
+        live: toolbar_live,
+        variants: &[],
     },
     Specimen {
         name: "surface",
@@ -737,6 +773,139 @@ fn dialog_live(ui: &mut egui::Ui, demo: &mut Demo) {
     {
         demo.last = format!("sheet: {words}");
     }
+    note(ui, demo);
+}
+
+const PLACES: [SidebarEntry<'static>; 8] = [
+    SidebarEntry::Header("LIBRARY"),
+    SidebarEntry::Item {
+        icon: lucide::HOUSE,
+        label: "Home",
+    },
+    SidebarEntry::Item {
+        icon: lucide::FILM,
+        label: "Films",
+    },
+    SidebarEntry::Item {
+        icon: lucide::TV,
+        label: "Series",
+    },
+    SidebarEntry::Item {
+        icon: lucide::MUSIC,
+        label: "Music",
+    },
+    SidebarEntry::Header("YOU"),
+    SidebarEntry::Item {
+        icon: lucide::HEART,
+        label: "Favourites",
+    },
+    SidebarEntry::Item {
+        icon: lucide::DOWNLOAD,
+        label: "Downloads",
+    },
+];
+
+fn list_row_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    let (stage, _) = ui.allocate_exact_size(
+        egui::vec2(
+            ui.available_width().min(460.0),
+            4.0 * 44.0 + 58.0 + 2.0 * space::S,
+        ),
+        egui::Sense::hover(),
+    );
+    Surface::new(Glass::Panel)
+        .padding(space::S)
+        .show(ui, "list-rows", stage, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if ui
+                .add(
+                    ListRow::new("Server")
+                        .subtitle("media.example.org · signed in as alex")
+                        .icon(lucide::SERVER)
+                        .chevron(true),
+                )
+                .clicked()
+            {
+                "Server".clone_into(&mut demo.last);
+            }
+            if ui
+                .add(
+                    ListRow::new("Audio language")
+                        .icon(lucide::LANGUAGES)
+                        .value("English")
+                        .chevron(true),
+                )
+                .clicked()
+            {
+                "Audio language".clone_into(&mut demo.last);
+            }
+            let _ = ListRow::new("Autoplay trailers")
+                .icon(lucide::PLAY)
+                .show_with(ui, |ui| {
+                    let _ = ui.add(Toggle::new(&mut demo.autoplay, "Autoplay trailers"));
+                });
+            let _ = ListRow::new("Quality")
+                .icon(lucide::MONITOR)
+                .show_with(ui, |ui| {
+                    let _ = ui.add(
+                        Select::new(&mut demo.quality, &["Auto", "1080p", "720p"], "Quality")
+                            .size(Size::Small),
+                    );
+                });
+            state::enabled(ui, false, |ui| {
+                let _ = ui.add(
+                    ListRow::new("Downloads")
+                        .icon(lucide::DOWNLOAD)
+                        .value("Off"),
+                );
+            });
+        });
+    note(ui, demo);
+}
+
+fn sidebar_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    let (stage, _) = ui.allocate_exact_size(egui::vec2(220.0, 300.0), egui::Sense::hover());
+    let _ = Sidebar::new(&mut demo.place, &PLACES, "Library").show(ui, stage);
+}
+
+fn toolbar_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row_tall(ui, 44.0, space::M, |ui| {
+        Toolbar::new("history").show(ui, |ui| {
+            for (glyph, words) in [
+                (lucide::ARROW_LEFT, "Back"),
+                (lucide::ARROW_RIGHT, "Forward"),
+            ] {
+                let response = ui.add(IconButton::new(glyph, words).plain());
+                Tooltip::new(words).show(ui, &response);
+                if response.clicked() {
+                    words.clone_into(&mut demo.last);
+                }
+            }
+        });
+        Toolbar::new("transport").show(ui, |ui| {
+            for (glyph, words) in [
+                (lucide::SKIP_BACK, "Previous"),
+                (lucide::PLAY, "Play"),
+                (lucide::SKIP_FORWARD, "Next"),
+            ] {
+                if ui.add(IconButton::new(glyph, words).plain()).clicked() {
+                    words.clone_into(&mut demo.last);
+                }
+            }
+        });
+        Toolbar::new("view").show(ui, |ui| {
+            let subtitles = ui.add(
+                IconButton::new(lucide::CAPTIONS, "Subtitles")
+                    .plain()
+                    .selected(demo.subtitles),
+            );
+            if subtitles.clicked() {
+                demo.subtitles = !demo.subtitles;
+            }
+            let _ = ui.add(IconButton::new(lucide::VOLUME_2, "Volume").plain());
+            let _ = ui.add(IconButton::new(lucide::MAXIMIZE, "Full screen").plain());
+        });
+    });
     note(ui, demo);
 }
 

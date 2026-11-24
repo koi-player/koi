@@ -251,6 +251,54 @@ pub(crate) mod menu {
     pub(crate) const CLEAR_DIM: f32 = 0.22;
 }
 
+/// A row of a list or a settings form. Ours.
+pub(crate) mod list {
+    /// A row's height, and with a second line.
+    pub(crate) const ROW: f32 = 44.0;
+    pub(crate) const ROW_TALL: f32 = 58.0;
+    pub(crate) const PAD_X: f32 = 12.0;
+    pub(crate) const GAP: f32 = 10.0;
+    pub(crate) const RADIUS: f32 = 10.0;
+    pub(crate) const ICON: f32 = 18.0;
+    pub(crate) const CHEVRON: f32 = 15.0;
+    /// How white the row goes under the pointer and under a press (of
+    /// 255), and how much of the accent colour shows it is the current one.
+    pub(crate) const HOVER: f32 = 14.0;
+    pub(crate) const PRESS: f32 = 12.0;
+    pub(crate) const SELECTED: f32 = 0.3;
+}
+
+/// A sidebar. Ours.
+pub(crate) mod sidebar {
+    /// Room between the panel's edge and its rows, and between rows.
+    pub(crate) const PAD: f32 = 10.0;
+    pub(crate) const GAP: f32 = 2.0;
+    /// A row, a heading, and the extra room above a heading that is not
+    /// the first.
+    pub(crate) const ROW: f32 = 34.0;
+    pub(crate) const HEADER: f32 = 24.0;
+    pub(crate) const GROUP_GAP: f32 = 12.0;
+    pub(crate) const ROW_RADIUS: f32 = 9.0;
+    pub(crate) const PAD_X: f32 = 10.0;
+    pub(crate) const ICON: f32 = 16.0;
+    pub(crate) const ICON_GAP: f32 = 10.0;
+    pub(crate) const TEXT: f32 = 13.5;
+    /// How white a row is: the current one, under the pointer, and the
+    /// extra under a press (of 255).
+    pub(crate) const CURRENT: f32 = 34.0;
+    pub(crate) const HOVER: f32 = 14.0;
+    pub(crate) const PRESS: f32 = 12.0;
+    pub(crate) const SHADOW: f32 = 0.3;
+}
+
+/// A toolbar. Ours.
+pub(crate) mod toolbar {
+    pub(crate) const HEIGHT: f32 = 44.0;
+    /// Room at each end of the glass, and between its controls.
+    pub(crate) const PAD: f32 = 4.0;
+    pub(crate) const GAP: f32 = 2.0;
+}
+
 /// A tooltip. Ours; the delay is in the range desktop systems use.
 pub(crate) mod tooltip {
     /// How long the pointer rests on a control before its tooltip shows,
@@ -279,6 +327,9 @@ pub(crate) mod dialog {
     pub(crate) const ABOVE_BUTTONS: f32 = 10.0;
     /// How dark the page behind goes.
     pub(crate) const SCRIM: f32 = 0.45;
+    /// How big the panel is when it starts to arrive, as a part of its
+    /// full size.
+    pub(crate) const ARRIVE_SCALE: f32 = 0.94;
 }
 
 /// A segmented control whose options have an icon above their word. Ours,

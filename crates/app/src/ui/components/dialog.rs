@@ -20,7 +20,7 @@ use eframe::egui::{
 use super::button::{Button, Kind};
 use crate::ui::label;
 use crate::ui::material;
-use crate::ui::motion::{self, Preset};
+use crate::ui::motion;
 use crate::ui::popup;
 use crate::ui::tokens::{Size, color, dialog, text};
 
@@ -129,7 +129,7 @@ impl<'a> Dialog<'a> {
         if *open && ctx.input(|i| i.key_pressed(Key::Escape)) {
             *open = false;
         }
-        let presence = motion::presence(&ctx, id.with("presence"), *open, Preset::Smooth);
+        let presence = popup::presence(&ctx, id.with("presence"), *open);
         if !presence.visible {
             return None;
         }
@@ -149,7 +149,15 @@ impl<'a> Dialog<'a> {
                 Size::Medium.height()
             },
         };
-        let panel = Rect::from_center_size(screen.center(), Vec2::new(self.width, heights.total()));
+        // It arrives a touch small and settles to size, fading in as it does;
+        // it leaves the same way, quicker.
+        let arriving = presence.progress.clamp(0.0, 1.1);
+        let panel = Rect::from_center_size(screen.center(), Vec2::new(self.width, heights.total()))
+            .scale_from_center(dialog::ARRIVE_SCALE + (1.0 - dialog::ARRIVE_SCALE) * arriving);
+        let glass = motion::Presence {
+            opacity: fade,
+            ..presence
+        };
 
         let mut pressed = None;
         let area = Area::new(id.with("area"))
@@ -170,7 +178,7 @@ impl<'a> Dialog<'a> {
                             * presence.progress.clamp(0.0, 1.0),
                     )),
                 );
-                let _ = popup::panel(ui, id.with("glass"), panel, dialog::RADIUS, presence);
+                let _ = popup::panel(ui, id.with("glass"), panel, dialog::RADIUS, glass);
 
                 let inner = panel.shrink(dialog::PAD);
                 let mut content = ui.new_child(

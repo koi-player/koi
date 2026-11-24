@@ -14,7 +14,6 @@
 
 use eframe::egui::{self, Area, Id, Key, Layout, Order, Rect, Response, Sense, UiBuilder, Vec2};
 
-use crate::ui::motion::{self, Preset};
 use crate::ui::popup;
 use crate::ui::tokens::popover;
 
@@ -76,7 +75,7 @@ impl Popover {
             open = false;
         }
 
-        let presence = motion::presence(&ctx, id.with("popover-presence"), open, Preset::Snappy);
+        let presence = popup::presence(&ctx, id.with("popover-presence"), open);
         if presence.visible {
             // Placed once, when it opens, and from then on carried with
             // its control when the page scrolls.

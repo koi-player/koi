@@ -1,7 +1,12 @@
 //! Icon button: a round button that is only an icon.
+//!
+//! Glass by default — for a button floating over content. [`IconButton::plain`]
+//! gives one with no body of its own, for a button that sits *on* glass (in
+//! a toolbar, on a panel): Apple's rule is no glass on glass.
 
 use eframe::egui::{self, Align2, CursorIcon, Response, Role, Vec2, Widget, WidgetInfo};
 
+use super::button::plain_body;
 use crate::ui::label;
 use crate::ui::material::{self, Glass, Liquid};
 use crate::ui::state::{self, Interaction};
@@ -19,6 +24,7 @@ pub(crate) struct IconButton<'a> {
     label: &'a str,
     size: Size,
     selected: bool,
+    plain: bool,
 }
 
 impl<'a> IconButton<'a> {
@@ -28,11 +34,19 @@ impl<'a> IconButton<'a> {
             label,
             size: Size::default(),
             selected: false,
+            plain: false,
         }
     }
 
     pub(crate) fn size(mut self, size: Size) -> Self {
         self.size = size;
+        self
+    }
+
+    /// No glass body: nothing at rest, a faint fill under the pointer. For
+    /// a button that sits on glass.
+    pub(crate) fn plain(mut self) -> Self {
+        self.plain = true;
         self
     }
 
@@ -54,20 +68,31 @@ impl Widget for IconButton<'_> {
         let ix = Interaction::track_pressable(ui, id, rect, &response);
 
         if ui.is_rect_visible(rect.expand(16.0)) {
-            let mut liquid = Liquid::new(Glass::Standard);
-            if self.selected {
-                liquid = liquid.tint(color::ACCENT);
-            }
-            let body = liquid.paint(ui, id, rect, &ix);
+            let body = if self.plain {
+                plain_body(ui, rect, &ix)
+            } else if self.selected {
+                Liquid::new(Glass::Standard)
+                    .tint(color::ACCENT)
+                    .paint(ui, id, rect, &ix)
+            } else {
+                Liquid::new(Glass::Standard).paint(ui, id, rect, &ix)
+            };
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
+            // With no body to tint, a plain button shows it is switched on
+            // by its icon's colour.
+            let ink = if self.plain && self.selected {
+                color::ACCENT
+            } else {
+                color::TEXT
+            };
             label::draw(
                 painter,
                 body.rect.center(),
                 Align2::CENTER_CENTER,
                 &self.icon.to_string(),
                 icon::font(self.size.icon() + 2.0),
-                color::TEXT.gamma_multiply(ix.opacity()),
+                ink.gamma_multiply(ix.opacity()),
             );
         }
 

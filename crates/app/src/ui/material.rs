@@ -356,7 +356,11 @@ impl Liquid {
             rect: body_rect,
             radius,
         };
-        let opacity = (self.opacity * ix.opacity()).clamp(0.0, 1.0);
+        // The glass is drawn by the GPU directly, so a ui that is fading
+        // (a closing dialog's row of buttons) does not fade it the way it
+        // fades text and fills. It is told here — or a button's label
+        // would be gone a moment before its body.
+        let opacity = (self.opacity * ix.opacity() * ui.opacity()).clamp(0.0, 1.0);
         let appear = self.appear.clamp(0.0, 1.15);
         let panel = panel_for(rect);
         if opacity <= 0.003 || appear <= 0.003 || !ui.is_rect_visible(panel) {
@@ -699,6 +703,28 @@ mod tests {
         assert!(lens.inner_refraction_px <= 12.0 * liquid::LENS_BEVEL * liquid::LENS_BEND + 1e-4);
         assert!(lens.magnify > 1.0 && lens.shadow > 0.0);
         assert!(lens.flood.abs() < f32::EPSILON);
+    }
+
+    /// A closing dialog showed its buttons empty for a moment: the fading
+    /// ui had faded their labels, and their glass — drawn by the GPU — did
+    /// not know. Glass in a ui that has faded out is not drawn at all.
+    #[test]
+    fn glass_fades_with_the_ui_it_is_in() {
+        use crate::ui::components::Button;
+        use crate::ui::testing::Stage;
+        let mut stage = Stage::new();
+        stage.frame(vec![], |ui| {
+            let _ = ui.add(Button::new("Seen"));
+        });
+        assert_eq!(stage.glass.len(), 1);
+        stage.frame(vec![], |ui| {
+            ui.set_opacity(0.0);
+            let _ = ui.add(Button::new("Faded out"));
+        });
+        assert!(
+            stage.glass.is_empty(),
+            "no glass left behind its faded label"
+        );
     }
 
     #[test]
