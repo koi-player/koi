@@ -50,10 +50,14 @@ pub(crate) enum Glass {
     /// Clear whatever the setting: a lens, or a large surface over rich
     /// artwork with bold content on it.
     Clear,
+    /// What floats over the page with text on it — a list, a popover, a
+    /// dialog. It follows the setting, but starts part-way frosted: text
+    /// over other text is unreadable on perfectly clear glass.
+    Panel,
 }
 
 impl Glass {
-    pub(crate) const ALL: [Self; 3] = [Self::Standard, Self::Frosted, Self::Clear];
+    pub(crate) const ALL: [Self; 4] = [Self::Standard, Self::Frosted, Self::Clear, Self::Panel];
 
     #[must_use]
     pub(crate) fn label(self) -> &'static str {
@@ -61,6 +65,7 @@ impl Glass {
             Self::Standard => "standard",
             Self::Frosted => "frosted",
             Self::Clear => "clear",
+            Self::Panel => "panel",
         }
     }
 
@@ -80,6 +85,10 @@ impl Glass {
                 let mut style = glass::clear_style();
                 style.tint.3 = 0.0;
                 style
+            }
+            Self::Panel => {
+                let frost = liquid::PANEL_FROST + (1.0 - liquid::PANEL_FROST) * glassiness(ctx);
+                glass::style_from_intensity(frost)
             }
         }
     }
@@ -710,6 +719,13 @@ mod tests {
             frosted.blur_lod > 1.0,
             "the setting frosts the standard glass"
         );
+        // A panel is never perfectly clear, and frosts the rest of the way
+        // with the setting.
+        set_glassiness(&ctx, 0.0);
+        let panel = Glass::Panel.style(&ctx);
+        assert!(panel.blur_lod > 0.5 && panel.blur_lod < frosted.blur_lod);
+        set_glassiness(&ctx, 1.0);
+        assert!((Glass::Panel.style(&ctx).blur_lod - frosted.blur_lod).abs() < 1e-4);
         // The ones that ask for a particular glass keep it.
         assert!(Glass::Clear.style(&ctx).blur_lod.abs() < f32::EPSILON);
         set_glassiness(&ctx, 0.0);

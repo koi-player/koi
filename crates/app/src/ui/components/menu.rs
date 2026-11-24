@@ -8,12 +8,18 @@
 //!
 //! Unlike a [`Select`](super::Select) it remembers nothing: the button
 //! always shows the same label, and a row is an action, not a choice.
+//!
+//! Rows can be plain words, or [`Item`]s: with an icon before the words and
+//! a keyboard shortcut after them, switched off, marked as destructive, and
+//! grouped by separators — the layout of a macOS menu row. Apple's rules
+//! that go with it: icons for every row of a group or for none, and
+//! sparingly; the destructive row last.
 
 use eframe::egui::{self, Align2, CursorIcon, Key, Response, Role, Vec2, WidgetInfo};
 
 use crate::ui::label;
 use crate::ui::material::{self, Glass, Liquid};
-use crate::ui::popup::{self, List};
+use crate::ui::popup::{self, Item, List, Rows};
 use crate::ui::state::{self, Interaction};
 use crate::ui::tokens::{Size, color, text};
 use crate::widgets::icon::{self, lucide};
@@ -31,7 +37,7 @@ const CHEVRON_GAP: f32 = 6.0;
 #[must_use = "a Menu does nothing until it is shown"]
 pub(crate) struct Menu<'a> {
     label: &'a str,
-    items: &'a [&'a str],
+    rows: Rows<'a>,
     size: Size,
 }
 
@@ -44,10 +50,22 @@ pub(crate) struct Shown {
 }
 
 impl<'a> Menu<'a> {
+    /// A menu of plain rows.
     pub(crate) fn new(label: &'a str, items: &'a [&'a str]) -> Self {
         Self {
             label,
-            items,
+            rows: Rows::Words(items),
+            size: Size::default(),
+        }
+    }
+
+    /// A menu whose rows can have icons and shortcuts, be switched off or
+    /// marked destructive, and be grouped with separators ([`Item`]). The
+    /// row reported as chosen is its place in `items`, separators counted.
+    pub(crate) fn with_items(label: &'a str, items: &'a [Item<'a>]) -> Self {
+        Self {
+            label,
+            rows: Rows::Items(items),
             size: Size::default(),
         }
     }
@@ -75,7 +93,7 @@ impl<'a> Menu<'a> {
             popup::keep_arrows(ui, id);
         }
         let list = List {
-            items: self.items,
+            rows: self.rows,
             checked: None,
         };
         let chosen = popup::show(ui, id, rect, &list);

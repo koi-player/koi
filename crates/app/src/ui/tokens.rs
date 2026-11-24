@@ -223,27 +223,32 @@ pub(crate) mod text {
 /// no menu metrics for the 26 design.
 pub(crate) mod menu {
     /// A row's height, and the room between the rows and the panel's edge.
-    pub(crate) const ROW: f32 = 28.0;
-    pub(crate) const INSET: f32 = 5.0;
+    pub(crate) const ROW: f32 = 30.0;
+    pub(crate) const INSET: f32 = 6.0;
+    /// The height a separator takes, line and room around it.
+    pub(crate) const SEPARATOR: f32 = 11.0;
+    /// The least room between a row's words and its shortcut.
+    pub(crate) const SHORTCUT_GAP: f32 = 28.0;
     /// Padding left and right of a row's text; the gap after a check mark.
-    pub(crate) const PAD_X: f32 = 10.0;
-    pub(crate) const MARK_GAP: f32 = 8.0;
+    pub(crate) const PAD_X: f32 = 11.0;
+    pub(crate) const MARK_GAP: f32 = 9.0;
     /// Between the list and the control it dropped from, and between the
     /// list and the edge of the window.
     pub(crate) const GAP: f32 = 6.0;
     pub(crate) const MARGIN: f32 = 8.0;
-    pub(crate) const RADIUS: f32 = 13.0;
+    pub(crate) const RADIUS: f32 = 15.0;
     /// The highlighted row's corner. Its fill is the accent colour, as on
     /// macOS.
-    pub(crate) const HIGHLIGHT_RADIUS: f32 = 8.0;
+    pub(crate) const HIGHLIGHT_RADIUS: f32 = 9.0;
     /// The shadow under the list — deeper than a control's: Apple describes
     /// a menu as thicker glass that "casts deeper, richer shadows".
     pub(crate) const SHADOW: f32 = 0.55;
-    /// How much a floating panel of *clear* glass darkens what is behind
-    /// it, so its text stays readable; none of it is left by the time the
-    /// glass setting reaches frosted, which does that job itself. (Apple
-    /// pairs clear glass with a dimming layer for the same reason.)
-    pub(crate) const CLEAR_DIM: f32 = 0.6;
+    /// How much a floating panel darkens what is behind it while the glass
+    /// setting is at clear, so its text stays readable; none of it is left
+    /// by the time the setting reaches frosted. Kept light: the panel's own
+    /// frost ([`super::liquid::PANEL_FROST`]) does most of the work, and a
+    /// heavy darkening made panels look like flat dark boxes, not glass.
+    pub(crate) const CLEAR_DIM: f32 = 0.22;
 }
 
 /// A tooltip. Ours; the delay is in the range desktop systems use.
@@ -266,10 +271,12 @@ pub(crate) mod popover {
 /// A dialog (alert or sheet). Ours.
 pub(crate) mod dialog {
     pub(crate) const WIDTH: f32 = 400.0;
-    /// Padding round the content, and the gap between its parts and
-    /// between its buttons.
-    pub(crate) const PAD: f32 = 22.0;
+    pub(crate) const RADIUS: f32 = 26.0;
+    /// Padding round the content, the gap between its parts and between
+    /// its buttons, and the extra room above the buttons.
+    pub(crate) const PAD: f32 = 24.0;
     pub(crate) const GAP: f32 = 10.0;
+    pub(crate) const ABOVE_BUTTONS: f32 = 10.0;
     /// How dark the page behind goes.
     pub(crate) const SCRIM: f32 = 0.45;
 }
@@ -332,6 +339,12 @@ pub(crate) mod badge {
 pub(crate) mod liquid {
     /// How far outside a control the pointer starts to matter, in points.
     pub(crate) const REACH: f32 = 56.0;
+
+    /// The least frost a floating panel has — a list, a popover, a dialog —
+    /// however clear the glass setting: `0.0` would be the setting's own
+    /// clear, `1.0` fully frosted. A panel carries text over other text, and
+    /// frost is what keeps it readable while still looking like glass.
+    pub(crate) const PANEL_FROST: f32 = 0.5;
 
     /// Clear glass has no colour of its own, so it needs these to be seen
     /// at all on a dark page: a faint even lift, and a hairline of light

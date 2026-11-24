@@ -6,8 +6,8 @@
 use eframe::egui;
 
 use crate::ui::components::{
-    Badge, Button, ButtonKind, Checkbox, Dialog, IconButton, Menu, Popover, Progress, Radio,
-    SearchField, Segmented, Select, Slider, Surface, TextField, Toggle, Tooltip,
+    Badge, Button, ButtonKind, Checkbox, Dialog, IconButton, Menu, MenuItem, Popover, Progress,
+    Radio, SearchField, Segmented, Select, Slider, Surface, TextField, Toggle, Tooltip,
 };
 use crate::ui::label;
 use crate::ui::layout;
@@ -44,8 +44,10 @@ pub(super) struct Demo {
     /// When the sample spinner stops, in seconds of app time.
     busy_until: f64,
     /// Open the sample select's list on the first frame — set by
-    /// `JELLYRS_GALLERY_POPUP`, so a screenshot can show an open list.
+    /// `JELLYRS_GALLERY_POPUP`, so a screenshot can show an open list;
+    /// `JELLYRS_GALLERY_POPUP=menu` opens the sample menu instead.
     open_list: bool,
+    open_menu: bool,
     query: String,
     asking: bool,
     adding: bool,
@@ -74,7 +76,8 @@ impl Default for Demo {
             audio: 0,
             sort: 1,
             busy_until: 0.0,
-            open_list: std::env::var_os("JELLYRS_GALLERY_POPUP").is_some(),
+            open_list: std::env::var("JELLYRS_GALLERY_POPUP").is_ok_and(|v| v != "menu"),
+            open_menu: std::env::var("JELLYRS_GALLERY_POPUP").is_ok_and(|v| v == "menu"),
             query: String::new(),
             asking: std::env::var_os("JELLYRS_GALLERY_DIALOG").is_some(),
             adding: false,
@@ -290,8 +293,8 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "menu",
         title: "Menu",
-        note: "A button that drops down a list of actions — Apple's pull-down button. For three or more actions that belong together; for one or two, use buttons. It remembers nothing: the button always shows the same label.",
-        motion: "snappy (the list materialises and leaves) · press, hover, hold — as Button",
+        note: "A button that drops down a list of actions — Apple's pull-down button. For three or more actions that belong together; for one or two, use buttons. Rows can have an icon, a keyboard shortcut, be switched off or destructive, and be grouped by separators, laid out as on macOS. It remembers nothing: the button always shows the same label.",
+        motion: "snappy (the list grows out of its button and goes back into it) · press, hover, hold — as Button",
         live: menu_live,
         variants: &[("medium", |ui, _| {
             let _ = Menu::new("More", &ACTIONS).show(ui);
@@ -488,6 +491,25 @@ const AUDIO: [&str; 4] = [
     "Japanese · Stereo",
 ];
 const SORT: [&str; 3] = ["Name", "Date added", "Release year"];
+/// A menu with everything a row can have.
+const MORE: [MenuItem<'static>; 8] = [
+    MenuItem::new("Play next")
+        .icon(lucide::PLAY)
+        .shortcut("Enter"),
+    MenuItem::new("Add to queue")
+        .icon(lucide::LIST_PLUS)
+        .shortcut("Q"),
+    MenuItem::new("Download").icon(lucide::DOWNLOAD).disabled(),
+    MenuItem::Separator,
+    MenuItem::new("Mark as watched")
+        .icon(lucide::CIRCLE_CHECK)
+        .shortcut("W"),
+    MenuItem::new("Show in library").icon(lucide::FOLDER_OPEN),
+    MenuItem::Separator,
+    MenuItem::new("Remove from server")
+        .icon(lucide::TRASH_2)
+        .destructive(),
+];
 const ACTIONS: [&str; 4] = [
     "Play next",
     "Add to queue",
@@ -523,7 +545,10 @@ fn select_live(ui: &mut egui::Ui, demo: &mut Demo) {
     layout::row_tall(ui, Size::Medium.height(), space::M, |ui| {
         label::show(ui, "Audio", text::label(), color::TEXT);
         let audio = ui.add(Select::new(&mut demo.audio, &AUDIO, "Audio track"));
-        if std::mem::take(&mut demo.open_list) {
+        // Once it has scrolled into view: a list whose button is out of
+        // sight closes at once.
+        if demo.open_list && ui.is_rect_visible(audio.rect) {
+            demo.open_list = false;
             popup::set_open(ui.ctx(), audio.id, true, Some(demo.audio));
         }
         ui.add_space(space::L);
@@ -540,7 +565,19 @@ fn select_live(ui: &mut egui::Ui, demo: &mut Demo) {
 
 fn menu_live(ui: &mut egui::Ui, demo: &mut Demo) {
     layout::row_tall(ui, Size::Medium.height(), space::M, |ui| {
-        if let Some(action) = Menu::new("More", &ACTIONS).show(ui).chosen
+        let more = Menu::with_items("More", &MORE).show(ui);
+        if demo.open_menu && ui.is_rect_visible(more.response.rect) {
+            demo.open_menu = false;
+            popup::set_open(ui.ctx(), more.response.id, true, Some(0));
+        }
+        if let Some(name) = more
+            .chosen
+            .and_then(|row| MORE.get(row))
+            .and_then(MenuItem::label)
+        {
+            name.clone_into(&mut demo.last);
+        }
+        if let Some(action) = Menu::new("Plain", &ACTIONS).show(ui).chosen
             && let Some(name) = ACTIONS.get(action)
         {
             (*name).clone_into(&mut demo.last);
@@ -671,7 +708,7 @@ fn dialog_live(ui: &mut egui::Ui, demo: &mut Demo) {
         }
     });
     let alert = [
-        ("Cancel", ButtonKind::Plain),
+        ("Cancel", ButtonKind::Glass),
         ("Remove", ButtonKind::Tinted),
     ];
     if let Some(pressed) = Dialog::new("Remove this server?")
@@ -683,7 +720,7 @@ fn dialog_live(ui: &mut egui::Ui, demo: &mut Demo) {
         demo.last = format!("alert: {words}");
     }
     let sheet = [
-        ("Cancel", ButtonKind::Plain),
+        ("Cancel", ButtonKind::Glass),
         ("Connect", ButtonKind::Prominent),
     ];
     if let Some(pressed) = Dialog::new("Add a server")
@@ -693,7 +730,7 @@ fn dialog_live(ui: &mut egui::Ui, demo: &mut Demo) {
             let _ = ui.add(
                 TextField::new(&mut demo.server, "https://media.example.org")
                     .icon(lucide::SERVER)
-                    .width(356.0),
+                    .width(352.0),
             );
         })
         && let Some((words, _)) = sheet.get(pressed)
@@ -772,12 +809,14 @@ fn segmented_live(ui: &mut egui::Ui, demo: &mut Demo) {
 
 fn surface_live(ui: &mut egui::Ui, _demo: &mut Demo) {
     let (stage, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width().min(720.0), 150.0),
+        egui::vec2(ui.available_width().min(960.0), 150.0),
         egui::Sense::hover(),
     );
-    let width = (stage.width() - 2.0 * space::L) / 3.0;
+    #[allow(clippy::cast_precision_loss, reason = "a handful of panels")]
+    let count = Glass::ALL.len() as f32;
+    let width = (stage.width() - (count - 1.0) * space::L) / count;
     for (index, glass) in Glass::ALL.into_iter().enumerate() {
-        #[allow(clippy::cast_precision_loss, reason = "three panels")]
+        #[allow(clippy::cast_precision_loss, reason = "a handful of panels")]
         let left = stage.left() + index as f32 * (width + space::L);
         let rect = egui::Rect::from_min_size(
             egui::pos2(left, stage.top()),
@@ -787,6 +826,7 @@ fn surface_live(ui: &mut egui::Ui, _demo: &mut Demo) {
             Glass::Standard => "surface-standard",
             Glass::Frosted => "surface-frosted",
             Glass::Clear => "surface-clear",
+            Glass::Panel => "surface-panel",
         };
         Surface::new(glass).show(ui, name, rect, |ui| {
             label::show(ui, glass.label(), text::subheading(), color::TEXT);
@@ -796,6 +836,9 @@ fn surface_live(ui: &mut egui::Ui, _demo: &mut Demo) {
                     Glass::Standard => "Follows the app's glass setting. Controls.",
                     Glass::Frosted => "Always frosted. Menus, dialogs, panels with text.",
                     Glass::Clear => "Always clear. Lenses; large surfaces over artwork.",
+                    Glass::Panel => {
+                        "Follows the setting, never fully clear. Lists, popovers, dialogs."
+                    }
                 },
                 text::caption(),
                 color::TEXT_SECONDARY,

@@ -12,7 +12,7 @@ use eframe::egui::{self, Align2, CursorIcon, Key, Response, Role, Vec2, Widget, 
 
 use crate::ui::label;
 use crate::ui::material::{self, Glass, Liquid};
-use crate::ui::popup::{self, List};
+use crate::ui::popup::{self, List, Rows};
 use crate::ui::state::{self, Interaction};
 use crate::ui::tokens::{Size, color, text};
 use crate::widgets::icon::{self, lucide};
@@ -73,7 +73,7 @@ impl Widget for Select<'_> {
             popup::keep_arrows(ui, id);
         }
         let list = List {
-            items: self.options,
+            rows: Rows::Words(self.options),
             checked: Some(*self.selected),
         };
         if let Some(chosen) = popup::show(ui, id, rect, &list)
@@ -180,6 +180,73 @@ mod tests {
         let (changed, open, chosen) = show(&mut stage, vec![button(row, false)]);
         assert_eq!(chosen, 2);
         assert!(changed && !open, "chosen, and the list has closed");
+    }
+
+    /// Two things the owner saw. Choosing another option made the list
+    /// jump — it re-placed itself round the new choice while it was still
+    /// closing. And scrolling the page left the list stuck to the edge of
+    /// the window instead of going with its button.
+    #[test]
+    fn its_list_stays_where_it_opened_follows_its_button_and_goes_when_that_is_out_of_sight() {
+        let mut stage = Stage::new();
+        let mut selected = 0_usize;
+        let mut above = 100.0_f32;
+        let mut show = |stage: &mut Stage, events: Vec<egui::Event>, above: f32| {
+            stage.frame(events, |ui| {
+                ui.add_space(above);
+                let response = ui.add(Select::new(&mut selected, &OPTIONS, "Audio"));
+                let ctx = ui.ctx();
+                (
+                    response.id,
+                    response.rect,
+                    popup::is_open(ctx, response.id),
+                    popup::offset_of(ctx, response.id),
+                    selected,
+                )
+            })
+        };
+        let (id, rect, ..) = show(&mut stage, vec![], above);
+        stage.ctx.memory_mut(|m| m.request_focus(id));
+        show(&mut stage, vec![], above);
+        show(&mut stage, vec![], above);
+        show(&mut stage, vec![key(Key::ArrowDown, true)], above);
+        show(&mut stage, vec![key(Key::ArrowDown, false)], above);
+        let (.., open, placed, _) = show(&mut stage, vec![], above);
+        let placed = placed.expect("an open list has a place");
+        assert!(open);
+
+        // The page scrolls a little: the button moves, the list keeps its
+        // place relative to it.
+        above = 60.0;
+        let (_, moved_rect, open, offset, _) = show(&mut stage, vec![], above);
+        assert!((moved_rect.top() - (rect.top() - 40.0)).abs() < 0.5);
+        assert!(open);
+        assert_eq!(offset, Some(placed), "it went with its button");
+
+        // Choose the last option: while the list closes it is where it was.
+        show(&mut stage, vec![key(Key::End, true)], above);
+        show(&mut stage, vec![key(Key::End, false)], above);
+        let (.., open, offset, chosen) = show(&mut stage, vec![key(Key::Enter, true)], above);
+        assert_eq!(chosen, 2);
+        assert!(!open);
+        assert_eq!(offset, Some(placed), "choosing did not move it");
+        let (.., offset, _) = show(&mut stage, vec![key(Key::Enter, false)], above);
+        assert_eq!(offset, Some(placed), "nor while it closes");
+
+        // Opened again it is placed afresh, round the new choice.
+        for _ in 0..40 {
+            show(&mut stage, vec![], above);
+        }
+        show(&mut stage, vec![key(Key::ArrowDown, true)], above);
+        show(&mut stage, vec![key(Key::ArrowDown, false)], above);
+        let (.., open, offset, _) = show(&mut stage, vec![], above);
+        assert!(open);
+        assert_ne!(offset, Some(placed), "placed round the option now chosen");
+
+        // Scrolled right out of sight: the list closes.
+        above = 5000.0;
+        let (.., open, _, _) = show(&mut stage, vec![], above);
+        assert!(!open, "its button is out of sight");
     }
 
     #[test]

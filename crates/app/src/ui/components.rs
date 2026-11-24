@@ -19,6 +19,7 @@ pub(crate) mod text_field;
 pub(crate) mod toggle;
 pub(crate) mod tooltip;
 
+pub(crate) use crate::ui::popup::Item as MenuItem;
 pub(crate) use badge::Badge;
 pub(crate) use button::{Button, Kind as ButtonKind};
 pub(crate) use checkbox::Checkbox;

@@ -7,9 +7,11 @@
 //! button. Keep alerts rare: for something that is not critical, do not
 //! interrupt (Apple's rule).
 //!
-//! Buttons are listed in reading order and laid out from the right, so the
-//! last one listed — the one that goes ahead — sits at the right edge, as
-//! on macOS.
+//! Buttons are listed in reading order and share the dialog's width
+//! equally, side by side, so the last one listed — the one that goes ahead
+//! — sits at the right, as in Apple's alerts. Give the one that goes ahead
+//! a tinted or prominent kind and the others glass: a dialog's buttons are
+//! glass on glass, never bare words.
 
 use eframe::egui::{
     self, Align, Area, Color32, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2, pos2,
@@ -20,7 +22,7 @@ use crate::ui::label;
 use crate::ui::material;
 use crate::ui::motion::{self, Preset};
 use crate::ui::popup;
-use crate::ui::tokens::{Size, color, dialog, radius, text};
+use crate::ui::tokens::{Size, color, dialog, text};
 
 /// A dialog.
 ///
@@ -57,8 +59,26 @@ impl Heights {
         let present = parts.iter().filter(|part| **part > 0.0).count();
         #[allow(clippy::cast_precision_loss, reason = "at most four parts")]
         let gaps = present.saturating_sub(1) as f32 * dialog::GAP;
-        parts.iter().sum::<f32>() + gaps + 2.0 * dialog::PAD
+        let above_buttons = if self.buttons > 0.0 && present > 1 {
+            dialog::ABOVE_BUTTONS
+        } else {
+            0.0
+        };
+        parts.iter().sum::<f32>() + gaps + above_buttons + 2.0 * dialog::PAD
     }
+}
+
+/// How tall `words` are in `font` when wrapped to `width`, in whole line
+/// boxes.
+fn wrapped_height(ui: &egui::Ui, words: &str, font: &egui::FontId, width: f32) -> f32 {
+    let rows = ui
+        .painter()
+        .layout(words.to_owned(), font.clone(), Color32::WHITE, width)
+        .rows
+        .len();
+    #[allow(clippy::cast_precision_loss, reason = "a few lines of text")]
+    let rows = rows.max(1) as f32;
+    rows * text::line_height(font.size)
 }
 
 impl<'a> Dialog<'a> {
@@ -120,19 +140,7 @@ impl<'a> Dialog<'a> {
         let heights = Heights {
             title: text::line_height(text::heading().size),
             message: self.message.map_or(0.0, |message| {
-                let rows = ui
-                    .painter()
-                    .layout(
-                        message.to_owned(),
-                        message_font.clone(),
-                        Color32::WHITE,
-                        inner_width,
-                    )
-                    .rows
-                    .len();
-                #[allow(clippy::cast_precision_loss, reason = "a few lines of text")]
-                let rows = rows.max(1) as f32;
-                rows * text::line_height(message_font.size)
+                wrapped_height(ui, message, &message_font, inner_width)
             }),
             content: content_height.max(0.0),
             buttons: if self.buttons.is_empty() {
@@ -162,7 +170,7 @@ impl<'a> Dialog<'a> {
                             * presence.progress.clamp(0.0, 1.0),
                     )),
                 );
-                let _ = popup::panel(ui, id.with("glass"), panel, radius::PANEL, presence);
+                let _ = popup::panel(ui, id.with("glass"), panel, dialog::RADIUS, presence);
 
                 let inner = panel.shrink(dialog::PAD);
                 let mut content = ui.new_child(
@@ -187,13 +195,17 @@ impl<'a> Dialog<'a> {
                     let mut buttons = ui.new_child(
                         UiBuilder::new()
                             .max_rect(row)
-                            .layout(Layout::right_to_left(Align::Center)),
+                            .layout(Layout::left_to_right(Align::Center)),
                     );
                     buttons.set_opacity(fade);
                     buttons.spacing_mut().item_spacing.x = dialog::GAP;
-                    // Laid out from the right: the last listed goes first.
-                    for (index, (words, kind)) in self.buttons.iter().enumerate().rev() {
-                        if buttons.add(Button::new(words).kind(*kind)).clicked() {
+                    // Side by side, sharing the width equally.
+                    #[allow(clippy::cast_precision_loss, reason = "one to three buttons")]
+                    let count = self.buttons.len() as f32;
+                    let each = (inner_width - dialog::GAP * (count - 1.0)) / count;
+                    for (index, (words, kind)) in self.buttons.iter().enumerate() {
+                        let button = Button::new(words).kind(*kind).min_width(each);
+                        if buttons.add(button).clicked() {
                             pressed = Some(index);
                         }
                     }
@@ -215,7 +227,7 @@ mod tests {
     use super::*;
     use crate::ui::testing::{Stage, button, key, moved};
 
-    const BUTTONS: [(&str, Kind); 2] = [("Cancel", Kind::Plain), ("Remove", Kind::Tinted)];
+    const BUTTONS: [(&str, Kind); 2] = [("Cancel", Kind::Glass), ("Remove", Kind::Tinted)];
 
     #[test]
     fn a_dialog_is_as_tall_as_its_parts_with_gaps_between_them() {
@@ -225,7 +237,8 @@ mod tests {
             content: 0.0,
             buttons: 36.0,
         };
-        assert!((alert.total() - (99.0 + 2.0 * dialog::GAP + 2.0 * dialog::PAD)).abs() < 1e-3);
+        let expected = 99.0 + 2.0 * dialog::GAP + dialog::ABOVE_BUTTONS + 2.0 * dialog::PAD;
+        assert!((alert.total() - expected).abs() < 1e-3);
         let bare = Heights {
             title: 25.0,
             message: 0.0,

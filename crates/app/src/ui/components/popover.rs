@@ -6,12 +6,13 @@
 //! a warning in a popover (Apple's rule).
 //!
 //! Pressing the control opens it, and closes it again. It also closes on a
-//! press anywhere outside it and on Escape. It does not dim the page and
+//! press anywhere outside it, on Escape, and when its control is scrolled
+//! out of sight — until then it moves with its control. It does not dim the page and
 //! does not stop the rest of the app being used.
 //!
 //! The caller says how big it is: a popover does not measure its content.
 
-use eframe::egui::{self, Area, Id, Key, Layout, Order, Response, Sense, UiBuilder, Vec2};
+use eframe::egui::{self, Area, Id, Key, Layout, Order, Rect, Response, Sense, UiBuilder, Vec2};
 
 use crate::ui::motion::{self, Preset};
 use crate::ui::popup;
@@ -70,10 +71,27 @@ impl Popover {
         if open && ctx.input(|i| i.key_pressed(Key::Escape)) {
             open = false;
         }
+        // Its control scrolled out of sight: it goes too.
+        if open && popup::out_of_sight(anchor.rect, ui.clip_rect()) {
+            open = false;
+        }
 
         let presence = motion::presence(&ctx, id.with("popover-presence"), open, Preset::Snappy);
         if presence.visible {
-            let rect = popup::place_centred(anchor.rect, self.size, ctx.content_rect());
+            // Placed once, when it opens, and from then on carried with
+            // its control when the page scrolls.
+            let offset_id = id.with("popover-offset");
+            let just_opened = open && !was_open;
+            let kept = ctx
+                .data(|d| d.get_temp::<Vec2>(offset_id))
+                .filter(|_| !just_opened);
+            let offset = kept.unwrap_or_else(|| {
+                let placed = popup::place_centred(anchor.rect, self.size, ctx.content_rect());
+                let offset = placed.min - anchor.rect.min;
+                ctx.data_mut(|d| d.insert_temp(offset_id, offset));
+                offset
+            });
+            let rect = Rect::from_min_size(anchor.rect.min + offset, self.size);
             let area = Area::new(id.with("popover-area"))
                 .order(Order::Foreground)
                 .fixed_pos(rect.min)
