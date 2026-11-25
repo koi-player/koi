@@ -808,6 +808,26 @@ All five shapes are the glass shader's one shape — a rounded box — at differ
 
 *Sizes and timings* are in `tokens::splash`; the steps' names in `splash::STEPS`.
 
+**Splash screen: the loading part redone after Google's loading indicator, 2026-11-25.** Two more looks from you. First: the drop in the middle should turn smoothly and a bit faster, five circles should fly out, and those must not spin. Then, before I had shown you that: "It's too slow and I feel like it can be better, sort of like the Google 'busy' animation — do research online for good ideas. I just don't love it. I do love the zoom effect at the end tho."
+
+*What I looked up.* I took "the Google busy animation" to be the loading indicator of Material 3 Expressive (2025) — say so if you meant another. It is **one** shape that turns constantly and snaps between seven very different outlines: a soft burst, a nine-sided cookie, a pentagon, a pill, a sun, a four-sided cookie and an oval ([Android reference](https://developer.android.com/reference/kotlin/androidx/compose/material3/LoadingIndicatorDefaults)). Ports that say they match Google's timing change outline about every 0.65 s and turn once in about 4.7 s ([loading_indicator_m3e](https://pub.dev/documentation/loading_indicator_m3e/latest/)); Google describes it as for waits under five seconds and "meant to capture attention" ([9to5Google](https://9to5google.com/2025/05/16/material-3-expressive-loading-indicator/)). What I took from it: one bold thing instead of several small ones; a steady beat; outlines that differ a lot from each other; a quick, springy change. My two versions had the opposite of each — several beads, slow circling, shapes that were all rounded boxes.
+
+*What is built now* (it replaces the beads that circled):
+
+| | |
+| --- | --- |
+| The drop | One drop of clear glass, larger than before, turning steadily at 2.4 radians a second — a full turn in about 2.6 s, no jumps. |
+| Its outlines | Every half second it snaps to the next of Google's seven, in Google's order, on the `wobble` spring: quickly, past the mark and back. The waved ones — burst, cookies, sun — bend light along every wave, which is where clear glass shows best. |
+| Each step that finishes | Five droplets are flung out of the drop, all round it, and fall straight back within half a second, bridging as they leave and as they land. They are circles, drawn out along their way while in flight; they do not spin. The drop is a little larger for each step, and wobbles. |
+| A slow step | The same burst every 1.5 s, so a long wait is not a still one. |
+| The line and the words | As before: a third per step, and the step named. |
+| The ending | Unchanged — the part you love: the drop opens over the window with the app seen through it, and the glass thins to nothing. |
+| Length | About 2.2 s on a fast start (it was 2.8 s): the first step is shown at 0.55 s and the others a third of a second apart. |
+
+*In the shader* a drop's edge can now carry two sets of waves, each a count and a depth. Going from nine waves to five is nine fading while five grow, so the change never passes through eight, seven and six.
+
+*Seen and not seen.* Photographed frame by frame in slow motion: the burst, the cookie and the pentagon, three bursts of droplets, the opening and the app. **Only three of the seven outlines fit in a fast start**; the pill, sun, four-sided cookie and oval I have not looked at in the app. Not seen in motion by me. Tests: 157, among them that every outline keeps a body of glass thicker than the band that bends light.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -1102,7 +1122,10 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-24 — A toolbar is one piece of glass and what sits on it is plain: `IconButton::plain()`. It draws its glass from the size it measured the frame before, so it has none on its very first frame.
 - 2026-11-24 — **The tab bar and the sidebar it opens into are one component and one piece of glass** (§8.4). Two components cross-fading would show two panels at once and could not share the button.
 - 2026-11-25 — **The splash is rebuilt from the owner's storyboard** (§8.4): drops of clear glass that divide, bridge and merge, one absorbed for each real loading step, then opening over the app. It has its own shader, `widgets/glass/drops.rs` — inside the glass module, so within ADR-0005's scoped `unsafe` — because the main shader draws one rounded box and cannot join shapes.
-- 2026-11-25 — The splash's drops are shapes that morph and turn, not circles — the owner's call on seeing circles only. The shader's drop is a turned rounded box.
+- 2026-11-25 — **The splash's loading part follows Google's Material 3 loading indicator** — the owner's reference: one drop, turning steadily, snapping between Google's seven outlines in Google's order. The circling beads are gone; droplets are flung out and fall back at each finished step instead. The zoom ending is kept as it was.
+- 2026-11-25 — Droplets are circles and do not spin (the owner's call); the drop turns smoothly, without the quarter-turn it used to make at each change.
+- 2026-11-25 — In the drops shader a drop's edge can carry waves, two sets, so one outline's waves can fade while the next one's grow.
+- 2026-11-25 — (superseded the same day) The splash's drops are shapes that morph and turn, not circles — the owner's call on seeing circles only. The shader's drop is a turned rounded box.
 - 2026-11-25 — In the drops shader the band that bends light is capped at the drop's own thickness: a small drop bending light all the way to its centre showed its centre as a mark.
 - 2026-11-25 — The splash's glass has no outline and ignores the glass setting: the owner's call. The first version's white rim and faint lift are gone.
 - 2026-11-25 — The splash shows the app *through* the opening drop instead of fading to it: the picture is captured once before the splash's dark is drawn and once after, and the glass shows the first through itself.
@@ -1128,7 +1151,7 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 **The first version is built and the owner has tried it eight times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
 1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`, the timings in `ui/motion/preset.rs`. Twenty-one components exist — every row of Appendix D.1 that is a single control, and the tab bar that opens into a sidebar (the newest; the owner has not tried it yet). What is left there is assembled from them (collection, poster lockup, player transport) or belongs to a screen (scroll edge fade), so the next step is the migration (§5), starting with a real screen. Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
-1a. **The splash screen** (§8.4, the version from the storyboard) has not been seen in motion by the owner. Its timings, sizes, colours and the name are first guesses; all are in `tokens::splash`, `splash::STEPS` and `splash::NAME`. Its frame pace while opening is not measured.
+1a. **The splash screen** (§8.4; its loading part is now after Google's loading indicator) has not been seen in motion by the owner in this form. Four of its seven outlines (pill, sun, four-sided cookie, oval) have not been looked at in the app at all. Its timings, sizes, colours and the name are first guesses; all are in `tokens::splash`, `splash::STEPS` and `splash::NAME`. Its frame pace while opening is not measured.
 2. **Measure the performance pass on a quiet machine** (§8.4): late frames, old build against new, alternately, four or five rounds each, for the Stress section and for the tab bar opening and closing. Only the UI-thread half is measured so far.
 2a. **Frame pacing while the window is resized** — about one frame in five takes two refresh intervals; the same before and after this branch (§8.4, clean-up). Not looked into.
 3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.

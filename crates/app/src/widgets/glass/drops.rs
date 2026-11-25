@@ -4,8 +4,9 @@
 //! The glass panels of the rest of the app are one rounded box each. This
 //! is a second, much smaller shader for the one place that wants liquid
 //! glass *joining*: the splash screen. Its shape is the smooth union of up
-//! to [`MAX`] rounded boxes, each turned its own way — a circle, a capsule
-//! and a rounded square are all that one shape — so two drops near each
+//! to [`MAX`] rounded boxes, each turned its own way and with waves round
+//! its edge if it has any — a circle, a capsule, a rounded square and a
+//! nine-sided cookie are all that one shape — so two drops near each
 //! other grow a neck between them, and one pulled out of another pinches
 //! off.
 //!
@@ -34,15 +35,32 @@ use super::{GLASS_VERT, GlassError, ensure_shared, gl};
 /// The most drops one call can draw.
 pub(crate) const MAX: usize = 8;
 
-/// One bead: a rounded box. Where its middle is, in points; half its width
-/// and height; its corner; and how far it is turned, in radians. With both
-/// halves and the corner the same it is a circle.
+/// One bead: a rounded box whose edge may be waved. Where its middle is, in
+/// points; half its width and height; its corner; how far it is turned, in
+/// radians; and two sets of waves running round its edge, each a count and
+/// a depth in points — a nine-sided cookie is a circle with nine shallow
+/// waves. With both halves and the corner the same and no waves it is a
+/// circle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Bead {
     pub(crate) centre: Pos2,
     pub(crate) half: Vec2,
     pub(crate) corner: f32,
     pub(crate) turn: f32,
+    pub(crate) waves: [(f32, f32); 2],
+}
+
+impl Bead {
+    /// A circle.
+    pub(crate) fn round(centre: Pos2, radius: f32) -> Self {
+        Self {
+            centre,
+            half: Vec2::splat(radius),
+            corner: radius,
+            turn: 0.0,
+            waves: [(0.0, 0.0); 2],
+        }
+    }
 }
 
 /// How the drops look, in points where a length.
@@ -87,6 +105,8 @@ uniform vec2 u_size;
 uniform vec4 u_drops[8];
 // Corner, then the cosine and sine of its turn.
 uniform vec4 u_turn[8];
+// Two sets of waves round its edge: a count and a depth, twice.
+uniform vec4 u_waves[8];
 uniform int u_count;
 // reach, bevel, bend, dispersion
 uniform vec4 u_a;
@@ -111,7 +131,14 @@ float one(int i, vec2 p) {
     vec2 half_size = u_drops[i].zw;
     float corner = min(u_turn[i].x, min(half_size.x, half_size.y));
     vec2 e = abs(q) - half_size + corner;
-    return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - corner;
+    float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - corner;
+    // Waves push its edge out and in as they go round it.
+    vec4 w = u_waves[i];
+    if (w.y != 0.0 || w.w != 0.0) {
+        float around = atan(q.y, q.x);
+        d -= w.y * cos(w.x * around) + w.w * cos(w.z * around);
+    }
+    return d;
 }
 
 float field(vec2 p) {
@@ -231,6 +258,7 @@ struct Program {
     size: Option<glow::UniformLocation>,
     drops: Option<glow::UniformLocation>,
     turns: Option<glow::UniformLocation>,
+    waves: Option<glow::UniformLocation>,
     count: Option<glow::UniformLocation>,
     a: Option<glow::UniformLocation>,
     b: Option<glow::UniformLocation>,
@@ -356,6 +384,7 @@ fn program(gl: &glow::Context, state: &mut State) -> Option<()> {
                 size: at("u_size"),
                 drops: at("u_drops"),
                 turns: at("u_turn"),
+                waves: at("u_waves"),
                 count: at("u_count"),
                 a: at("u_a"),
                 b: at("u_b"),
@@ -396,42 +425,51 @@ pub(crate) fn capture_under(ui: &egui::Ui, rect: Rect) {
 /// The beads with their middles measured from `rect`'s own corner, in a
 /// row as long as the shader's.
 fn placed(rect: Rect, beads: &[Bead]) -> [Bead; MAX] {
-    let mut placed = [Bead {
-        centre: Pos2::ZERO,
-        half: Vec2::ZERO,
-        corner: 0.0,
-        turn: 0.0,
-    }; MAX];
+    let mut placed = [Bead::round(Pos2::ZERO, 0.0); MAX];
     for (slot, bead) in placed.iter_mut().zip(beads) {
         *slot = Bead {
             centre: (bead.centre - rect.min).to_pos2(),
             half: bead.half.max(Vec2::ZERO),
             corner: bead.corner.max(0.0),
-            turn: bead.turn,
+            ..*bead
         };
     }
     placed
 }
 
-/// The beads as the shader takes them, in pixels: each one's middle and
-/// halves, and its corner with the cosine and sine of its turn.
-fn packed(beads: &[Bead; MAX], ppp: f32) -> ([f32; MAX * 4], [f32; MAX * 4]) {
-    let mut middles = [0.0_f32; MAX * 4];
-    let mut turns = [0.0_f32; MAX * 4];
-    for ((place, turn), bead) in middles
+/// The beads as the shader takes them, in pixels.
+struct Packed {
+    /// Each one's middle and halves.
+    middles: [f32; MAX * 4],
+    /// Its corner, with the cosine and sine of its turn.
+    turns: [f32; MAX * 4],
+    /// Its two sets of waves: a count and a depth, twice.
+    waves: [f32; MAX * 4],
+}
+
+fn packed(beads: &[Bead; MAX], ppp: f32) -> Packed {
+    let mut packed = Packed {
+        middles: [0.0; MAX * 4],
+        turns: [0.0; MAX * 4],
+        waves: [0.0; MAX * 4],
+    };
+    let rows = packed
+        .middles
         .chunks_exact_mut(4)
-        .zip(turns.chunks_exact_mut(4))
-        .zip(beads)
-    {
-        place.copy_from_slice(&[
+        .zip(packed.turns.chunks_exact_mut(4))
+        .zip(packed.waves.chunks_exact_mut(4));
+    for (((middle, turn), waves), bead) in rows.zip(beads) {
+        middle.copy_from_slice(&[
             bead.centre.x * ppp,
             bead.centre.y * ppp,
             bead.half.x * ppp,
             bead.half.y * ppp,
         ]);
         turn.copy_from_slice(&[bead.corner * ppp, bead.turn.cos(), bead.turn.sin(), 0.0]);
+        let [(first, first_depth), (second, second_depth)] = bead.waves;
+        waves.copy_from_slice(&[first, first_depth * ppp, second, second_depth * ppp]);
     }
-    (middles, turns)
+    packed
 }
 
 /// Draws `beads` as glass inside `rect`. Their centres are in the same
@@ -472,7 +510,7 @@ pub(crate) fn drops(ui: &egui::Ui, rect: Rect, beads: &[Bead], look: Look) {
         let Some(program) = state.program.as_ref() else {
             return;
         };
-        let (packed, turned) = packed(&placed, ppp);
+        let packed = packed(&placed, ppp);
         #[allow(unsafe_code, reason = "see the parent module's `gl` justification")]
         // SAFETY: called from inside egui_glow's paint callback, with a
         // live, current GL context; every handle used is owned by `STATE`
@@ -494,8 +532,9 @@ pub(crate) fn drops(ui: &egui::Ui, rect: Rect, beads: &[Bead], look: Look) {
                 vp.width_px.max(1) as f32,
                 vp.height_px.max(1) as f32,
             );
-            gl.uniform_4_f32_slice(program.drops.as_ref(), &packed);
-            gl.uniform_4_f32_slice(program.turns.as_ref(), &turned);
+            gl.uniform_4_f32_slice(program.drops.as_ref(), &packed.middles);
+            gl.uniform_4_f32_slice(program.turns.as_ref(), &packed.turns);
+            gl.uniform_4_f32_slice(program.waves.as_ref(), &packed.waves);
             gl.uniform_1_i32(program.count.as_ref(), i32::try_from(count).unwrap_or(0));
             gl.uniform_4_f32(
                 program.a.as_ref(),

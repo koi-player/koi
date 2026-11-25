@@ -386,68 +386,98 @@ pub(crate) mod splash {
     pub(crate) const MOTE_REACH: (f32, f32) = (0.05, 0.42);
     pub(crate) const MOTE_SPEED: f32 = 0.09;
 
-    /// The drop before it divides: its radius.
-    pub(crate) const DROP: f32 = 88.0;
+    /// The drop: its radius when the splash begins, and with every step of
+    /// loading in. It swells a little with each one.
+    pub(crate) const DROP_SMALL: f32 = 80.0;
+    pub(crate) const DROP: f32 = 98.0;
 
-    /// One of the beads that bud off the drop and circle it — one for each
-    /// step of loading, in the order the steps finish: its radius, how far
-    /// out it circles, how fast in radians a second, and where on its
-    /// round it starts.
-    pub(crate) struct Satellite {
-        pub(crate) radius: f32,
-        pub(crate) orbit: f32,
-        pub(crate) speed: f32,
-        pub(crate) phase: f32,
+    /// One of the outlines the drop keeps changing between: half its width
+    /// and half its height, and its corner, as parts of its radius; and
+    /// how many waves run round its edge and how deep they are, also as a
+    /// part of its radius.
+    pub(crate) struct Shape {
+        pub(crate) half: (f32, f32),
+        pub(crate) corner: f32,
+        pub(crate) waves: f32,
+        pub(crate) depth: f32,
     }
-    pub(crate) const SATELLITES: [Satellite; 3] = [
-        Satellite {
-            radius: 36.0,
-            orbit: 172.0,
-            speed: 0.95,
-            phase: 3.6,
+    /// A circle: what the drop is when it arrives and when it opens.
+    pub(crate) const ROUND: Shape = Shape {
+        half: (1.0, 1.0),
+        corner: 1.0,
+        waves: 0.0,
+        depth: 0.0,
+    };
+    /// The seven of Google's Material 3 loading indicator, in its order: a
+    /// soft burst, a nine-sided cookie, a pentagon, a pill, a sun, a
+    /// four-sided cookie, an oval. The depths are ours, by eye.
+    pub(crate) const SHAPES: [Shape; 7] = [
+        Shape {
+            waves: 12.0,
+            depth: 0.05,
+            ..ROUND
         },
-        Satellite {
-            radius: 28.0,
-            orbit: 158.0,
-            speed: -0.72,
-            phase: 0.5,
+        Shape {
+            waves: 9.0,
+            depth: 0.075,
+            ..ROUND
         },
-        Satellite {
-            radius: 21.0,
-            orbit: 144.0,
-            speed: 1.25,
-            phase: 1.9,
+        Shape {
+            waves: 5.0,
+            depth: 0.07,
+            ..ROUND
+        },
+        Shape {
+            half: (1.36, 0.7),
+            corner: 0.7,
+            ..ROUND
+        },
+        Shape {
+            waves: 8.0,
+            depth: 0.13,
+            ..ROUND
+        },
+        Shape {
+            waves: 4.0,
+            depth: 0.17,
+            ..ROUND
+        },
+        Shape {
+            half: (1.22, 0.82),
+            corner: 0.82,
+            ..ROUND
         },
     ];
-    /// How much each bead's distance swings in and out as it circles, as a
-    /// part of its orbit, and how fast: near enough at one end for the
-    /// glass to bridge, far enough at the other for it to let go.
-    pub(crate) const SWAY: f32 = 0.24;
-    pub(crate) const SWAY_SPEED: f32 = 1.5;
-    /// The shapes every drop keeps changing between, as parts of its
-    /// radius — half its width, half its height, its corner: a circle, a
-    /// rounded square, a capsule, a pebble, a capsule on end. Each holds
-    /// about as much glass as the circle does.
-    pub(crate) const SHAPES: [(f32, f32, f32); 5] = [
-        (1.0, 1.0, 1.0),
-        (0.92, 0.92, 0.42),
-        (1.42, 0.68, 0.68),
-        (1.08, 0.86, 0.6),
-        (0.72, 1.26, 0.5),
-    ];
-    /// How long a drop keeps one shape, in seconds; how far it turns with
-    /// each change, in radians; and its slow steady turn, in radians a
-    /// second.
-    pub(crate) const SHAPE_STEP: f32 = 0.66;
-    pub(crate) const TURN_STEP: f32 = 0.95;
-    pub(crate) const TURN_SPEED: f32 = 0.4;
+    /// How long the drop keeps one outline, in seconds (Google's keeps one
+    /// for about 0.65), and how fast it turns — steadily, never in jumps —
+    /// in radians a second.
+    pub(crate) const SHAPE_STEP: f32 = 0.5;
+    pub(crate) const TURN_SPEED: f32 = 2.4;
+
+    /// At each step of loading that finishes, droplets are flung out of the
+    /// drop, all round it, and fall straight back: how many; the radius of
+    /// the largest, and how much smaller each next one is, as a part of it;
+    /// how far they go, in the drop's own radii; and for how long they are
+    /// sent before they are called back, in seconds.
+    pub(crate) const DROPLETS: u8 = 5;
+    pub(crate) const DROPLET: f32 = 17.0;
+    pub(crate) const DROPLET_LESS: f32 = 0.1;
+    pub(crate) const FLING: f32 = 2.0;
+    pub(crate) const FLING_FOR: f32 = 0.16;
+    /// While a step is taking long, how often they are flung again, in
+    /// seconds.
+    pub(crate) const BURST_EVERY: f32 = 1.5;
+    /// A droplet in flight is drawn out along its way, and is round again
+    /// once it is there: how much for each unit of its speed, and the most.
+    pub(crate) const STRETCH: f32 = 0.085;
+    pub(crate) const STRETCH_MOST: f32 = 0.4;
     /// How much the drop swells and settles while it waits.
     pub(crate) const BREATHE: f32 = 0.02;
     /// The size it arrives at, as a part of its full size.
     pub(crate) const ARRIVE_SCALE: f32 = 0.5;
-    /// The side of the square the drops are drawn in while they circle:
-    /// the furthest a bead goes, its own size and its shadow.
-    pub(crate) const STAGE: f32 = 600.0;
+    /// The side of the square the drops are drawn in while the app loads:
+    /// the furthest a droplet goes, its own size and its shadow.
+    pub(crate) const STAGE: f32 = 520.0;
 
     /// The glass. How far apart two drops start reaching for each other;
     /// the width of the band along the edge that bends light, and how far
@@ -464,16 +494,13 @@ pub(crate) mod splash {
     pub(crate) const SHADOW: f32 = 0.35;
     pub(crate) const SHADOW_BLUR: f32 = 18.0;
 
-    /// Timing, in seconds. When the drop starts to divide, and how long
-    /// after one bead the next leaves; the earliest a finished step is
-    /// shown, and the least time between two; how long the whole drop
-    /// rests before it opens; and how long it has to open before the glass
+    /// Timing, in seconds. The earliest a finished step is shown, and the
+    /// least time between two; how long the drop rests after the last
+    /// before it opens; and how long it has to open before the glass
     /// starts to thin.
-    pub(crate) const DIVIDE_AT: f32 = 0.45;
-    pub(crate) const STAGGER: f32 = 0.11;
-    pub(crate) const FIRST_STEP_AT: f32 = 1.0;
-    pub(crate) const STEP_GAP: f32 = 0.34;
-    pub(crate) const SETTLE: f32 = 0.28;
+    pub(crate) const FIRST_STEP_AT: f32 = 0.55;
+    pub(crate) const STEP_GAP: f32 = 0.32;
+    pub(crate) const SETTLE: f32 = 0.22;
     pub(crate) const OPEN: f32 = 0.5;
     /// Opened, how far past the window's corners the drop reaches beyond
     /// its own bending edge — generously, because it is still finding its

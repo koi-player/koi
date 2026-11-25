@@ -1,16 +1,20 @@
 //! Splash: what the window shows while the app starts.
 //!
-//! Lights rise in the dark. A drop of perfectly clear glass forms in the
-//! middle and divides: smaller beads bud off it and circle it, and when two
-//! come close they reach for each other, bridge and part again — liquid
-//! glass meeting liquid glass. None of them keeps its shape: each goes from
-//! circle to rounded square to capsule to pebble and round again, turning
-//! as it changes, in its own time. Each step of loading that finishes pulls one
-//! bead back into the drop, which grows; a thin line under the name fills
-//! with it and says in words what is being loaded. When the last is in, the
-//! drop opens over the whole window — and what is seen through it is the
-//! app, already there behind the dark. The glass thins to nothing and the
-//! splash is gone. (The owner's idea and storyboard, 2026-11-25.)
+//! Lights rise in the dark, and a drop of perfectly clear glass forms in the
+//! middle. It never keeps still: it turns, steadily, and every half second
+//! it snaps to another outline — a soft burst, a nine-sided cookie, a
+//! pentagon, a pill, a sun, a four-sided cookie, an oval. That is the
+//! shape-changing loading indicator of Google's Material 3, which is what
+//! the owner asked for after two slower versions (2026-11-25); the seven
+//! outlines and their order are Google's, the glass is ours.
+//!
+//! Each step of loading that finishes flings droplets out of the drop, all
+//! round it, and they fall straight back, bridging as they go; the drop is
+//! a little larger for it. A thin line under the name fills with each step
+//! and says in words what is being loaded. When the last is in, the drop
+//! opens over the whole window — and what is seen through it is the app,
+//! already there behind the dark. The glass thins to nothing and the
+//! splash is gone.
 //!
 //! The glass is `widgets::glass::drops`: as clear as glass gets whatever the
 //! app's glass setting, and with no outline — it is seen only by what it
@@ -18,8 +22,8 @@
 //!
 //! The steps are the caller's to count: [`Splash::show`] is told how many of
 //! [`STEPS`] are done. They are *shown* one at a time, a moment apart, so
-//! each bead is seen going in even when the app was ready at once — which
-//! is also what gives the splash its least length, about two seconds.
+//! each is seen even when the app was ready at once — which is also what
+//! gives the splash its least length, about two seconds.
 //!
 //! Motion policy: under *reduced* nothing moves — one still drop, the line
 //! filling, then a cross-fade to the app; under *off* there is no splash.
@@ -177,6 +181,7 @@ impl Splash {
             loading: self.phase == Phase::Loading,
             staying,
             shown: self.shown,
+            shown_at: self.shown_at,
         };
         let _ = Area::new(id.with("area"))
             .order(Order::Foreground)
@@ -250,8 +255,10 @@ struct Scene {
     loading: bool,
     /// `1.0` until the splash is leaving, then down to `0.0`.
     staying: f32,
-    /// How many steps are shown as finished.
+    /// How many steps are shown as finished, and how long after the
+    /// splash appeared the last of them was.
     shown: u8,
+    shown_at: f32,
 }
 
 impl Scene {
@@ -354,54 +361,17 @@ impl Scene {
         let id = self.id;
         let middle = screen.center();
         let drift = if self.moving { self.elapsed } else { 0.0 };
-        let mut beads = [Bead {
-            centre: middle,
-            half: Vec2::ZERO,
-            corner: 0.0,
-            turn: 0.0,
-        }; drops::MAX];
-        let mut count = 1;
-        let mut away_now = [false; splash::SATELLITES.len()];
+        let mut beads = [Bead::round(middle, 0.0); drops::MAX];
 
-        for (index, bead) in splash::SATELLITES.iter().enumerate() {
-            // Out from its turn to leave until its step is shown finished.
-            let its_turn = splash::DIVIDE_AT + splash::STAGGER * as_f32(index);
-            let away = self.moving
-                && self.loading
-                && self.elapsed >= its_turn
-                && index >= usize::from(self.shown);
-            if let Some(slot) = away_now.get_mut(index) {
-                *slot = away;
-            }
-            let out = motion::animate(
-                ctx,
-                id.with(("out", index)),
-                if away { 1.0 } else { 0.0 },
-                if away { Preset::Bouncy } else { Preset::Smooth },
-            );
-            if out <= 0.001 {
-                continue;
-            }
-            // It circles, and swings nearer and further as it goes — near
-            // enough, now and then, for the glass to bridge.
-            let angle = bead.phase + bead.speed * drift;
-            let swing = 1.0 + splash::SWAY * (drift * splash::SWAY_SPEED + bead.phase * 1.7).sin();
-            if let Some(slot) = beads.get_mut(count) {
-                // Each keeps its own time, so no two change shape together.
-                *slot = self.shaped(
-                    ctx,
-                    index + 1,
-                    middle + Vec2::angled(angle) * (bead.orbit * swing * out),
-                    bead.radius,
-                    Some(drift + bead.phase),
-                );
-                count += 1;
-            }
-        }
-
-        // The drop gives up what its beads take and has it back when they
-        // return — on a spring, so it wobbles as each goes in.
-        let bulk = motion::animate(ctx, id.with("bulk"), drop_radius(&away_now), Preset::Wobble);
+        // The drop is a little larger for each step that is in — on a
+        // spring, so it wobbles as the droplets land.
+        let share = f32::from(self.shown) / f32::from(STEP_COUNT);
+        let bulk = motion::animate(
+            ctx,
+            id.with("bulk"),
+            splash::DROP_SMALL + (splash::DROP - splash::DROP_SMALL) * share,
+            Preset::Wobble,
+        );
         let breath = if self.moving && self.loading {
             1.0 + splash::BREATHE * (drift * 2.1).sin()
         } else {
@@ -410,63 +380,104 @@ impl Scene {
         let grown = splash::ARRIVE_SCALE + (1.0 - splash::ARRIVE_SCALE) * arrived;
         let resting = bulk * breath * grown.max(0.0);
         let radius = (resting + (cover(screen) - resting) * open).max(0.0);
-        // Opening, it is a circle again: the one shape that reaches every
-        // corner of the window at once.
-        let changing = (self.moving && self.loading).then_some(drift);
+        let drop = self.drop(ctx, middle, radius, drift);
         if let Some(first) = beads.first_mut() {
-            *first = self.shaped(ctx, 0, middle, radius, changing);
+            *first = drop;
+        }
+        let mut count = 1;
+
+        // A step has just finished: droplets are flung out, all round the
+        // drop, and called straight back. And now and then while a step is
+        // taking its time, so a long wait is not a still one.
+        let since_step = self.elapsed - self.shown_at;
+        let landed = self.shown > 0 && since_step < splash::FLING_FOR;
+        let waiting = since_step >= splash::BURST_EVERY
+            && since_step % splash::BURST_EVERY < splash::FLING_FOR;
+        let flung = self.moving && self.loading && (landed || waiting);
+        for index in 0..splash::DROPLETS {
+            let out_id = id.with(("out", index));
+            let out = motion::animate(
+                ctx,
+                out_id,
+                if flung { 1.0 } else { 0.0 },
+                if flung { Preset::Pop } else { Preset::Smooth },
+            );
+            if out <= 0.001 {
+                continue;
+            }
+            let nth = f32::from(index);
+            // Evenly round the drop, from wherever it has turned to.
+            let angle = drop.turn + std::f32::consts::TAU * nth / f32::from(splash::DROPLETS);
+            let size = splash::DROPLET * (1.0 - splash::DROPLET_LESS * nth);
+            // A circle, which does not turn. In flight it is drawn out
+            // along its way, as a drop in flight is, and is round again
+            // when it is back.
+            let speed = motion::current(ctx, out_id).map_or(0.0, |(_, speed)| speed.abs());
+            let stretch = (speed * splash::STRETCH).min(splash::STRETCH_MOST);
+            let across = size * (1.0 - stretch * 0.5);
+            if let Some(slot) = beads.get_mut(count) {
+                *slot = Bead {
+                    centre: middle + Vec2::angled(angle) * (bulk * splash::FLING * out),
+                    half: Vec2::new(size * (1.0 + stretch), across),
+                    corner: across,
+                    turn: angle,
+                    waves: [(0.0, 0.0); 2],
+                };
+                count += 1;
+            }
         }
         (beads, count)
     }
 
-    /// The drop numbered `which`, of this `radius`, in the shape it has
-    /// reached `at` this many seconds into its own round of shapes — or a
-    /// circle, with no time given. Half its width, half its height and its
-    /// corner each travel to the next shape on their own spring, so they
-    /// do not arrive together, and it turns as it changes.
-    fn shaped(
-        &self,
-        ctx: &egui::Context,
-        which: usize,
-        centre: Pos2,
-        radius: f32,
-        at: Option<f32>,
-    ) -> Bead {
-        let id = self.id.with(("shape", which));
-        let step = at.map_or(0.0, |seconds| {
-            (seconds.max(0.0) / splash::SHAPE_STEP).floor()
-        });
+    /// The drop in the middle, of this `radius`, `drift` seconds in. While
+    /// the app loads it snaps from one outline to the next — quickly, and
+    /// past the mark and back, as liquid does — and all the while it
+    /// turns, steadily. To open over the window it is a circle again: the
+    /// one shape that reaches every corner at once.
+    fn drop(&self, ctx: &egui::Context, centre: Pos2, radius: f32, drift: f32) -> Bead {
+        let id = self.id.with("drop");
+        let changing = self.moving && self.loading;
         #[allow(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "floored and not below 0.0; a count of steps"
         )]
-        let shape = if at.is_some() {
-            splash::SHAPES[step as usize % splash::SHAPES.len()]
+        let step = (drift.max(0.0) / splash::SHAPE_STEP).floor() as usize;
+        let outline = |step: usize| &splash::SHAPES[step % splash::SHAPES.len()];
+        let shape = if changing {
+            outline(step)
         } else {
-            (1.0, 1.0, 1.0)
+            &splash::ROUND
         };
-        // Changing shape it overshoots, as liquid does; going back to a
-        // circle to open, it goes straight there.
-        let preset = if at.is_some() {
-            Preset::Bouncy
+        let preset = if changing {
+            Preset::Wobble
         } else {
             Preset::Smooth
         };
         let part = |name: &str, target: f32| motion::animate(ctx, id.with(name), target, preset);
-        let half = Vec2::new(part("w", shape.0), part("h", shape.1));
-        let corner = part("r", shape.2);
-        // A quarter-turn or so with each change, on the same spring, over a
-        // slow steady turn — alternate drops the other way round.
-        let way = if which.is_multiple_of(2) { 1.0 } else { -1.0 };
-        let turn = way
-            * (part("turn", step * splash::TURN_STEP)
-                + at.map_or(0.0, |seconds| seconds * splash::TURN_SPEED));
+        let half = Vec2::new(part("w", shape.half.0), part("h", shape.half.1));
+        let corner = part("r", shape.corner);
+        // Two sets of waves, taking turns: the set this outline does not
+        // use ebbs away as the other rises. Going from nine waves to five
+        // is then nine fading while five grow — never a jump, and never a
+        // passage through eight, seven and six.
+        let mut waves = [(0.0, 0.0); 2];
+        for (set, slot) in waves.iter_mut().enumerate() {
+            let mine = step % 2 == set;
+            // The last outline that used this set.
+            let owner = if mine { step } else { step.saturating_sub(1) };
+            let depth = part(
+                if set == 0 { "waves-a" } else { "waves-b" },
+                if changing && mine { shape.depth } else { 0.0 },
+            );
+            *slot = (outline(owner).waves, depth * radius);
+        }
         Bead {
             centre,
             half: half.max(Vec2::ZERO) * radius,
             corner: corner.max(0.0) * radius,
-            turn,
+            turn: drift * splash::TURN_SPEED,
+            waves,
         }
     }
 
@@ -535,25 +546,6 @@ fn seconds(span: f64) -> f32 {
     span as f32
 }
 
-/// A bead's place in the row, as a number to multiply by.
-#[allow(clippy::cast_precision_loss, reason = "a handful of beads")]
-fn as_f32(index: usize) -> f32 {
-    index as f32
-}
-
-/// The drop's radius with these beads away from it: glass is neither made
-/// nor lost, so what a bead takes with it the drop gives up.
-#[must_use]
-fn drop_radius(away: &[bool]) -> f32 {
-    let taken: f32 = splash::SATELLITES
-        .iter()
-        .zip(away)
-        .filter(|&(_, &gone)| gone)
-        .map(|(bead, _)| bead.radius * bead.radius)
-        .sum();
-    (splash::DROP * splash::DROP - taken).max(1.0).sqrt()
-}
-
 /// The radius at which the drop covers `screen` whole, with the band along
 /// its edge that bends light, and its shadow, off screen too.
 #[must_use]
@@ -567,24 +559,15 @@ mod tests {
     use crate::ui::testing::Stage;
     use eframe::egui::pos2;
 
+    /// The outlines are the drop's own size, near enough: none so waved
+    /// that the glass between two waves is thinner than the band that
+    /// bends light, and none so narrow that it has no clear middle.
     #[test]
-    fn the_drop_gives_up_what_its_beads_take() {
-        let all_in = drop_radius(&[false, false, false]);
-        let all_out = drop_radius(&[true, true, true]);
-        assert!((all_in - splash::DROP).abs() < 1e-4);
-        assert!(all_out < all_in);
-        // It stays the largest of them: the beads circle a drop, not each
-        // other.
-        for bead in &splash::SATELLITES {
-            assert!(all_out > bead.radius, "{all_out} against {}", bead.radius);
-        }
-        // And each bead, at its nearest, is still clear of it — so the
-        // glass bridges and parts, and never simply stays joined.
-        for bead in &splash::SATELLITES {
-            let nearest = bead.orbit * (1.0 - splash::SWAY) - bead.radius - all_out;
-            assert!(nearest > 0.0, "a bead never leaves the drop: {nearest}");
-            let furthest = bead.orbit * (1.0 + splash::SWAY) - bead.radius - all_out;
-            assert!(furthest > splash::REACH, "a bead never lets go: {furthest}");
+    fn every_outline_keeps_a_body_of_glass() {
+        for shape in &splash::SHAPES {
+            let narrow = shape.half.0.min(shape.half.1) - shape.depth;
+            assert!(narrow * splash::DROP_SMALL > splash::BEVEL, "{narrow}");
+            assert!(shape.corner <= shape.half.0.min(shape.half.1) + f32::EPSILON);
         }
     }
 
@@ -627,13 +610,13 @@ mod tests {
         let mut stage = Stage::new();
         let mut it = Splash::fresh();
         let mut seen = Vec::new();
-        for _ in 0..90 {
+        for _ in 0..60 {
             stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
             if seen.last() != Some(&it.shown) {
                 seen.push(it.shown);
             }
         }
-        // A second and a half in: under way, not over.
+        // A second in: under way, not over.
         assert_eq!(it.phase, Phase::Loading);
         assert!(
             seen.windows(2).all(|pair| pair[1] == pair[0] + 1),
