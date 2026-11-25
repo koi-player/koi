@@ -3,35 +3,167 @@
 //! These run on the tokio runtime and return their result as an [`AppEvent`].
 //! Async stays confined here; the egui code is synchronous (`docs/06 §6.4`).
 
-use api::{AccessToken, AuthContext, BaseItemDto, Client, UserDto};
+use std::time::Duration;
+
+use api::{AccessToken, AuthContext, AuthenticationResult, BaseItemDto, Client, UserDto};
 
 use crate::media::HomeData;
 use crate::secrets;
-use crate::session::AppEvent;
+use crate::session::{AppEvent, Sink};
+use crate::setup::{self, Found, Password};
 
-/// Connect to `server`, authenticate with username/password, and report the
-/// outcome. Used by the "Connect" button.
-pub(crate) async fn login(
-    server: String,
-    username: String,
-    password: String,
-    auth: AuthContext,
-) -> AppEvent {
-    let (client, info) = match api::connect(&server, auth).await {
-        Ok(pair) => pair,
-        Err(error) => return AppEvent::LoginFailed(user_message(&error)),
-    };
-    match client.authenticate_by_name(&username, &password).await {
-        Ok(result) => match result.access_token {
-            Some(token) => connected_event(
-                client.base_url().to_owned(),
-                info.server_name,
-                result.user,
-                token,
-            ),
-            None => AppEvent::LoginFailed("the server did not return an access token".to_owned()),
+/// How often a Quick Connect request is asked whether it has been approved.
+const QUICK_CONNECT_POLL: Duration = Duration::from_secs(3);
+/// How many failed polls in a row (a network blip) are let pass before
+/// giving up.
+const QUICK_CONNECT_MISSES: u8 = 5;
+
+/// Look the server at `address` up: is it there, is it Jellyfin, what is it
+/// called, does it allow Quick Connect. The setup's first step.
+pub(crate) async fn find_server(attempt: u32, address: String, auth: AuthContext) -> AppEvent {
+    let event = match api::connect(&address, auth).await {
+        Ok((client, info)) => {
+            // Best-effort: a server that won't say simply isn't offered it.
+            let quick_connect = client.quick_connect_enabled().await.unwrap_or(false);
+            let name = info
+                .server_name
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| host_of(client.base_url()));
+            setup::Event::ServerFound {
+                attempt,
+                found: Box::new(Found {
+                    client,
+                    name,
+                    version: info.version,
+                    quick_connect,
+                }),
+            }
+        }
+        Err(error) => setup::Event::ServerFailed {
+            attempt,
+            message: server_message(&error),
         },
-        Err(error) => AppEvent::LoginFailed(user_message(&error)),
+    };
+    AppEvent::Setup(event)
+}
+
+/// Sign in to the server the setup found, with a password.
+pub(crate) async fn sign_in(
+    attempt: u32,
+    found: Box<Found>,
+    username: String,
+    password: Password,
+) -> AppEvent {
+    match found
+        .client
+        .authenticate_by_name(&username, &password.0)
+        .await
+    {
+        Ok(result) => signed_in(&found, result).unwrap_or_else(|message| {
+            AppEvent::Setup(setup::Event::SignInFailed { attempt, message })
+        }),
+        Err(error) => AppEvent::Setup(setup::Event::SignInFailed {
+            attempt,
+            message: user_message(&error),
+        }),
+    }
+}
+
+/// Quick Connect, start to finish: get a code, show it, ask every few
+/// seconds whether it has been approved, then sign in with it. Runs until
+/// it has an answer, or until the app aborts it (the user left the step).
+pub(crate) async fn quick_connect(attempt: u32, found: Box<Found>, sink: Sink) {
+    let say = |event| sink.send(AppEvent::Setup(event));
+    let failed = |message: String| setup::Event::QuickFailed { attempt, message };
+    let client = &found.client;
+
+    let request = match client.quick_connect_initiate().await {
+        Ok(request) => request,
+        Err(api::Error::Unauthorized) => {
+            say(failed(
+                "Quick Connect is switched off on this server.".to_owned(),
+            ));
+            return;
+        }
+        Err(error) => {
+            say(failed(user_message(&error)));
+            return;
+        }
+    };
+    say(setup::Event::QuickCode {
+        attempt,
+        code: request.code.clone(),
+    });
+
+    let mut misses = 0;
+    loop {
+        tokio::time::sleep(QUICK_CONNECT_POLL).await;
+        match client.quick_connect_state(&request.secret).await {
+            Ok(state) if state.authenticated => break,
+            Ok(_) => misses = 0,
+            Err(api::Error::Http { status: 404 }) => {
+                say(setup::Event::QuickExpired { attempt });
+                return;
+            }
+            Err(api::Error::Unauthorized) => {
+                say(failed(
+                    "Quick Connect was switched off on this server.".to_owned(),
+                ));
+                return;
+            }
+            Err(error) => {
+                misses += 1;
+                tracing::warn!(%error, misses, "Quick Connect poll failed");
+                if misses >= QUICK_CONNECT_MISSES {
+                    say(failed(user_message(&error)));
+                    return;
+                }
+            }
+        }
+    }
+
+    let event = match client
+        .authenticate_with_quick_connect(&request.secret)
+        .await
+    {
+        Ok(result) => {
+            signed_in(&found, result).unwrap_or_else(|message| AppEvent::Setup(failed(message)))
+        }
+        Err(error) => AppEvent::Setup(failed(user_message(&error))),
+    };
+    sink.send(event);
+}
+
+/// The event for a successful sign-in, or why it wasn't one.
+fn signed_in(found: &Found, result: AuthenticationResult) -> Result<AppEvent, String> {
+    let token = result
+        .access_token
+        .ok_or_else(|| "The server didn't return a sign-in token.".to_owned())?;
+    Ok(connected_event(
+        found.client.base_url().to_owned(),
+        Some(found.name.clone()),
+        result.user,
+        token,
+    ))
+}
+
+/// The part of a base URL people recognise: `host:port/path`.
+fn host_of(base_url: &str) -> String {
+    let rest = base_url
+        .split_once("://")
+        .map_or(base_url, |(_, rest)| rest);
+    rest.trim_end_matches('/').to_owned()
+}
+
+/// Like [`user_message`], for looking a server up — where a 401 can't mean
+/// a wrong password.
+fn server_message(error: &api::Error) -> String {
+    match error {
+        api::Error::Unauthorized | api::Error::Http { .. } | api::Error::Decode(_) => {
+            "Something answered at that address, but it doesn't look like a Jellyfin server."
+                .to_owned()
+        }
+        _ => user_message(error),
     }
 }
 
@@ -140,6 +272,15 @@ pub(crate) fn user_message(error: &api::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_without_a_name_is_called_by_its_address() {
+        assert_eq!(host_of("https://jf.example.com/"), "jf.example.com");
+        assert_eq!(
+            host_of("http://192.168.1.20:8096/jellyfin"),
+            "192.168.1.20:8096/jellyfin"
+        );
+    }
 
     #[test]
     fn distinct_errors_get_distinct_messages() {

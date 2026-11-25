@@ -16,7 +16,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{Color32, ColorImage, Context, TextureHandle, TextureId, TextureOptions, Vec2};
@@ -222,6 +222,68 @@ fn read_all(dir: &Path, total: &AtomicUsize, to: &Sender<Pair>, ctx: &Context) {
     }
 }
 
+/// Asks the server for the user's newest films, then for each one's poster,
+/// all at once; sends each — in grey and in colour — as it is decoded.
+async fn fetch_all(
+    client: &Client,
+    user_id: &str,
+    total: &AtomicUsize,
+    to: &Sender<Pair>,
+    ctx: &Context,
+) {
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "COUNT is a couple of dozen"
+    )]
+    let items = match client.latest_items(user_id, COUNT as u32).await {
+        Ok(items) => items,
+        Err(error) => {
+            tracing::warn!(%error, "couldn't list posters for the sign-in wall");
+            return;
+        }
+    };
+    let chosen: Vec<(String, String)> = items
+        .into_iter()
+        .filter_map(|item| Some((item.id?, item.image_tags?.primary?)))
+        .take(COUNT)
+        .collect();
+    total.store(chosen.len(), Ordering::Relaxed);
+    ctx.request_repaint();
+
+    let mut fetching = tokio::task::JoinSet::new();
+    for (id, tag) in chosen {
+        let client = client.clone();
+        fetching.spawn(async move {
+            let bytes = client
+                .image_bytes(&id, ImageType::Primary, Some(&tag), WIDTH)
+                .await
+                .ok()?;
+            tokio::task::spawn_blocking(move || {
+                let picture = crate::images::decode(&bytes)?;
+                Some((greyed(&picture), picture))
+            })
+            .await
+            .ok()
+            .flatten()
+        });
+    }
+    while let Some(done) = fetching.join_next().await {
+        match done {
+            Ok(Some(pair)) => {
+                if to.send(pair).is_err() {
+                    // Nobody is waiting any more.
+                    return;
+                }
+                ctx.request_repaint();
+            }
+            // That one won't come: the wall fills with the others.
+            _ => {
+                total.fetch_sub(1, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
 /// One poster, ready to draw: in grey and in colour, and its size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Poster {
@@ -240,11 +302,25 @@ pub(crate) struct Wall {
 }
 
 /// The cached posters, as far as they have been read and handed to egui.
-#[derive(Default)]
 pub(crate) struct Posters {
     total: Arc<AtomicUsize>,
+    /// Set once the reading (or fetching) is over, however it went.
+    finished: Arc<AtomicBool>,
     incoming: Option<Receiver<Pair>>,
     ready: Vec<(TextureHandle, TextureHandle)>,
+}
+
+/// No posters, and none coming: finished, so a wall waiting to be full
+/// doesn't wait for it.
+impl Default for Posters {
+    fn default() -> Self {
+        Self {
+            total: Arc::default(),
+            finished: Arc::new(AtomicBool::new(true)),
+            incoming: None,
+            ready: Vec::new(),
+        }
+    }
 }
 
 impl std::fmt::Debug for Posters {
@@ -260,15 +336,71 @@ impl Posters {
     pub(crate) fn load(runtime: &Handle, cache_dir: &Path, ctx: &Context) -> Self {
         let (to, incoming) = channel();
         let total = Arc::new(AtomicUsize::new(0));
+        let finished = Arc::new(AtomicBool::new(false));
         let dir = folder(cache_dir);
         let ctx = ctx.clone();
-        let counted = total.clone();
-        drop(runtime.spawn_blocking(move || read_all(&dir, &counted, &to, &ctx)));
+        let (counted, done) = (total.clone(), finished.clone());
+        drop(runtime.spawn_blocking(move || {
+            read_all(&dir, &counted, &to, &ctx);
+            done.store(true, Ordering::Release);
+        }));
         Self {
             total,
+            finished,
             incoming: Some(incoming),
             ready: Vec::new(),
         }
+    }
+
+    /// Fetches posters straight from the server — the user's newest films —
+    /// for the wall behind signing in (features/0011): all at once, each
+    /// handed over as soon as it is decoded. One that fails is taken off
+    /// the total, so the wall still fills.
+    pub(crate) fn fetch(runtime: &Handle, client: &Client, user_id: &str, ctx: &Context) -> Self {
+        let (to, incoming) = channel();
+        let total = Arc::new(AtomicUsize::new(0));
+        let finished = Arc::new(AtomicBool::new(false));
+        let (client, user_id, ctx) = (client.clone(), user_id.to_owned(), ctx.clone());
+        let (counted, done) = (total.clone(), finished.clone());
+        drop(runtime.spawn(async move {
+            fetch_all(&client, &user_id, &counted, &to, &ctx).await;
+            done.store(true, Ordering::Release);
+            ctx.request_repaint();
+        }));
+        Self {
+            total,
+            finished,
+            incoming: Some(incoming),
+            ready: Vec::new(),
+        }
+    }
+
+    /// Whether every poster there is going to be has been handed to egui.
+    pub(crate) fn complete(&self) -> bool {
+        self.finished.load(Ordering::Acquire)
+            && self.ready.len() >= self.total.load(Ordering::Relaxed)
+    }
+
+    /// Whether this is over and there were none.
+    pub(crate) fn empty(&self) -> bool {
+        self.finished.load(Ordering::Acquire) && self.total.load(Ordering::Relaxed) == 0
+    }
+
+    /// Posters made from `pictures`, all there already — for tests.
+    #[cfg(test)]
+    pub(crate) fn from_pictures(ctx: &Context, pictures: &[ColorImage]) -> Self {
+        let (to, incoming) = channel();
+        for picture in pictures {
+            let _ = to.send((greyed(picture), picture.clone()));
+        }
+        let posters = Self {
+            total: Arc::new(AtomicUsize::new(pictures.len())),
+            finished: Arc::new(AtomicBool::new(true)),
+            incoming: Some(incoming),
+            ready: Vec::new(),
+        };
+        ctx.request_repaint();
+        posters
     }
 
     /// Hands one more decoded poster to egui, if one has arrived — one a

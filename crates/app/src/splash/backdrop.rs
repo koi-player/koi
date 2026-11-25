@@ -72,38 +72,65 @@ pub(super) fn wall(ui: &egui::Ui, id: Id, screen: Rect, elapsed: f32, posters: &
             let at = Rect::from_min_size(pos2(left, top + nth * pitch_down), card);
             if at.intersects(screen) {
                 // Which card of the wall this is, however far it has drifted.
-                let which = row * 7 + (column - gone) * 11;
-                one_card(ui, id, at, which, posters, tone);
+                one_card(ui, id, at, (row, column - gone), posters, tone);
             }
         }
     }
 }
 
+/// A card of the wall: its row, and its place along the row however far
+/// the row has drifted.
+type Card = (i32, i32);
+
+/// A number for `card`, the same every time, that looks random: a hash
+/// (`SplitMix64`'s finaliser) of its row and place.
+fn scatter(card: Card, salt: u64) -> u64 {
+    let (row, place) = card;
+    let mut mixed = (u64::from(row.cast_unsigned()) << 32 | u64::from(place.cast_unsigned()))
+        ^ salt.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    mixed ^ (mixed >> 31)
+}
+
+/// Which of `total` posters `card` shows. Each row walks through its own
+/// shuffle of all the posters, so along a row no poster comes back until
+/// every other one has been shown — with more posters than fit across the
+/// window, none repeats in a row at all — and no two rows are alike. (It
+/// used to be one fixed stride through the posters for every row, and the
+/// same ones lined up row after row: the owner, 2026-11-25.) The same card
+/// always gets the same poster, so nothing changes as the wall drifts.
+pub(super) fn poster_for(card: Card, total: usize) -> usize {
+    if total <= 1 {
+        return 0;
+    }
+    let (row, place) = card;
+    // The row's shuffle: Fisher–Yates, its dice from the row's hash.
+    let mut order: Vec<usize> = (0..total).collect();
+    for (throw, last) in (1..total).rev().enumerate() {
+        let die = scatter((row, i32::try_from(throw).unwrap_or(0)), 3);
+        let swap = usize::try_from(die % (last as u64 + 1)).unwrap_or(0);
+        order.swap(last, swap);
+    }
+    let at = usize::try_from(place.rem_euclid(i32::try_from(total).unwrap_or(1))).unwrap_or(0);
+    order.get(at).copied().unwrap_or(0)
+}
+
 /// One card of the wall: the poster there is for it, or a plain card.
-fn one_card(ui: &egui::Ui, id: Id, at: Rect, which: i32, posters: &Wall, tone: Tone) {
+fn one_card(ui: &egui::Ui, id: Id, at: Rect, card: Card, posters: &Wall, tone: Tone) {
     let painter = ui.painter();
-    let pick = |among: usize| {
-        let among = i32::try_from(among).unwrap_or(1).max(1);
-        usize::try_from(which.rem_euclid(among)).unwrap_or(0)
-    };
-    // Plain cards: greys for the window, and for the glass the same greys
-    // warmed a little, so that even with no posters the glass differs.
+    // Plain cards are grey in both tones: the glass stays neutral until a
+    // poster brings colour.
+    let grey = usize::try_from(scatter(card, 2) % splash::POSTERS.len() as u64).unwrap_or(0);
     let plain = splash::POSTERS
-        .get(pick(splash::POSTERS.len()))
+        .get(grey)
         .copied()
         .unwrap_or(splash::BACKGROUND);
-    let plain = match tone {
-        Tone::Grey => plain,
-        Tone::Colour => splash::POSTER_GLASS_TINT
-            .get(pick(splash::POSTER_GLASS_TINT.len()))
-            .copied()
-            .unwrap_or(plain),
-    };
     painter.rect_filled(at, splash::POSTER_RADIUS, plain);
 
     // Each card keeps the same one of the cache's posters, so a poster
     // arriving later fills its own cards and moves no other.
-    let place = pick(posters.total);
+    let place = poster_for(card, posters.total);
     let Some(poster) = posters.ready.get(place).filter(|_| posters.total > 0) else {
         // Where a title would be.
         let title = Rect::from_min_size(
@@ -121,6 +148,18 @@ fn one_card(ui: &egui::Ui, id: Id, at: Rect, which: i32, posters: &Wall, tone: T
         return;
     };
     let shown = motion::animate_from(ui.ctx(), id.with(("poster", place)), 0.0, 1.0, Preset::Fade);
+    // It pops into its frame: from a little smaller, overshooting a touch.
+    let pop = motion::animate_from(
+        ui.ctx(),
+        id.with(("poster-pop", place)),
+        0.0,
+        1.0,
+        Preset::Bouncy,
+    );
+    let at = Rect::from_center_size(
+        at.center(),
+        at.size() * (splash::POSTER_POP_FROM + (1.0 - splash::POSTER_POP_FROM) * pop),
+    );
     // The grey wall is also held back a little, so the name over it can be
     // read and the glass is the brightest thing in the window.
     let (texture, light) = match tone {
@@ -177,6 +216,35 @@ pub(super) fn shade(painter: &Painter, screen: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Along a row no poster comes back until every other one has been
+    /// shown; rows are not alike; and the same card gets the same poster
+    /// every time.
+    #[test]
+    fn posters_are_shuffled_per_row_and_never_repeat_too_soon() {
+        for total in [2_usize, 5, 12, 18, 24] {
+            let mut rows = Vec::new();
+            for row in -1..6 {
+                let along: Vec<usize> = (-20..40)
+                    .map(|place| poster_for((row, place), total))
+                    .collect();
+                for window in along.windows(total) {
+                    let mut seen = window.to_vec();
+                    seen.sort_unstable();
+                    seen.dedup();
+                    assert_eq!(seen.len(), total, "{total}: row {row} repeats too soon");
+                }
+                rows.push(along);
+            }
+            if total >= 5 {
+                assert!(
+                    rows.windows(2).any(|pair| pair[0] != pair[1]),
+                    "{total}: every row the same"
+                );
+            }
+            assert_eq!(poster_for((3, 7), total), poster_for((3, 7), total));
+        }
+    }
 
     #[test]
     fn a_poster_fills_its_card_without_being_squeezed() {

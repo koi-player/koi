@@ -33,6 +33,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0019 — A text field's glass body stole the keyboard: Tab stopped on it, and a click on its edge was undone the same frame
+- **Date:** 2026-11-25 · **Type:** bug · **Severity:** med (every text field in the app; found by the owner on the new setup screen)
+- **What happened:** Tab from the username field to the password field did nothing, and clicking a field near its edge (its padding, off the line of text) did not put the cursor in it.
+- **Root cause:** two separate egui behaviours. (1) The field's body was allocated with `Sense::click()`, which in egui 0.37 also means *focusable*, so Tab's focus order had a stop on the body, where typing goes nowhere. (2) A click on the body called `request_focus` for the editable line on the click's own frame — but egui ends a widget's focus on any click that is not over it (`InputOptions::surrender_focus_on`, `context.rs` around line 1844), and the click was over the padding, not the line, so the focus was taken back at once. The clear button had the same flaw.
+- **Fix:** the body is `Sense::CLICK` (pressed, never focused), and a click on the body or the clear button asks for the line's focus on the **next** frame. **Applied retroactively?** yes — swept every `request_focus` in the app; only `text_field.rs` forwarded focus from one widget to another.
+- **Guard against recurrence:** tests in `ui/components/text_field.rs`: `tab_goes_from_one_field_to_the_next`, `a_click_anywhere_on_the_field_puts_the_keyboard_in_it`, `clearing_a_field_keeps_the_keyboard_in_it`. Rule of thumb: a container that hands focus to something inside it must not be focusable itself, and must not hand focus over on the frame of a click.
+- **Refs:** [features/0011](../features/0011-setup-and-sign-in.md).
+
 ### L-0018 — "Synthetic input doesn't work for this app" was one failed attempt, written down as a fact
 - **Date:** 2026-11-23 · **Type:** reversed-decision + debugging methodology · **Severity:** med (shaped the test tooling for a week of work, and left the click path untested)
 - **What happened:** the first dev automation tried to click by appending `PointerMoved`/`PointerButton` events with `ctx.input_mut()` from inside `App::ui`. Nothing reacted — not even hover. The module doc recorded the conclusion as "synthetic egui/OS input events were confirmed *not* to work for this app", [AGENTS.md §7](../AGENTS.md) repeated it, and every command from then on changed application state directly (`open_card` set the selected card) instead of clicking. So nothing ever exercised hit-testing, a widget's own `clicked()`, or the catcher that closes a card — and the tool needed a script outside the app to feed it.

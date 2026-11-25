@@ -65,6 +65,7 @@ Read in order if you're new to the project:
 | 13 | [Lessons Learned](docs/13-LESSONS-LEARNED.md) | Log of mistakes & course-corrections, fixed retroactively so they don't recur |
 | 14 | [Dev Environment](docs/14-DEV-ENVIRONMENT.md) | Prerequisites, the RustRover editor + MCP build integration, standard commands; testing, driving and measuring the app with `cargo` alone |
 | 15 | [Design System](docs/15-DESIGN-SYSTEM.md) | The brand/visual system and its egui translation (source of truth in [`design/`](design/)) |
+| 16 | [Review 2026-11-25](docs/16-REVIEW-2026-11-25.md) | Critical code review, architecture answers (unsafe, OpenGL, mpv, size, cross-platform) and product direction from one session |
 
 **For contributors & AI agents:** [AGENTS.md](AGENTS.md) is the session-handoff guide (read it first), and [`features/`](features/) holds per-feature working docs so any session can pick up where the last left off. There is also an [Architecture Decision Records](docs/decisions/) folder, with a [template](docs/decisions/0000-template.md), [ADR-0001](docs/decisions/0001-record-architecture-decisions.md) (why we keep ADRs), [ADR-0002](docs/decisions/0002-async-runtime.md) (Tokio + reqwest), [ADR-0003](docs/decisions/0003-windows-toolchain.md) (Windows = MinGW, no Visual Studio), and [ADR-0006](docs/decisions/0006-ui-thread-never-waits.md) (the UI thread never waits — the threading rule and how it is enforced).
 

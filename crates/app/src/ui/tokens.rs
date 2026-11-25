@@ -326,27 +326,15 @@ pub(crate) mod tab_bar {
 pub(crate) mod splash {
     use super::Color32;
 
-    /// The splash's two paces; `1.0` is the timings below as written (the
-    /// owner set these two with the sliders, 2026-11-25). The
-    /// drop in the middle — its turning and its changes of outline — and
-    /// the droplets' round about it, which goes slower than the drop (the
-    /// owner's call). These are what the two sliders on a held splash (F4
-    /// in a dev build) start from and are for finding; and the range those
-    /// sliders offer.
+    /// The two paces of the drop (now the glass loader's): its turning and
+    /// changes of outline, and its droplets, which go slower (the owner set
+    /// both by hand, 2026-11-25).
     pub(crate) const DROP_SPEED: f32 = 0.4;
     pub(crate) const DROPLETS_SPEED: f32 = 0.7;
-    pub(crate) const SPEED_RANGE: (f32, f32) = (0.2, 3.0);
-    /// The sliders: how wide they are, how far in from the window's
-    /// bottom-left corner, and how far apart.
-    pub(crate) const SPEED_SLIDER: f32 = 220.0;
-    pub(crate) const SPEED_INSET: f32 = 28.0;
-    pub(crate) const SPEED_GAP: f32 = 30.0;
 
-    /// Every length of the splash's glass and its words below is for a
-    /// window whose shorter side is this many points, and grows and
-    /// shrinks with the window — within these limits — so that the drop
-    /// is about a third of the window's height whatever its size. (At a
-    /// fixed size it was lost on a large window: the owner's call.)
+    /// The glass of the drop, opened over the window at the splash's end, is
+    /// scaled for a window whose shorter side is this many points, within
+    /// these limits.
     pub(crate) const REFERENCE: f32 = 620.0;
     pub(crate) const SCALE: (f32, f32) = (0.75, 2.4);
 
@@ -363,10 +351,41 @@ pub(crate) mod splash {
     pub(crate) const POSTER_RADIUS: f32 = 10.0;
     pub(crate) const POSTER_DRIFT: f32 = 16.0;
     pub(crate) const POSTER_TITLE: f32 = 0.16;
+    /// A poster arriving pops into its card from this part of the card's
+    /// size, on the bouncy spring.
+    pub(crate) const POSTER_POP_FROM: f32 = 0.8;
+    /// Posters are let onto the wall one at a time, at most this often, in
+    /// seconds — so the wall is seen filling even when they all arrive at
+    /// once: 24 take under two seconds. (The owner tried 0.17 to watch it,
+    /// then asked for it back, 2026-11-25.) The splash doesn't open until
+    /// the wall is full…
+    pub(crate) const POP_EVERY: f64 = 0.07;
+    /// …or until it has been up this long, in seconds, whatever has come.
+    pub(crate) const FILL_MAX: f32 = 8.0;
+
+    /// The loader under the splash's words: its drop's radius. (The splash
+    /// is small and quiet — the owner's call, 2026-11-25.)
+    pub(crate) const LOADER: f32 = 14.0;
+    /// At the end, how long the loader's droplets take to go into its drop
+    /// before it grows over the window, in seconds.
+    pub(crate) const GATHER: f32 = 0.3;
+
+    /// The signed-in user's avatar in the splash's badge: how far inside
+    /// the glass's edge it sits, so the rim still reads as glass; and how
+    /// wide it is asked for from the server, in pixels (the badge at twice
+    /// its size, for sharp displays).
+    pub(crate) const AVATAR_INSET: f32 = 3.0;
+    /// Once the avatar has arrived, the least time it is on screen before
+    /// the splash may end, in seconds — so it never pops in and straight
+    /// out again.
+    pub(crate) const AVATAR_HOLD: f32 = 0.8;
+    pub(crate) const AVATAR_PX: u32 = 112;
     /// The cards when there is no poster for them — the first start, or
     /// after signing out: greys, a few shades apart, so that the wall has
     /// edges for the glass to bend but no colour to compete with it (the
-    /// owner's call).
+    /// owner's call). The glass shows them grey too: it stays neutral until
+    /// the user's posters bring colour (the owner, 2026-11-25 — a tint here
+    /// made the loader look purple at the start).
     pub(crate) const POSTERS: [Color32; 8] = [
         Color32::from_gray(58),
         Color32::from_gray(92),
@@ -377,19 +396,6 @@ pub(crate) mod splash {
         Color32::from_gray(102),
         Color32::from_gray(66),
     ];
-    /// The same plain cards as the glass shows them: warmed, a little
-    /// lighter — so that with no posters at all the glass still differs
-    /// from the window round it.
-    pub(crate) const POSTER_GLASS_TINT: [Color32; 8] = [
-        Color32::from_rgb(150, 62, 100),
-        Color32::from_rgb(44, 132, 142),
-        Color32::from_rgb(158, 112, 46),
-        Color32::from_rgb(86, 70, 172),
-        Color32::from_rgb(50, 96, 168),
-        Color32::from_rgb(164, 76, 54),
-        Color32::from_rgb(58, 136, 92),
-        Color32::from_rgb(126, 62, 156),
-    ];
     /// How light the grey posters are drawn, out of 255: held back, so the
     /// name over them can be read and the glass is the brightest thing in
     /// the window.
@@ -398,9 +404,8 @@ pub(crate) mod splash {
     /// window's corners.
     pub(crate) const POSTER_SHADE: (f32, f32) = (0.08, 0.84);
 
-    /// The drop: its radius when the splash begins, and with every step of
-    /// loading in. It swells a little with each one.
-    pub(crate) const DROP_SMALL: f32 = 80.0;
+    /// The radius every glass length below is written for: the glass
+    /// loader scales them by its own radius against this.
     pub(crate) const DROP: f32 = 98.0;
 
     /// One of the outlines the drop keeps changing between: its size and
@@ -470,45 +475,12 @@ pub(crate) mod splash {
     pub(crate) const SHAPE_STEP: f32 = 0.66;
     pub(crate) const TURN_SPEED: f32 = 1.8;
 
-    /// Droplets leave the drop, all round it; go one place round it the
-    /// other way from its turning, each to where its neighbour was; and go
-    /// back in — again and again while the app loads. How many; their
-    /// radius, the same for all (the owner's call); and how far out they
-    /// go, in the drop's own radii.
-    pub(crate) const DROPLETS: u8 = 5;
-    pub(crate) const DROPLET: f32 = 20.0;
-    pub(crate) const FLING: f32 = 1.8;
-    /// One round of that, in seconds at a pace of `1.0`: when the first
-    /// begins; how long a round is; how long into it they set off round the
-    /// drop; and how long into it they have arrived and are called back.
-    pub(crate) const ROUND_FROM: f32 = 0.45;
-    pub(crate) const ROUND_EVERY: f32 = 1.9;
-    pub(crate) const ROUND_HOP_AT: f32 = 0.3;
-    pub(crate) const ROUND_BACK_AT: f32 = 1.2;
-
-    /// The pointer is a droplet too, and joins whatever glass it comes
-    /// near: its radius. A press makes the drop swell for a moment — by
-    /// this part of its size, for this long in seconds.
-    pub(crate) const POINTER_DROP: f32 = 20.0;
-    pub(crate) const POKE_SWELL: f32 = 0.12;
-    pub(crate) const POKE_FOR: f32 = 0.12;
-    /// A droplet in flight is drawn out along its way, and is round again
-    /// once it is there: how much for each unit of its speed, and the most.
-    pub(crate) const STRETCH: f32 = 0.085;
-    pub(crate) const STRETCH_MOST: f32 = 0.4;
-    /// How much the drop swells and settles while it waits.
-    pub(crate) const BREATHE: f32 = 0.02;
-    /// The size it arrives at, as a part of its full size.
-    pub(crate) const ARRIVE_SCALE: f32 = 0.5;
-    /// The side of the square the drops are drawn in while the app loads:
-    /// the furthest a droplet goes, its own size and its shadow.
-    pub(crate) const STAGE: f32 = 520.0;
-
     /// The glass. How far apart two drops start reaching for each other;
     /// the width of the band along the edge that bends light, and how far
     /// the very edge bends it; how far the colours part there, as a part
     /// of the bend; the glint toward the light and the crescent away from
-    /// it; how much darker the very edge is; and the shadow underneath.
+    /// it; how much darker the very edge is; and how far its shadow spreads
+    /// (the loader sets its own shadow's darkness).
     pub(crate) const REACH: f32 = 44.0;
     pub(crate) const BEVEL: f32 = 38.0;
     pub(crate) const BEND: f32 = 32.0;
@@ -516,45 +488,103 @@ pub(crate) mod splash {
     pub(crate) const GLINT: f32 = 0.9;
     pub(crate) const CAUSTIC: f32 = 0.55;
     pub(crate) const RIM: f32 = 0.3;
-    pub(crate) const SHADOW: f32 = 0.6;
     pub(crate) const SHADOW_BLUR: f32 = 20.0;
 
     /// Timing, in seconds. The earliest a finished step is shown, and the
-    /// least time between two; how long the drop rests after the last
-    /// before it opens; and how long it has to open before the glass
-    /// starts to thin.
+    /// least time between two; how long it rests after the last before it
+    /// ends; and how long the drop has to grow over the window before the
+    /// glass starts to thin.
     pub(crate) const FIRST_STEP_AT: f32 = 0.6;
     pub(crate) const STEP_GAP: f32 = 0.42;
     pub(crate) const SETTLE: f32 = 0.1;
-    /// The ending, before the drop opens: the drop is a plain circle, and
-    /// the droplets, wherever they are on their way round, snap to the
-    /// nearest place and go into it one after another, quickly. How long
-    /// they have to snap (and to come out, if they were in); how long
-    /// after one the next goes in; and how long the last has to land. And
-    /// how much larger the drop is with all of them in, as a part of its
-    /// size.
-    pub(crate) const GATHER_SNAP: f32 = 0.22;
-    pub(crate) const DRIP_GAP: f32 = 0.055;
-    pub(crate) const DRIP_LAND: f32 = 0.16;
-    pub(crate) const GATHER_SWELL: f32 = 0.08;
-    pub(crate) const OPEN: f32 = 0.5;
+    /// How long the drop takes to grow over the window, in seconds; then the
+    /// glass fades (the owner set it, 2026-11-25).
+    pub(crate) const OPEN: f32 = 0.75;
+    /// Then, the drop grown, how long the app takes to come through it as
+    /// the glass thins away, in seconds — after the growing, not during it.
+    pub(crate) const FADE: f32 = 0.6;
     /// Opened, how far past the window's corners the drop reaches beyond
     /// its own bending edge — generously, because it is still finding its
     /// way back to a circle as it opens — and how much what is seen through
     /// it is magnified before the glass thins.
     pub(crate) const OVER: f32 = 120.0;
     pub(crate) const ZOOM: f32 = 0.05;
+}
 
-    /// How far under the window's middle the name sits; the line under the
-    /// name that fills as steps finish — how far below, its size, how
-    /// bright its empty part is; and how far under the line the step is
-    /// named.
-    pub(crate) const NAME_BELOW: f32 = 226.0;
-    pub(crate) const LINE_BELOW: f32 = 28.0;
-    pub(crate) const LINE_WIDTH: f32 = 132.0;
-    pub(crate) const LINE_HEIGHT: f32 = 2.0;
-    pub(crate) const LINE_TRACK: f32 = 0.2;
-    pub(crate) const STEP_BELOW: f32 = 18.0;
+/// The setup screen (features/0011). Ours.
+pub(crate) mod setup {
+    /// How wide the column of words, fields and buttons is, and how tall —
+    /// the same on every step, its content from the top, so the badge, the
+    /// title and the step dots don't move between steps. Tall enough for
+    /// the tallest step (signing in, Quick Connect: 454 measured).
+    pub(crate) const COLUMN: f32 = 340.0;
+    pub(crate) const COLUMN_HEIGHT: f32 = 460.0;
+    /// How long something has to be under way before the screen says so,
+    /// in seconds — so a quick answer doesn't flash a status (the owner's
+    /// loading-states rule, 2026-11-25).
+    pub(crate) const STATUS_DELAY: f64 = 0.25;
+    /// How many lines of text the status slot holds — an error or what is
+    /// being waited for. The slot is always this tall, so nothing moves
+    /// when it fills (the owner's rule, 2026-11-25); a longer error ends in
+    /// "…".
+    pub(crate) const STATUS_ROWS: usize = 2;
+    /// How far a step's content rises as it comes in, in points.
+    pub(crate) const ENTER_RISE: f32 = 14.0;
+    /// How dark the window goes behind the column, so the words and the
+    /// glass fields read over the wall: in the middle, and fading out
+    /// this far beyond the column on each side.
+    pub(crate) const DIM: f32 = 0.85;
+    pub(crate) const DIM_REACH: f32 = 340.0;
+    /// The Quick Connect code: its size, and the room between its halves.
+    pub(crate) const CODE_TEXT: f32 = 46.0;
+    pub(crate) const CODE_GAP: f32 = 18.0;
+    /// The round icon over each step's title: across, and its glyph.
+    pub(crate) const BADGE: f32 = 56.0;
+    pub(crate) const BADGE_ICON: f32 = 24.0;
+}
+
+/// Step dots (`ui::components::StepDots`). Ours, in the proportions of
+/// Apple's page control.
+pub(crate) mod dots {
+    /// A dot across; the current step's capsule, long; the gap between.
+    pub(crate) const DOT: f32 = 6.0;
+    pub(crate) const CURRENT: f32 = 18.0;
+    pub(crate) const GAP: f32 = 7.0;
+    /// How bright a step done is, and one to come (white, `0.0..=1.0`);
+    /// the current one is full white.
+    pub(crate) const DONE: f32 = 0.6;
+    pub(crate) const TO_COME: f32 = 0.22;
+    /// How far above the setup's form they sit.
+    pub(crate) const ABOVE: f32 = 22.0;
+}
+
+/// The glass loader (`ui::components::GlassLoader`): the splash's drop at
+/// any size. Every length is a part of the drop's radius. Ours.
+pub(crate) mod loader {
+    /// The radius when none is asked for, and the least it may be.
+    pub(crate) const RADIUS: f32 = 14.0;
+    pub(crate) const SMALLEST: f32 = 6.0;
+    /// How many droplets bud off it; how far out the furthest goes, and how
+    /// far one sits when it is back (part-way in, so it shows as a bud);
+    /// and a droplet's radius at its largest.
+    pub(crate) const DROPLETS: u8 = 3;
+    pub(crate) const FLING: f32 = 1.7;
+    pub(crate) const RESTING: f32 = 0.75;
+    pub(crate) const DROPLET: f32 = 0.3;
+    /// How long one droplet takes to go out and back, in seconds of the
+    /// droplets' pace (`splash::DROPLETS_SPEED`), and how fast they all
+    /// drift round, in radians for each of those seconds.
+    pub(crate) const BEAT: f32 = 1.6;
+    pub(crate) const ORBIT: f32 = 0.9;
+    /// Room for the shadow round the loader's square, and how dark the
+    /// shadow is (lighter than the splash's big drop's).
+    pub(crate) const SHADOW_ROOM: f32 = 0.5;
+    pub(crate) const SHADOW: f32 = 0.25;
+    /// The soft light behind it for the glass to bend: how bright under the
+    /// drop (white, `0.0..=1.0`), and how far out it reaches, as a part of
+    /// the loader's reach.
+    pub(crate) const BACKLIGHT: f32 = 0.28;
+    pub(crate) const BACKLIGHT_REACH: f32 = 0.95;
 }
 
 /// A toolbar. Ours.

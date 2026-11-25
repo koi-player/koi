@@ -148,6 +148,50 @@ pub(super) fn radio_live(ui: &mut egui::Ui, demo: &mut Demo) {
     });
 }
 
+/// Three sizes side by side: inline, as the splash uses it, and large. A
+/// loader keeps the app drawing, so the page shows them only for a few
+/// seconds at a time, on request — the gallery must come to rest.
+pub(super) fn glass_loader_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    let now = ui.input(|i| i.time);
+    if now < demo.loading_until {
+        layout::row(ui, space::XL, |ui| {
+            for (radius, words) in [(8.0, "Small"), (14.0, "As on the splash"), (32.0, "Large")] {
+                layout::stack(ui, space::S, |ui| {
+                    let _ = ui.add(crate::ui::components::GlassLoader::new(words).radius(radius));
+                    label::show(ui, words, text::caption(), color::TEXT_SECONDARY);
+                });
+            }
+        });
+    } else if ui
+        .add(Button::new("Load for 6 seconds").size(Size::Small))
+        .clicked()
+    {
+        demo.loading_until = now + 6.0;
+    }
+}
+
+/// Three steps and four, with buttons to move along.
+pub(super) fn step_dots_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row(ui, space::L, |ui| {
+        if ui.add(Button::new("Back").size(Size::Small)).clicked() {
+            demo.step = demo.step.saturating_sub(1);
+        }
+        let _ = ui.add(crate::ui::components::StepDots::new(
+            demo.step,
+            3,
+            "Three steps",
+        ));
+        let _ = ui.add(crate::ui::components::StepDots::new(
+            demo.step,
+            4,
+            "Four steps",
+        ));
+        if ui.add(Button::new("Next").size(Size::Small)).clicked() {
+            demo.step = (demo.step + 1).min(3);
+        }
+    });
+}
+
 pub(super) fn progress_live(ui: &mut egui::Ui, demo: &mut Demo) {
     layout::row(ui, space::L, |ui| {
         let _ = ui.add(Progress::bar(demo.position, "Download").width(260.0));

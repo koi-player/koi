@@ -1,8 +1,9 @@
-# Pin the toolchain channel for reproducibility while we ride newest stable
-# (docs/06 §6.1). `channel = "stable"` is host-portable: it resolves to the
-# stable toolchain for each machine's rustup default-host. On the Windows dev
-# box that default-host is set to `x86_64-pc-windows-gnu` (MinGW, no Visual
-# Studio — ADR-0003); see docs/13 (L-0002) for why that alignment matters.
+# Pinned to an exact release (docs/16 §16.3): a floating `stable` let each
+# new Rust release's new lints break `clippy -D warnings`, on CI and here,
+# without a line of ours changing. Move it on purpose, fixing what the new
+# lints find in the same change. The host is whatever the machine's rustup
+# default-host is: on the Windows dev box `x86_64-pc-windows-gnu` (MinGW, no
+# Visual Studio — ADR-0003; docs/13 L-0002 for why that alignment matters).
 [toolchain]
-channel = "stable"
+channel = "1.96.0"
 components = ["clippy", "rustfmt"]

@@ -3,6 +3,13 @@
 //! yet" feedback loop doesn't need a full rebuild per guess. Debug builds
 //! only — the whole module compiles to nothing in release, and every call
 //! site in `library.rs` is itself `#[cfg(debug_assertions)]`-gated.
+
+// Its `thread_local!` is already `const`; Clippy 1.96's
+// `missing_const_for_thread_local` fires on it anyway (docs/16 §16.3).
+#![allow(
+    clippy::missing_const_for_thread_local,
+    reason = "already const; a false positive in Clippy 1.96"
+)]
 #![cfg(debug_assertions)]
 
 use std::cell::RefCell;

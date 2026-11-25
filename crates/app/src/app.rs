@@ -15,7 +15,11 @@ use crate::images::{ImageKey, ImageStore};
 use crate::library::{self, POSTER_REQ_W};
 use crate::media::HomeData;
 use crate::secrets;
-use crate::session::{AppEvent, ConnectForm, ConnectedView, NowPlaying, Screen, UiAction};
+use crate::session::{AppEvent, ConnectedView, NowPlaying, Screen, Sink, UiAction};
+use crate::setup::{self, Setup};
+use crate::splash::Splash;
+use crate::splash::avatar::Avatar;
+use crate::splash::posters::Posters;
 use crate::tasks;
 
 const CLIENT_NAME: &str = "JellyRS";
@@ -92,6 +96,9 @@ pub(crate) struct JellyrsApp {
     home_loading: bool,
     /// Whether the log-out confirmation dialog is showing.
     confirm_logout: bool,
+    /// The Quick Connect request being waited on, if any — aborted when the
+    /// user leaves that step (features/0011).
+    quick_connect: Option<tokio::task::JoinHandle<()>>,
     /// The card grid's expand/collapse state (features/0003 follow-up: the
     /// "make our cards perfect" pass).
     library: library::LibraryState,
@@ -178,6 +185,7 @@ impl JellyrsApp {
             home: HomeData::default(),
             home_loading: false,
             confirm_logout: false,
+            quick_connect: None,
             library: library::LibraryState::new(),
             #[cfg(debug_assertions)]
             perf: crate::dev_perf::Perf::default(),
@@ -200,12 +208,28 @@ impl JellyrsApp {
         }
 
         app.migrate_legacy_account();
+        // A saved session: the splash greets its user straight away, with
+        // their cached avatar, while the session is being restored.
+        if let Some(account) = app.config.active_account().cloned()
+            && !app.splash.done()
+        {
+            let avatar = Avatar::load(
+                app.runtime.handle(),
+                &app.paths.cache_dir,
+                None,
+                &account.user_id,
+                account.avatar_tag.as_deref(),
+                &cc.egui_ctx,
+            );
+            app.splash
+                .greet(greeting(&account.user_name, false), avatar);
+        }
         if let Some(account) = app.config.active_account() {
             let server = account.server_url.clone();
             let id = account.id.clone();
             app.spawn(tasks::restore(server, id, app.base_auth()));
         } else {
-            app.screen = Screen::Connect(app.login_form(true));
+            app.screen = Screen::Setup(Box::new(Setup::new()));
         }
         app
     }
@@ -296,22 +320,51 @@ impl JellyrsApp {
         )
     }
 
-    /// A login form. When `prefill` is set it seeds the server/user from the
-    /// active account (e.g. re-prompting after a failed restore).
-    fn login_form(&self, prefill: bool) -> ConnectForm {
-        let (server, username) = if prefill {
-            self.config
-                .active_account()
-                .map(|account| (account.server_url.clone(), account.user_name.clone()))
-                .unwrap_or_default()
-        } else {
-            (String::new(), String::new())
-        };
-        ConnectForm {
-            server,
-            username,
-            password: String::new(),
-            error: None,
+    /// Back to the setup, from `server` (and `username`, if known): the
+    /// server is looked up again at once and the setup lands on signing in.
+    /// With no server, the setup starts from the beginning.
+    fn setup_again(&mut self, server: String, username: String) {
+        if server.trim().is_empty() {
+            self.screen = Screen::Setup(Box::new(Setup::new()));
+            return;
+        }
+        let (setup, command) = Setup::again(server, username);
+        self.screen = Screen::Setup(Box::new(setup));
+        if let Some(command) = command {
+            self.run_setup(command);
+        }
+    }
+
+    /// Start the work the setup screen asked for.
+    fn run_setup(&mut self, command: setup::Command) {
+        match command {
+            setup::Command::FindServer { attempt, address } => {
+                self.spawn(tasks::find_server(attempt, address, self.base_auth()));
+            }
+            setup::Command::SignIn {
+                attempt,
+                found,
+                username,
+                password,
+            } => self.spawn(tasks::sign_in(attempt, found, username, password)),
+            setup::Command::QuickConnect { attempt, found } => {
+                self.stop_quick_connect();
+                let sink = Sink {
+                    events: self.events_tx.clone(),
+                    ctx: self.egui_ctx.clone(),
+                };
+                self.quick_connect = Some(
+                    self.runtime
+                        .spawn(tasks::quick_connect(attempt, found, sink)),
+                );
+            }
+            setup::Command::StopQuickConnect => self.stop_quick_connect(),
+        }
+    }
+
+    fn stop_quick_connect(&mut self) {
+        if let Some(task) = self.quick_connect.take() {
+            task.abort();
         }
     }
 
@@ -328,27 +381,6 @@ impl JellyrsApp {
         });
     }
 
-    fn start_login(&mut self) {
-        let (server, username, password) = {
-            let Screen::Connect(form) = &self.screen else {
-                return;
-            };
-            (
-                form.server.trim().to_owned(),
-                form.username.trim().to_owned(),
-                form.password.clone(),
-            )
-        };
-        if server.is_empty() || username.is_empty() {
-            if let Screen::Connect(form) = &mut self.screen {
-                form.error = Some("Enter a server address and a username.".to_owned());
-            }
-            return;
-        }
-        self.screen = Screen::Connecting;
-        self.spawn(tasks::login(server, username, password, self.base_auth()));
-    }
-
     fn logout(&mut self) {
         if let Some(id) = self
             .config
@@ -360,12 +392,26 @@ impl JellyrsApp {
             self.persist
                 .save_config(&self.config, &self.paths.config_file);
         }
-        // The splash's posters are this account's library: gone with it.
+        // Ends the session on the server as well, so the token stops working
+        // there too (docs/16 §16.3). Best-effort, off this thread: signing
+        // out here never waits on the network.
+        if let Some(client) = self.client.clone() {
+            drop(self.runtime.spawn(async move {
+                if let Err(error) = client.logout().await {
+                    tracing::warn!(%error, "couldn't end the session on the server");
+                }
+            }));
+        }
+        // The splash's posters are this account's library, and its avatar
+        // their face: gone with it.
         crate::splash::posters::clear(self.runtime.handle(), &self.paths.cache_dir);
+        crate::splash::avatar::clear(self.runtime.handle(), &self.paths.cache_dir);
         self.client = None;
         self.home = HomeData::default();
         self.home_loading = false;
-        self.screen = Screen::Connect(self.login_form(false));
+        // Signed out on purpose: a clean setup, server field included (the
+        // owner's call, 2026-11-25).
+        self.screen = Screen::Setup(Box::new(Setup::signed_out()));
     }
 
     fn handle_event(&mut self, event: AppEvent) {
@@ -385,13 +431,18 @@ impl JellyrsApp {
                 avatar_tag,
                 &token,
             ),
-            AppEvent::LoginFailed(message) => {
-                let mut form = self.login_form(true);
-                form.error = Some(message);
-                self.screen = Screen::Connect(form);
+            AppEvent::Setup(event) => {
+                if let Screen::Setup(setup) = &mut self.screen {
+                    setup.on_event(event);
+                }
             }
             AppEvent::RestoreFailed => {
-                self.screen = Screen::Connect(self.login_form(true));
+                let (server, username) = self
+                    .config
+                    .active_account()
+                    .map(|account| (account.server_url.clone(), account.user_name.clone()))
+                    .unwrap_or_default();
+                self.setup_again(server, username);
             }
             AppEvent::HomeData(data) => self.on_home_data(data),
         }
@@ -433,6 +484,10 @@ impl JellyrsApp {
         avatar_tag: Option<String>,
         token: &AccessToken,
     ) {
+        self.stop_quick_connect();
+        // Signed in from the setup screen, not a session restored at start:
+        // the splash comes back over the setup's wall (features/0011).
+        let from_setup = matches!(self.screen, Screen::Setup(_));
         // Upsert the account (made active), then persist metadata + token under it.
         // Best-effort, and off this thread (`persist`): a persistence failure is
         // logged but mustn't drop the session, and neither the disk nor the OS
@@ -444,8 +499,52 @@ impl JellyrsApp {
             .save_config(&self.config, &self.paths.config_file);
         self.persist.store_token(&id, token);
         if let Some(account) = self.config.active_account().cloned() {
+            let (user_id, name, avatar_tag) = (
+                account.user_id.clone(),
+                account.user_name.clone(),
+                account.avatar_tag.clone(),
+            );
             self.enter_account(account, token.clone());
+            self.welcome(from_setup, &user_id, &name, avatar_tag.as_deref());
         }
+    }
+
+    /// The splash after signing in (features/0011). From the setup screen it
+    /// comes back — over the setup's wall, filling with the user's posters
+    /// from the server — and opens onto the library once that has loaded and
+    /// the wall is full. A session restored at start has it up already (and
+    /// so does F4 in a dev build). Each time it greets the user, with their
+    /// avatar in its badge.
+    fn welcome(&mut self, from_setup: bool, user_id: &str, name: &str, avatar_tag: Option<&str>) {
+        let Some(client) = &self.client else {
+            return;
+        };
+        let runtime = self.runtime.handle();
+        let posters = || Posters::fetch(runtime, client, user_id, &self.egui_ctx);
+        if from_setup {
+            self.splash = Splash::after_sign_in(posters(), &self.egui_ctx);
+        } else if self.splash.wants_posters() {
+            // The cache had none (the first start since signing in): fetch
+            // them for this splash, as after signing in.
+            self.splash.fill_with(posters());
+        }
+        if self.splash.done() {
+            return;
+        }
+        // Greeted from the cache already, its avatar showing: nothing to
+        // change — restarting it would make it blink.
+        if !from_setup && self.splash.greeted() && self.splash.avatar_shown() {
+            return;
+        }
+        let avatar = Avatar::load(
+            runtime,
+            &self.paths.cache_dir,
+            Some(client),
+            user_id,
+            avatar_tag,
+            &self.egui_ctx,
+        );
+        self.splash.greet(greeting(name, from_setup), avatar);
     }
 
     /// Build the authenticated client for `account`, show the card screen,
@@ -478,7 +577,7 @@ impl JellyrsApp {
         let player_open = matches!(&self.screen, Screen::Connected(view) if view.playing.is_some());
         crate::dev_scenario::World {
             screen: match &self.screen {
-                Screen::Connect(_) => "the login form (is there a saved session to restore?)",
+                Screen::Setup(_) => "the setup screen (is there a saved session to restore?)",
                 Screen::Connecting => "the connecting spinner",
                 Screen::Connected(_) if player_open => "the fullscreen player",
                 Screen::Connected(_) => "the card grid",
@@ -528,6 +627,16 @@ impl JellyrsApp {
     }
 }
 
+/// What the splash says to the user signing in: "Welcome, Alex" after
+/// signing in, "Welcome back, Alex" when a saved session is restored.
+fn greeting(name: &str, just_signed_in: bool) -> String {
+    match (name.is_empty(), just_signed_in) {
+        (true, _) => "Welcome".to_owned(),
+        (false, true) => format!("Welcome, {name}"),
+        (false, false) => format!("Welcome back, {name}"),
+    }
+}
+
 /// Kick off background art loads for the freshly-loaded `latest` row — the
 /// only row the card screen renders right now (`crate::library`). The width
 /// here **must** match the lookup key in `library::texture_for`.
@@ -561,7 +670,18 @@ impl JellyrsApp {
     fn show_splash(&mut self, ctx: &egui::Context) {
         #[cfg(debug_assertions)]
         if ctx.input(|i| i.key_pressed(egui::Key::F4)) {
-            self.splash.toggle();
+            let brought_back = self.splash.toggle();
+            // Brought back while signed in, it is the splash as the user
+            // sees it: their posters, the greeting, their avatar. (Not when
+            // it is being sent away: that would restart its avatar.)
+            if brought_back && let Some(account) = self.config.active_account().cloned() {
+                self.welcome(
+                    false,
+                    &account.user_id,
+                    &account.user_name,
+                    account.avatar_tag.as_deref(),
+                );
+            }
         }
         if !self.splash.done() {
             let signed_in = !matches!(self.screen, Screen::Connecting);
@@ -617,7 +737,9 @@ impl eframe::App for JellyrsApp {
                 self.gallery.show(ui);
                 UiAction::None
             }
-            (false, Screen::Connect(form)) => connect_view(ui, form),
+            (false, Screen::Setup(setup)) => {
+                setup::view::show(ui, setup).map_or(UiAction::None, UiAction::Setup)
+            }
             (false, Screen::Connecting) => {
                 connecting_view(ui);
                 UiAction::None
@@ -642,7 +764,7 @@ impl eframe::App for JellyrsApp {
         drop(screen_scope);
 
         match action {
-            UiAction::Connect => self.start_login(),
+            UiAction::Setup(command) => self.run_setup(command),
             UiAction::Logout => self.confirm_logout = true,
             UiAction::Play(item_id, title) => {
                 if let Some(client) = &self.client {
@@ -692,39 +814,6 @@ impl eframe::App for JellyrsApp {
         #[cfg(debug_assertions)]
         self.perf.end_ui(ui.ctx());
     }
-}
-
-/// Plain, unstyled for now (the old themed form went with `theme.rs`/`shell.rs`
-/// — AGENTS.md §7, 2026-11-23); restyle once the new chrome/typography lands.
-fn connect_view(ui: &mut egui::Ui, form: &mut ConnectForm) -> UiAction {
-    let mut action = UiAction::None;
-    ui.vertical_centered(|ui| {
-        ui.set_max_width(340.0);
-        ui.add_space(64.0);
-        ui.heading("Connect to Jellyfin");
-        ui.add_space(2.0);
-        ui.label("Sign in to your Jellyfin server.");
-        ui.add_space(22.0);
-
-        ui.add(egui::TextEdit::singleline(&mut form.server).hint_text("Server address"));
-        ui.add_space(10.0);
-        ui.add(egui::TextEdit::singleline(&mut form.username).hint_text("Username"));
-        ui.add_space(10.0);
-        ui.add(
-            egui::TextEdit::singleline(&mut form.password)
-                .password(true)
-                .hint_text("Password"),
-        );
-        ui.add_space(18.0);
-        if ui.button("Connect").clicked() {
-            action = UiAction::Connect;
-        }
-        if let Some(error) = &form.error {
-            ui.add_space(10.0);
-            ui.colored_label(egui::Color32::from_rgb(220, 80, 80), error);
-        }
-    });
-    action
 }
 
 fn connecting_view(ui: &mut egui::Ui) {

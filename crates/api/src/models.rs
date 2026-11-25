@@ -52,6 +52,34 @@ pub struct AuthenticationResult {
     pub server_id: Option<String>,
 }
 
+/// `QuickConnectResult` — the state of a Quick Connect request, from
+/// `POST /QuickConnect/Initiate` and `GET /QuickConnect/Connect`. The user
+/// types [`code`](Self::code) into a device that is already signed in; the
+/// [`secret`](Self::secret) is what this client polls with and finally
+/// signs in with. Not `Debug`-printed in full: the secret is a credential.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct QuickConnectResult {
+    /// Whether a signed-in user has approved the request.
+    #[serde(default)]
+    pub authenticated: bool,
+    /// The secret identifying the request. Never shown or logged.
+    pub secret: String,
+    /// The six-digit code the user types on the other device.
+    pub code: String,
+}
+
+impl std::fmt::Debug for QuickConnectResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("QuickConnectResult")
+            .field("authenticated", &self.authenticated)
+            .field("secret", &"<redacted>")
+            .field("code", &self.code)
+            .finish()
+    }
+}
+
 /// `UserDto` — a Jellyfin user, modelling only the fields JellyRS uses. Returned
 /// by `GET /Users/Me` and embedded in [`AuthenticationResult`].
 #[derive(Debug, Clone, Deserialize)]

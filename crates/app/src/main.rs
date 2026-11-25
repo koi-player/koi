@@ -32,6 +32,7 @@ mod persist;
 mod player;
 mod secrets;
 mod session;
+mod setup;
 mod splash;
 mod tasks;
 mod trailer;

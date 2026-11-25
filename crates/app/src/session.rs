@@ -7,22 +7,29 @@ use crate::config::Account;
 
 /// Which screen the app is showing.
 pub(crate) enum Screen {
-    /// Entering server + credentials (with an optional error from a failed try).
-    Connect(ConnectForm),
-    /// A login or session-restore request is in flight.
+    /// The setup: the server's address, then signing in (features/0011).
+    /// Not `Debug` — it holds the password as it is typed (`docs/06 §6.8`).
+    Setup(Box<crate::setup::Setup>),
+    /// A saved session is being restored.
     Connecting,
     /// Signed in.
     Connected(ConnectedView),
 }
 
-/// The login form's editable fields. Deliberately **not** `Debug` — it holds the
-/// password in plaintext (`docs/06 §6.8`).
-#[derive(Default)]
-pub(crate) struct ConnectForm {
-    pub server: String,
-    pub username: String,
-    pub password: String,
-    pub error: Option<String>,
+/// Where a background task that answers more than once sends its answers:
+/// to the UI thread, which it wakes (`docs/02 §2.4`).
+#[derive(Clone)]
+pub(crate) struct Sink {
+    pub(crate) events: std::sync::mpsc::Sender<AppEvent>,
+    pub(crate) ctx: eframe::egui::Context,
+}
+
+impl Sink {
+    pub(crate) fn send(&self, event: AppEvent) {
+        // A failed send just means the UI is gone.
+        let _ = self.events.send(event);
+        self.ctx.request_repaint();
+    }
 }
 
 /// What the connected screen displays.
@@ -65,9 +72,10 @@ pub(crate) enum AppEvent {
         avatar_tag: Option<String>,
         token: AccessToken,
     },
-    /// A login attempt failed, with a user-facing message.
-    LoginFailed(String),
-    /// Session restore didn't succeed; fall back to the (prefilled) login form.
+    /// An answer for the setup screen.
+    Setup(crate::setup::Event),
+    /// Session restore didn't succeed; fall back to the setup, from the
+    /// saved server.
     RestoreFailed,
     /// The home screen's rows finished loading (best-effort — empty rows are
     /// normal). Carries the assembled view-model.
@@ -77,8 +85,8 @@ pub(crate) enum AppEvent {
 /// An action the rendered UI wants the app to take this frame.
 pub(crate) enum UiAction {
     None,
-    /// Submit the login form.
-    Connect,
+    /// Work the setup screen asks for.
+    Setup(crate::setup::Command),
     /// Sign out of the active account.
     Logout,
     /// A card was clicked and its detail view's Play control was activated —

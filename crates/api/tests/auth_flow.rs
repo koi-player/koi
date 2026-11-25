@@ -76,3 +76,21 @@ async fn current_user_sends_token_and_parses() {
     assert_eq!(user.name.as_deref(), Some("alice"));
     assert_eq!(user.id.as_deref(), Some("7e9b1c2d3e4f5a6b7c8d9e0f1a2b3c4d"));
 }
+
+#[tokio::test]
+async fn logout_ends_the_session_with_the_token() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/Sessions/Logout"))
+        .and(header_regex("authorization", r#"Token="session-token""#))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let mut client = Client::new(&server.uri(), auth()).unwrap();
+    client
+        .auth_mut()
+        .set_token(Some(AccessToken::new("session-token")));
+    client.logout().await.unwrap();
+}

@@ -224,11 +224,13 @@ pub(crate) fn screen(
     });
     ui.add_space(8.0);
 
-    // No real items loaded yet (not connected to a server with content, or
-    // still loading) — show a small set of placeholder items so the
-    // interaction itself can still be built/tested without live data.
+    // Not connected to a server at all (the UI tests) — show a small set of
+    // placeholder items so the interaction itself can still be built and
+    // tested without live data. Never when signed in: an empty or failed
+    // library used to show made-up films, whose Play streamed an id that
+    // doesn't exist (docs/16 §16.3).
     let demo;
-    let items: &[MediaCard] = if home.latest.is_empty() {
+    let items: &[MediaCard] = if home.latest.is_empty() && network.is_none() {
         demo = demo_items();
         &demo
     } else {

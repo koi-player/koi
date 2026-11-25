@@ -248,11 +248,27 @@ impl Widget for TextField<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
         let height = self.size.height();
         let width = self.width.min(ui.available_width()).max(height * 2.0);
-        let (rect, body_response) =
-            ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+        // The body is pressed, never focused: the keyboard belongs to the
+        // editable line inside. (A focusable body was a stop of its own for
+        // Tab, where typing did nothing — the owner pressed Tab from one
+        // field to the next and got stuck on the second's glass.)
+        let (rect, body_response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::CLICK);
         let id = body_response.id;
         let edit_id = id.with("edit");
         let enabled = ui.is_enabled();
+
+        // A click on the body asks for the keyboard a frame later. Asked for
+        // on the click's own frame, egui takes it straight back: a click
+        // that is not over the focused widget — and the editable line is
+        // narrower than the field — ends its focus (`surrender_focus_on`).
+        let focus_next_id = id.with("focus-next");
+        if ui
+            .data(|d| d.get_temp::<bool>(focus_next_id))
+            .unwrap_or(false)
+        {
+            ui.data_mut(|d| d.remove::<bool>(focus_next_id));
+            ui.memory_mut(|m| m.request_focus(edit_id));
+        }
 
         // The editable part sits on top of the body, so the body's own
         // response never sees the pointer over the text. Whether the button
@@ -274,7 +290,8 @@ impl Widget for TextField<'_> {
             },
         );
         if body_response.clicked() {
-            ui.memory_mut(|m| m.request_focus(edit_id));
+            ui.data_mut(|d| d.insert_temp(focus_next_id, true));
+            ui.ctx().request_repaint();
         }
 
         paint_body(ui, id, rect, self.radius, &ix, self.error);
@@ -316,7 +333,9 @@ impl Widget for TextField<'_> {
         if cleared {
             // Emptied by its button: say so, and stay ready to type.
             response.mark_changed();
-            ui.memory_mut(|m| m.request_focus(edit_id));
+            // A frame later, as for a click on the body (see above).
+            ui.data_mut(|d| d.insert_temp(focus_next_id, true));
+            ui.ctx().request_repaint();
         }
         if response.gained_focus() {
             response.scroll_to_me(None);
@@ -344,7 +363,7 @@ impl Widget for TextField<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::testing::{Stage, button, moved};
+    use crate::ui::testing::{Stage, button, key, moved};
     use eframe::egui::{Event, pos2};
 
     #[test]
@@ -357,6 +376,85 @@ mod tests {
             assert!((line.height() - 19.0).abs() <= 1.0 / pixels_per_point);
             assert!((line.center().y - inner.center().y).abs() <= 1.0 / pixels_per_point);
         }
+    }
+
+    /// Two fields, one under the other; returns the ids of their editable
+    /// parts and the first field's outline.
+    fn two_fields(stage: &mut Stage, events: Vec<Event>) -> (Id, Id, Rect) {
+        let mut first = String::new();
+        let mut second = String::new();
+        stage.frame(events, |ui| {
+            let a = ui.add(TextField::new(&mut first, "Username"));
+            let b = ui.add(TextField::new(&mut second, "Password").password(true));
+            // The outline: the field's whole height round its line.
+            let outline =
+                Rect::from_center_size(a.rect.center(), Vec2::new(280.0, Size::default().height()));
+            (a.id, b.id, outline)
+        })
+    }
+
+    fn focused(stage: &Stage) -> Option<Id> {
+        stage.ctx.memory(egui::Memory::focused)
+    }
+
+    /// The owner pressed Tab in the username field and nothing happened:
+    /// the keyboard has to go to the next field's text, not stop on its
+    /// glass.
+    #[test]
+    fn tab_goes_from_one_field_to_the_next() {
+        let mut stage = Stage::new();
+        let (first, second, _) = two_fields(&mut stage, vec![]);
+        stage.ctx.memory_mut(|m| m.request_focus(first));
+        two_fields(&mut stage, vec![]);
+        assert_eq!(focused(&stage), Some(first));
+
+        two_fields(&mut stage, vec![key(egui::Key::Tab, true)]);
+        two_fields(&mut stage, vec![key(egui::Key::Tab, false)]);
+        two_fields(&mut stage, vec![]);
+        assert_eq!(focused(&stage), Some(second), "Tab reaches the next field");
+    }
+
+    /// The owner clicked a field near its edge, off the text, and the
+    /// field didn't take the keyboard.
+    #[test]
+    fn a_click_anywhere_on_the_field_puts_the_keyboard_in_it() {
+        for edge in [
+            |r: Rect| r.left_center() + Vec2::new(4.0, 0.0),
+            |r: Rect| r.center_top() + Vec2::new(0.0, 3.0),
+        ] {
+            let mut stage = Stage::new();
+            let (first, _, outline) = two_fields(&mut stage, vec![]);
+            let at = edge(outline);
+            two_fields(&mut stage, vec![moved(at)]);
+            two_fields(&mut stage, vec![button(at, true)]);
+            two_fields(&mut stage, vec![button(at, false)]);
+            two_fields(&mut stage, vec![]);
+            two_fields(&mut stage, vec![]);
+            assert_eq!(focused(&stage), Some(first), "clicked at {at:?}");
+        }
+    }
+
+    /// Emptying a field with its clear button leaves the keyboard in it.
+    #[test]
+    fn clearing_a_field_keeps_the_keyboard_in_it() {
+        let mut stage = Stage::new();
+        let mut text = "old".to_owned();
+        let mut show = |stage: &mut Stage, events: Vec<Event>| {
+            stage.frame(events, |ui| {
+                let field = ui.add(TextField::new(&mut text, "Search").clearable(true));
+                (field.id, field.rect)
+            })
+        };
+        let (id, line) = show(&mut stage, vec![]);
+        // The clear button sits at the field's right end, past the line.
+        let at = line.right_center() + Vec2::new(8.0, 0.0);
+        show(&mut stage, vec![moved(at)]);
+        show(&mut stage, vec![button(at, true)]);
+        show(&mut stage, vec![button(at, false)]);
+        show(&mut stage, vec![]);
+        show(&mut stage, vec![]);
+        assert!(text.is_empty(), "cleared");
+        assert_eq!(focused(&stage), Some(id));
     }
 
     /// The owner saw the line shift on typing `!`. Whatever is in the field

@@ -97,12 +97,31 @@ impl Config {
         reason = "runs in main(), before the window exists: there is no frame to hold up yet"
     )]
     pub(crate) fn load_or_init(path: &Path) -> Result<Self> {
+        // Only a missing file means "start fresh". A file that can't be read
+        // (locked by a virus scanner, no permission) is an error, not an
+        // empty config: starting fresh used to save over it and lose every
+        // account (docs/16 §16.3). A file that reads but doesn't parse is
+        // kept beside the new one before starting fresh.
         let mut config = match fs::read_to_string(path) {
             Ok(text) => toml::from_str(&text).unwrap_or_else(|error| {
-                tracing::warn!(%error, path = %path.display(), "config unreadable; resetting");
+                let kept = path.with_extension("toml.unreadable");
+                match fs::rename(path, &kept) {
+                    Ok(()) => tracing::warn!(
+                        %error,
+                        kept = %kept.display(),
+                        "config couldn't be understood; kept it aside and started fresh"
+                    ),
+                    Err(rename) => tracing::warn!(
+                        %error, %rename,
+                        "config couldn't be understood, nor kept aside; starting fresh"
+                    ),
+                }
                 Self::default()
             }),
-            Err(_) => Self::default(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(error) => {
+                return Err(error).with_context(|| format!("reading config {}", path.display()));
+            }
         };
         if config.device_id.is_empty() {
             config.device_id = Uuid::new_v4().to_string();
@@ -124,7 +143,12 @@ impl Config {
                 .with_context(|| format!("creating config dir {}", parent.display()))?;
         }
         let text = toml::to_string_pretty(self).context("serializing config")?;
-        fs::write(path, text).with_context(|| format!("writing config {}", path.display()))?;
+        // Written whole to a file beside it, then put in its place: a crash
+        // or a full disk mid-write leaves the old config, never half of one
+        // (docs/16 §16.3).
+        let fresh = path.with_extension("toml.new");
+        fs::write(&fresh, text).with_context(|| format!("writing config {}", fresh.display()))?;
+        fs::rename(&fresh, path).with_context(|| format!("replacing config {}", path.display()))?;
         Ok(())
     }
 
@@ -150,7 +174,11 @@ impl Config {
             .find(|a| a.user_id == user_id && a.server_url == server_url)
         {
             account.user_name = user_name;
-            account.server_name = server_name;
+            // A restored session doesn't learn the server's name: keep the
+            // one saved, rather than forget it (docs/16 §16.3).
+            if server_name.is_some() {
+                account.server_name = server_name;
+            }
             account.avatar_tag = avatar_tag;
             account.id.clone()
         } else {
@@ -248,6 +276,75 @@ mod tests {
             parsed.active_account().map(|a| a.user_name.as_str()),
             Some("alice")
         );
+    }
+
+    /// A folder of its own for one test's config file.
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("jellyrs-config-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A config that reads but can't be understood is kept aside, never
+    /// lost; saving writes the whole file and leaves nothing half-done.
+    #[test]
+    fn a_broken_config_is_kept_aside_and_saving_is_whole() {
+        let dir = scratch("broken");
+        let path = dir.join("config.toml");
+        fs::write(&path, "this is [not toml").unwrap();
+        let config = Config::load_or_init(&path).unwrap();
+        assert!(!config.device_id.is_empty(), "started fresh");
+        assert_eq!(
+            fs::read_to_string(path.with_extension("toml.unreadable")).unwrap(),
+            "this is [not toml",
+            "the broken file is kept"
+        );
+        let again = Config::load_or_init(&path).unwrap();
+        assert_eq!(again.device_id, config.device_id, "the fresh one was saved");
+        assert!(
+            !path.with_extension("toml.new").exists(),
+            "no half-written file left"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A config that can't be read at all is an error — not an empty config
+    /// saved over it.
+    #[test]
+    fn an_unreadable_config_is_an_error_not_a_reset() {
+        let dir = scratch("unreadable");
+        // A folder where the file should be: reading it fails, and not with
+        // "not found".
+        let path = dir.join("config.toml");
+        fs::create_dir_all(&path).unwrap();
+        assert!(Config::load_or_init(&path).is_err());
+        assert!(path.is_dir(), "left alone");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Restoring a session doesn't know the server's name; the saved one
+    /// stays.
+    #[test]
+    fn a_restore_keeps_the_saved_server_name() {
+        let mut config = Config::default();
+        let id = config.upsert_account(
+            "https://s".to_owned(),
+            "u1".to_owned(),
+            "Alice".to_owned(),
+            Some("Living Room".to_owned()),
+            None,
+        );
+        config.upsert_account(
+            "https://s".to_owned(),
+            "u1".to_owned(),
+            "Alice".to_owned(),
+            None,
+            None,
+        );
+        let account = config.accounts.iter().find(|a| a.id == id).unwrap();
+        assert_eq!(account.server_name.as_deref(), Some("Living Room"));
     }
 
     #[test]

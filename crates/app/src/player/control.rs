@@ -184,6 +184,9 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
     }
 }
 
+/// mpv's own default `user-agent`.
+const MPV_USER_AGENT: &str = "libmpv";
+
 fn load(
     mpv: &Mpv,
     shared: &Shared,
@@ -197,9 +200,11 @@ fn load(
         .issued
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((generation, url.to_owned()));
-    if let Some(user_agent) = user_agent
-        && let Err(error) = mpv.set_property("user-agent", user_agent)
-    {
+    // A trailer needs YouTube's user-agent; anything else gets mpv's own
+    // back. The property is mpv-wide, so without the reset a film played
+    // after a trailer went out under YouTube's (docs/16 §16.3).
+    let user_agent = user_agent.unwrap_or_else(|| MPV_USER_AGENT.to_owned());
+    if let Err(error) = mpv.set_property("user-agent", user_agent) {
         tracing::warn!(%error, "player: failed to set user-agent");
     }
     mpv.command("loadfile", &[url])?;

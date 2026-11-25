@@ -17,9 +17,9 @@ use crate::ui::tokens::{Size, color, text};
 use crate::widgets::icon::lucide;
 
 use controls::{
-    LIBRARIES, LIBRARY_ICONS, badge_live, button_live, checkbox_live, icon_button_live,
-    progress_live, radio_live, search_live, segmented_live, slider_live, text_field_live,
-    toggle_live,
+    LIBRARIES, LIBRARY_ICONS, badge_live, button_live, checkbox_live, glass_loader_live,
+    icon_button_live, progress_live, radio_live, search_live, segmented_live, slider_live,
+    step_dots_live, text_field_live, toggle_live,
 };
 use panels::{
     ACTIONS, AUDIO, SORT, dialog_live, list_row_live, menu_live, popover_live, select_live,
@@ -53,6 +53,10 @@ pub(super) struct Demo {
     sort: usize,
     /// When the sample spinner stops, in seconds of app time.
     busy_until: f64,
+    /// When the sample glass loaders stop, in seconds of app time.
+    loading_until: f64,
+    /// The step the sample step dots are on.
+    step: usize,
     /// Open the sample select's list on the first frame — set by
     /// `JELLYRS_GALLERY_POPUP`, so a screenshot can show an open list;
     /// `JELLYRS_GALLERY_POPUP=menu` opens the sample menu instead.
@@ -95,6 +99,8 @@ impl Default for Demo {
             audio: 0,
             sort: 1,
             busy_until: 0.0,
+            loading_until: 0.0,
+            step: 1,
             open_list: std::env::var("JELLYRS_GALLERY_POPUP").is_ok_and(|v| v != "menu"),
             open_menu: std::env::var("JELLYRS_GALLERY_POPUP").is_ok_and(|v| v == "menu"),
             query: String::new(),
@@ -330,6 +336,22 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         note: "How far along something is: a bar when that is known, a spinner when it is not. Not glass. The spinner keeps the app drawing while it is on screen, so show one only while something is really happening; with motion off it is a still ring.",
         motion: "smooth (the bar glides to a new value) · the spinner turns once every 0.9 s — not a preset: it has no end to settle on",
         live: progress_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "glass_loader",
+        title: "Glass loader",
+        note: "A small drop of clear liquid glass that keeps changing its outline and turning, while droplets bud off, circle and merge back — the splash's drop at any size (every length follows the radius). Like the spinner it keeps the app drawing, so show it only while something is really happening; with motion off it is one still, round drop. The splash uses its parts to grow the same drop over the window at its end.",
+        motion: "wobble (each change of outline overshoots and settles) · the turn and the droplets run on the motion clock at the splash's two paces — not presets: they have no end",
+        live: glass_loader_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "step_dots",
+        title: "Step dots",
+        note: "A minimal stepper: a short row of dots saying how far along a flow is — the current step a short bright capsule, the steps done bright, the ones to come dim. Apple's page control is the nearest relative. Not glass and not pressed. The setup screen shows them, a fixed way up from the window's bottom.",
+        motion: "snappy (the capsule slides to the next step and the colours change with it)",
+        live: step_dots_live,
         variants: &[],
     },
     Specimen {

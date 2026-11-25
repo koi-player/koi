@@ -1,62 +1,53 @@
-//! Splash: what the window shows while the app starts.
+//! Splash: the app's one loading page — at start, and again after signing
+//! in (features/0011).
 //!
-//! Over a wall of poster cards drifting slowly past — the user's own
-//! library, from posters an earlier run saved (`posters`), or grey cards
-//! when there are none — a drop of perfectly clear glass forms in the middle. It never keeps still: it turns, steadily, and every two thirds
-//! of a second it snaps to another outline — a soft burst, a nine-sided
-//! cookie, a pentagon, a rounded square, a sun, a four-sided cookie, a
-//! six-sided one, a rounded triangle, a plain circle; all of them the same
-//! from every side. That is the
-//! shape-changing loading indicator of Google's Material 3, which is what
-//! the owner asked for after two slower versions (2026-11-25); five of the
-//! outlines and their order are Google's, the glass is ours.
+//! Over a wall of poster cards drifting slowly past, posters pop into the
+//! frames one at a time: the user's own library, from a cache an earlier
+//! run saved (`posters`) or, after signing in, straight from the server.
+//! In the middle, small and quiet (the owner's call, 2026-11-25, after a
+//! version with a large drop): a round glass badge — the user's avatar once
+//! it is known — a title, the step under way in words, and under them a
+//! small glass loader (`ui::components::GlassLoader`).
 //!
-//! Round it, droplets leave the drop, travel one place round it the other
-//! way from its turning — each to where its neighbour was — and go back
-//! in, again and again, bridging as they leave and as they land. The
-//! pointer is a droplet too and joins whatever glass it comes near; a
-//! press makes the drop swell and wobble.
+//! The title is the app's name until the app knows who is signing in; then
+//! the greeting takes its place ("Welcome back, Alex" at a start, "Welcome,
+//! Alex" after signing in). The steps are shown one at a time, a moment
+//! apart, so each is seen even when the app was ready at once.
 //!
-//! A thin line under the name fills with each step of loading and says in
-//! words what is being loaded; the drop is a little larger for each. When
-//! the last is in, the drop becomes a plain circle and the droplets stop
-//! circling — each snapping to the nearest place — and go into it one after
-//! another. Then the drop opens over the whole
-//! window — and what is seen
-//! through it is the app, already there behind the dark. The glass thins
-//! to nothing and the splash is gone.
+//! The ending: once every step is done **and** the wall is full (or it has
+//! waited [`splash::FILL_MAX`]), the loader's droplets go into its drop,
+//! the words fade, and the drop grows from where it is until it covers the
+//! window — what is seen through it is the app, already there underneath.
+//! The glass thins to nothing and the splash is gone.
 //!
-//! The glass is `widgets::glass::drops`: as clear as glass gets whatever the
-//! app's glass setting, and with no outline — it is seen only by what it
-//! does to the light behind it, which is what the wall of cards is for.
+//! The wall is drawn twice: in **grey**, as the window shows it, and in
+//! **colour**, as the glass shows it — clear glass over a busy picture can't
+//! be seen; glass that is the only colour in a grey window can't be missed.
 //!
-//! The steps are the caller's to count: [`Splash::show`] is told how many of
-//! [`STEPS`] are done. They are *shown* one at a time, a moment apart, so
-//! each is seen even when the app was ready at once — which is also what
-//! gives the splash its least length, about two seconds.
-//!
-//! Motion policy: under *reduced* nothing moves — one still drop, the line
-//! filling, then a cross-fade to the app; under *off* there is no splash.
+//! Motion policy: under *reduced* nothing moves — a still drop, then a
+//! cross-fade to the app; under *off* there is no splash.
 //!
 //! `JELLYRS_SPLASH=off` skips it (the dev scripts set this); `=hold` keeps
-//! it loading for ever, for looking at it. In a dev build F4 shows it and
-//! sends it away, and a held splash has two sliders — how fast the drop
-//! turns and changes, and how fast the droplets go round — for finding the
-//! paces to put in `splash::DROP_SPEED` and `splash::DROPLETS_SPEED`.
+//! it loading for ever, for looking at it. In a dev build F4 shows it — as
+//! the signed-in user sees it — and sends it away.
 
+pub(crate) mod avatar;
 mod backdrop;
 pub(crate) mod posters;
 
 use eframe::egui::{
-    self, Align, Align2, Area, Color32, Id, LayerId, Layout, Order, Pos2, Rect, Sense, UiBuilder,
-    Vec2,
+    self, Align2, Color32, Id, LayerId, Mesh, Order, Pos2, Rect, Sense, TextureId, UiBuilder, Vec2,
 };
 
-use crate::ui::components::Slider;
+use crate::ui::components::glass_loader;
 use crate::ui::label;
+use crate::ui::material::{CAPSULE, Glass, Liquid};
 use crate::ui::motion::{self, Policy, Preset};
-use crate::ui::tokens::{Size, color, splash, text};
-use crate::widgets::glass::drops::{self, Bead, Look};
+use crate::ui::state::Interaction;
+use crate::ui::tokens::{color, setup, space, splash, text};
+use crate::widgets::glass::drops;
+use crate::widgets::icon::{self, lucide};
+use avatar::Avatar;
 use backdrop::Tone;
 use posters::{Posters, Wall};
 
@@ -66,8 +57,16 @@ use posters::{Posters, Wall};
 pub(crate) const NAME: &str = "Aurelia";
 
 /// The steps of loading, in the order they finish, as the splash names
-/// them while each is under way. One bead circles the drop for each.
-pub(crate) const STEPS: [&str; 3] = ["Starting up", "Signing in", "Loading your library"];
+/// them while each is under way.
+pub(crate) const STEPS: [&str; 3] = ["Starting up…", "Signing in…", "Loading your library…"];
+
+/// The splash's wall of grey cards and its shade, with no posters, drifted
+/// `elapsed` seconds: what the setup screen stands on, so the splash opens
+/// onto the same wall it was drawn over (features/0011).
+pub(crate) fn plain_wall(ui: &egui::Ui, id: Id, screen: Rect, elapsed: f32) {
+    backdrop::wall(ui, id, screen, elapsed, &Wall::default(), Tone::Grey);
+    backdrop::shade(ui.painter(), screen);
+}
 
 /// How many steps there are.
 #[allow(
@@ -79,19 +78,19 @@ const STEP_COUNT: u8 = STEPS.len() as u8;
 /// Where the splash is in its life.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {
-    /// The droplets are going round; steps are still being shown as they
-    /// finish.
+    /// Steps are still being shown as they finish, and the wall filling.
     Loading,
-    /// Every step is in: the drop is a circle, and the droplets snap to
-    /// the nearest place and go into it one after another, since this
+    /// Everything is in: the loader's droplets go into its drop, since this
     /// moment.
     Gathering { since: f64 },
-    /// The last droplet is in and the drop is opening over the window,
-    /// since this moment.
+    /// The drop is growing over the window, since this moment.
     Opening { since: f64 },
-    /// The drop covers the window and the glass is thinning away (or, with
-    /// nothing allowed to move, the splash is fading).
-    Leaving,
+    /// The drop covers the window; the app comes through it and the glass
+    /// thins away (or, with nothing allowed to move, the splash fades),
+    /// since this moment. Only once the drop has finished growing — the
+    /// growing and the fade are two steps, one after the other (the owner,
+    /// 2026-11-25).
+    Leaving { since: f64 },
     /// Gone: nothing is drawn and nothing is asked of the app.
     Done,
 }
@@ -112,27 +111,23 @@ pub(crate) struct Splash {
     /// splash appeared the last of them was.
     shown: u8,
     shown_at: f32,
-    /// How long after the splash appeared it was last pressed.
-    poked_at: Option<f32>,
-    /// Its two paces, and how far each has run.
-    pace: Pace,
-    /// The motion clock at the last frame.
-    last: Option<f64>,
-    /// The library's posters, for the wall behind the glass.
+    /// The library's posters, for the wall: from the cache at a start, from
+    /// the server after signing in.
     posters: Posters,
-}
-
-/// The splash's two paces — the drop in the middle (its turning and its
-/// changes of outline) and the droplets round it — and how far each has
-/// run, in seconds of its own. Kept as time run so far, not as time times
-/// speed, so that moving a slider changes how fast things go from here on
-/// and does not make them jump.
-#[derive(Clone, Copy, Debug)]
-struct Pace {
-    drop: f32,
-    droplets: f32,
-    drop_time: f32,
-    droplets_time: f32,
+    /// How many of the arrived posters are on the wall so far: they are let
+    /// on one at a time, and pop in; and the earliest the next may.
+    on_wall: usize,
+    next_pop: f64,
+    /// Where the wall's drift starts, in seconds: `0.0` at a start; after
+    /// signing in, where the setup screen's wall had got to, so the wall
+    /// does not jump when the splash takes over from it.
+    drift_from: f32,
+    /// Once the app knows who is signing in: the greeting that takes the
+    /// name's place, and their avatar for the badge.
+    greeting: Option<String>,
+    avatar: Avatar,
+    /// When the avatar first showed, on the motion clock.
+    avatar_at: Option<f64>,
 }
 
 impl Splash {
@@ -173,38 +168,81 @@ impl Splash {
             dismissed: false,
             shown: 0,
             shown_at: 0.0,
-            poked_at: None,
-            pace: Pace {
-                drop: splash::DROP_SPEED,
-                droplets: splash::DROPLETS_SPEED,
-                drop_time: 0.0,
-                droplets_time: 0.0,
-            },
-            last: None,
             posters: Posters::default(),
+            on_wall: 0,
+            next_pop: 0.0,
+            drift_from: 0.0,
+            greeting: None,
+            avatar: Avatar::default(),
+            avatar_at: None,
         }
     }
 
+    /// The splash again, after signing in from the setup screen: over the
+    /// same wall the setup stood on — drifted as far, so nothing jumps —
+    /// filling with `posters` from the server.
+    pub(crate) fn after_sign_in(posters: Posters, ctx: &egui::Context) -> Self {
+        if motion::policy(ctx) == Policy::Off {
+            return Self::skipped();
+        }
+        Self {
+            posters,
+            drift_from: seconds(motion::now(ctx)),
+            // Starting up and signing in are behind it already: it opens on
+            // loading the library.
+            shown: STEP_COUNT - 1,
+            ..Self::fresh()
+        }
+    }
+
+    /// Says who is signing in: `greeting` takes the name's place, and
+    /// `avatar` comes into the badge once it has arrived.
+    pub(crate) fn greet(&mut self, greeting: String, avatar: Avatar) {
+        self.greeting = Some(greeting);
+        self.avatar = avatar;
+        self.avatar_at = None;
+    }
+
+    /// Whether it has greeted someone, and whether their avatar is on
+    /// screen already.
+    pub(crate) fn greeted(&self) -> bool {
+        self.greeting.is_some()
+    }
+    pub(crate) fn avatar_shown(&self) -> bool {
+        self.avatar.shown()
+    }
+
+    /// Whether the wall has nothing to show — the cache had no posters —
+    /// while the splash is still up: worth fetching them from the server.
+    pub(crate) fn wants_posters(&self) -> bool {
+        !self.done() && self.posters.empty()
+    }
+
+    /// Posters for the wall, in place of what it has (nothing, see
+    /// [`wants_posters`](Self::wants_posters)).
+    pub(crate) fn fill_with(&mut self, posters: Posters) {
+        self.posters = posters;
+        self.on_wall = 0;
+    }
+
     /// Shows the splash or sends it away — for looking at it (F4 in a dev
-    /// build). Over, it comes back from its start and stays, its beads
-    /// circling, until this is called again; showing, it gathers, opens
-    /// over the window and is gone.
+    /// build). Over, it comes back from its start and stays until this is
+    /// called again; showing, it gathers, opens over the window and is
+    /// gone. Returns whether it brought it back: the caller fills and
+    /// greets only a splash brought back, so it looks as the signed-in user
+    /// sees it — greeting one being sent away restarted its avatar, which
+    /// flashed for a frame as it left (the owner saw it).
     #[cfg(debug_assertions)]
-    pub(crate) fn toggle(&mut self) {
+    pub(crate) fn toggle(&mut self) -> bool {
         if self.done() {
-            // Back at the paces it was left at: the sliders' settings stay.
             *self = Self {
                 hold: true,
-                pace: Pace {
-                    drop_time: 0.0,
-                    droplets_time: 0.0,
-                    ..self.pace
-                },
-                posters: std::mem::take(&mut self.posters),
                 ..Self::fresh()
             };
+            true
         } else {
             self.dismissed = true;
+            false
         }
     }
 
@@ -229,30 +267,45 @@ impl Splash {
         let now = motion::now(ctx);
         let started = *self.started.get_or_insert(now);
         let elapsed = seconds(now - started);
-        self.advance(now, elapsed, steps_done, moving);
-        // Each pace runs on its own time, for as long as the app loads.
-        let passed = seconds(now - self.last.replace(now).unwrap_or(now));
-        let loading = self.phase == Phase::Loading;
-        if moving && (loading || matches!(self.phase, Phase::Gathering { .. })) {
-            // The drop keeps turning while the droplets come in; their
-            // own round is over by then.
-            self.pace.drop_time += passed * self.pace.drop;
-            if loading && elapsed >= splash::ROUND_FROM {
-                self.pace.droplets_time += passed * self.pace.droplets;
-            }
+
+        // The posters that have arrived go onto the wall one at a time.
+        let arrived = self.posters.take_in(ctx);
+        if self.on_wall < arrived.ready.len() && now >= self.next_pop {
+            self.on_wall += 1;
+            self.next_pop = now + splash::POP_EVERY;
         }
+        // And the avatar: one on its way is waited for, and once here it
+        // stays a moment before the splash ends — it used to arrive just as
+        // the ending began, popping in and straight out (the owner saw it).
+        let avatar = self.avatar.take_in(ctx);
+        if avatar.is_some() && self.avatar_at.is_none() {
+            self.avatar_at = Some(now);
+        }
+        let avatar_settled = !self.avatar.pending()
+            && self
+                .avatar_at
+                .is_none_or(|at| seconds(now - at) >= splash::AVATAR_HOLD);
+        let wall_full =
+            (self.posters.complete() && self.on_wall >= arrived.ready.len() && avatar_settled)
+                || elapsed >= splash::FILL_MAX;
+        let wall = Wall {
+            total: arrived.total,
+            ready: arrived.ready.iter().take(self.on_wall).copied().collect(),
+        };
+        self.advance(now, elapsed, steps_done, moving, wall_full);
 
         // A splash brought back is a new one: its animations start afresh.
         let id = Id::unique("jellyrs.splash").with(started.to_bits());
-        let leaving = self.phase == Phase::Leaving;
-        let staying = motion::animate(
-            ctx,
-            id.with("staying"),
-            if leaving { 0.0 } else { 1.0 },
-            Preset::Fade,
-        );
+        // How much of the splash is left: all of it, until it is leaving;
+        // then it fades on the clock over `splash::FADE`.
+        let faded = match self.phase {
+            Phase::Leaving { since } => (seconds(now - since) / splash::FADE).min(1.0),
+            _ => 0.0,
+        };
+        let leaving = matches!(self.phase, Phase::Leaving { .. });
+        let staying = 1.0 - ease(faded);
         let screen = ctx.content_rect();
-        if leaving && staying <= 0.01 {
+        if leaving && faded >= 1.0 {
             self.phase = Phase::Done;
             // The captures are as large as the window: give them back.
             let painter = ctx.layer_painter(LayerId::new(Order::Foreground, id.with("release")));
@@ -264,50 +317,40 @@ impl Splash {
             id,
             elapsed,
             moving,
-            loading: matches!(self.phase, Phase::Loading | Phase::Gathering { .. }),
+            loading: self.phase == Phase::Loading,
             gathered: match self.phase {
                 Phase::Gathering { since } => Some(seconds(now - since)),
                 _ => None,
             },
+            opened: match self.phase {
+                Phase::Opening { since } => Some(seconds(now - since)),
+                Phase::Leaving { .. } => Some(splash::OPEN),
+                _ => None,
+            },
             staying,
-            scale: scale_for(screen),
             shown: self.shown,
-            turned: self.pace.drop_time,
-            rounded: self.pace.droplets_time,
-            droplets_pace: self.pace.droplets,
-            // The pointer plays no part when nothing may move.
-            pointer: ctx.pointer_hover_pos().filter(|_| moving),
-            wall: self.posters.take_in(ctx),
-            poked: self
-                .poked_at
-                .is_some_and(|at| elapsed - at < splash::POKE_FOR),
+            wall,
+            wall_drift: self.drift_from + elapsed,
+            greeting: self.greeting.clone(),
+            avatar,
         };
-        let mut pressed = false;
-        // For finding the paces by hand: two sliders, on a splash that is
-        // being held up to be looked at, in a dev build.
-        let tuning = cfg!(debug_assertions) && self.hold && !self.dismissed;
-        let mut pace = self.pace;
-        let _ = Area::new(id.with("area"))
-            .order(Order::Foreground)
-            .fixed_pos(screen.min)
-            .show(ctx, |ui| {
-                ui.set_clip_rect(screen);
-                // Nothing under the splash can be pressed through it — and a
-                // press on the splash itself pokes the drop.
-                pressed = ui
-                    .allocate_rect(screen, Sense::click_and_drag())
-                    .is_pointer_button_down_on();
-                scene.paint(ui, screen);
-                if tuning {
-                    pace_sliders(ui, screen, &mut pace);
-                }
-            });
-        self.pace = pace;
-        if pressed && moving {
-            self.poked_at = Some(elapsed);
-        }
+        // Its own layer above everything, drawn from its very first frame.
+        // (An `egui::Area` is not: the first time one appears it is laid
+        // out invisibly to learn its size, and for that frame whatever is
+        // under it shows through — the owner saw the library flash.)
+        let mut ui = egui::Ui::new(
+            ctx.clone(),
+            id.with("area"),
+            UiBuilder::new()
+                .layer_id(LayerId::new(Order::Foreground, id.with("area")))
+                .max_rect(screen),
+        );
+        ui.set_clip_rect(screen);
+        // Nothing under the splash can be pressed through it.
+        let _ = ui.allocate_rect(screen, Sense::click_and_drag());
+        scene.paint(&mut ui, screen);
 
-        // The lights drift and the beads circle by the clock, not by any
+        // The wall drifts and the loader turns by the clock, not by any
         // input: keep the frames coming while that is so. With nothing
         // moving, look in now and then for the next step.
         if moving {
@@ -318,9 +361,9 @@ impl Splash {
     }
 
     /// Shows the next finished step when it is time to, and moves from
-    /// loading to gathering once all are shown, then on to opening and to
-    /// leaving.
-    fn advance(&mut self, now: f64, elapsed: f32, steps_done: u8, moving: bool) {
+    /// loading to gathering once all are shown and the wall is full, then
+    /// on to opening and to leaving.
+    fn advance(&mut self, now: f64, elapsed: f32, steps_done: u8, moving: bool, wall_full: bool) {
         if self.phase == Phase::Loading {
             // Held, it never gets past the first step; sent away, it is
             // through all of them at once.
@@ -340,26 +383,66 @@ impl Splash {
                 self.shown += 1;
                 self.shown_at = elapsed;
             }
-            let settled = elapsed - self.shown_at >= splash::SETTLE;
+            let settled = elapsed - self.shown_at >= splash::SETTLE && wall_full;
             if self.shown >= STEP_COUNT && (settled || self.dismissed) {
                 // With nothing allowed to move there is no gathering and no
                 // opening: straight to the cross-fade.
                 self.phase = if moving {
                     Phase::Gathering { since: now }
                 } else {
-                    Phase::Leaving
+                    Phase::Leaving { since: now }
                 };
             }
         }
         if let Phase::Gathering { since } = self.phase
-            && seconds(now - since) >= gather_length()
+            && seconds(now - since) >= splash::GATHER
         {
             self.phase = Phase::Opening { since: now };
         }
         if let Phase::Opening { since } = self.phase
             && seconds(now - since) >= splash::OPEN
         {
-            self.phase = Phase::Leaving;
+            self.phase = Phase::Leaving { since: now };
+        }
+    }
+}
+
+/// Where the splash's parts go, for a window `screen`: a column in the
+/// middle — the badge, the title, the step in words — and the loader under
+/// it. The column is always the same height, so nothing moves as its words
+/// change.
+#[derive(Clone, Copy, Debug)]
+struct Place {
+    column: Rect,
+    badge: Rect,
+    title: Pos2,
+    step: Pos2,
+    loader: Pos2,
+}
+
+impl Place {
+    fn of(screen: Rect) -> Self {
+        let title = text::line_height(text::title().size);
+        let step = text::line_height(text::body().size);
+        let loader = 2.0 * glass_loader::reach(splash::LOADER);
+        let height = setup::BADGE + space::M + title + space::XS + step + space::L + loader;
+        let column = Rect::from_center_size(screen.center(), Vec2::new(setup::COLUMN, height));
+        let mut y = column.top();
+        let badge = Rect::from_center_size(
+            egui::pos2(column.center().x, y + setup::BADGE * 0.5),
+            Vec2::splat(setup::BADGE),
+        );
+        y += setup::BADGE + space::M;
+        let title_at = egui::pos2(column.center().x, y + title * 0.5);
+        y += title + space::XS;
+        let step_at = egui::pos2(column.center().x, y + step * 0.5);
+        y += step + space::L;
+        Self {
+            column,
+            badge,
+            title: title_at,
+            step: step_at,
+            loader: egui::pos2(column.center().x, y + loader * 0.5),
         }
     }
 }
@@ -371,39 +454,36 @@ struct Scene {
     elapsed: f32,
     /// Whether anything may move (the full motion policy).
     moving: bool,
-    /// Whether the drop is not yet opening: steps are still being shown,
-    /// or the droplets are coming in.
+    /// Whether it is still loading (not yet gathering or opening).
     loading: bool,
-    /// How long the droplets have been on their last lap and going in, at
+    /// How long the loader's droplets have been going into its drop, at
     /// the end, if they are.
     gathered: Option<f32>,
+    /// How long the drop has been growing over the window, at the end, if
+    /// it is (the whole of [`splash::OPEN`] once it is leaving).
+    opened: Option<f32>,
     /// `1.0` until the splash is leaving, then down to `0.0`.
     staying: f32,
-    /// How much larger than written everything is, for this window.
-    scale: f32,
     /// How many steps are shown as finished.
     shown: u8,
-    /// How long the drop has been turning and changing, and the droplets
-    /// going round, each in seconds at its own pace; and the droplets'
-    /// pace.
-    turned: f32,
-    rounded: f32,
-    droplets_pace: f32,
-    /// Where the pointer is, if it is over the window.
-    pointer: Option<Pos2>,
-    /// Whether the splash is being pressed, or was a moment ago.
-    poked: bool,
-    /// The library's posters, as far as they are ready, for the wall.
+    /// The posters on the wall, and how far it has drifted, in seconds.
     wall: Wall,
+    wall_drift: f32,
+    /// Who is signing in, once known: the words in place of the name, and
+    /// their avatar (texture and size), once it has arrived.
+    greeting: Option<String>,
+    avatar: Option<(TextureId, Vec2)>,
 }
 
 impl Scene {
-    /// The wall of posters; the name and the line; and over them the glass.
+    /// The wall; the column; and over them the loader's glass, which at the
+    /// end grows over the window.
     fn paint(&self, ui: &mut egui::Ui, screen: Rect) {
         let ctx = ui.ctx().clone();
         let id = self.id;
-        let drift = if self.moving { self.elapsed } else { 0.0 };
-        let opening = !self.loading;
+        let place = Place::of(screen);
+        let drift = if self.moving { self.wall_drift } else { 0.0 };
+        let opening = self.opened.is_some();
         // With motion, leaving is the glass thinning away over the app.
         // Without, it is the whole splash fading.
         let (strength, layer) = if self.moving {
@@ -411,405 +491,212 @@ impl Scene {
         } else {
             (1.0, self.staying)
         };
-        let open = if self.moving {
-            motion::animate(
-                &ctx,
-                id.with("open"),
-                if opening { 1.0 } else { 0.0 },
-                Preset::Expand,
-            )
-        } else {
-            0.0
-        };
-        // The glass is drawn across the whole window once it opens — and
-        // whenever the pointer is over it, since the pointer's droplet may
-        // be anywhere; otherwise only round the drop.
-        let whole = open > 0.001 || opening || self.pointer.is_some();
-        let area = if whole {
+        // The drop grows over the window on the clock, easing in and out
+        // over [`splash::OPEN`] — slow enough to watch (the owner asked,
+        // 2026-11-25).
+        let grown = self.opened.map_or(0.0, |since| since / splash::OPEN);
+        let open = if self.moving { ease(grown) } else { 0.0 };
+        let arrive = motion::presence(&ctx, id.with("arrive"), true, Preset::Bouncy);
+        let chrome = motion::animate(
+            &ctx,
+            id.with("chrome"),
+            if self.loading { 1.0 } else { 0.0 },
+            Preset::Fade,
+        );
+        let words = (chrome * arrive.opacity).clamp(0.0, 1.0);
+
+        // The drop: the loader's, at first; at the end it grows from where
+        // it is until it covers the window, and its glass grows with it.
+        let unit = |amount: f32| amount.clamp(0.0, 1.0);
+        let small = splash::LOADER;
+        let radius = small + (cover_from(place.loader, screen) - small) * unit(open);
+        let grain = small / splash::DROP + (scale_for(screen) - small / splash::DROP) * unit(open);
+        let area = if open > 0.001 {
             screen
         } else {
-            Rect::from_center_size(screen.center(), Vec2::splat(splash::STAGE * self.scale))
-                .intersect(screen)
+            glass_loader::area(place.loader, small).intersect(screen)
         };
 
         // The wall is grey; what the glass shows is the wall in colour. So
         // the colour is drawn first and remembered for the glass, and the
-        // grey is drawn over it for everything else. As the drop opens,
-        // the colour gives way to the app that is under the splash — which
-        // is then what the glass shows, and at last all there is.
+        // grey is drawn over it for everything else. As the drop opens, the
+        // colour gives way to the app under the splash — which is then what
+        // the glass shows, and at last all there is.
         let through = if self.moving { 1.0 } else { 0.0 };
         if self.moving {
-            let app = motion::animate(
-                &ctx,
-                id.with("reveal"),
-                if opening { 1.0 } else { 0.0 },
-                Preset::Fade,
-            );
-            ui.set_opacity(layer * (1.0 - app.clamp(0.0, 1.0)));
+            // While the drop grows, the glass shows the wall in colour —
+            // spreading over the window. Only once it has grown does the app
+            // come through, as the glass thins away: two steps, one after
+            // the other.
+            let app = 1.0 - self.staying;
+            ui.set_opacity(layer * (1.0 - unit(app)));
             backdrop::wall(ui, id, screen, drift, &self.wall, Tone::Colour);
+            // The loader's light, for its glass to bend; it fades as the
+            // drop grows, when there is the whole wall to bend instead.
+            glass_loader::backlight(
+                ui.painter(),
+                place.loader,
+                small,
+                (1.0 - unit(open)) * unit(arrive.opacity),
+            );
             drops::capture_under(ui, area);
         }
         ui.set_opacity(layer);
         backdrop::wall(ui, id, screen, drift, &self.wall, Tone::Grey);
         backdrop::shade(ui.painter(), screen);
 
-        let arrive = motion::presence(&ctx, id.with("arrive"), true, Preset::Bouncy);
-        let chrome = motion::animate(
+        // The column, under the glass, so the drop bends it as it grows
+        // over it.
+        if words > 0.003 {
+            dim_behind(ui.painter(), place.column, words);
+            self.badge(ui, place.badge, words);
+            self.words(ui, place, words);
+        }
+
+        let time = if self.moving { self.elapsed } else { 0.0 };
+        let gather = match self.gathered {
+            Some(since) => since / splash::GATHER,
+            None if opening => 1.0,
+            None => 0.0,
+        };
+        let (beads, count) = glass_loader::beads(
             &ctx,
-            id.with("chrome"),
-            if self.loading { 1.0 } else { 0.0 },
-            Preset::FadeQuick,
+            id.with("loader"),
+            place.loader,
+            radius * unit(arrive.progress).max(0.05),
+            time,
+            gather,
         );
-        // Under the glass, so the glass bends them as it opens over them.
-        self.words(ui, screen, chrome * arrive.opacity);
-
-        let (beads, count) = self.beads(&ctx, screen, open, arrive.progress);
-        let unit = |amount: f32| amount.clamp(0.0, 1.0);
-        drops::drops(
-            ui,
-            area,
-            beads.get(..count).unwrap_or(&beads),
-            Look {
-                reach: splash::REACH * self.scale,
-                bevel: splash::BEVEL * self.scale,
-                bend: splash::BEND * self.scale,
-                dispersion: splash::DISPERSION,
-                // Opened wide, a glint would be a long bright line along
-                // the rim: it goes as the drop opens.
-                glint: splash::GLINT * (1.0 - unit(open)),
-                caustic: splash::CAUSTIC,
-                rim: splash::RIM,
-                shadow: splash::SHADOW,
-                shadow_blur: splash::SHADOW_BLUR * self.scale,
-                // It arrives by its lensing coming up, and leaves by it
-                // going.
-                strength: unit(strength) * unit(arrive.progress),
-                reveal: through,
-                zoom: 1.0 + splash::ZOOM * unit(open) * unit(strength),
-                opacity: unit(layer) * unit(arrive.opacity),
-            },
-        );
+        let mut look = glass_loader::look(splash::DROP * grain);
+        // Opened wide, a glint would be a long bright line along the rim:
+        // it goes as the drop grows.
+        look.glint *= 1.0 - unit(open);
+        look.strength = unit(strength) * unit(arrive.progress);
+        look.reveal = through;
+        look.zoom = 1.0 + splash::ZOOM * unit(open) * unit(strength);
+        look.opacity = unit(layer) * unit(arrive.opacity);
+        drops::drops(ui, area, beads.get(..count).unwrap_or(&beads), look);
     }
 
-    /// The drop in the middle and the beads round it, and how many.
-    fn beads(
-        &self,
-        ctx: &egui::Context,
-        screen: Rect,
-        open: f32,
-        arrived: f32,
-    ) -> ([Bead; drops::MAX], usize) {
-        let id = self.id;
-        let middle = screen.center();
-        let drift = if self.moving { self.elapsed } else { 0.0 };
-        let mut beads = [Bead::round(middle, 0.0); drops::MAX];
-
-        // The drop is a little larger for each step that is in, and for a
-        // moment when it is pressed — on a spring, so it wobbles.
-        let share = f32::from(self.shown) / f32::from(STEP_COUNT);
-        let poke = if self.poked {
-            1.0 + splash::POKE_SWELL
-        } else {
-            1.0
-        };
-        // And for each droplet that has gone in at the end.
-        let landed = self.gathered.map_or(0, landed);
-        let fed = 1.0 + splash::GATHER_SWELL * f32::from(landed) / f32::from(splash::DROPLETS);
-        let bulk = motion::animate(
-            ctx,
-            id.with("bulk"),
-            (splash::DROP_SMALL + (splash::DROP - splash::DROP_SMALL) * share)
-                * self.scale
-                * poke
-                * fed,
-            Preset::Wobble,
-        );
-        let breath = if self.moving && self.loading {
-            1.0 + splash::BREATHE * (drift * 2.1).sin()
-        } else {
-            1.0
-        };
-        let grown = splash::ARRIVE_SCALE + (1.0 - splash::ARRIVE_SCALE) * arrived;
-        let resting = bulk * breath * grown.max(0.0);
-        let radius = (resting + (cover(screen, self.scale) - resting) * open).max(0.0);
-        if let Some(first) = beads.first_mut() {
-            *first = self.drop(ctx, middle, radius);
-        }
-        let mut count = 1;
-
-        // The droplets' round: out, one place round the drop, back in.
-        // How far each has got round the drop, in places — the same for
-        // all, so each lands where its neighbour was — and how fast they
-        // are going round.
-        let (rounding, place, rate) = self.round();
-        // At the end they go no further round: wherever they have got to,
-        // each snaps to the nearest place — the short way, so it is quick
-        // and never the same twice — and then they go into the drop one
-        // after another.
-        let (place, place_speed) = if self.gathered.is_some() {
-            let snap = id.with("snap");
-            let at = motion::animate_from(ctx, snap, place, place.round(), Preset::Pop);
-            (
-                at,
-                motion::current(ctx, snap).map_or(0.0, |(_, speed)| speed),
-            )
-        } else {
-            (place, rate * self.droplets_pace)
-        };
-        let slot = std::f32::consts::TAU / f32::from(splash::DROPLETS);
-        let reach = bulk * splash::FLING;
-        for index in 0..splash::DROPLETS {
-            let nth = f32::from(index);
-            // Out for their round — or, at the end, until its turn to go in.
-            let out = match self.gathered {
-                Some(since) => since < splash::GATHER_SNAP + splash::DRIP_GAP * nth,
-                None => rounding,
-            };
-            let out_id = id.with(("out", index));
-            let away = motion::animate(
-                ctx,
-                out_id,
-                if out { 1.0 } else { 0.0 },
-                if out || self.gathered.is_some() {
-                    Preset::Pop
-                } else {
-                    Preset::Smooth
-                },
-            );
-            if away <= 0.001 {
-                continue;
-            }
-            // The drop turns one way; they go round it the other.
-            let to = Vec2::angled(slot * (nth - place)) * reach;
-            let size = splash::DROPLET * self.scale;
-            // A circle, which does not spin. In flight it is drawn out
-            // along the way it is going — outward, round, or back — and is
-            // round again when it stops.
-            let outward = motion::current(ctx, out_id).map_or(0.0, |(_, speed)| speed);
-            let round_about = -place_speed * slot * away;
-            let speed = outward.hypot(round_about);
-            let stretch = (speed * splash::STRETCH).min(splash::STRETCH_MOST);
-            let across = size * (1.0 - stretch * 0.5);
-            if let Some(bead) = beads.get_mut(count) {
-                *bead = Bead {
-                    centre: middle + to * away,
-                    half: Vec2::new(size * (1.0 + stretch), across),
-                    corner: across,
-                    turn: to.angle() + round_about.atan2(outward),
-                    waves: [(0.0, 0.0); 2],
-                };
-                count += 1;
-            }
-        }
-
-        if let Some(bead) = self.pointer_droplet(ctx)
-            && let Some(slot) = beads.get_mut(count)
-        {
-            *slot = bead;
-            count += 1;
-        }
-        (beads, count)
-    }
-
-    /// The pointer's own droplet, if the pointer is over the window: it
-    /// follows a little behind, as liquid would, and the glass it comes
-    /// near reaches for it.
-    fn pointer_droplet(&self, ctx: &egui::Context) -> Option<Bead> {
-        let id = self.id;
-        let here = motion::animate(
-            ctx,
-            id.with("pointer"),
-            if self.pointer.is_some() && self.loading {
-                1.0
-            } else {
-                0.0
-            },
-            Preset::Pop,
-        );
-        let at = self.pointer?;
-        let follow = |name: &str, to: f32| motion::animate(ctx, id.with(name), to, Preset::Pop);
-        let centre = Pos2::new(follow("pointer-x", at.x), follow("pointer-y", at.y));
-        (here > 0.01).then(|| Bead::round(centre, splash::POINTER_DROP * self.scale * here))
-    }
-
-    /// Where the droplets are in their round: whether they are out of the
-    /// drop; how many places round it they have got, in all; and how fast
-    /// they are going round, in places for each second of their own time.
-    /// They leave, travel one place — easing away and easing in — and are
-    /// called back; and the next round starts from where they landed.
-    fn round(&self) -> (bool, f32, f32) {
-        let rounds = (self.rounded / splash::ROUND_EVERY).floor();
-        let into = self.rounded - rounds * splash::ROUND_EVERY;
-        let travel = splash::ROUND_BACK_AT - splash::ROUND_HOP_AT;
-        let gone = ((into - splash::ROUND_HOP_AT) / travel).clamp(0.0, 1.0);
-        let place = rounds + gone * gone * (3.0 - 2.0 * gone);
-        // Stopped for the ending, they are not going round at all — even
-        // if the ending caught them part-way.
-        let rate = if self.gathered.is_some() {
-            0.0
-        } else {
-            6.0 * gone * (1.0 - gone) / travel
-        };
-        let out = self.moving
-            && self.loading
-            && self.gathered.is_none()
-            && self.rounded > 0.0
-            && into < splash::ROUND_BACK_AT;
-        (out, place, rate)
-    }
-
-    /// The drop in the middle, of this `radius`. While
-    /// the app loads it snaps from one outline to the next — quickly, and
-    /// past the mark and back, as liquid does — and all the while it
-    /// turns, steadily. To open over the window it is a plain circle
-    /// again.
-    fn drop(&self, ctx: &egui::Context, centre: Pos2, radius: f32) -> Bead {
-        let id = self.id.with("drop");
-        // For the ending it is a plain circle for the droplets to go into.
-        let changing = self.moving && self.loading && self.gathered.is_none();
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "floored and not below 0.0; a count of steps"
-        )]
-        let step = (self.turned.max(0.0) / splash::SHAPE_STEP).floor() as usize;
-        let outline = |step: usize| &splash::SHAPES[step % splash::SHAPES.len()];
-        let preset = if changing {
-            Preset::Wobble
-        } else {
-            Preset::Smooth
-        };
-        // Two sets of waves, taking turns: the set this outline does not
-        // use ebbs away as the other rises. Going from nine waves to five
-        // is then nine fading while five grow — never a jump, and never a
-        // passage through eight, seven and six.
-        let mut waves = [(0.0, 0.0); 2];
-        for (set, slot) in waves.iter_mut().enumerate() {
-            let mine = step % 2 == set;
-            // The last outline that used this set.
-            let owner = if mine { step } else { step.saturating_sub(1) };
-            let depth = motion::animate(
-                ctx,
-                id.with(("waves", set)),
-                if changing && mine {
-                    outline(step).depth
-                } else {
-                    0.0
-                },
-                preset,
-            );
-            *slot = (outline(owner).waves, depth * radius);
-        }
-        // Its size and its corner — a circle's, or a rounded square's.
-        let shape = if changing {
-            outline(step)
-        } else {
-            &splash::ROUND
-        };
-        let size = motion::animate(ctx, id.with("size"), shape.size, preset);
-        let corner = motion::animate(ctx, id.with("corner"), shape.corner, preset);
-        Bead {
-            centre,
-            half: Vec2::splat(size.max(0.0) * radius),
-            corner: corner.max(0.0) * radius,
-            turn: self.turned * splash::TURN_SPEED,
-            waves,
-        }
-    }
-
-    /// The name, the line that fills as steps finish, and the step under
-    /// way in words.
-    fn words(&self, ui: &egui::Ui, screen: Rect, opacity: f32) {
-        if opacity <= 0.003 {
-            return;
-        }
-        let painter = ui.painter();
-        let ctx = ui.ctx();
-        let scale = self.scale;
-        // Their type grows with the window as the glass does.
-        let sized = |font: egui::FontId| egui::FontId::new(font.size * scale, font.family);
-        let name_at = screen.center() + Vec2::new(0.0, splash::NAME_BELOW * scale);
+    /// The round glass badge at the column's top: a film icon until the
+    /// user's avatar has arrived, which then pops in over it.
+    fn badge(&self, ui: &mut egui::Ui, rect: Rect, opacity: f32) {
+        let body = Liquid::new(Glass::Standard)
+            .radius(CAPSULE)
+            .opacity(opacity)
+            .paint(ui, self.id.with("badge"), rect, &Interaction::rest());
+        let arrived = self.avatar.map_or(0.0, |_| {
+            motion::animate_from(ui.ctx(), self.id.with("avatar"), 0.0, 1.0, Preset::Bouncy)
+                .max(0.0)
+        });
         let _ = label::draw(
-            painter,
-            name_at,
+            ui.painter(),
+            body.rect.center(),
             Align2::CENTER_CENTER,
-            NAME,
-            sized(text::title()),
-            color::TEXT.gamma_multiply(opacity),
+            &lucide::FILM.to_string(),
+            icon::font(setup::BADGE_ICON),
+            color::TEXT.gamma_multiply(opacity * (1.0 - arrived).clamp(0.0, 1.0)),
         );
-
-        let filled = motion::animate(
-            ctx,
-            self.id.with("line"),
-            f32::from(self.shown) / f32::from(STEP_COUNT),
-            Preset::Smooth,
-        );
-        let track = Rect::from_center_size(
-            name_at + Vec2::new(0.0, splash::LINE_BELOW * scale),
-            Vec2::new(splash::LINE_WIDTH, splash::LINE_HEIGHT) * scale,
-        );
-        let round = track.height() * 0.5;
-        painter.rect_filled(
-            track,
-            round,
-            Color32::WHITE.gamma_multiply(splash::LINE_TRACK * opacity),
-        );
-        let mut fill = track;
-        fill.set_width(track.width() * filled.clamp(0.0, 1.0));
-        if fill.width() > 0.5 {
-            painter.rect_filled(fill, round, color::TEXT.gamma_multiply(opacity));
+        if let Some((texture, size)) = self.avatar {
+            // Inside the glass's rim, grown in from small.
+            let side = (body.rect.width() - 2.0 * splash::AVATAR_INSET) * arrived;
+            let disc = Rect::from_center_size(body.rect.center(), Vec2::splat(side));
+            ui.painter().add(
+                egui::epaint::RectShape::filled(
+                    disc,
+                    side * 0.5,
+                    Color32::WHITE.gamma_multiply((opacity * arrived).clamp(0.0, 1.0)),
+                )
+                .with_texture(texture, middle_square(size)),
+            );
         }
+    }
 
+    /// The title — the app's name, until the greeting takes its place —
+    /// and the step under way, in words.
+    fn words(&self, ui: &egui::Ui, place: Place, opacity: f32) {
+        let painter = ui.painter();
+        let greeted = motion::animate(
+            ui.ctx(),
+            self.id.with("greeted"),
+            if self.greeting.is_some() { 1.0 } else { 0.0 },
+            Preset::Fade,
+        )
+        .clamp(0.0, 1.0);
+        if greeted < 0.999 {
+            let _ = label::draw(
+                painter,
+                place.title,
+                Align2::CENTER_CENTER,
+                NAME,
+                text::title(),
+                color::TEXT.gamma_multiply(opacity * (1.0 - greeted)),
+            );
+        }
+        if let Some(greeting) = &self.greeting {
+            let _ = label::draw(
+                painter,
+                place.title,
+                Align2::CENTER_CENTER,
+                greeting,
+                text::title(),
+                color::TEXT.gamma_multiply(opacity * greeted),
+            );
+        }
         let step = STEPS
             .get(usize::from(self.shown))
             .copied()
             .unwrap_or("Ready");
         let _ = label::draw(
             painter,
-            track.center() + Vec2::new(0.0, splash::STEP_BELOW * scale),
+            place.step,
             Align2::CENTER_CENTER,
             step,
-            sized(text::caption()),
+            text::body(),
             color::TEXT_SECONDARY.gamma_multiply(opacity),
         );
     }
 }
 
-/// The two sliders that set the splash's paces, in the window's
-/// bottom-left corner, each with the number it is at — the numbers to put
-/// in `splash::DROP_SPEED` and `splash::DROPLETS_SPEED` once they are
-/// liked.
-fn pace_sliders(ui: &mut egui::Ui, screen: Rect, pace: &mut Pace) {
-    let (slowest, fastest) = splash::SPEED_RANGE;
-    let height = Size::Medium.height();
-    let row = height + splash::SPEED_GAP;
-    let rows = [
-        ("Drop: turning and outlines", &mut pace.drop),
-        ("Droplets: their round", &mut pace.droplets),
-    ];
-    let mut top = screen.bottom() - splash::SPEED_INSET - height - row;
-    for (name, speed) in rows {
-        let at = Rect::from_min_size(
-            egui::pos2(screen.left() + splash::SPEED_INSET, top),
-            Vec2::new(splash::SPEED_SLIDER, height),
-        );
-        let mut line = ui.new_child(
-            UiBuilder::new()
-                .id_salt(("jellyrs.splash.pace", name))
-                .max_rect(at)
-                .layout(Layout::left_to_right(Align::Center)),
-        );
-        let _ = line.add(Slider::new(speed, slowest..=fastest, name).width(splash::SPEED_SLIDER));
-        let _ = label::draw(
-            ui.painter(),
-            at.left_top() - Vec2::new(0.0, 4.0),
-            Align2::LEFT_BOTTOM,
-            &format!("{name}  {speed:.2}×"),
-            text::caption(),
-            color::TEXT_SECONDARY,
-        );
-        top += row;
+/// A soft dark pool behind the column, so its words read over the wall,
+/// fading out round it — as on the setup screen.
+fn dim_behind(painter: &egui::Painter, column: Rect, opacity: f32) {
+    const SPOKES: u32 = 48;
+    let centre = column.center();
+    let radii = column.size() * 0.5 + Vec2::splat(setup::DIM_REACH);
+    let mut mesh = Mesh::default();
+    mesh.colored_vertex(centre, Color32::BLACK.gamma_multiply(setup::DIM * opacity));
+    for spoke in 0..SPOKES {
+        #[allow(clippy::cast_precision_loss, reason = "a few dozen spokes")]
+        let angle = std::f32::consts::TAU * spoke as f32 / SPOKES as f32;
+        let at = centre + Vec2::new(angle.cos() * radii.x, angle.sin() * radii.y);
+        mesh.colored_vertex(at, Color32::TRANSPARENT);
     }
+    for spoke in 0..SPOKES {
+        mesh.add_triangle(0, 1 + spoke, 1 + (spoke + 1) % SPOKES);
+    }
+    painter.add(mesh);
+}
+
+/// The middle square of a picture `size` big, as texture coordinates — so
+/// a picture that isn't square fills a circle without being squeezed.
+#[must_use]
+fn middle_square(size: Vec2) -> Rect {
+    if size.x <= 0.0 || size.y <= 0.0 {
+        return Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0));
+    }
+    let shorter = size.x.min(size.y);
+    Rect::from_center_size(
+        egui::pos2(0.5, 0.5),
+        Vec2::new(shorter / size.x, shorter / size.y),
+    )
+}
+
+/// Smoothstep: eases in and out, `0.0..=1.0` in and out.
+#[must_use]
+fn ease(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// A length of time on the motion clock, as the `f32` seconds animation
@@ -822,37 +709,29 @@ fn seconds(span: f64) -> f32 {
     span as f32
 }
 
-/// How long the ending's gathering takes: the droplets snapping to their
-/// places, each
-/// going in after the one before, and the last one landing.
-#[must_use]
-fn gather_length() -> f32 {
-    splash::GATHER_SNAP + splash::DRIP_GAP * f32::from(splash::DROPLETS) + splash::DRIP_LAND
-}
-
-/// How many droplets have gone into the drop, `since` this long into the
-/// gathering: none while they snap to their places, then one more for
-/// each gap.
-#[must_use]
-fn landed(since: f32) -> u8 {
-    (0..splash::DROPLETS)
-        .filter(|&index| since >= splash::GATHER_SNAP + splash::DRIP_GAP * f32::from(index))
-        .fold(0, |count, _| count + 1)
-}
-
-/// How much larger than written the splash's glass and words are in a
-/// window this size: in step with its shorter side, within limits.
+/// How the opened drop's glass is scaled for a window this size: in step
+/// with its shorter side, within limits.
 #[must_use]
 fn scale_for(screen: Rect) -> f32 {
     let (least, most) = splash::SCALE;
     (screen.width().min(screen.height()) / splash::REFERENCE).clamp(least, most)
 }
 
-/// The radius at which the drop covers `screen` whole, with the band along
-/// its edge that bends light, and its shadow, off screen too.
+/// The radius at which a drop round `centre` covers `screen` whole — to its
+/// furthest corner, with the band along its edge that bends light, and its
+/// shadow, off screen too.
 #[must_use]
-fn cover(screen: Rect, scale: f32) -> f32 {
-    screen.size().length() * 0.5 + (splash::BEVEL + splash::OVER) * scale
+fn cover_from(centre: Pos2, screen: Rect) -> f32 {
+    let furthest = [
+        screen.left_top(),
+        screen.right_top(),
+        screen.left_bottom(),
+        screen.right_bottom(),
+    ]
+    .into_iter()
+    .map(|corner| (corner - centre).length())
+    .fold(0.0_f32, f32::max);
+    furthest + (splash::BEVEL + splash::OVER) * scale_for(screen)
 }
 
 #[cfg(test)]
@@ -866,132 +745,38 @@ mod tests {
     #[test]
     fn every_outline_keeps_a_body_of_glass() {
         for shape in &splash::SHAPES {
-            let body = (shape.size - shape.depth) * splash::DROP_SMALL;
+            let body = (shape.size - shape.depth) * splash::DROP;
             assert!(body > splash::BEVEL, "{body}");
             assert!(shape.corner <= shape.size, "a corner larger than the shape");
         }
     }
 
-    /// Out, then one place round, then back in — and one place further
-    /// each round, so in time every droplet has been everywhere.
+    /// Opened from wherever the loader is, the drop's edge is off screen.
     #[test]
-    fn the_droplets_go_out_round_one_place_and_back_each_round() {
-        let at = |rounded: f32| {
-            Scene {
-                id: Id::unique("round"),
-                elapsed: 5.0,
-                moving: true,
-                loading: true,
-                staying: 1.0,
-                scale: 1.0,
-                shown: 0,
-                gathered: None,
-                turned: 0.0,
-                rounded,
-                droplets_pace: 1.0,
-                pointer: None,
-                poked: false,
-                wall: Wall::default(),
-            }
-            .round()
-        };
-        let near = |place: f32, to: f32| (place - to).abs() < 1e-4;
-        let (out, place, rate) = at(0.0);
+    fn opened_the_drop_covers_the_window_from_the_loader() {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(1100.0, 720.0));
+        let place = Place::of(screen);
         assert!(
-            !out && near(place, 0.0) && rate.abs() < 1e-4,
-            "not yet begun"
+            place.loader.y > screen.center().y,
+            "the loader is below the middle"
         );
-        let (out, place, rate) = at(0.05);
-        assert!(
-            out && near(place, 0.0) && rate.abs() < 1e-4,
-            "out, not yet off"
-        );
-        let half = (splash::ROUND_HOP_AT + splash::ROUND_BACK_AT) * 0.5;
-        let (out, place, rate) = at(half);
-        assert!(
-            out && near(place, 0.5) && rate > 0.0,
-            "half-way round, moving"
-        );
-        let (out, place, rate) = at(splash::ROUND_BACK_AT + 0.05);
-        assert!(
-            !out && near(place, 1.0) && rate.abs() < 1e-4,
-            "arrived, called back"
-        );
-        let (out, place, _) = at(splash::ROUND_EVERY + 0.05);
-        assert!(out && near(place, 1.0), "out again, from where they landed");
-        let (_, place, _) = at(splash::ROUND_EVERY + splash::ROUND_BACK_AT);
-        assert!(near(place, 2.0), "a place further");
-    }
-
-    /// At the end the droplets go into the drop one at a time, the
-    /// first of them first, and only once they have stopped circling; and
-    /// the drop does
-    /// not open until the last is in.
-    #[test]
-    fn at_the_end_the_droplets_go_in_one_by_one() {
-        assert_eq!(landed(0.0), 0);
-        assert_eq!(
-            landed(splash::GATHER_SNAP - 0.01),
-            0,
-            "still snapping to their places"
-        );
-        let mut before = 0;
-        for index in 0..splash::DROPLETS {
-            let since = splash::GATHER_SNAP + splash::DRIP_GAP * (f32::from(index) + 0.5);
-            let now = landed(since);
-            assert_eq!(now, before + 1, "one more, {since} in");
-            before = now;
-        }
-        assert_eq!(
-            landed(gather_length()),
-            splash::DROPLETS,
-            "all in before it opens"
-        );
-    }
-
-    /// The pointer's droplet may be anywhere in the window, so with the
-    /// pointer over it the glass is drawn across all of it, not only round
-    /// the drop.
-    #[test]
-    fn with_the_pointer_over_it_the_glass_takes_the_whole_window() {
-        use crate::ui::testing::moved;
-        let mut stage = Stage::new();
-        let mut it = Splash::fresh();
-        for _ in 0..10 {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), 1));
-        }
-        let without = stage.glass[0];
-        stage.frame(vec![moved(pos2(40.0, 40.0))], |ui| it.show(ui.ctx(), 1));
-        stage.frame(vec![], |ui| it.show(ui.ctx(), 1));
-        let with = stage.glass[0];
-        assert!(with.width() > without.width() || with.height() > without.height());
-        assert!(with.contains(pos2(40.0, 40.0)));
-    }
-
-    #[test]
-    fn opened_the_drop_keeps_its_edge_off_screen() {
-        let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(600.0, 400.0));
-        let to_corner = (screen.max - screen.center()).length();
-        for scale in [splash::SCALE.0, 1.0, splash::SCALE.1] {
-            assert!(cover(screen, scale) - to_corner >= splash::BEVEL * scale);
+        let radius = cover_from(place.loader, screen);
+        for corner in [screen.left_top(), screen.right_top(), screen.left_bottom()] {
+            assert!(radius - (corner - place.loader).length() >= splash::BEVEL);
         }
     }
 
-    /// The drop is about a third of the window's height: neither lost in
-    /// a large window nor crowding a small one.
+    /// The column's parts are in order, inside it, and the loader under
+    /// the words.
     #[test]
-    fn the_drop_keeps_its_share_of_the_window() {
-        for side in [520.0_f32, 800.0, 1000.0, 1300.0] {
-            let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(side * 1.5, side));
-            let across = 2.0 * splash::DROP * scale_for(screen);
-            let share = across / side;
-            assert!((0.25..=0.4).contains(&share), "{side}: {share}");
-        }
-        // And never past its limits, however small or large the window.
-        let tiny = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(200.0, 100.0));
-        let huge = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(9000.0, 6000.0));
-        assert!((scale_for(tiny) - splash::SCALE.0).abs() < f32::EPSILON);
-        assert!((scale_for(huge) - splash::SCALE.1).abs() < f32::EPSILON);
+    fn the_column_holds_badge_title_step_and_loader_in_order() {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(1100.0, 720.0));
+        let place = Place::of(screen);
+        assert!(place.badge.bottom() < place.title.y);
+        assert!(place.title.y < place.step.y);
+        assert!(place.step.y < place.loader.y);
+        assert!(place.column.contains(place.loader));
+        assert!(place.column.contains(place.badge.center()));
     }
 
     #[test]
@@ -999,14 +784,15 @@ mod tests {
         let mut stage = Stage::new();
         let mut it = Splash::fresh();
         // Five seconds with only the first step done: still there, the one
-        // step shown, one piece of glass.
+        // step shown.
         for _ in 0..300 {
             stage.frame(vec![], |ui| it.show(ui.ctx(), 1));
         }
         assert_eq!(it.phase, Phase::Loading);
         assert_eq!(it.shown, 1);
-        // The wall in colour, remembered for the glass; and the glass.
-        assert_eq!(stage.glass.len(), 2);
+        // The wall in colour, remembered for the glass; the badge's glass;
+        // and the loader's.
+        assert_eq!(stage.glass.len(), 3);
 
         // Everything done: it opens, thins and is gone — and then draws
         // nothing.
@@ -1049,7 +835,7 @@ mod tests {
         let mut stage = Stage::new();
         let mut it = Splash::fresh();
         it.phase = Phase::Done;
-        it.toggle();
+        assert!(it.toggle(), "brought back");
         // The app is ready all along; it stays regardless, a step short.
         for _ in 0..300 {
             stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
@@ -1057,7 +843,7 @@ mod tests {
         assert_eq!(it.phase, Phase::Loading);
         assert_eq!(it.shown, 1);
 
-        it.toggle();
+        assert!(!it.toggle(), "sent away, not brought back");
         stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
         assert!(
             matches!(it.phase, Phase::Gathering { .. }),
@@ -1070,6 +856,35 @@ mod tests {
             frames += 1;
             assert!(frames < 300, "the splash never left");
         }
+    }
+
+    /// The ending is two steps, one after the other (the owner saw them run
+    /// together): the drop grows over the window for `OPEN`, and only then
+    /// does it fade, for `FADE`.
+    #[test]
+    fn the_drop_grows_first_and_fades_after() {
+        let mut stage = Stage::new();
+        let mut it = Splash::fresh();
+        let (mut growing, mut fading) = (0_u32, 0_u32);
+        let mut frames = 0;
+        while !it.done() {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+            match it.phase {
+                Phase::Opening { .. } => {
+                    assert_eq!(fading, 0, "growing again after the fade began");
+                    growing += 1;
+                }
+                Phase::Leaving { .. } => fading += 1,
+                _ => {}
+            }
+            frames += 1;
+            assert!(frames < 600, "the splash never left");
+        }
+        // At 60 frames a second, each for about as long as it should.
+        let close =
+            |frames: u32, seconds: f32| (f64::from(frames) / 60.0 - f64::from(seconds)).abs() < 0.1;
+        assert!(close(growing, splash::OPEN), "grew for {growing} frames");
+        assert!(close(fading, splash::FADE), "faded for {fading} frames");
     }
 
     #[test]
@@ -1087,6 +902,148 @@ mod tests {
             frames += 1;
             assert!(frames < 400, "the splash never left");
         }
+    }
+
+    /// A poster in one flat colour, and a stand-in avatar wider than tall.
+    fn poster(hue: u8) -> egui::ColorImage {
+        egui::ColorImage::new(
+            [24, 36],
+            vec![Color32::from_rgb(hue, 255 - hue, 128); 24 * 36],
+        )
+    }
+    fn avatar_picture() -> egui::ColorImage {
+        let (width, height) = (80_usize, 56_usize);
+        let mut pixels = Vec::with_capacity(width * height);
+        for y in 0..height {
+            for x in 0..width {
+                #[allow(clippy::cast_precision_loss, reason = "a tiny test picture")]
+                let (dx, dy) = (x as f32 - 40.0, y as f32 - 28.0);
+                pixels.push(if dx.hypot(dy) < 12.0 {
+                    Color32::from_rgb(240, 225, 200)
+                } else if y < height / 2 {
+                    Color32::from_rgb(214, 120, 64)
+                } else {
+                    Color32::from_rgb(52, 92, 160)
+                });
+            }
+        }
+        egui::ColorImage::new([width, height], pixels)
+    }
+
+    /// After signing in: twelve posters on their way, greeted, an avatar.
+    fn signed_in(ctx: &egui::Context) -> Splash {
+        let pictures: Vec<_> = (0..12).map(|n| poster(n * 20)).collect();
+        let mut it = Splash::after_sign_in(Posters::from_pictures(ctx, &pictures), ctx);
+        it.greet("Welcome, Alex".to_owned(), Avatar::ready(avatar_picture()));
+        it
+    }
+
+    /// After signing in the posters go onto the wall one at a time, and
+    /// the drop doesn't open until every one is on — even with the app
+    /// ready from the first frame.
+    #[test]
+    fn after_signing_in_it_fills_the_wall_before_it_opens() {
+        let mut stage = Stage::new();
+        let mut it = signed_in(&stage.ctx);
+        // Half the time twelve posters take to go on, at 60 frames a second.
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a few dozen frames"
+        )]
+        let half_way = (splash::POP_EVERY * 6.0 * 60.0).round() as usize;
+        for _ in 0..half_way {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+        }
+        assert_eq!(it.phase, Phase::Loading, "half-way, still filling");
+        assert!(
+            it.on_wall > 0 && it.on_wall < 12,
+            "one at a time: {}",
+            it.on_wall
+        );
+        let mut frames = 0;
+        while it.phase == Phase::Loading {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+            frames += 1;
+            assert!(frames < 600, "never opened");
+        }
+        assert_eq!(it.on_wall, 12, "opens only once the wall is full");
+        while !it.done() {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+            frames += 1;
+            assert!(frames < 1000, "never left");
+        }
+    }
+
+    /// What it looks like part-way: posters popping in, the greeting in the
+    /// name's place, the avatar in the badge, the loader under the words.
+    #[test]
+    fn after_signing_in_it_greets_the_user() {
+        use crate::ui_test;
+        let mut harness = ui_test::harness([1100.0, 720.0], None::<Splash>, |ui, it| {
+            let ctx = ui.ctx().clone();
+            it.get_or_insert_with(|| signed_in(&ctx))
+                .show(&ctx, STEP_COUNT);
+        });
+        ui_test::settle(&mut harness, 0.55);
+        ui_test::snapshot(&mut harness, "splash_after_sign_in");
+    }
+
+    /// An avatar arriving late is waited for, and shown for a moment
+    /// before the ending — it used to pop in and straight out again (the
+    /// owner saw it blip).
+    #[test]
+    fn a_late_avatar_is_shown_a_while_before_the_end() {
+        let mut stage = Stage::new();
+        let pictures: Vec<_> = (0..4).map(|n| poster(n * 50)).collect();
+        let mut it =
+            Splash::after_sign_in(Posters::from_pictures(&stage.ctx, &pictures), &stage.ctx);
+        let (avatar, send) = Avatar::later();
+        it.greet("Welcome, Alex".to_owned(), avatar);
+        // Two seconds with everything else ready: still waiting for it.
+        for _ in 0..120 {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+        }
+        assert_eq!(it.phase, Phase::Loading, "waits for the avatar");
+        send.send(avatar_picture()).unwrap();
+        let mut shown_for = 0_u32;
+        while it.phase == Phase::Loading {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+            shown_for += 1;
+            assert!(shown_for < 300, "never ended");
+        }
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "frames"
+        )]
+        let least = (splash::AVATAR_HOLD * 60.0) as u32;
+        assert!(
+            shown_for + 2 >= least,
+            "ended {shown_for} frames after it came"
+        );
+    }
+
+    /// An avatar that never comes — the fetch failed — holds nothing up.
+    #[test]
+    fn a_failed_avatar_holds_nothing_up() {
+        let mut stage = Stage::new();
+        let mut it = Splash::after_sign_in(Posters::default(), &stage.ctx);
+        let (avatar, send) = Avatar::later();
+        drop(send);
+        it.greet("Welcome, Alex".to_owned(), avatar);
+        let mut frames = 0;
+        while it.phase == Phase::Loading {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+            frames += 1;
+        }
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "frames"
+        )]
+        let limit = (splash::FILL_MAX * 60.0) as u32;
+        assert!(frames < limit / 2, "waited {frames} frames for nothing");
     }
 
     #[test]

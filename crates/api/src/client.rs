@@ -15,7 +15,8 @@ use url::Url;
 use crate::auth::{AccessToken, AuthContext};
 use crate::error::{Error, Result};
 use crate::models::{
-    AuthenticationResult, BaseItemDto, ImageType, PublicSystemInfo, QueryResult, UserDto,
+    AuthenticationResult, BaseItemDto, ImageType, PublicSystemInfo, QueryResult,
+    QuickConnectResult, UserDto,
 };
 use crate::server_url::{candidate_base_urls, endpoint_url};
 
@@ -156,6 +157,96 @@ impl Client {
             .send()
             .await?;
         read_json(response).await
+    }
+
+    /// Whether this client talks to its server over HTTPS. A password sent
+    /// over a client where this is `false` can be read on the network.
+    pub fn is_secure(&self) -> bool {
+        self.base.scheme() == "https"
+    }
+
+    /// `GET /QuickConnect/Enabled` — whether the server allows Quick Connect.
+    /// Needs no sign-in.
+    ///
+    /// # Errors
+    /// [`Error::Network`] if unreachable, [`Error::Http`] / [`Error::Decode`]
+    /// otherwise.
+    pub async fn quick_connect_enabled(&self) -> Result<bool> {
+        let response = self
+            .request(Method::GET, "/QuickConnect/Enabled")
+            .send()
+            .await?;
+        read_json(response).await
+    }
+
+    /// `POST /QuickConnect/Initiate` — start a Quick Connect request. The
+    /// server takes this device's name and id from the `Authorization`
+    /// header; the result carries the code to show and the secret to poll
+    /// with. Requests expire after ten minutes (server-side).
+    ///
+    /// # Errors
+    /// [`Error::Unauthorized`] if Quick Connect is switched off on the server;
+    /// otherwise as for the other calls.
+    pub async fn quick_connect_initiate(&self) -> Result<QuickConnectResult> {
+        let response = self
+            .request(Method::POST, "/QuickConnect/Initiate")
+            .send()
+            .await?;
+        read_json(response).await
+    }
+
+    /// `GET /QuickConnect/Connect?secret=…` — the current state of a Quick
+    /// Connect request: has it been approved yet?
+    ///
+    /// # Errors
+    /// [`Error::Http`] with status 404 once the request has expired (or the
+    /// secret is unknown); [`Error::Unauthorized`] if Quick Connect was
+    /// switched off meanwhile.
+    pub async fn quick_connect_state(&self, secret: &str) -> Result<QuickConnectResult> {
+        let response = self
+            .request_with_query(Method::GET, "/QuickConnect/Connect", &[("secret", secret)])
+            .send()
+            .await?;
+        read_json(response).await
+    }
+
+    /// `POST /Users/AuthenticateWithQuickConnect` — sign in with an approved
+    /// Quick Connect request's secret. Answers like
+    /// [`Client::authenticate_by_name`].
+    ///
+    /// # Errors
+    /// [`Error::Http`] 404 if the request is unknown, expired or not approved;
+    /// otherwise as for the other calls.
+    pub async fn authenticate_with_quick_connect(
+        &self,
+        secret: &str,
+    ) -> Result<AuthenticationResult> {
+        let body = QuickConnectRequest { secret };
+        let response = self
+            .request(Method::POST, "/Users/AuthenticateWithQuickConnect")
+            .json(&body)
+            .send()
+            .await?;
+        read_json(response).await
+    }
+
+    /// `POST /Sessions/Logout` — ends this session on the server, so its
+    /// access token stops working there too (not only forgotten here).
+    ///
+    /// # Errors
+    /// [`Error::Network`] if unreachable, [`Error::Unauthorized`] if the
+    /// token had already expired, [`Error::Http`] otherwise.
+    pub async fn logout(&self) -> Result<()> {
+        let response = self
+            .request(Method::POST, "/Sessions/Logout")
+            .send()
+            .await?;
+        let status = response.status();
+        if status.is_success() {
+            Ok(())
+        } else {
+            Err(status_to_error(status))
+        }
     }
 
     /// `GET /Users/Me` — the current user for the active token (`docs/04 §4.1`).
@@ -363,6 +454,14 @@ impl Client {
 struct AuthenticateByNameRequest<'a> {
     username: &'a str,
     pw: &'a str,
+}
+
+/// The body of `POST /Users/AuthenticateWithQuickConnect`. Private and never
+/// logged — the secret signs the user in.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct QuickConnectRequest<'a> {
+    secret: &'a str,
 }
 
 /// Check the status (mapping 401 and other non-success codes to typed errors)

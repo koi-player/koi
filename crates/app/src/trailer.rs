@@ -65,9 +65,17 @@ struct HttpHeaders {
 )]
 pub(crate) fn resolve(youtube_url: &str) -> Option<ResolvedTrailer> {
     crate::ui_thread::must_not_block("running yt-dlp");
+    // The URL comes from the server's metadata, not from us: only a plain
+    // YouTube link is handed on, and after `--`, so nothing in it can be
+    // read as one of yt-dlp's options (`--exec`, `--config-location`, …;
+    // docs/16 §16.3).
+    if !is_youtube(youtube_url) {
+        tracing::warn!(youtube_url, "trailer: not a YouTube link; not resolving it");
+        return None;
+    }
     tracing::info!(youtube_url, "trailer: resolving via yt-dlp");
     let output = match std::process::Command::new("yt-dlp")
-        .args(["-f", "best[ext=mp4]/best", "-j", youtube_url])
+        .args(["-f", "best[ext=mp4]/best", "-j", "--", youtube_url])
         .output()
     {
         Ok(output) => output,
@@ -186,4 +194,62 @@ pub(crate) fn resolve_any_cached(item_id: &str, urls: &[String]) -> Option<Resol
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(item_id.to_owned(), resolved.clone());
     Some(resolved)
+}
+
+/// Whether `url` is a plain `https` (or `http`) link to `YouTube` — the only
+/// kind of trailer link handed to yt-dlp.
+fn is_youtube(url: &str) -> bool {
+    let Some(rest) = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let host = rest
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    // No user info or port games: just the host.
+    if host.contains(['@', ':']) || url.chars().any(char::is_whitespace) {
+        return false;
+    }
+    matches!(
+        host.as_str(),
+        "youtube.com"
+            | "www.youtube.com"
+            | "m.youtube.com"
+            | "youtu.be"
+            | "www.youtube-nocookie.com"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_youtube;
+
+    #[test]
+    fn only_plain_youtube_links_are_handed_on() {
+        for good in [
+            "https://www.youtube.com/watch?v=abc123",
+            "http://youtube.com/watch?v=abc123",
+            "https://youtu.be/abc123",
+            "https://m.youtube.com/watch?v=abc123&t=10",
+        ] {
+            assert!(is_youtube(good), "{good}");
+        }
+        for bad in [
+            "--exec=calc.exe",
+            "--config-location=C:/evil.conf",
+            "-o /tmp/x https://youtube.com/watch?v=a",
+            "https://evil.example.com/watch?v=abc",
+            "https://youtube.com.evil.example/watch",
+            "https://user@youtube.com/watch?v=a",
+            "https://youtube.com:8080/watch?v=a",
+            "file:///C:/Windows/system.ini",
+            "",
+        ] {
+            assert!(!is_youtube(bad), "{bad}");
+        }
+    }
 }

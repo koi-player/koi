@@ -44,7 +44,7 @@ anyhow = "1.0.102"                 # ergonomic top-level errors, `app` only
 
 # GUI: eframe with the glow (OpenGL) backend — the default is wgpu, but MPV's
 # render API needs an OpenGL context (docs/03 Decision A, docs/05).
-eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts"] }
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "clipboard"] }
 # Raw access to eframe's glow (OpenGL) context from inside egui's own render
 # pass, via `egui::PaintCallback` — what the Liquid Glass material
 # (`widgets::glass`, features/0003, ADR-0005) uses to capture already-drawn
