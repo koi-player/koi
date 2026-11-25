@@ -446,8 +446,14 @@ impl Scene {
         } else {
             (1.0, 1.0, 1.0)
         };
-        let part =
-            |name: &str, target: f32| motion::animate(ctx, id.with(name), target, Preset::Bouncy);
+        // Changing shape it overshoots, as liquid does; going back to a
+        // circle to open, it goes straight there.
+        let preset = if at.is_some() {
+            Preset::Bouncy
+        } else {
+            Preset::Smooth
+        };
+        let part = |name: &str, target: f32| motion::animate(ctx, id.with(name), target, preset);
         let half = Vec2::new(part("w", shape.0), part("h", shape.1));
         let corner = part("r", shape.2);
         // A quarter-turn or so with each change, on the same spring, over a
