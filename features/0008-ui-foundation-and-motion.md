@@ -857,7 +857,7 @@ Seen in three screenshots; I have not dragged the sliders. 159 tests.
 - *"Make the droplets … go around in a circle and go in quite quickly after one another — stop circling and then they go into the centre one."* The ending before the drop opens: all five are out and go round one place more (0.7 s); they stop; then they go into the drop one after another, 0.09 s apart, and the drop swells a little as each lands. Then the opening you like, unchanged. I first read "align" as lining up in a row above the drop and built that; you corrected it before I showed it, and the row is gone.
 - *"Make the background more streaming-app related, it's just too random now."* The drifting coloured lights and points are gone. Behind the glass is a wall of poster cards — rows of two-by-three cards drifting slowly past, alternate rows the other way, darker towards the window's edges. **The cards are plain colours with a pale line where a title would be: no artwork is loaded this early.**
 
-A fast start is now about 4.1 s in all: steps to 1.44 s, the ending 1.45 s more, then the opening and the thinning. That is longer than before because of the ending.
+*"That finishing animation should be quicker"* — your next message. The last lap is 0.4 s (was 0.7), the droplets go in 0.055 s apart (was 0.09), the last has 0.16 s to land (was 0.3), and the pause before it all is 0.1 s (was 0.2): the ending is 0.84 s, down from 1.45 s. The opening itself is unchanged. A fast start is now about 3.4 s in all.
 
 Seen in slow-motion stills: the wall, the drop bending the cards' edges, the droplets out round the drop at the end and merging into it, the opening. On flat cards the clear glass shows mostly where it crosses a card's edge — less than it did over the lights. 160 tests.
 

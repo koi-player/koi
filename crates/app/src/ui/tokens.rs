@@ -498,16 +498,16 @@ pub(crate) mod splash {
     /// starts to thin.
     pub(crate) const FIRST_STEP_AT: f32 = 0.6;
     pub(crate) const STEP_GAP: f32 = 0.42;
-    pub(crate) const SETTLE: f32 = 0.2;
+    pub(crate) const SETTLE: f32 = 0.1;
     /// The ending, before the drop opens: the droplets, all out, go round
     /// one place more; then they stop circling and go into the drop one
     /// after another, quickly. How long that last lap takes; how long
     /// after one the next goes in; and how long the last has to land. And
     /// how much larger the drop is with all of them in, as a part of its
     /// size.
-    pub(crate) const GATHER_ROUND: f32 = 0.7;
-    pub(crate) const DRIP_GAP: f32 = 0.09;
-    pub(crate) const DRIP_LAND: f32 = 0.3;
+    pub(crate) const GATHER_ROUND: f32 = 0.4;
+    pub(crate) const DRIP_GAP: f32 = 0.055;
+    pub(crate) const DRIP_LAND: f32 = 0.16;
     pub(crate) const GATHER_SWELL: f32 = 0.08;
     pub(crate) const OPEN: f32 = 0.5;
     /// Opened, how far past the window's corners the drop reaches beyond
