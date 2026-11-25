@@ -782,7 +782,7 @@ All five shapes are the glass shader's one shape — a rounded box — at differ
 
 *Seen and not seen.* Seen in screenshots: four of the five shapes, the opening part-way and nearly complete, and the fully covered frame before the fade. The app held 144 fps while it played, with a game running on the same card. Five tests: the shapes cycle; the opened glass keeps its light-bending edge off screen; it stays while the app loads and goes once it is ready; a fast start still shows it for its least time; no splash with motion off. **Not seen in motion by me, and not tried by you yet.** The timing of the changes of shape, the 1.5 s minimum and the lights' colours are first guesses.
 
-*In a dev build:* **F4** plays it again. `JELLYRS_SPLASH=off` skips it — the dev scripts set this unless told otherwise, or every screenshot and measurement would begin under it — and `JELLYRS_SPLASH=hold` keeps it loading for ever.
+*In a dev build:* **F4** toggles it (you asked for a key, 2026-11-25): pressed when the splash is over, it brings it back from its start and it stays, changing shape, for as long as you like; pressed again, it opens over the window and fades to the app at once. `JELLYRS_SPLASH=off` skips it — the dev scripts set this unless told otherwise, or every screenshot and measurement would begin under it — and `JELLYRS_SPLASH=hold` keeps it loading for ever.
 
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
@@ -1079,7 +1079,7 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-24 — **The tab bar and the sidebar it opens into are one component and one piece of glass** (§8.4). Two components cross-fading would show two panels at once and could not share the button.
 - 2026-11-25 — **Splash screen** (§8.4): one piece of clear glass changing shape over drifting light until the app is ready, then opening over the window and fading to the app. Working name **Aurelia**, shown on the splash only.
 - 2026-11-25 — The splash's glass opens as the window's shape, not as a circle: a lens bends light in a band half its corner wide, and a circle big enough to cover a window bends most of what it shows.
-- 2026-11-25 — The splash is a screen (`crates/app/src/splash.rs`), not a component: it is not in the gallery's registry. F4 replays it in a dev build.
+- 2026-11-25 — The splash is a screen (`crates/app/src/splash.rs`), not a component: it is not in the gallery's registry. F4 shows it and sends it away in a dev build.
 - 2026-11-25 — **Glass keeps its texture when its size changes** and takes its storage from the capture; a surface changing size a lot is given room for its largest size while it changes (§8.4, performance pass).
 - 2026-11-25 — **Text is laid out without a colour and coloured when painted** (`label::draw`), so one layout serves every colour and every frame of a fade.
 - 2026-11-25 — Animations keep stopping within a thousandth of their target (ADR-0008). Loosening it for light amounts is noted in §8.4 and not done: it changes how every control settles and has not been looked at by eye.

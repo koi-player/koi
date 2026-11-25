@@ -20,7 +20,8 @@
 //! cross-fade to the app; under *off* there is no splash at all.
 //!
 //! `JELLYRS_SPLASH=off` skips it (the dev scripts set this); `=hold` keeps
-//! it loading for ever, for looking at it.
+//! it loading for ever, for looking at it. In a dev build F4 shows it and
+//! sends it away.
 
 use eframe::egui::{
     self, Align2, Area, Color32, Id, Mesh, Order, Painter, Pos2, Rect, Sense, Stroke, StrokeKind,
@@ -59,8 +60,12 @@ pub(crate) struct Splash {
     phase: Phase,
     /// When it was first shown, on the motion clock.
     started: Option<f64>,
-    /// `JELLYRS_SPLASH=hold`: never told the app is ready.
+    /// Kept up whatever the app says: `JELLYRS_SPLASH=hold`, or brought
+    /// back by hand to be looked at.
     hold: bool,
+    /// Sent away by hand: it goes now, whether or not the app is ready or
+    /// its least time is up.
+    dismissed: bool,
 }
 
 impl Splash {
@@ -75,17 +80,25 @@ impl Splash {
             },
             started: None,
             hold: setting == "hold",
+            dismissed: false,
         }
     }
 
-    /// The splash again, from its start — for looking at it (F4 in a dev
-    /// build).
+    /// Shows the splash or sends it away — for looking at it (F4 in a dev
+    /// build). Over, it comes back from its start and stays, changing
+    /// shape, until this is called again; showing, it opens over the
+    /// window and fades to the app at once.
     #[cfg(debug_assertions)]
-    pub(crate) fn replay() -> Self {
-        Self {
-            phase: Phase::Loading,
-            started: None,
-            hold: false,
+    pub(crate) fn toggle(&mut self) {
+        if self.done() {
+            *self = Self {
+                phase: Phase::Loading,
+                started: None,
+                hold: true,
+                dismissed: false,
+            };
+        } else {
+            self.dismissed = true;
         }
     }
 
@@ -158,7 +171,8 @@ impl Splash {
     /// has been up for long enough, and from opening to leaving once the
     /// glass has had time to cover the window.
     fn advance(&mut self, now: f64, elapsed: f32, ready: bool, moving: bool) {
-        if self.phase == Phase::Loading && ready && !self.hold && elapsed >= splash::MIN {
+        let due = ready && !self.hold && elapsed >= splash::MIN;
+        if self.phase == Phase::Loading && (due || self.dismissed) {
             // With nothing allowed to move there is no opening: straight to
             // the cross-fade.
             self.phase = if moving {
@@ -364,6 +378,33 @@ mod tests {
             phase: Phase::Loading,
             started: None,
             hold: false,
+            dismissed: false,
+        }
+    }
+
+    /// The dev key: it brings a finished splash back and keeps it up, and
+    /// pressed again sends it away without waiting for anything.
+    #[test]
+    fn toggling_brings_it_back_to_stay_and_then_sends_it_away() {
+        let mut stage = Stage::new();
+        let mut it = splash();
+        it.phase = Phase::Done;
+        it.toggle();
+        // The app is ready all along; it stays regardless.
+        for _ in 0..300 {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), true));
+        }
+        assert_eq!(it.phase, Phase::Loading);
+        assert_eq!(stage.glass.len(), 1);
+
+        it.toggle();
+        stage.frame(vec![], |ui| it.show(ui.ctx(), false));
+        assert!(matches!(it.phase, Phase::Opening { .. }), "{:?}", it.phase);
+        let mut frames = 0;
+        while !it.done() {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), false));
+            frames += 1;
+            assert!(frames < 300, "the splash never left");
         }
     }
 

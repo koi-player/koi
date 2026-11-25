@@ -485,11 +485,12 @@ fn prefetch_home(
 impl JellyrsApp {
     /// The splash covers everything else until the app has its first
     /// screen: a saved session restored (or none to restore) and, when
-    /// signed in, the home rows loaded. F4 plays it again in a dev build.
+    /// signed in, the home rows loaded. In a dev build F4 shows it, to stay,
+    /// and sends it away again.
     fn show_splash(&mut self, ctx: &egui::Context) {
         #[cfg(debug_assertions)]
         if ctx.input(|i| i.key_pressed(egui::Key::F4)) {
-            self.splash = crate::splash::Splash::replay();
+            self.splash.toggle();
         }
         if !self.splash.done() {
             let ready = !matches!(self.screen, Screen::Connecting) && !self.home_loading;
