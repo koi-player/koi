@@ -4,8 +4,10 @@
 //! The glass panels of the rest of the app are one rounded box each. This
 //! is a second, much smaller shader for the one place that wants liquid
 //! glass *joining*: the splash screen. Its shape is the smooth union of up
-//! to [`MAX`] circles, so two drops near each other grow a neck between
-//! them, and one pulled out of another pinches off.
+//! to [`MAX`] rounded boxes, each turned its own way — a circle, a capsule
+//! and a rounded square are all that one shape — so two drops near each
+//! other grow a neck between them, and one pulled out of another pinches
+//! off.
 //!
 //! It is as clear as glass gets, whatever the app's glass setting: no tint,
 //! no frost, no lift, and **no outline**. Its edge is seen only by what it
@@ -24,7 +26,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use eframe::egui::{self, Pos2, Rect};
+use eframe::egui::{self, Pos2, Rect, Vec2};
 use glow::HasContext as _;
 
 use super::{GLASS_VERT, GlassError, ensure_shared, gl};
@@ -32,11 +34,15 @@ use super::{GLASS_VERT, GlassError, ensure_shared, gl};
 /// The most drops one call can draw.
 pub(crate) const MAX: usize = 8;
 
-/// One bead: where its middle is, in points, and its radius.
+/// One bead: a rounded box. Where its middle is, in points; half its width
+/// and height; its corner; and how far it is turned, in radians. With both
+/// halves and the corner the same it is a circle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Bead {
     pub(crate) centre: Pos2,
-    pub(crate) radius: f32,
+    pub(crate) half: Vec2,
+    pub(crate) corner: f32,
+    pub(crate) turn: f32,
 }
 
 /// How the drops look, in points where a length.
@@ -77,7 +83,10 @@ out vec4 fragColor;
 uniform sampler2D u_scene;
 uniform sampler2D u_under;
 uniform vec2 u_size;
+// Middle x, y and half width, half height.
 uniform vec4 u_drops[8];
+// Corner, then the cosine and sine of its turn.
+uniform vec4 u_turn[8];
 uniform int u_count;
 // reach, bevel, bend, dispersion
 uniform vec4 u_a;
@@ -94,14 +103,44 @@ float smin(float a, float b, float k) {
     return min(a, b) - h * h * k * 0.25;
 }
 
+// How far p is from drop i: a rounded box, turned.
+float one(int i, vec2 p) {
+    vec2 q = p - u_drops[i].xy;
+    vec2 cs = u_turn[i].yz;
+    q = vec2(cs.x * q.x + cs.y * q.y, cs.x * q.y - cs.y * q.x);
+    vec2 half_size = u_drops[i].zw;
+    float corner = min(u_turn[i].x, min(half_size.x, half_size.y));
+    vec2 e = abs(q) - half_size + corner;
+    return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - corner;
+}
+
 float field(vec2 p) {
     float k = max(u_a.x, 0.001);
     float d = 1e9;
     for (int i = 0; i < 8; i++) {
         if (i >= u_count) break;
-        d = smin(d, length(p - u_drops[i].xy) - u_drops[i].z, k);
+        d = smin(d, one(i, p), k);
     }
     return d;
+}
+
+// How thick the glass is around p: half the narrow side of the drop p is
+// in, passing smoothly from one drop's to the next's where two are joined.
+float thickness(vec2 p) {
+    float nearest = 1e9;
+    for (int i = 0; i < 8; i++) {
+        if (i >= u_count) break;
+        nearest = min(nearest, one(i, p));
+    }
+    float sum = 0.0;
+    float weights = 0.0;
+    for (int i = 0; i < 8; i++) {
+        if (i >= u_count) break;
+        float w = exp(-(one(i, p) - nearest) / 8.0);
+        sum += w * min(u_drops[i].z, u_drops[i].w);
+        weights += w;
+    }
+    return sum / max(weights, 1e-5);
 }
 
 vec2 flipped(vec2 uv) {
@@ -134,13 +173,20 @@ void main() {
     float steep = length(g);
     vec2 n = steep > 1e-5 ? g / steep : vec2(0.0);
 
+    // The band along the edge that bends light is no wider than the drop
+    // is thick: a small drop is all edge except its very middle, and the
+    // bending is gone before the middle is reached. (Without this a small
+    // drop was still bending at its centre, where the way out turns
+    // right round — and the centre showed as a mark.)
+    float bevel = max(min(u_a.y, thickness(p) * 0.86), 1.0);
     // 1 at the very edge, 0 once a bevel's width inside: how much the glass
     // is tilted here.
-    float t = clamp(max(-d, 0.0) / max(u_a.y, 1.0), 0.0, 1.0);
+    float t = clamp(max(-d, 0.0) / bevel, 0.0, 1.0);
     float edge = (1.0 - t) * (1.0 - t);
 
-    // The tilted edge shows what is further in; the colours part there.
-    vec2 off = -n * u_a.z * edge * strength;
+    // The tilted edge shows what is further in — less far in a small drop,
+    // which has less of an inside to show; the colours part there.
+    vec2 off = -n * u_a.z * (bevel / max(u_a.y, 1.0)) * edge * strength;
     vec2 middle = u_size * 0.5;
     vec2 base = middle + (p - middle) / max(u_c.z, 0.001);
     float part = u_a.w * strength;
@@ -160,7 +206,10 @@ void main() {
     // inside the edge so it is a spot and not a line along it.
     vec3 normal = normalize(vec3(n * edge * 1.6, 1.0));
     vec3 light = normalize(vec3(-0.42, -0.55, 0.72));
-    float glint = pow(max(dot(normal, light), 0.0), 90.0) * u_b.x * strength;
+    // Fainter on a thin drop, where it would be a bright line from end to
+    // end.
+    float thin = bevel / max(u_a.y, 1.0);
+    float glint = pow(max(dot(normal, light), 0.0), 90.0) * u_b.x * strength * thin * thin;
 
     // And the light the drop gathers: a brighter crescent on the far side.
     float away = max(dot(n, normalize(vec2(0.6, 0.8))), 0.0);
@@ -181,6 +230,7 @@ struct Program {
     under: Option<glow::UniformLocation>,
     size: Option<glow::UniformLocation>,
     drops: Option<glow::UniformLocation>,
+    turns: Option<glow::UniformLocation>,
     count: Option<glow::UniformLocation>,
     a: Option<glow::UniformLocation>,
     b: Option<glow::UniformLocation>,
@@ -305,6 +355,7 @@ fn program(gl: &glow::Context, state: &mut State) -> Option<()> {
                 under: at("u_under"),
                 size: at("u_size"),
                 drops: at("u_drops"),
+                turns: at("u_turn"),
                 count: at("u_count"),
                 a: at("u_a"),
                 b: at("u_b"),
@@ -342,6 +393,47 @@ pub(crate) fn capture_under(ui: &egui::Ui, rect: Rect) {
     });
 }
 
+/// The beads with their middles measured from `rect`'s own corner, in a
+/// row as long as the shader's.
+fn placed(rect: Rect, beads: &[Bead]) -> [Bead; MAX] {
+    let mut placed = [Bead {
+        centre: Pos2::ZERO,
+        half: Vec2::ZERO,
+        corner: 0.0,
+        turn: 0.0,
+    }; MAX];
+    for (slot, bead) in placed.iter_mut().zip(beads) {
+        *slot = Bead {
+            centre: (bead.centre - rect.min).to_pos2(),
+            half: bead.half.max(Vec2::ZERO),
+            corner: bead.corner.max(0.0),
+            turn: bead.turn,
+        };
+    }
+    placed
+}
+
+/// The beads as the shader takes them, in pixels: each one's middle and
+/// halves, and its corner with the cosine and sine of its turn.
+fn packed(beads: &[Bead; MAX], ppp: f32) -> ([f32; MAX * 4], [f32; MAX * 4]) {
+    let mut middles = [0.0_f32; MAX * 4];
+    let mut turns = [0.0_f32; MAX * 4];
+    for ((place, turn), bead) in middles
+        .chunks_exact_mut(4)
+        .zip(turns.chunks_exact_mut(4))
+        .zip(beads)
+    {
+        place.copy_from_slice(&[
+            bead.centre.x * ppp,
+            bead.centre.y * ppp,
+            bead.half.x * ppp,
+            bead.half.y * ppp,
+        ]);
+        turn.copy_from_slice(&[bead.corner * ppp, bead.turn.cos(), bead.turn.sin(), 0.0]);
+    }
+    (middles, turns)
+}
+
 /// Draws `beads` as glass inside `rect`. Their centres are in the same
 /// points as `rect`; anything of them outside it is not drawn. At most
 /// [`MAX`] are drawn.
@@ -350,14 +442,7 @@ pub(crate) fn drops(ui: &egui::Ui, rect: Rect, beads: &[Bead], look: Look) {
     if count == 0 || look.opacity <= 0.003 {
         return;
     }
-    let mut placed = [(0.0_f32, 0.0_f32, 0.0_f32); MAX];
-    for (slot, bead) in placed.iter_mut().zip(beads) {
-        *slot = (
-            bead.centre.x - rect.left(),
-            bead.centre.y - rect.top(),
-            bead.radius.max(0.0),
-        );
-    }
+    let placed = placed(rect, beads);
     let cb = egui_glow::CallbackFn::new(move |info, painter| {
         #[cfg(debug_assertions)]
         let _timed = crate::dev_perf::scope("glass");
@@ -387,10 +472,7 @@ pub(crate) fn drops(ui: &egui::Ui, rect: Rect, beads: &[Bead], look: Look) {
         let Some(program) = state.program.as_ref() else {
             return;
         };
-        let mut packed = [0.0_f32; MAX * 4];
-        for (chunk, &(x, y, radius)) in packed.chunks_exact_mut(4).zip(&placed) {
-            chunk.copy_from_slice(&[x * ppp, y * ppp, radius * ppp, 0.0]);
-        }
+        let (packed, turned) = packed(&placed, ppp);
         #[allow(unsafe_code, reason = "see the parent module's `gl` justification")]
         // SAFETY: called from inside egui_glow's paint callback, with a
         // live, current GL context; every handle used is owned by `STATE`
@@ -413,6 +495,7 @@ pub(crate) fn drops(ui: &egui::Ui, rect: Rect, beads: &[Bead], look: Look) {
                 vp.height_px.max(1) as f32,
             );
             gl.uniform_4_f32_slice(program.drops.as_ref(), &packed);
+            gl.uniform_4_f32_slice(program.turns.as_ref(), &turned);
             gl.uniform_1_i32(program.count.as_ref(), i32::try_from(count).unwrap_or(0));
             gl.uniform_4_f32(
                 program.a.as_ref(),

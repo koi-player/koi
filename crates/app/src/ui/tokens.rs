@@ -424,6 +424,23 @@ pub(crate) mod splash {
     /// glass to bridge, far enough at the other for it to let go.
     pub(crate) const SWAY: f32 = 0.24;
     pub(crate) const SWAY_SPEED: f32 = 1.5;
+    /// The shapes every drop keeps changing between, as parts of its
+    /// radius — half its width, half its height, its corner: a circle, a
+    /// rounded square, a capsule, a pebble, a capsule on end. Each holds
+    /// about as much glass as the circle does.
+    pub(crate) const SHAPES: [(f32, f32, f32); 5] = [
+        (1.0, 1.0, 1.0),
+        (0.92, 0.92, 0.42),
+        (1.42, 0.68, 0.68),
+        (1.08, 0.86, 0.6),
+        (0.72, 1.26, 0.5),
+    ];
+    /// How long a drop keeps one shape, in seconds; how far it turns with
+    /// each change, in radians; and its slow steady turn, in radians a
+    /// second.
+    pub(crate) const SHAPE_STEP: f32 = 0.66;
+    pub(crate) const TURN_STEP: f32 = 0.95;
+    pub(crate) const TURN_SPEED: f32 = 0.4;
     /// How much the drop swells and settles while it waits.
     pub(crate) const BREATHE: f32 = 0.02;
     /// The size it arrives at, as a part of its full size.
@@ -459,9 +476,10 @@ pub(crate) mod splash {
     pub(crate) const SETTLE: f32 = 0.28;
     pub(crate) const OPEN: f32 = 0.5;
     /// Opened, how far past the window's corners the drop reaches beyond
-    /// its own bending edge, and how much what is seen through it is
-    /// magnified before the glass thins.
-    pub(crate) const OVER: f32 = 24.0;
+    /// its own bending edge — generously, because it is still finding its
+    /// way back to a circle as it opens — and how much what is seen through
+    /// it is magnified before the glass thins.
+    pub(crate) const OVER: f32 = 120.0;
     pub(crate) const ZOOM: f32 = 0.05;
 
     /// How far under the window's middle the name sits; the line under the

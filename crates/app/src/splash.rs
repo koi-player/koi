@@ -3,7 +3,9 @@
 //! Lights rise in the dark. A drop of perfectly clear glass forms in the
 //! middle and divides: smaller beads bud off it and circle it, and when two
 //! come close they reach for each other, bridge and part again — liquid
-//! glass meeting liquid glass. Each step of loading that finishes pulls one
+//! glass meeting liquid glass. None of them keeps its shape: each goes from
+//! circle to rounded square to capsule to pebble and round again, turning
+//! as it changes, in its own time. Each step of loading that finishes pulls one
 //! bead back into the drop, which grows; a thin line under the name fills
 //! with it and says in words what is being loaded. When the last is in, the
 //! drop opens over the whole window — and what is seen through it is the
@@ -28,7 +30,7 @@
 
 mod backdrop;
 
-use eframe::egui::{self, Align2, Area, Color32, Id, LayerId, Order, Rect, Sense, Vec2};
+use eframe::egui::{self, Align2, Area, Color32, Id, LayerId, Order, Pos2, Rect, Sense, Vec2};
 
 use crate::ui::label;
 use crate::ui::motion::{self, Policy, Preset};
@@ -354,7 +356,9 @@ impl Scene {
         let drift = if self.moving { self.elapsed } else { 0.0 };
         let mut beads = [Bead {
             centre: middle,
-            radius: 0.0,
+            half: Vec2::ZERO,
+            corner: 0.0,
+            turn: 0.0,
         }; drops::MAX];
         let mut count = 1;
         let mut away_now = [false; splash::SATELLITES.len()];
@@ -383,10 +387,14 @@ impl Scene {
             let angle = bead.phase + bead.speed * drift;
             let swing = 1.0 + splash::SWAY * (drift * splash::SWAY_SPEED + bead.phase * 1.7).sin();
             if let Some(slot) = beads.get_mut(count) {
-                *slot = Bead {
-                    centre: middle + Vec2::angled(angle) * (bead.orbit * swing * out),
-                    radius: bead.radius,
-                };
+                // Each keeps its own time, so no two change shape together.
+                *slot = self.shaped(
+                    ctx,
+                    index + 1,
+                    middle + Vec2::angled(angle) * (bead.orbit * swing * out),
+                    bead.radius,
+                    Some(drift + bead.phase),
+                );
                 count += 1;
             }
         }
@@ -401,11 +409,59 @@ impl Scene {
         };
         let grown = splash::ARRIVE_SCALE + (1.0 - splash::ARRIVE_SCALE) * arrived;
         let resting = bulk * breath * grown.max(0.0);
-        let radius = resting + (cover(screen) - resting) * open;
+        let radius = (resting + (cover(screen) - resting) * open).max(0.0);
+        // Opening, it is a circle again: the one shape that reaches every
+        // corner of the window at once.
+        let changing = (self.moving && self.loading).then_some(drift);
         if let Some(first) = beads.first_mut() {
-            first.radius = radius.max(0.0);
+            *first = self.shaped(ctx, 0, middle, radius, changing);
         }
         (beads, count)
+    }
+
+    /// The drop numbered `which`, of this `radius`, in the shape it has
+    /// reached `at` this many seconds into its own round of shapes — or a
+    /// circle, with no time given. Half its width, half its height and its
+    /// corner each travel to the next shape on their own spring, so they
+    /// do not arrive together, and it turns as it changes.
+    fn shaped(
+        &self,
+        ctx: &egui::Context,
+        which: usize,
+        centre: Pos2,
+        radius: f32,
+        at: Option<f32>,
+    ) -> Bead {
+        let id = self.id.with(("shape", which));
+        let step = at.map_or(0.0, |seconds| {
+            (seconds.max(0.0) / splash::SHAPE_STEP).floor()
+        });
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "floored and not below 0.0; a count of steps"
+        )]
+        let shape = if at.is_some() {
+            splash::SHAPES[step as usize % splash::SHAPES.len()]
+        } else {
+            (1.0, 1.0, 1.0)
+        };
+        let part =
+            |name: &str, target: f32| motion::animate(ctx, id.with(name), target, Preset::Bouncy);
+        let half = Vec2::new(part("w", shape.0), part("h", shape.1));
+        let corner = part("r", shape.2);
+        // A quarter-turn or so with each change, on the same spring, over a
+        // slow steady turn — alternate drops the other way round.
+        let way = if which.is_multiple_of(2) { 1.0 } else { -1.0 };
+        let turn = way
+            * (part("turn", step * splash::TURN_STEP)
+                + at.map_or(0.0, |seconds| seconds * splash::TURN_SPEED));
+        Bead {
+            centre,
+            half: half.max(Vec2::ZERO) * radius,
+            corner: corner.max(0.0) * radius,
+            turn,
+        }
     }
 
     /// The name, the line that fills as steps finish, and the step under
