@@ -887,6 +887,17 @@ On this machine the first run saved 18 posters, 1.4 MB.
 
 *Cost.* While the splash is up the window is now drawn twice a frame behind the glass (the wall in colour, then in grey) and the area round the drop is copied twice. Not measured.
 
+**Splash screen: the loader was too small, 2026-11-25.** "I like the greyscale effect a lot but now I feel like the loading is too small — how can we solve this?"
+
+Two causes, both fixed:
+
+- **The drop was a fixed size**, the same in a small window and a large one, so on a 1500 by 1000 window it was a fifth of the height. Everything about the loader — the drop, the droplets and how far out they go, the band that bends light, the shadow, the name, the line and the step's words — now grows and shrinks with the window's shorter side. The drop is about a third of the window's height at any size (between a quarter and two fifths; a test holds it there), up to 2.4 times its written size on very large windows and down to three quarters on very small ones.
+- **The posters were larger than the drop**, so the drop showed part of one poster. There are now 4.4 rows of posters to the window's height instead of 3.3: the drop covers more than one, and the colour through it is a picture, not a patch.
+
+After the first try at this the name and the step's words were pushed off the bottom of the window; the droplets now go out 1.8 of the drop's radius (was 1.95) and the name sits closer under them, and everything fits with room to spare at any window size. The colour fringe at the glass's edge, which grows with the glass, is a third weaker.
+
+Seen in a 1500 by 1000 window with this machine's posters. Other window sizes are covered by the test, not looked at. 165 tests.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -1183,6 +1194,7 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-25 — **The splash is rebuilt from the owner's storyboard** (§8.4): drops of clear glass that divide, bridge and merge, one absorbed for each real loading step, then opening over the app. It has its own shader, `widgets/glass/drops.rs` — inside the glass module, so within ADR-0005's scoped `unsafe` — because the main shader draws one rounded box and cannot join shapes.
 - 2026-11-25 — **The splash's loading part follows Google's Material 3 loading indicator** — the owner's reference: one drop, turning steadily, snapping between Google's seven outlines in Google's order. The circling beads are gone; droplets are flung out and fall back at each finished step instead. The zoom ending is kept as it was.
 - 2026-11-25 — The splash's outlines are all the same from every side — no pill, no oval (the owner's call). Its droplets go out, one place round the drop against its turning, and back in, on a repeating round of their own, not tied to the loading steps.
+- 2026-11-25 — **The splash's loader is sized by the window**, not in fixed points: every length of its glass and words is written for a window 620 points on its shorter side and scaled from there (`tokens::splash::REFERENCE`, `SCALE`). A fixed size was lost on a large window.
 - 2026-11-25 — **The splash keeps a small poster cache** (`splash/posters.rs`): saved after the home screen loads, read at the next start off the UI thread, **cleared on signing out**. The splash can only ever show what an earlier run left.
 - 2026-11-25 — **The splash's wall is grey and its glass shows the wall in colour.** Clear glass over a busy picture cannot be seen; glass that is the only colour in the window cannot be missed. The glass shader already had a way to show a remembered picture through itself (made for showing the app at the opening); the colour wall is that picture until the app takes its place.
 - 2026-11-25 — The splash's ending snaps each droplet to its nearest place instead of sending all of them a fixed lap, and the drop is a circle for it (the owner's calls).

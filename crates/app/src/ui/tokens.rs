@@ -342,6 +342,14 @@ pub(crate) mod splash {
     pub(crate) const SPEED_INSET: f32 = 28.0;
     pub(crate) const SPEED_GAP: f32 = 30.0;
 
+    /// Every length of the splash's glass and its words below is for a
+    /// window whose shorter side is this many points, and grows and
+    /// shrinks with the window — within these limits — so that the drop
+    /// is about a third of the window's height whatever its size. (At a
+    /// fixed size it was lost on a large window: the owner's call.)
+    pub(crate) const REFERENCE: f32 = 620.0;
+    pub(crate) const SCALE: (f32, f32) = (0.75, 2.4);
+
     /// The dark behind everything.
     pub(crate) const BACKGROUND: Color32 = Color32::from_rgb(6, 7, 12);
 
@@ -350,9 +358,9 @@ pub(crate) mod splash {
     /// between cards and their corner; how fast the rows drift, in points a
     /// second, alternate rows the other way; and how bright the line is
     /// that stands for a title.
-    pub(crate) const POSTER_ROWS: f32 = 3.3;
-    pub(crate) const POSTER_GAP: f32 = 16.0;
-    pub(crate) const POSTER_RADIUS: f32 = 12.0;
+    pub(crate) const POSTER_ROWS: f32 = 4.4;
+    pub(crate) const POSTER_GAP: f32 = 14.0;
+    pub(crate) const POSTER_RADIUS: f32 = 10.0;
     pub(crate) const POSTER_DRIFT: f32 = 16.0;
     pub(crate) const POSTER_TITLE: f32 = 0.16;
     /// The cards when there is no poster for them — the first start, or
@@ -469,7 +477,7 @@ pub(crate) mod splash {
     /// go, in the drop's own radii.
     pub(crate) const DROPLETS: u8 = 5;
     pub(crate) const DROPLET: f32 = 20.0;
-    pub(crate) const FLING: f32 = 1.95;
+    pub(crate) const FLING: f32 = 1.8;
     /// One round of that, in seconds at a pace of `1.0`: when the first
     /// begins; how long a round is; how long into it they set off round the
     /// drop; and how long into it they have arrived and are called back.
@@ -504,7 +512,7 @@ pub(crate) mod splash {
     pub(crate) const REACH: f32 = 44.0;
     pub(crate) const BEVEL: f32 = 38.0;
     pub(crate) const BEND: f32 = 32.0;
-    pub(crate) const DISPERSION: f32 = 0.12;
+    pub(crate) const DISPERSION: f32 = 0.08;
     pub(crate) const GLINT: f32 = 0.9;
     pub(crate) const CAUSTIC: f32 = 0.55;
     pub(crate) const RIM: f32 = 0.3;
@@ -541,7 +549,7 @@ pub(crate) mod splash {
     /// name that fills as steps finish — how far below, its size, how
     /// bright its empty part is; and how far under the line the step is
     /// named.
-    pub(crate) const NAME_BELOW: f32 = 262.0;
+    pub(crate) const NAME_BELOW: f32 = 226.0;
     pub(crate) const LINE_BELOW: f32 = 28.0;
     pub(crate) const LINE_WIDTH: f32 = 132.0;
     pub(crate) const LINE_HEIGHT: f32 = 2.0;

@@ -264,6 +264,7 @@ impl Splash {
                 _ => None,
             },
             staying,
+            scale: scale_for(screen),
             shown: self.shown,
             turned: self.pace.drop_time,
             rounded: self.pace.droplets_time,
@@ -372,6 +373,8 @@ struct Scene {
     gathered: Option<f32>,
     /// `1.0` until the splash is leaving, then down to `0.0`.
     staying: f32,
+    /// How much larger than written everything is, for this window.
+    scale: f32,
     /// How many steps are shown as finished.
     shown: u8,
     /// How long the drop has been turning and changing, and the droplets
@@ -419,7 +422,8 @@ impl Scene {
         let area = if whole {
             screen
         } else {
-            Rect::from_center_size(screen.center(), Vec2::splat(splash::STAGE)).intersect(screen)
+            Rect::from_center_size(screen.center(), Vec2::splat(splash::STAGE * self.scale))
+                .intersect(screen)
         };
 
         // The wall is grey; what the glass shows is the wall in colour. So
@@ -460,9 +464,9 @@ impl Scene {
             area,
             beads.get(..count).unwrap_or(&beads),
             Look {
-                reach: splash::REACH,
-                bevel: splash::BEVEL,
-                bend: splash::BEND,
+                reach: splash::REACH * self.scale,
+                bevel: splash::BEVEL * self.scale,
+                bend: splash::BEND * self.scale,
                 dispersion: splash::DISPERSION,
                 // Opened wide, a glint would be a long bright line along
                 // the rim: it goes as the drop opens.
@@ -470,7 +474,7 @@ impl Scene {
                 caustic: splash::CAUSTIC,
                 rim: splash::RIM,
                 shadow: splash::SHADOW,
-                shadow_blur: splash::SHADOW_BLUR,
+                shadow_blur: splash::SHADOW_BLUR * self.scale,
                 // It arrives by its lensing coming up, and leaves by it
                 // going.
                 strength: unit(strength) * unit(arrive.progress),
@@ -508,7 +512,10 @@ impl Scene {
         let bulk = motion::animate(
             ctx,
             id.with("bulk"),
-            (splash::DROP_SMALL + (splash::DROP - splash::DROP_SMALL) * share) * poke * fed,
+            (splash::DROP_SMALL + (splash::DROP - splash::DROP_SMALL) * share)
+                * self.scale
+                * poke
+                * fed,
             Preset::Wobble,
         );
         let breath = if self.moving && self.loading {
@@ -518,7 +525,7 @@ impl Scene {
         };
         let grown = splash::ARRIVE_SCALE + (1.0 - splash::ARRIVE_SCALE) * arrived;
         let resting = bulk * breath * grown.max(0.0);
-        let radius = (resting + (cover(screen) - resting) * open).max(0.0);
+        let radius = (resting + (cover(screen, self.scale) - resting) * open).max(0.0);
         if let Some(first) = beads.first_mut() {
             *first = self.drop(ctx, middle, radius);
         }
@@ -568,7 +575,7 @@ impl Scene {
             }
             // The drop turns one way; they go round it the other.
             let to = Vec2::angled(slot * (nth - place)) * reach;
-            let size = splash::DROPLET;
+            let size = splash::DROPLET * self.scale;
             // A circle, which does not spin. In flight it is drawn out
             // along the way it is going — outward, round, or back — and is
             // round again when it stops.
@@ -616,7 +623,7 @@ impl Scene {
         let at = self.pointer?;
         let follow = |name: &str, to: f32| motion::animate(ctx, id.with(name), to, Preset::Pop);
         let centre = Pos2::new(follow("pointer-x", at.x), follow("pointer-y", at.y));
-        (here > 0.01).then(|| Bead::round(centre, splash::POINTER_DROP * here))
+        (here > 0.01).then(|| Bead::round(centre, splash::POINTER_DROP * self.scale * here))
     }
 
     /// Where the droplets are in their round: whether they are out of the
@@ -712,13 +719,16 @@ impl Scene {
         }
         let painter = ui.painter();
         let ctx = ui.ctx();
-        let name_at = screen.center() + Vec2::new(0.0, splash::NAME_BELOW);
+        let scale = self.scale;
+        // Their type grows with the window as the glass does.
+        let sized = |font: egui::FontId| egui::FontId::new(font.size * scale, font.family);
+        let name_at = screen.center() + Vec2::new(0.0, splash::NAME_BELOW * scale);
         let _ = label::draw(
             painter,
             name_at,
             Align2::CENTER_CENTER,
             NAME,
-            text::title(),
+            sized(text::title()),
             color::TEXT.gamma_multiply(opacity),
         );
 
@@ -729,10 +739,10 @@ impl Scene {
             Preset::Smooth,
         );
         let track = Rect::from_center_size(
-            name_at + Vec2::new(0.0, splash::LINE_BELOW),
-            Vec2::new(splash::LINE_WIDTH, splash::LINE_HEIGHT),
+            name_at + Vec2::new(0.0, splash::LINE_BELOW * scale),
+            Vec2::new(splash::LINE_WIDTH, splash::LINE_HEIGHT) * scale,
         );
-        let round = splash::LINE_HEIGHT * 0.5;
+        let round = track.height() * 0.5;
         painter.rect_filled(
             track,
             round,
@@ -750,10 +760,10 @@ impl Scene {
             .unwrap_or("Ready");
         let _ = label::draw(
             painter,
-            track.center() + Vec2::new(0.0, splash::STEP_BELOW),
+            track.center() + Vec2::new(0.0, splash::STEP_BELOW * scale),
             Align2::CENTER_CENTER,
             step,
-            text::caption(),
+            sized(text::caption()),
             color::TEXT_SECONDARY.gamma_multiply(opacity),
         );
     }
@@ -824,11 +834,19 @@ fn landed(since: f32) -> u8 {
         .fold(0, |count, _| count + 1)
 }
 
+/// How much larger than written the splash's glass and words are in a
+/// window this size: in step with its shorter side, within limits.
+#[must_use]
+fn scale_for(screen: Rect) -> f32 {
+    let (least, most) = splash::SCALE;
+    (screen.width().min(screen.height()) / splash::REFERENCE).clamp(least, most)
+}
+
 /// The radius at which the drop covers `screen` whole, with the band along
 /// its edge that bends light, and its shadow, off screen too.
 #[must_use]
-fn cover(screen: Rect) -> f32 {
-    screen.size().length() * 0.5 + splash::BEVEL + splash::OVER
+fn cover(screen: Rect, scale: f32) -> f32 {
+    screen.size().length() * 0.5 + (splash::BEVEL + splash::OVER) * scale
 }
 
 #[cfg(test)]
@@ -859,6 +877,7 @@ mod tests {
                 moving: true,
                 loading: true,
                 staying: 1.0,
+                scale: 1.0,
                 shown: 0,
                 gathered: None,
                 turned: 0.0,
@@ -947,7 +966,26 @@ mod tests {
     fn opened_the_drop_keeps_its_edge_off_screen() {
         let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(600.0, 400.0));
         let to_corner = (screen.max - screen.center()).length();
-        assert!(cover(screen) - to_corner >= splash::BEVEL);
+        for scale in [splash::SCALE.0, 1.0, splash::SCALE.1] {
+            assert!(cover(screen, scale) - to_corner >= splash::BEVEL * scale);
+        }
+    }
+
+    /// The drop is about a third of the window's height: neither lost in
+    /// a large window nor crowding a small one.
+    #[test]
+    fn the_drop_keeps_its_share_of_the_window() {
+        for side in [520.0_f32, 800.0, 1000.0, 1300.0] {
+            let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(side * 1.5, side));
+            let across = 2.0 * splash::DROP * scale_for(screen);
+            let share = across / side;
+            assert!((0.25..=0.4).contains(&share), "{side}: {share}");
+        }
+        // And never past its limits, however small or large the window.
+        let tiny = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(200.0, 100.0));
+        let huge = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(9000.0, 6000.0));
+        assert!((scale_for(tiny) - splash::SCALE.0).abs() < f32::EPSILON);
+        assert!((scale_for(huge) - splash::SCALE.1).abs() < f32::EPSILON);
     }
 
     #[test]
