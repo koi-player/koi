@@ -144,16 +144,22 @@ impl Splash {
     ) -> Self {
         let setting = std::env::var("JELLYRS_SPLASH").unwrap_or_default();
         if setting == "off" {
-            return Self {
-                phase: Phase::Done,
-                ..Self::fresh()
-            };
+            return Self::skipped();
         }
         Self {
             hold: setting == "hold",
             // What an earlier run left of the library's posters, read off
             // this thread; they arrive a frame or two in.
             posters: Posters::load(runtime, cache_dir, ctx),
+            ..Self::fresh()
+        }
+    }
+
+    /// A splash that is over before it starts: nothing is ever drawn. What
+    /// `JELLYRS_SPLASH=off` gives, and what a scenario run starts with.
+    pub(crate) fn skipped() -> Self {
+        Self {
+            phase: Phase::Done,
             ..Self::fresh()
         }
     }

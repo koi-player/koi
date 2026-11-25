@@ -131,7 +131,27 @@ impl LibraryState {
             glass_debug: crate::dev_glass_panel::DebugPanel::default(),
         }
     }
+
+    /// Whether a card's detail view is open and has finished opening.
+    #[cfg(debug_assertions)]
+    pub(crate) fn detail_open(&self) -> bool {
+        self.selected
+            .as_ref()
+            .is_some_and(|sel| sel.open && !sel.zooming && sel.progress >= 0.999)
+    }
+
+    /// Whether no card is open, opening or closing.
+    #[cfg(debug_assertions)]
+    pub(crate) fn detail_closed(&self) -> bool {
+        self.selected.is_none()
+    }
 }
+
+/// The names of the detail card's controls — what a screen reader says, and
+/// what the UI tests and scenarios find them by (`ui_test`, `dev_scenario`).
+pub(crate) const CLOSE_LABEL: &str = "Close";
+pub(crate) const PLAY_LABEL: &str = "Play";
+const ADD_LABEL: &str = "Add to list";
 
 /// A snapshot of the clicked card, captured once at click time: the item's
 /// display data plus the exact rect it occupied in the grid (the morph's
@@ -165,6 +185,9 @@ struct Selected {
     /// still-resolving) trailer preview in the first place.
     has_trailer: bool,
     origin: Rect,
+    /// How far open the detail view is right now, `0.0` (still the grid
+    /// card) to `1.0` (fully open) — the expand spring's last value.
+    progress: f32,
     /// `true` while opening/open; set `false` to play the same animation in
     /// reverse. Cleared back to `None` only once fully collapsed.
     open: bool,
@@ -218,69 +241,6 @@ pub(crate) fn screen(
     action
 }
 
-/// Applies any `OpenCard`/`PressPlay` automation commands against this
-/// screen's own state, the same real `select_card` path a click would use
-/// — see `dev_automation`'s module doc for why commands drive app state
-/// directly instead of simulating input. Call this *before* `screen`, using
-/// the exact same `images`/`network` it would get. `ClosePlayer` and
-/// `Screenshot` aren't library-specific, so `app.rs` handles those itself.
-#[cfg(debug_assertions)]
-pub(crate) fn debug_apply_automation(
-    ui: &egui::Ui,
-    state: &mut LibraryState,
-    home: &HomeData,
-    images: &ImageStore,
-    network: Option<&NetworkContext<'_>>,
-    commands: &[crate::dev_automation::Command],
-) {
-    if commands.is_empty() {
-        return;
-    }
-    let ctx = ui.ctx().clone();
-    let demo;
-    let items: &[MediaCard] = if home.latest.is_empty() {
-        demo = demo_items();
-        &demo
-    } else {
-        &home.latest
-    };
-    for command in commands {
-        match command {
-            crate::dev_automation::Command::OpenCard { title } => {
-                let query = title.to_lowercase();
-                if let Some(card) = items
-                    .iter()
-                    .find(|c| c.title.to_lowercase().contains(&query))
-                {
-                    let rect = state.card_rects.get(&card.item_id).copied().unwrap_or(
-                        Rect::from_min_size(Pos2::new(100.0, 100.0), Vec2::new(CARD_W, CARD_H)),
-                    );
-                    select_card(&ctx, images, network, state, card, rect);
-                    tracing::info!(title = %card.title, "automation: opened card");
-                } else {
-                    tracing::warn!(query = title, "automation: no card matches this title");
-                }
-            }
-            crate::dev_automation::Command::PressPlay => {
-                if let Some(sel) = &mut state.selected {
-                    sel.zooming = true;
-                    tracing::info!(title = %sel.title, "automation: pressed play");
-                } else {
-                    tracing::warn!("automation: press_play with no card open");
-                }
-            }
-            // Not the library's: `app.rs` and `dev_automation` handle these.
-            crate::dev_automation::Command::ClosePlayer
-            | crate::dev_automation::Command::TogglePause
-            | crate::dev_automation::Command::Mute { .. }
-            | crate::dev_automation::Command::Screenshot { .. }
-            | crate::dev_automation::Command::PerfMark { .. }
-            | crate::dev_automation::Command::PerfDump { .. }
-            | crate::dev_automation::Command::PerfReset => {}
-        }
-    }
-}
-
 fn draw_grid(
     ui: &mut egui::Ui,
     state: &mut LibraryState,
@@ -329,6 +289,10 @@ fn draw_grid(
                     Sense::click(),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
+            // What makes the card findable by title — by a screen reader, and
+            // by the UI tests and scenarios (`ui_test`, `dev_scenario`).
+            response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &card.title));
             let hover_t = ui.ctx().animate_bool_with_time(
                 response.id.with("hover"),
                 response.hovered() && state.selected.is_none(),
@@ -513,6 +477,7 @@ fn select_card(
         resolved_trailer,
         has_trailer,
         origin: rect,
+        progress: 0.0,
         open: true,
         zooming: false,
     });
@@ -537,6 +502,7 @@ fn draw_detail_overlay(
             EXPAND_ZETA,
         );
         let t = raw_t.clamp(0.0, 1.0);
+        sel.progress = t;
 
         // A centered, floating card — not a full-screen takeover (owner:
         // "default view to centered card, with maybe a way to grow it to
@@ -818,6 +784,7 @@ fn draw_card_art(
 fn control_glass(
     ui: &mut egui::Ui,
     key: &'static str,
+    label: &str,
     rect: Rect,
     radius: f32,
     materialize: f32,
@@ -827,6 +794,9 @@ fn control_glass(
     let response = ui
         .interact(rect, id, Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
+    // The control's name: its glyph is painted, not a widget, so nothing
+    // else says what this is (see the same call in `draw_grid`).
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
 
     // Real hover/press feel from `step_interaction`, but driven open/closed
     // by this panel's own `materialize` (tied to the card's expand
@@ -997,7 +967,14 @@ fn draw_close_button(
         Pos2::new(cur_rect.left() + margin, cur_rect.top() + margin),
         Vec2::splat(40.0),
     );
-    let response = control_glass(ui, "library_detail_close_glass", close_rect, 20.0, reveal);
+    let response = control_glass(
+        ui,
+        "library_detail_close_glass",
+        CLOSE_LABEL,
+        close_rect,
+        20.0,
+        reveal,
+    );
     legible_glyph(
         painter,
         close_rect.center(),
@@ -1020,7 +997,14 @@ fn draw_buttons_row(
     reveal: f32,
 ) {
     let play_rect = Rect::from_min_size(Pos2::new(column_left, top_y), Vec2::new(132.0, BUTTON_H));
-    let play_response = control_glass(ui, "library_detail_play_glass", play_rect, 14.0, reveal);
+    let play_response = control_glass(
+        ui,
+        "library_detail_play_glass",
+        PLAY_LABEL,
+        play_rect,
+        14.0,
+        reveal,
+    );
     legible_glyph(
         painter,
         Pos2::new(play_rect.left() + 20.0, play_rect.center().y),
@@ -1051,7 +1035,14 @@ fn draw_buttons_row(
         Pos2::new(play_rect.right() + 14.0, top_y),
         Vec2::splat(44.0),
     );
-    let add_response = control_glass(ui, "library_detail_add_glass", add_rect, 22.0, reveal);
+    let add_response = control_glass(
+        ui,
+        "library_detail_add_glass",
+        ADD_LABEL,
+        add_rect,
+        22.0,
+        reveal,
+    );
     legible_glyph(
         painter,
         add_rect.center(),
@@ -1403,3 +1394,6 @@ fn demo_items() -> Vec<MediaCard> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

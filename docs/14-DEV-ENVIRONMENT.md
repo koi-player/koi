@@ -79,11 +79,13 @@ From the workspace root:
 ```
 cargo build                                  # debug build
 cargo run -p jellyrs                         # run the app binary (crates/app) — once it exists
-cargo test                                   # unit + integration tests
+cargo test                                   # unit + integration tests, headless UI tests included
 cargo clippy --all-targets --all-features -- -D warnings
 cargo fmt --all
+cargo run -p jellyrs -- --scenario smoke                          # drive the real app; results in target/scenario-runs/smoke/
+cargo run -p jellyrs --profile perf -- --scenario perf-standard   # the performance scenario
 ```
-Use `cargo build --release` for any performance impression — debug builds of egui/video are misleadingly slow ([doc 06 §6.11](06-RUST-GUIDELINES.md)).
+For a performance question use the `perf` profile (optimized, dev tools kept), not `--release` and never the everyday build — [§14.7](#147-testing-driving-and-measuring-the-app--with-cargo-alone) says why, and covers everything about testing and looking at the UI.
 
 ## 14.5 How the assistant should work with the editor (conventions)
 
@@ -105,27 +107,74 @@ If linking fails on Windows, ensure the **gnu** toolchain is the default (`rustu
 ---
 *See also: [03 Tech Stack](03-TECH-STACK.md) (deps & TLS), [05 §5.7](05-MPV-INTEGRATION.md) (libmpv per OS), [AGENTS.md](../AGENTS.md) (workflow).*
 
-## 14.7 Driving the app and finding lag (debug builds)
+## 14.7 Testing, driving and measuring the app — with `cargo` alone
 
-Everything in this section exists only in builds with debug assertions on (`cfg(debug_assertions)`). There are two such builds, and which one you measure with matters:
+**An agent needs nothing but `cargo` and its own file and image tools** to build JellyRS, test it, look at it and click it. There are no scripts — no shell, PowerShell or Python — and none should be added: if something is missing, it belongs in the app's dev tools or in a test, where the next agent gets it with the checkout ([ADR-0007](decisions/0007-headless-ui-tests.md), [features/0007](../features/0007-agent-test-harness.md)).
+
+| I want to… | Command | Then read |
+| --- | --- | --- |
+| run every test, the headless UI ones included | `cargo test` | the test output; on a screenshot mismatch, `crates/app/tests/snapshots/<name>.new.png` and `.diff.png` |
+| accept changed screenshots (after looking at them) | `cargo test -p jellyrs accept_new_snapshots -- --ignored` | — |
+| see and click the real app, no server needed | `cargo run -p jellyrs -- --scenario smoke` | `target/scenario-runs/smoke/summary.txt`, then the PNGs beside it |
+| measure performance | `cargo run -p jellyrs --profile perf -- --scenario perf-standard` | `target/scenario-runs/perf-standard/summary.txt` |
+| try something of my own in the real app | write a scenario file (below), `cargo run -p jellyrs -- --scenario path/to/it.toml` | `target/scenario-runs/<its name>/` |
+
+The scenario commands **exit 0 when every check passed, 1 when a step or check failed, 2 when the scenario could not be run** (bad file; window closed by hand) **and 3 when the app hung** and its watchdog ended it. `cargo run` passes that code on. Writing headless tests is [doc 12 §12.10](12-TESTING.md).
+
+### Two builds — and which one counts
+
+Scenarios and the profiler exist only in builds with debug assertions on (`cfg(debug_assertions)`). There are two, and which one you measure with matters:
 
 | Build | Command | Use it for |
 | --- | --- | --- |
 | `dev` | `cargo build` / `cargo run` | Everyday work. Our crates unoptimized, **dependencies optimized** (`[profile.dev.package."*"] opt-level = 3`), so the UI behaves close to a release build. |
 | `perf` | `cargo build --profile perf` | **Any performance question.** A release build with the dev tools kept (`target/perf/jellyrs.exe`). |
 
-A build with unoptimized dependencies is 10–25× slower at exactly the things a UI does every frame (measured: 45–75ms to fill the grid with placeholder art and ~85ms to open a card, against 3ms and 7ms). That is why dependencies are optimized even in `dev`, and why a number from anything but `perf` is not evidence ([docs/13 L-0011](13-LESSONS-LEARNED.md)).
+A build with unoptimized dependencies is 10–25× slower at exactly the things a UI does every frame (measured: 45–75ms to fill the grid with placeholder art and ~85ms to open a card, against 3ms and 7ms). That is why dependencies are optimized even in `dev`, and why a number from anything but `perf` is not evidence ([docs/13 L-0011](13-LESSONS-LEARNED.md)). Every scenario summary names the build it ran on, on its fifth line.
 
-**The rule that shapes all of it: never take keyboard/mouse focus from whoever is using the machine.** So the app is launched inactive, driven through a command file instead of synthetic input, and resized with `SetWindowPos(… SWP_NOACTIVATE)`. `tools/dev/jellyrs-dev.ps1` wraps that (`Start-Jelly`, `Send-Jelly`, `Invoke-JellyResizeStress`, `Stop-Jelly`); dot-source it rather than re-inventing it.
+### Scenarios — the real app, driven from a file
+
+`jellyrs --scenario <path, or the name of a file in crates/app/scenarios/>` starts the app, runs the scenario against its own window, writes the results and exits. A scenario is **data** — TOML: where the window goes, which data to show, a list of steps, and what must hold at the end:
+
+```toml
+description = "Open a card and look at it"
+data = "preview"                  # built-in placeholder items, no server; "session" = saved login + real server
+window.position = [-2400, 100]    # the second monitor on the dev machine
+window.size = [1280, 800]
+expect.errors = 0                 # the default, like expect.ui_thread_violations = 0
+
+steps = [
+  { do = "wait_for", condition = "home_loaded" },
+  { do = "segment", label = "open" },            # a named stretch in the frame profile
+  { do = "open_card", title = "Glasswing 3" },   # a real click on the widget with that name
+  { do = "wait_for", condition = "card_open" },  # waits for the thing itself — never sleep and hope
+  { do = "screenshot", name = "card" },
+]
+```
+
+**`crates/app/src/dev_scenario.rs`'s module doc is the reference** — every step (`wait_for`, `wait`, `segment`, `click`, `open_card`, `press_play`, `close_card`, `close_player`, `toggle_pause`, `scroll`, `resize`, `resize_sweep`, `screenshot`, `mute`), every condition and every `expect` key. Unknown keys are errors. `crates/app/scenarios/smoke.toml` is the shortest working example.
+
+**The results directory** (`target/scenario-runs/<name>/`, or `--out <dir>`), replaced on each run:
+
+| File | What it is |
+| --- | --- |
+| `summary.txt` | Read this first, and usually only this. Verdict and exit code on line one; then the build, the window, whether anyone touched it; every step with its result and timing (a failed one says why, and what *was* on screen); the checks; the frame profile per segment; the warnings and errors logged. |
+| `perf.json` | The frame profiler's full report. Starts with a `guide` block explaining every field. |
+| `app.log` | This run's log lines only. |
+| `<name>.png` | Each `screenshot` step — the window's real rendered frame, glass and video included. `failure.png` is taken automatically when a step fails. |
+
+**How it clicks.** Steps name widgets, never pixels: the runner finds the widget in egui's accessibility tree and feeds a real move–press–release into egui's input (`eframe::App::raw_input_hook`), so a click goes through hit-testing like a person's. A widget is findable when it says what it is — stock egui widgets do; a custom-painted one calls `response.widget_info(…)` ([doc 12 §12.10](12-TESTING.md)). The headless tests find widgets the same way, so one name serves both.
+
+**The rule that shapes all of it: never take keyboard/mouse focus from whoever is using the machine.** A scenario's window is created without being activated and never given focus; the cursor never moves; resizing is asked of the app itself (an egui viewport command), not done to it from outside. And while a scenario runs, the *real* mouse and keyboard are ignored by the app — so a person clicking in the test window cannot change what the scenario does. The summary's `disturbed:` line says whether anyone did; if so the steps are still valid, but treat the timings with suspicion.
 
 | Environment variable | Effect |
 | --- | --- |
-| `JELLYRS_DEV_NO_ACTIVATE=1` | Create the window without activating it. Must happen at creation — winit force-activates new windows itself, so handing focus back afterwards is too late. |
-| `JELLYRS_DEV_WINDOW_POS=x,y` | Initial window position (e.g. `-2400,100` for a monitor left of the primary). |
 | `JELLYRS_MPV_LOG=<file>` | mpv writes its own verbose log there — the way to see what mpv is doing or waiting for. |
 | `JELLYRS_DEV_REFRESH_HZ=<hz>` | Override the profiler's estimate of the display's refresh rate. |
+| `JELLYRS_DEV_NO_ACTIVATE=1`, `JELLYRS_DEV_WINDOW_POS=x,y` | For a run *without* a scenario: open the window unactivated, at a position. A scenario needs neither. |
+| `JELLYRS_DEV_PREVIEW_SHELL=1` | For a run without a scenario: placeholder items instead of the saved session (a scenario says `data = "preview"`). |
 
-**Commands** go one JSON object per line into `<cache dir>/automation/commands.jsonl` (`dev_automation.rs` has the full list): `open_card`, `press_play`, `close_player`, `toggle_pause`, `mute`, `screenshot`, and the profiler's `perf_mark` / `perf_dump` / `perf_reset`. Append with a writer that shares the file (`Send-Jelly` does) — the app re-reads it every frame.
+Dev builds start **muted** and stay so unless a scenario's `mute` step says otherwise.
 
 ### The component and motion gallery (`dev_gallery`)
 
@@ -138,9 +187,9 @@ One page showing every shared component in every state and every motion preset (
 - `JELLYRS_CONTROL_FONT=Geist:medium` (typeface, then weight) sets the font of button labels for one run, and `JELLYRS_TEXT=hinting=0,subpixel=0` how glyphs are fitted to pixels — the same switches the gallery's Typography page has, for screenshots and scenarios. Section names for `JELLYRS_DEV_GALLERY` now include `typography`.
 - Candidate typefaces for the Typography page are read from the app's cache folder, never from the repository: `font-candidates/` (`Family-Weight.ttf`).
 - `JELLYRS_GALLERY_BACKDROP=moving` (or any backdrop's name) starts the gallery on that backdrop. The moving one keeps the app drawing, which is what a benchmark of steady animation needs.
-- **The splash screen** plays when the app starts and covers the window for about two seconds. `tools/dev/jellyrs-dev.ps1`'s `Start-Jelly` sets `JELLYRS_SPLASH=off` unless you pass the variable yourself in `-Env`, so screenshots and measurements do not begin under it. `JELLYRS_SPLASH=hold` keeps it loading for ever, for looking at it; **F4** in a dev build shows it, to stay, and sends it away again. A splash held that way has two sliders, bottom-left — how fast the drop turns and changes, and how fast the droplets go round; the numbers go in `tokens::splash::DROP_SPEED` and `DROPLETS_SPEED`.
+- **The splash screen** plays when the app starts and covers the window for about two seconds. A scenario run (`--scenario`) starts without it unless `JELLYRS_SPLASH` is set, so screenshots and measurements do not begin under it; for a run by hand, `JELLYRS_SPLASH=off` skips it. `JELLYRS_SPLASH=hold` keeps it loading for ever, for looking at it; **F4** in a dev build shows it, to stay, and sends it away again. A splash held that way has two sliders, bottom-left — how fast the drop turns and changes, and how fast the droplets go round; the numbers go in `tokens::splash::DROP_SPEED` and `DROPLETS_SPEED`.
 - `JELLYRS_MOTION_SPEED=0.2` runs every animation at a fifth of its speed for one run (any positive number). With screenshots taking about half a second each, that is how a two-second animation is photographed frame by frame.
-- **Measure on a quiet graphics card.** A game, a video or a second copy of the app running beside a measurement takes frames from it (docs/13 L-0016). `tools/dev/perf-run.ps1` warns, naming the program, when another one is using a tenth or more of the card before or after the run; in your own scripts call `Test-JellyGpuQuiet` (from `tools/dev/jellyrs-dev.ps1`), which returns whether it is quiet, or `Get-JellyGpuRivals` for the list.
+- **Measure on a quiet graphics card.** A game, a video or a second copy of the app running beside a measurement takes frames from it (docs/13 L-0016). **Nothing names the other program for you any more:** the PowerShell check that did (`Test-JellyGpuQuiet`) went with `tools/dev/` when the scenario runner replaced the scripts (features/0007), and has not been rebuilt inside the app. What a scenario's `summary.txt` does say: its late frames are split into `ours` and the rest, and many late frames that are not `ours` mean the machine was busy, not the app (see "Frame pacing" below, docs/13 L-0017). Close the game first, and rerun before believing a regression.
 - **Reading the profiler for glass.** The `perf` profile builds the renderer (egui_glow) without debug assertions, as a release build does; with them it would call `glGetError` after every draw and pace the app quite differently from what ships (docs/13 L-0015). The consequence: the `glass` slice is only the time to *issue* the GL calls — the driver carries them out afterwards, on its own thread — so judge glass by UI-thread time per frame and by late frames. Judge pace with steady animation, not with the resize benchmark: resizing misses frames for its own reasons.
 - `JELLYRS_GALLERY_POPUP=1` opens the sample Select's list on the first frame, so a screenshot can show an open list. Section names for `JELLYRS_DEV_GALLERY` now also include `checkbox`, `radio`, `select`, `menu`, `progress` and `badge`. `JELLYRS_GALLERY_POPUP=menu` opens the sample Menu instead. Either waits until its control has scrolled into view — a list whose control is out of sight closes at once.
 - `JELLYRS_GALLERY_DIALOG=1` starts with the sample alert open, for the same reason. More section names: `search_field`, `tooltip`, `popover`, `dialog`. And `list_row`, `sidebar`, `toolbar`, `tab_bar`.
@@ -149,42 +198,55 @@ One page showing every shared component in every state and every motion preset (
 
 ### Frame pacing — the model
 
-The app draws **on demand, paced to the display**: a frame is produced when something asks for one (an animation step, a video frame, input), and vsync aligns it to the display's refresh. That is the same model as `requestAnimationFrame` in a browser — while anything is moving the app runs at the display's rate (measured: 143.9–144.0fps on a 144Hz display through playback and resizing), and when nothing is, it sleeps. There is deliberately no always-on render loop.
+The app draws **on demand, paced to the display**: a frame is produced when something asks for one (an animation step, a video frame, input), and vsync aligns it to the display's refresh. That is the same model as `requestAnimationFrame` in a browser — while anything is moving the app runs at the display's rate (measured: 143.9–144.0fps on a 144Hz display through playback), and when nothing is, it sleeps. There is deliberately no always-on render loop.
 
-Two consequences for reading numbers:
-- An idle app draws nothing at all, so a plain frames-per-second figure reads near zero and no `fps` line is logged. That is the app asleep, not slow. (Older logs show ≈12fps idle: a 100ms polling timer the dev tools used to run on the UI thread, since moved to a thread of its own.)
+Consequences for reading numbers:
+- An idle app draws nothing at all, so a plain frames-per-second figure reads near zero. That is the app asleep, not slow.
 - The number that means "is it smooth" is **`active_fps`** (frame rate over the time the app was trying to draw) together with **late frames** (an "active" frame — one the previous frame asked for immediately — whose gap exceeded 1.5 refresh intervals).
+- **A late frame is only the app's fault if the app was working.** Each frame records its measured UI-thread work (`work_ms`: `App::ui` plus the paint callbacks). A late frame with more than 4ms of it (the [ADR-0006](decisions/0006-ui-thread-never-waits.md) budget) is counted as **ours**; one without spent its time in the compositor, on a GPU busy with something else, or not running at all. This machine is in use while agents test on it, and the second kind comes and goes by the minute — so a scenario's late-frame limits apply to **ours** only, and the rest are shown beside them. Many "other" late frames means *the machine was busy; rerun before concluding anything*.
+- **Sometimes the display does not pace the app at all** ([docs/13 L-0017](13-LESSONS-LEARNED.md)): the same visible window was seen running at ~1,400 frames a second for several launches and at 144.0 a few minutes later. Then "late" has no meaning. The profiler detects it (a sustained rate above 400Hz), the summary says `NOT PACED BY THE DISPLAY`, and a scenario with late-frame limits fails with "cannot be judged". Rerun it.
 
 ### The frame profiler (`dev_perf`)
 
-Records every frame: the gap to the next one, time inside `App::ui`, whether it was active/late, and named slices of UI-thread time (`mpv_render`, `mpv_update`, `mpv_init`, `ui_screen`, `egui_pre_paint` — egui's own tessellation and texture/glyph uploads — plus `screenshot`, `perf_dump`), and how many bytes of new texture were handed to egui that frame. Its module doc is the reference; in short:
+Records every frame: the gap to the next one, time inside `App::ui`, its total measured work, whether it was active/late, and named slices of UI-thread time (`mpv_render`, `mpv_update`, `mpv_init`, `ui_screen`, `egui_pre_paint` — egui's own tessellation and texture/glyph uploads — plus the tooling's own `scenario`, `screenshot` and `perf_dump`), and how many bytes of new texture were handed to egui that frame. Its module doc is the reference; in short:
 
-- **On screen** (top right; **F3** cycles graph → text → off): frame rate while drawing or "idle", late frames and the worst gap in the last 5s, video frame rate and render cost, and a strip chart of recent frames (green on time, red late, grey idle; the faint line is one refresh interval).
-- **In `jellyrs.log`**: an `fps` line every half second (`app_fps`, `active_fps`, `mpv_fps`, `late_frames`, `frame_ms_max`, `render_*`), and a `jank: late frame` warning for a hitch, naming the slices that frame spent its time in.
-- **As a report**: `{"type":"perf_dump","path":"C:/…/perf.json"}` writes overall and per-segment statistics (segments are started with `perf_mark`) and the 40 worst frames with their slices. The file starts with a `guide` block explaining every field; add `"full":true` for every frame.
+- **On screen** (top right; **F3** cycles graph → text → off; hidden during a scenario unless it says `dev_overlays = true`): frame rate while drawing or "idle", late frames and the worst gap in the last 5s, video frame rate and render cost, and a strip chart of recent frames.
+- **In `jellyrs.log`**: an `fps` line every half second while drawing, and a `jank: late frame` warning for a hitch, naming the slices that frame spent its time in.
+- **As a report**: every scenario ends by writing `perf.json` (overall and per-segment statistics — segments are the scenario's `segment` steps — and the 40 worst frames with their slices) and printing the per-segment table in `summary.txt`.
 
 To attribute time in code that isn't covered yet, wrap it: `let _s = crate::dev_perf::scope("name");` (behind `#[cfg(debug_assertions)]` outside the dev modules).
 
-### One command: the standard scenario
+### One command: the standard performance scenario
 
 ```
-cargo build --profile perf
-.\tools\dev\perf-run.ps1 -Profile perf -Title "<a title in the library>" -BrowseTitles "<another>","<another>" -WindowPos "-2400,100"
+cargo run -p jellyrs --profile perf -- --scenario perf-standard
 ```
 
-Launches inactive, walks startup → idle grid → resize → (browsing the `-BrowseTitles` cards, for image loading) → open card → zoom to fullscreen → steady playback → resize while playing → resize while paused → close/reopen ×3, and prints one row per phase (active fps, late frames, on-time %, gap p95/max, texture megabytes uploaded, the slowest slice, and how quickly the app answered each resize step) plus the worst frames. Then it reads the app's log for the run and prints the **UI-thread rule violations (must be 0 — [ADR-0006](decisions/0006-ui-thread-never-waits.md))**, errors, GL errors and slow mpv calls, and warns if someone clicked in the window. The report lands in `target/perf-runs/<timestamp>/perf.json`. `-Profile debug` runs the everyday build instead.
+Walks startup → idle grid → resizing the grid → opening a card (its art, and its trailer playing in the card) → the zoom into fullscreen playback → steady playback → resizing while playing → resizing while paused → closing and reopening the player three times, each as its own segment (`crates/app/scenarios/perf-standard.toml`; about 70 seconds). It needs the saved login and its title in the server's "Recently Added".
+
+It **fails** on any UI-thread rule violation ([ADR-0006](decisions/0006-ui-thread-never-waits.md)), any error-level log line, a step that cannot be carried out, or more late frames *of the app's own doing* in a segment than that segment's limit. The limits in the file are not targets: each is what the app does today plus headroom, so a regression fails while the known hitches below do not. When you fix one, lower its limit in the same change.
+
+The resize segments resize the window on **every frame**. That is harder on the app than the `SetWindowPos` loop of the script this replaced (which managed a third as many steps a second during playback), so their on-time figures are not comparable with numbers recorded before 2026-11-23.
 
 ### Working a lag report (for a person or an agent)
 
-1. **Reproduce it in numbers first**, on unchanged code: run the scenario (or a variant of it with the reported situation as its own `perf_mark` segment). No reproduction, no fix.
-2. Find the segment with late frames; read `worst_frames` for it. The slices say where the UI thread was. Nothing covering the gap ⇒ add a `scope` around the suspect and rerun.
+1. **Reproduce it in numbers first**, on unchanged code: run the standard scenario, or a copy of it with the reported situation as its own `segment`. No reproduction, no fix.
+2. Find the segment with late frames of the app's own (`ours`); read `worst frames` for it. The slices say where the UI thread was. Nothing covering the work ⇒ add a `scope` around the suspect and rerun.
 3. Before building around a slow call, **read that library's documentation for it** ([docs/13 L-0009](13-LESSONS-LEARNED.md) is what happens otherwise).
-4. Change one thing; rerun the same scenario; compare segment by segment. Say what "fixed" should look like beforehand — `active_fps` at the display rate and `late_frames` 0 in the affected segment — not "better".
-5. Measure with the `perf` build, and mind the tool's own footprint: a screenshot's GL readback is a few milliseconds on the UI thread (the `screenshot` slice; encoding happens on another thread).
+4. Change one thing; rerun the same scenario; compare segment by segment. Say what "fixed" should look like beforehand — `active_fps` at the display rate and `ours` at 0 in the affected segment — not "better".
+5. Measure with the `perf` build, and mind the tool's own footprint: a screenshot's GL readback is a few milliseconds on the UI thread (the `screenshot` slice; such frames are listed under `tool` and never counted).
+6. **Check the run was a fair one** before explaining an anomaly: `disturbed: no`, no `NOT PACED` warning, and few late frames outside `ours`. If the machine was busy, rerun — two runs that agree are worth more than one that is explained.
 
-6. Check the run wasn't disturbed. The owner may be watching the test window and can click in it: a `trailer: card opened` log line with no `automation: opened card` beside it, or playback pausing with no command sent, means a person did that — rerun rather than explain it.
+**Known hitches as of 2026-11-23** (`perf` build, `perf-standard`, four passing runs; none fixed — each is a limit in the scenario file, to be lowered when it is):
+- **~125–135ms `mpv_init`, once, at startup** (before the first segment, so not held against a limit). 294–355ms when the machine was busy.
+- **The first frame of every newly loaded stream is late**: one `mpv_render` of 19–35ms — on the zoom into fullscreen, on every reopen, and once more just after the player closes.
+- **Resizing during playback**: with the window resized on every frame, 97.5–99.0% of frames were on time (11–28 late of ~1,150; 2–10 of those the app's own — `mpv_render` of ~28–30ms at a size it has not rendered at before). On a busy machine the same segment ran 76–94% on time, nearly all of the difference outside the app's code.
+- **Opening a card**: once in four runs, 15ms in `egui_pre_paint` as the card's large art was uploaded (a single image over the 1MB-a-frame share cannot be split).
+- **The trailer preview is not measured by these runs.** In three of them `yt-dlp` could not resolve either of the title's trailers (its JavaScript-challenge step failed). In two it did — and `card-open.png`, taken two seconds later, still shows the backdrop with no video in the card: consistent with the open bug "the first trailer load after launch never shows" ([features/0006](../features/0006-ui-reset-and-card-grid.md) "Round 7"), which was not investigated here. So "open-card" is the cost of opening a card *without* a trailer playing in it.
 
-**Known hitches as of 2026-11-23** (after features/0006 "Round 10", `perf` build; none fixed): ~20–60ms `mpv_render` on the first frame of each newly loaded stream; ~130ms `mpv_init` once, during startup; a frame or two late while resizing during playback (96–98% on time); a single image bigger than the 1MB per-frame upload share (a 960-wide detail poster) can cost one frame. Fixed in Round 9: the 210–235ms freezes on close/reopen ([docs/13 L-0010](13-LESSONS-LEARNED.md)). Found to be debug-build artifacts in Round 10, not real: "image uploads stall for 45–75ms" and "opening a card takes 85ms" ([L-0011](13-LESSONS-LEARNED.md)).
+Steady playback itself: 144.0fps, and no late frame of the app's own in 10 seconds, in all four runs (0, 0, 0 and 3 late in all).
+
+Fixed earlier, and still fixed: the 210–235ms freezes on close/reopen ([docs/13 L-0010](13-LESSONS-LEARNED.md)); worst frame there now 25–45ms, and never of the app's own doing beyond the first-frame render above. Found to be debug-build artifacts, not real: "image uploads stall for 45–75ms" and "opening a card takes 85ms" ([L-0011](13-LESSONS-LEARNED.md)).
 
 ## 14.8 Worktrees and the shared build directory
 

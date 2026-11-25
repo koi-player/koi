@@ -13,6 +13,20 @@ const DLL: &str = "libmpv-2.dll";
 
 fn main() {
     println!("cargo:rerun-if-env-changed=JELLYRS_MPV_DIR");
+    // Which cargo profile this is ("debug", "perf", "release"), for the dev
+    // tools to state next to any number they report (docs/14 §14.7). Cargo
+    // tells build scripts only "debug" or "release"; the real name is the
+    // profile's folder: OUT_DIR is `<build-dir>/<profile>/build/<pkg>-<hash>/out`.
+    let out_dir = std::env::var_os("OUT_DIR").map(PathBuf::from);
+    let profile = out_dir
+        .as_deref()
+        .and_then(|dir| dir.ancestors().nth(3))
+        .and_then(Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned());
+    println!(
+        "cargo:rustc-env=JELLYRS_PROFILE={}",
+        profile.as_deref().unwrap_or("unknown")
+    );
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     // crates/app -> repo root
     let Some(repo_root) = manifest_dir.ancestors().nth(2) else {
@@ -29,10 +43,9 @@ fn main() {
     // The import library (`libmpv.a`) lives next to the DLL.
     println!("cargo:rustc-link-search=native={}", mpv_dir.display());
 
-    let Ok(out_dir) = std::env::var("OUT_DIR") else {
+    let Some(out_dir) = out_dir else {
         return;
     };
-    let out_dir = PathBuf::from(out_dir);
 
     // 1. Into OUT_DIR, declared as a search path: cargo puts search paths
     //    that are inside its own directories on the dynamic-library path for
@@ -47,7 +60,7 @@ fn main() {
     //    folder name from OUT_DIR and the target dir from where cargo puts
     //    it by default. (A `--target <triple>` build adds a path component
     //    this does not account for; nothing here uses one.)
-    let Some(profile) = out_dir.ancestors().nth(3).and_then(Path::file_name) else {
+    let Some(profile) = profile else {
         return;
     };
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")

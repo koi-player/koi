@@ -3,6 +3,9 @@
 //! Wiring only: initialise logging, load config, build the tokio runtime, and run
 //! the eframe app. The walking skeleton (connect → connected → logout) lives in
 //! [`app`]; see `features/0001-server-connection-and-login.md`.
+//!
+//! A dev-tools build also takes `--scenario <file>`: run that scenario
+//! against the app and exit with its verdict (see `dev_scenario`).
 
 // Tests legitimately use `unwrap`/`expect`, and block freely (there is no UI
 // thread in a test); both bans are for non-test code only (docs/06 §6.3, §6.4).
@@ -16,10 +19,11 @@
 mod app;
 mod config;
 mod dev_art;
-mod dev_automation;
+mod dev_chrome;
 mod dev_gallery;
 mod dev_glass_panel;
 mod dev_perf;
+mod dev_scenario;
 mod images;
 mod library;
 mod media;
@@ -32,25 +36,59 @@ mod splash;
 mod tasks;
 mod trailer;
 mod ui;
+mod ui_test;
 mod ui_thread;
 mod widgets;
 
 use std::path::Path;
 
 use anyhow::{Context as _, Result};
+use tracing_appender::non_blocking::WorkerGuard;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::writer::MakeWriterExt as _;
+use tracing_subscriber::layer::SubscriberExt as _;
+use tracing_subscriber::util::SubscriberInitExt as _;
 
 use crate::app::JellyrsApp;
 use crate::config::{AppPaths, Config};
 
+/// The app's log, in the cache dir's `logs` folder.
+pub(crate) const LOG_FILE_NAME: &str = "jellyrs.log";
+
 fn main() -> Result<()> {
+    // First, before anything is set up: a scenario that cannot be run should
+    // say so and stop, not open a window.
+    #[cfg(debug_assertions)]
+    let (scenario, scenario_end) = match dev_scenario::from_args(std::env::args().skip(1)) {
+        Ok(Some((launch, finisher))) => (Some(launch), Some(finisher)),
+        Ok(None) => (None, None),
+        Err(problem) => {
+            eprintln!("jellyrs: {problem}");
+            std::process::exit(dev_scenario::EXIT_NOT_RUN);
+        }
+    };
+    #[cfg(not(debug_assertions))]
+    if std::env::args().len() > 1 {
+        // No console in a release build, so this is for whoever redirected
+        // stderr; the exit code says the same.
+        eprintln!("jellyrs: this build takes no arguments (scenarios need a dev-tools build)");
+        std::process::exit(2);
+    }
+
     let paths = AppPaths::discover()?;
     std::fs::create_dir_all(&paths.log_dir)
         .with_context(|| format!("creating log dir {}", paths.log_dir.display()))?;
-    // Held until `main` returns: dropping them flushes what is still queued.
-    let _log_guards = init_tracing(&paths.log_dir);
-    tracing::info!(version = VERSION, "JellyRS starting");
+    #[cfg(debug_assertions)]
+    let run_log_dir = scenario.as_ref().map(dev_scenario::Launch::out_dir);
+    #[cfg(not(debug_assertions))]
+    let run_log_dir = None;
+    // Held until the end: dropping them flushes what is still queued.
+    let log_guards = init_tracing(&paths.log_dir, run_log_dir);
+    tracing::info!(
+        version = VERSION,
+        build = env!("JELLYRS_PROFILE"),
+        "JellyRS starting"
+    );
 
     let config = Config::load_or_init(&paths.config_file)?;
 
@@ -67,6 +105,11 @@ fn main() -> Result<()> {
     let viewport = eframe::egui::ViewportBuilder::default().with_min_inner_size([480.0, 360.0]);
     #[cfg(debug_assertions)]
     let viewport = dev_window_overrides(viewport);
+    #[cfg(debug_assertions)]
+    let viewport = match &scenario {
+        Some(launch) => launch.viewport(viewport),
+        None => viewport,
+    };
     let native_options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport,
@@ -83,19 +126,43 @@ fn main() -> Result<()> {
         },
         ..Default::default()
     };
-    eframe::run_native(
+    let ran = eframe::run_native(
         "JellyRS",
         native_options,
-        Box::new(move |cc| Ok(Box::new(JellyrsApp::new(cc, runtime, paths, config)))),
+        Box::new(move |cc| {
+            Ok(Box::new(JellyrsApp::new(
+                cc,
+                runtime,
+                paths,
+                config,
+                #[cfg(debug_assertions)]
+                scenario,
+            )))
+        }),
     )
-    .map_err(|e| anyhow::anyhow!("eframe failed: {e}"))
+    .map_err(|e| anyhow::anyhow!("eframe failed: {e}"));
+
+    // A scenario run ends with the scenario's verdict as the exit code, once
+    // its results are on disk and the log has been flushed.
+    #[cfg(debug_assertions)]
+    if let Some(end) = scenario_end {
+        if let Err(error) = &ran {
+            tracing::error!(%error, "the window could not be run");
+        }
+        let exit_code = end.finish();
+        drop(log_guards);
+        std::process::exit(exit_code);
+    }
+    drop(log_guards);
+    ran
 }
 
 /// Debug-only launch overrides for automated testing, so a test driver can
 /// start the app without it taking OS focus from whatever the owner is doing
-/// (the standing "never steal focus" rule — see `dev_automation`'s module
-/// doc). Both are opt-in via environment variables; unset, the window opens
-/// exactly as it always has.
+/// (the standing "never steal focus" rule). Both are opt-in via environment
+/// variables; unset, the window opens exactly as it always has. A scenario
+/// (`--scenario`) needs neither: it never activates its window, and says in
+/// its own file where the window goes.
 ///
 /// - `JELLYRS_DEV_NO_ACTIVATE=1` — create the window *without* activating
 ///   it. This has to happen at creation: winit otherwise force-activates a
@@ -123,22 +190,52 @@ fn dev_window_overrides(
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Initialise `tracing` to both stderr and a `jellyrs.log` file in the cache dir.
-/// `RUST_LOG` overrides the default `info` level.
+/// Initialise `tracing` to both stderr and a `jellyrs.log` file in the cache
+/// dir — and, for a scenario run, to an `app.log` of that run alone in its
+/// results directory (`run_log_dir`). `RUST_LOG` overrides the default
+/// `info` level.
 ///
-/// Both go through a writer thread: a log line written from the UI thread is
-/// otherwise a disk write (and a write to whatever stderr is attached to) made
-/// from the UI thread, once per line (ADR-0006). The returned guards flush
-/// that thread's queue when dropped — keep them alive for the whole run.
-fn init_tracing(log_dir: &Path) -> [tracing_appender::non_blocking::WorkerGuard; 2] {
-    let file = tracing_appender::rolling::never(log_dir, "jellyrs.log");
-    let (file, file_guard) = tracing_appender::non_blocking(file);
-    let (stderr, stderr_guard) = tracing_appender::non_blocking(std::io::stderr());
+/// Everything goes through a writer thread: a log line written from the UI
+/// thread is otherwise a disk write (and a write to whatever stderr is
+/// attached to) made from the UI thread, once per line (ADR-0006). The
+/// returned guards flush those threads' queues when dropped — keep them
+/// alive for the whole run.
+fn init_tracing(log_dir: &Path, run_log_dir: Option<&Path>) -> Vec<WorkerGuard> {
+    let mut guards = Vec::new();
+    let mut writer = |target: Box<dyn std::io::Write + Send>| {
+        let (writer, guard) = tracing_appender::non_blocking(target);
+        guards.push(guard);
+        writer
+    };
+    let file = writer(Box::new(tracing_appender::rolling::never(
+        log_dir,
+        LOG_FILE_NAME,
+    )));
+    let stderr = writer(Box::new(std::io::stderr()));
+    #[cfg(debug_assertions)]
+    let run_log = run_log_dir.map(|dir| {
+        let file = writer(Box::new(tracing_appender::rolling::never(
+            dir,
+            dev_scenario::LOG_FILE,
+        )));
+        tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(file)
+    });
+    #[cfg(not(debug_assertions))]
+    let (run_log, _) = (None::<tracing_subscriber::layer::Identity>, run_log_dir);
+
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_ansi(false)
-        .with_writer(file.and(stderr))
-        .init();
-    [file_guard, stderr_guard]
+    let subscriber = tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(file.and(stderr)),
+        )
+        .with(run_log);
+    // Counts warnings and errors for the scenario runner's checks.
+    #[cfg(debug_assertions)]
+    let subscriber = subscriber.with(dev_scenario::log_watch::layer());
+    subscriber.with(filter).init();
+    guards
 }

@@ -47,6 +47,10 @@ impl DebugPanel {
     /// Draw the panel and publish its current style as the live override
     /// (or clear the override, if unchecked). Call once per frame.
     pub(crate) fn show(&mut self, ctx: &egui::Context) {
+        if crate::dev_chrome::hidden() {
+            OVERRIDE.with(|cell| *cell.borrow_mut() = None);
+            return;
+        }
         egui::Window::new("Glass debug (dev only)")
             .default_pos([16.0, 70.0])
             .show(ctx, |ui| {

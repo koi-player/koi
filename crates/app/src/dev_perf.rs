@@ -35,19 +35,25 @@
 //! includes waiting for vsync — so a gap is never "all work"), and the OS.
 //! To find out what a new piece of code costs, wrap it in a [`scope`].
 //!
-//! # Driving it (see `dev_automation` for the command file)
+//! # Using it
 //!
-//! - `{"type":"perf_mark","label":"resize"}` — start a named segment.
-//! - `{"type":"perf_dump","path":"C:/.../perf.json"}` — write the report:
+//! - A scenario (`dev_scenario`) drives it: its `segment` steps start named
+//!   segments, and every run ends by writing the report (`perf.json`:
 //!   overall and per-segment statistics and the worst frames with their
-//!   slices. Add `"full":true` to include every frame in the history.
-//! - `{"type":"perf_reset"}` — forget the history and the marks.
+//!   slices) and printing the per-segment table in `summary.txt`.
 //! - **F3** cycles the on-screen readout: text + graph → text → off.
+//!
+//! # When the numbers mean nothing
+//!
+//! All of this assumes the display paces the app. Sometimes it does not —
+//! see [`UNPACED_ABOVE_HZ`] — and then frames arrive as fast as they can be
+//! drawn. The report says so (`unpaced_hz`) rather than report every frame
+//! as on time or late against an interval that was never in force.
 
 #![cfg(debug_assertions)]
 
 mod overlay;
-mod report;
+pub(crate) mod report;
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -62,6 +68,21 @@ const HISTORY_CAP: usize = 32_768;
 const LOG_INTERVAL: Duration = Duration::from_millis(500);
 /// An active frame is late when its gap exceeds this many refresh intervals.
 const LATE_FACTOR: f32 = 1.5;
+/// A sustained frame rate above this is not a display's: the frames were
+/// not being paced by vsync at all. Seen on the dev machine on 2026-11-23 —
+/// the same window, visible and unobscured, ran at ~1,400 frames a second
+/// for several launches and at 144.0 a few minutes later, with nothing of
+/// ours changed (the compositor decides; what the foreground application
+/// on the other monitor is doing appears to matter). With no pacing a
+/// "late" frame has no meaning, so the report says so instead of counting.
+const UNPACED_ABOVE_HZ: f32 = 400.0;
+/// The budget for our own UI-thread work in one frame (ADR-0006: "about
+/// 4ms on the reference machine — half a frame at 144Hz"). A late frame
+/// that spent more than this in measured work is counted as *ours*; one
+/// that did not was late for a reason outside the app's code — the
+/// compositor, the GPU being busy with something else, the OS not running
+/// this thread — and limits are not applied to those.
+const WORK_BUDGET: Duration = Duration::from_millis(4);
 /// At most this many `jank:` lines per [`LOG_INTERVAL`]; the rest are
 /// counted in the `fps` line's `late_frames` instead of flooding the log.
 const MAX_JANK_LOGS_PER_WINDOW: u32 = 6;
@@ -74,6 +95,11 @@ thread_local! {
     /// When `App::ui` returned for the frame being produced — the start of
     /// the `egui_pre_paint` slice (see [`paint_started`]).
     static UI_ENDED: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// Whether this thread is inside `App::ui` right now, and the time
+    /// recorded in slices while it was not — the paint callbacks' share of
+    /// the frame's work (see [`Frame::work`]).
+    static IN_UI: Cell<bool> = const { Cell::new(false) };
+    static OUTSIDE_UI: Cell<Duration> = const { Cell::new(Duration::ZERO) };
 }
 
 /// Bytes of texture data handed to egui since the last frame closed. Global
@@ -111,6 +137,11 @@ pub(crate) struct Slice {
 /// Record `elapsed` against `name` for the frame currently being produced.
 /// Only meaningful on the UI thread (including inside paint callbacks).
 pub(crate) fn add(name: &'static str, elapsed: Duration) {
+    if !IN_UI.get() {
+        // A paint callback's slice. None of these nest in one another, so
+        // their sum is that part of the frame's work.
+        OUTSIDE_UI.set(OUTSIDE_UI.get() + elapsed);
+    }
     SLICES.with_borrow_mut(|slices| {
         if let Some(slice) = slices.iter_mut().find(|s| s.name == name) {
             slice.total += elapsed;
@@ -160,6 +191,12 @@ pub(crate) struct Frame {
     pub(crate) gap: Duration,
     /// Time inside `App::ui`.
     pub(crate) ui: Duration,
+    /// All the UI-thread work this frame that the profiler measured:
+    /// `App::ui` plus every slice recorded after it (egui's pre-paint step
+    /// and the paint callbacks — mpv's render among them). What is left of
+    /// the gap is egui's own painting, the buffer swap with its wait for
+    /// vsync, and time this thread was not running at all.
+    pub(crate) work: Duration,
     /// This frame asked for the next one immediately, so `gap` should have
     /// been one refresh interval.
     pub(crate) active: bool,
@@ -168,6 +205,14 @@ pub(crate) struct Frame {
     /// [`texture_registered`]), in bytes.
     pub(crate) texture_bytes: u64,
     pub(crate) slices: Vec<Slice>,
+}
+
+impl Frame {
+    /// Whether this late frame's own measured work was over budget — i.e.
+    /// whether it is the app's doing (see [`WORK_BUDGET`]).
+    pub(crate) fn over_budget(&self) -> bool {
+        self.work > WORK_BUDGET
+    }
 }
 
 /// A named point in the history; the frames up to the next mark form a
@@ -252,6 +297,15 @@ impl Refresh {
     /// 60Hz assumption used until enough frames have been seen.
     fn known(&self) -> bool {
         self.forced_ms.is_some() || self.best_ms.is_some()
+    }
+
+    /// The fastest sustained rate actually measured, if it is one no
+    /// display runs at: a stretch of frames came faster than any display
+    /// refreshes, so nothing was pacing them (see [`UNPACED_ABOVE_HZ`]).
+    fn unpaced_hz(&self) -> Option<f32> {
+        self.best_ms
+            .map(|ms| 1000.0 / ms)
+            .filter(|hz| *hz > UNPACED_ABOVE_HZ)
     }
 }
 
@@ -346,6 +400,7 @@ impl Perf {
             let active = open.asked_for_next && ctx.requested_repaint_last_pass();
             self.close_frame(&open, now, active);
         }
+        IN_UI.set(true);
         self.open = Some(OpenFrame {
             began: now,
             unix_ms: SystemTime::now()
@@ -376,7 +431,7 @@ impl Perf {
     /// Call last thing in `App::ui`: draws the readout and notes how long
     /// the UI pass took.
     pub(crate) fn end_ui(&mut self, ctx: &egui::Context) {
-        if self.overlay != OverlayMode::Off {
+        if self.overlay != OverlayMode::Off && !crate::dev_chrome::hidden() {
             overlay::show(ctx, self, self.overlay == OverlayMode::Graph);
         }
         // The readout shows the last finished half-second. Once the app goes
@@ -391,12 +446,14 @@ impl Perf {
             open.asked_for_next = ctx.has_requested_repaint();
         }
         UI_ENDED.set(Some(Instant::now()));
+        IN_UI.set(false);
     }
 
     fn close_frame(&mut self, open: &OpenFrame, now: Instant, active: bool) {
         let gap = now.duration_since(open.began);
         let slices = SLICES.with_borrow_mut(std::mem::take);
         let texture_bytes = TEXTURE_BYTES.swap(0, Ordering::Relaxed);
+        let work = open.ui + OUTSIDE_UI.take();
         self.refresh.observe(ms(gap), active);
         let interval_ms = self.refresh.interval_ms();
         let late = active && ms(gap) > interval_ms * LATE_FACTOR;
@@ -421,6 +478,7 @@ impl Perf {
                     gap_ms = ms(gap),
                     expected_ms = interval_ms,
                     ui_ms = ms(open.ui),
+                    work_ms = ms(work),
                     texture_kb = texture_bytes / 1024,
                     slices = %report::describe_slices(&slices),
                     "jank: late frame"
@@ -437,6 +495,7 @@ impl Perf {
             unix_ms: open.unix_ms,
             gap,
             ui: open.ui,
+            work,
             active,
             late,
             texture_bytes,
@@ -508,20 +567,21 @@ impl Perf {
         });
     }
 
-    /// Forget the history and marks (the refresh estimate is kept).
-    pub(crate) fn reset(&mut self) {
-        tracing::info!("perf: reset");
-        self.history.clear();
-        self.marks.clear();
+    /// The JSON report (see `report.rs`), ready to be written somewhere —
+    /// by another thread: this one built it, and that is all it does.
+    /// `full` includes every frame in the history.
+    pub(crate) fn report_json(&self, full: bool) -> Option<Vec<u8>> {
+        let _scope = scope("perf_dump");
+        tracing::info!(frames = self.history.len(), "perf: building report");
+        report::json(self, full)
+            .inspect_err(|error| tracing::error!(%error, "perf: couldn't build the report"))
+            .ok()
     }
 
-    /// Write the JSON report to `path`.
-    pub(crate) fn dump(&self, path: &str, full: bool) {
-        let _scope = scope("perf_dump");
-        tracing::info!(path, frames = self.history.len(), "perf: building report");
-        if let Err(error) = report::write(self, path, full) {
-            tracing::error!(path, %error, "perf: couldn't write report");
-        }
+    /// The report's headline figures: per-segment statistics and the worst
+    /// frames, as plain data.
+    pub(crate) fn summary(&self) -> report::Summary {
+        report::summary(self)
     }
 }
 

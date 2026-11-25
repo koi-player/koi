@@ -46,10 +46,10 @@ Results come back as messages or atomics plus `egui::Context::request_repaint()`
 
 Work that genuinely has to happen on the UI thread and scales with data — handing decoded images to egui for upload is the one case so far — is **metered per frame** (`images::UPLOAD_BUDGET_BYTES`), not done all at once.
 
-**4. The budget.** Our own UI-thread work in a frame stays under about **4ms** on the reference machine (half a frame at 144Hz). It is measured, not estimated: `tools/dev/perf-run.ps1 -Profile perf` must show no late frames caused by a named slice of our own code, and **zero** UI-thread rule violations.
+**4. The budget.** Our own UI-thread work in a frame stays under about **4ms** on the reference machine (half a frame at 144Hz). It is measured, not estimated: the standard scenario (`cargo run -p jellyrs --profile perf -- --scenario perf-standard` — until 2026-11-23 the script `tools/dev/perf-run.ps1`, replaced by [ADR-0007](0007-headless-ui-tests.md)) must show no late frames caused by a named slice of our own code, and **zero** UI-thread rule violations.
 
 **Enforcement** — three layers, because one already failed:
-- **Run time:** every function of ours that can wait starts with `ui_thread::must_not_block("what it does")`. Reached from the UI thread, it logs an error naming the function and its caller (debug builds; once per function). The perf scenario counts those lines and fails loudly on any.
+- **Run time:** every function of ours that can wait starts with `ui_thread::must_not_block("what it does")`. Reached from the UI thread, it logs an error naming the function and its caller (debug builds; once per function). Every scenario counts them (`ui_thread::violations`) and fails — exit code 1 — on any.
 - **Compile time:** Clippy's `disallowed_methods` ([`clippy.toml`](../../clippy.toml)) flags the standard-library calls that wait (`thread::sleep`, `JoinHandle::join`, `mpsc::Receiver::recv`, `Command::output`/`status`, `fs::read`/`read_to_string`/`write`/`copy`). They are not forbidden — a background thread is where they belong — but each use needs `#[expect(clippy::disallowed_methods, reason = "runs on <thread>: …")]`, so nobody adds one without deciding where it runs.
 - **Measurement:** the frame profiler ([doc 14 §14.7](../14-DEV-ENVIRONMENT.md)) attributes every late frame to named slices of UI-thread time.
 

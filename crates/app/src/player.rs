@@ -541,10 +541,10 @@ pub(crate) fn stop() {
     state.has_frame = false;
 }
 
-/// Debug-only: a standing mute that outlives `commit_playback` — see
-/// `dev_automation::Automation::muted`'s doc comment for why this exists
-/// (automated testing shouldn't make the owner's speakers play back real
-/// movie audio). Remembered rather than re-applied every frame: while it is
+/// Debug-only: a standing mute that outlives `commit_playback`. Dev builds
+/// switch it on at startup (`JellyrsApp::new` says why: automated testing
+/// shouldn't make the owner's speakers play back real movie audio), and a
+/// scenario's `mute` step can lift it. Remembered rather than re-applied every frame: while it is
 /// set, `commit_playback` starts playback muted instead of unmuting.
 #[cfg(debug_assertions)]
 pub(crate) fn force_mute(mute: bool) {

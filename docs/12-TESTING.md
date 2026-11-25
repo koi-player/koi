@@ -32,7 +32,7 @@ Notes:
 **Do NOT test (low or negative value):**
 - Trivial getters/setters and `#[derive]`d impls — that's testing the compiler/derive macros.
 - That a struct has a field or an enum has a variant.
-- egui rendering pixels (see §12.7).
+- egui rendering pixel by pixel, in hand-written assertions. (Where the picture *is* the behaviour — a component's look, a screen's layout — compare the whole frame with a stored screenshot instead: §12.10.)
 - The same behavior re-asserted redundantly at multiple layers.
 
 **Avoiding brittle / redundant tests:**
@@ -93,6 +93,34 @@ Since `api` uses **`reqwest` on Tokio** ([Decision C](03-TECH-STACK.md), [ADR-00
 9. Coverage is a diagnostic, never a target. Cover `core`/`api` logic well; don't chase % on `ui`/FFI. Use `cargo-llvm-cov`.
 10. For libmpv2: unit-test the safe wrapper's pure logic behind the `core::Player` port; validate real playback/GPU manually.
 11. Default `cargo test` makes no network calls and is deterministic (inject clock + seed). Live-server tests are `#[ignore]`d / feature-gated in a separate job.
+12. UI: headless tests (`ui_test`) for what made-up data can show, scenarios (`--scenario`) for what only the running app has (§12.10). Every interactive widget names itself with `widget_info`. Look at a changed screenshot before accepting it.
+
+## 12.10 Testing the UI — headless tests and scenarios
+
+Everything here runs from `cargo` alone; an agent reads the results with its own file and image tools. No script is involved anywhere ([ADR-0007](decisions/0007-headless-ui-tests.md), [features/0007](../features/0007-agent-test-harness.md)).
+
+| Tier | Command | What it is | Needs |
+| --- | --- | --- | --- |
+| **1. Headless tests** | `cargo test` | A screen or component built with no window on screen; widgets found by name, clicked and typed into; the frame compared with a stored PNG. Unit tests in `crates/app` (`#[cfg(test)]`). | A GPU with OpenGL. No server, no login. |
+| **2. Scenarios** | `cargo run -p jellyrs -- --scenario <name>` | The real app, started with a scenario file, driven through its real window, exiting 0 or 1. | A dev-tools build; for `data = "session"` scenarios, the saved login and the server. |
+
+**Tier one — how to write one.** `crates/app/src/ui_test.rs` is the reference (its module doc has the template); `crates/app/src/library/tests.rs` is the worked example.
+
+```rust
+let mut harness = ui_test::harness([1000.0, 700.0], state, |ui, s| my_screen(ui, s));
+harness.get_by_role_and_label(Role::Button, "Play").click();
+ui_test::run_until(&mut harness, "the play request", |h| h.state().play_requested.is_some());
+ui_test::snapshot(&mut harness, "my_screen_playing");
+```
+
+- **A widget is findable when it says what it is.** Stock egui widgets do. A custom-painted one (`ui.interact` + a painter) must call `response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Play"))`. The same name is what a scenario clicks and what a screen reader reads — so give every new interactive widget one.
+- **Time only moves when the harness steps** (`ui_test::STEP_DT` per step), so animations are deterministic. A screen that repaints forever never "settles": use `ui_test::run_until` / `ui_test::settle`, not `Harness::run`.
+- **Screenshots** live in `crates/app/tests/snapshots/<name>.png` and are rendered by the app's own `egui_glow` painter — glass and all. When one differs the test fails and leaves `<name>.new.png` and `<name>.diff.png` beside it: **look at both.** If the new picture is the right one, accept it with `cargo test -p jellyrs accept_new_snapshots -- --ignored` and commit the PNG. Never accept a picture you have not looked at.
+- **Right-sized, like everything else** (§12.3): one test per behaviour — "a click opens the card", "Play asks the app to play" — and a screenshot where the look itself is what is being protected, not one per state.
+
+**Tier two — scenarios.** A TOML file of steps (`open_card`, `press_play`, `wait_for`, `resize`, `screenshot`, `segment`, …) plus what must hold at the end (no UI-thread rule violations, no error lines, late-frame limits per profiler segment). `crates/app/src/dev_scenario.rs`'s module doc is the format reference; `crates/app/scenarios/` holds the bundled ones (`smoke`: no server needed; `perf-standard`: the performance walk). [Doc 14 §14.7](14-DEV-ENVIRONMENT.md) is the guide to running them and reading the results. They can also be run as ignored integration tests (`crates/app/tests/scenarios.rs`).
+
+**Which tier?** Tier one for anything that can be shown with made-up data: a component, a screen's logic, a layout. Tier two for what only exists in the running app: video, the real server's data, frame timing, the UI-thread rule, the window itself.
 
 ---
 
