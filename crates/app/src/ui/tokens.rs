@@ -326,16 +326,20 @@ pub(crate) mod tab_bar {
 pub(crate) mod splash {
     use super::Color32;
 
-    /// How fast the whole splash runs: `1.0` is every timing below as
-    /// written, `1.5` half as fast again. One number for its pace — and
-    /// what the slider on a held splash (F4 in a dev build) starts from
-    /// and is for finding — with the range that slider offers.
-    pub(crate) const SPEED: f32 = 1.0;
-    pub(crate) const SPEED_RANGE: (f32, f32) = (0.4, 2.5);
-    /// The slider: how wide it is, and how far in from the window's
-    /// bottom-left corner.
+    /// The splash's two paces; `1.0` is the timings below as written. The
+    /// drop in the middle — its turning and its changes of outline — and
+    /// the droplets' round about it, which goes slower than the drop (the
+    /// owner's call). These are what the two sliders on a held splash (F4
+    /// in a dev build) start from and are for finding; and the range those
+    /// sliders offer.
+    pub(crate) const DROP_SPEED: f32 = 1.25;
+    pub(crate) const DROPLETS_SPEED: f32 = 0.7;
+    pub(crate) const SPEED_RANGE: (f32, f32) = (0.2, 3.0);
+    /// The sliders: how wide they are, how far in from the window's
+    /// bottom-left corner, and how far apart.
     pub(crate) const SPEED_SLIDER: f32 = 220.0;
     pub(crate) const SPEED_INSET: f32 = 28.0;
+    pub(crate) const SPEED_GAP: f32 = 30.0;
 
     /// The dark behind everything.
     pub(crate) const BACKGROUND: Color32 = Color32::from_rgb(6, 7, 12);
@@ -426,25 +430,24 @@ pub(crate) mod splash {
 
     /// Droplets leave the drop, all round it; go one place round it the
     /// other way from its turning, each to where its neighbour was; and go
-    /// back in — again and again while the app loads. How many; the radius
-    /// of the largest, and how much smaller each next one is, as a part of
-    /// it; and how far out they go, in the drop's own radii.
+    /// back in — again and again while the app loads. How many; their
+    /// radius, the same for all (the owner's call); and how far out they
+    /// go, in the drop's own radii.
     pub(crate) const DROPLETS: u8 = 5;
     pub(crate) const DROPLET: f32 = 17.0;
-    pub(crate) const DROPLET_LESS: f32 = 0.1;
     pub(crate) const FLING: f32 = 1.95;
-    /// One round of that, in seconds: when the first begins; how long a
-    /// round is; how long into it they set off round the drop; and how
-    /// long into it they are called back.
+    /// One round of that, in seconds at a pace of `1.0`: when the first
+    /// begins; how long a round is; how long into it they set off round the
+    /// drop; and how long into it they have arrived and are called back.
     pub(crate) const ROUND_FROM: f32 = 0.45;
     pub(crate) const ROUND_EVERY: f32 = 1.9;
     pub(crate) const ROUND_HOP_AT: f32 = 0.3;
-    pub(crate) const ROUND_BACK_AT: f32 = 1.0;
+    pub(crate) const ROUND_BACK_AT: f32 = 1.2;
 
     /// The pointer is a droplet too, and joins whatever glass it comes
     /// near: its radius. A press makes the drop swell for a moment — by
     /// this part of its size, for this long in seconds.
-    pub(crate) const POINTER_DROP: f32 = 22.0;
+    pub(crate) const POINTER_DROP: f32 = 17.0;
     pub(crate) const POKE_SWELL: f32 = 0.12;
     pub(crate) const POKE_FOR: f32 = 0.12;
     /// A droplet in flight is drawn out along its way, and is round again

@@ -841,6 +841,15 @@ All five shapes are the glass shader's one shape — a rounded box — at differ
 
 **Splash screen: a slider for its pace, 2026-11-25.** "It's a bit too slow again — give me a slider to set speed so I can set a speed I like." A held splash (F4 in a dev build, or `JELLYRS_SPLASH=hold`) now has a slider in its bottom-left corner, from 0.4× to 2.5×, with the number it is at. It changes the pace of the whole splash at once — the turning, the outlines, the droplets' round, the opening — by running the animation clock at that speed while the splash is up, and puts the app's own speed back when the splash is gone. The setting stays while the app runs (F4 away and back keeps it) and is not saved: **tell me the number you settle on and I will make it the splash's speed** (`tokens::splash::SPEED`, now 1.0). Seen in a screenshot; the slider itself is the foundation's, but I have not dragged it on the splash.
 
+**Splash screen: two paces and two sliders, 2026-11-25.** "Make all circles the same size, make the outer circle slower than the inner spinner and morphing, and give me 2 controls."
+
+- **The droplets are all one size** (they used to get smaller round the ring), and the pointer's droplet is that size too.
+- **The splash has two paces instead of one.** The drop in the middle — its turning and its changes of outline — and the droplets' round about it. They start at 1.25× and 0.7×, so the droplets go slower than the drop. The droplets now travel their one place at an even, eased pace that follows their slider; before, that hop took the same half second whatever the speed.
+- **Two sliders** on a held splash, bottom-left, 0.2× to 3×, each with its number: "Drop: turning and outlines" and "Droplets: their round". Moving one changes how fast things go from there on without making them jump. The one slider for the whole splash is gone, and with it the splash running the app's animation clock at its own speed — the opening, the steps and the springs are at their written timings again.
+- **Tell me the two numbers you settle on** and I will make them the defaults (`tokens::splash::DROP_SPEED` and `DROPLETS_SPEED`).
+
+Seen in three screenshots; I have not dragged the sliders. 159 tests.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -1137,7 +1146,8 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-25 — **The splash is rebuilt from the owner's storyboard** (§8.4): drops of clear glass that divide, bridge and merge, one absorbed for each real loading step, then opening over the app. It has its own shader, `widgets/glass/drops.rs` — inside the glass module, so within ADR-0005's scoped `unsafe` — because the main shader draws one rounded box and cannot join shapes.
 - 2026-11-25 — **The splash's loading part follows Google's Material 3 loading indicator** — the owner's reference: one drop, turning steadily, snapping between Google's seven outlines in Google's order. The circling beads are gone; droplets are flung out and fall back at each finished step instead. The zoom ending is kept as it was.
 - 2026-11-25 — The splash's outlines are all the same from every side — no pill, no oval (the owner's call). Its droplets go out, one place round the drop against its turning, and back in, on a repeating round of their own, not tied to the loading steps.
-- 2026-11-25 — The splash has one number for its pace (`tokens::splash::SPEED`), applied by running the motion clock at that speed while the splash is up; a held splash in a dev build has a slider for finding it.
+- 2026-11-25 — The splash has two paces, the drop's and the droplets' (`tokens::splash::DROP_SPEED`, `DROPLETS_SPEED`), each kept as time run so far so that changing one never makes anything jump; a held splash in a dev build has a slider for each. (This replaced, the same day, one pace applied through the motion clock.)
+- 2026-11-25 — The splash's droplets are all one size, and their round is slower than the drop (the owner's calls).
 - 2026-11-25 — The pointer is a droplet of glass on the splash, and a press pokes the drop (the owner asked for mouse interaction).
 - 2026-11-25 — Droplets are circles and do not spin (the owner's call); the drop turns smoothly, without the quarter-turn it used to make at each change.
 - 2026-11-25 — In the drops shader a drop's edge can carry waves, two sets, so one outline's waves can fade while the next one's grow.

@@ -35,8 +35,9 @@
 //!
 //! `JELLYRS_SPLASH=off` skips it (the dev scripts set this); `=hold` keeps
 //! it loading for ever, for looking at it. In a dev build F4 shows it and
-//! sends it away, and a held splash has a slider for how fast it runs —
-//! for finding the pace to put in `splash::SPEED`.
+//! sends it away, and a held splash has two sliders — how fast the drop
+//! turns and changes, and how fast the droplets go round — for finding the
+//! paces to put in `splash::DROP_SPEED` and `splash::DROPLETS_SPEED`.
 
 mod backdrop;
 
@@ -100,10 +101,23 @@ pub(crate) struct Splash {
     shown_at: f32,
     /// How long after the splash appeared it was last pressed.
     poked_at: Option<f32>,
-    /// How fast it runs (`splash::SPEED`, unless the slider has moved it),
-    /// and the app's own animation speed to put back when it is over.
-    speed: f32,
-    app_speed: Option<f32>,
+    /// Its two paces, and how far each has run.
+    pace: Pace,
+    /// The motion clock at the last frame.
+    last: Option<f64>,
+}
+
+/// The splash's two paces — the drop in the middle (its turning and its
+/// changes of outline) and the droplets round it — and how far each has
+/// run, in seconds of its own. Kept as time run so far, not as time times
+/// speed, so that moving a slider changes how fast things go from here on
+/// and does not make them jump.
+#[derive(Clone, Copy, Debug)]
+struct Pace {
+    drop: f32,
+    droplets: f32,
+    drop_time: f32,
+    droplets_time: f32,
 }
 
 impl Splash {
@@ -131,8 +145,13 @@ impl Splash {
             shown: 0,
             shown_at: 0.0,
             poked_at: None,
-            speed: splash::SPEED,
-            app_speed: None,
+            pace: Pace {
+                drop: splash::DROP_SPEED,
+                droplets: splash::DROPLETS_SPEED,
+                drop_time: 0.0,
+                droplets_time: 0.0,
+            },
+            last: None,
         }
     }
 
@@ -143,10 +162,14 @@ impl Splash {
     #[cfg(debug_assertions)]
     pub(crate) fn toggle(&mut self) {
         if self.done() {
-            // Back at the speed it was left at: the slider's setting stays.
+            // Back at the paces it was left at: the sliders' settings stay.
             *self = Self {
                 hold: true,
-                speed: self.speed,
+                pace: Pace {
+                    drop_time: 0.0,
+                    droplets_time: 0.0,
+                    ..self.pace
+                },
                 ..Self::fresh()
             };
         } else {
@@ -172,20 +195,18 @@ impl Splash {
             return;
         }
         let moving = policy == Policy::Full;
-        // The splash runs at its own speed, by running the motion clock at
-        // it for as long as the splash is up: its springs, its turning and
-        // its timings all follow that one clock.
-        let app_speed = *self
-            .app_speed
-            .get_or_insert_with(|| motion::settings(ctx).time_scale);
-        let wanted = app_speed * self.speed;
-        if (motion::settings(ctx).time_scale - wanted).abs() > f32::EPSILON {
-            motion::update_settings(ctx, |settings| settings.time_scale = wanted);
-        }
         let now = motion::now(ctx);
         let started = *self.started.get_or_insert(now);
         let elapsed = seconds(now - started);
         self.advance(now, elapsed, steps_done, moving);
+        // Each pace runs on its own time, for as long as the app loads.
+        let passed = seconds(now - self.last.replace(now).unwrap_or(now));
+        if moving && self.phase == Phase::Loading {
+            self.pace.drop_time += passed * self.pace.drop;
+            if elapsed >= splash::ROUND_FROM {
+                self.pace.droplets_time += passed * self.pace.droplets;
+            }
+        }
 
         // A splash brought back is a new one: its animations start afresh.
         let id = Id::unique("jellyrs.splash").with(started.to_bits());
@@ -199,9 +220,6 @@ impl Splash {
         let screen = ctx.content_rect();
         if leaving && staying <= 0.01 {
             self.phase = Phase::Done;
-            if let Some(app_speed) = self.app_speed.take() {
-                motion::update_settings(ctx, |settings| settings.time_scale = app_speed);
-            }
             // The captures are as large as the window: give them back.
             let painter = ctx.layer_painter(LayerId::new(Order::Foreground, id.with("release")));
             drops::release(&painter, Rect::from_min_size(screen.min, Vec2::splat(1.0)));
@@ -215,6 +233,9 @@ impl Splash {
             loading: self.phase == Phase::Loading,
             staying,
             shown: self.shown,
+            turned: self.pace.drop_time,
+            rounded: self.pace.droplets_time,
+            droplets_pace: self.pace.droplets,
             // The pointer plays no part when nothing may move.
             pointer: ctx.pointer_hover_pos().filter(|_| moving),
             poked: self
@@ -222,10 +243,10 @@ impl Splash {
                 .is_some_and(|at| elapsed - at < splash::POKE_FOR),
         };
         let mut pressed = false;
-        // For finding the pace by hand: a slider, on a splash that is being
-        // held up to be looked at, in a dev build.
+        // For finding the paces by hand: two sliders, on a splash that is
+        // being held up to be looked at, in a dev build.
         let tuning = cfg!(debug_assertions) && self.hold && !self.dismissed;
-        let mut speed = self.speed;
+        let mut pace = self.pace;
         let _ = Area::new(id.with("area"))
             .order(Order::Foreground)
             .fixed_pos(screen.min)
@@ -238,10 +259,10 @@ impl Splash {
                     .is_pointer_button_down_on();
                 scene.paint(ui, screen);
                 if tuning {
-                    speed_slider(ui, screen, &mut speed);
+                    pace_sliders(ui, screen, &mut pace);
                 }
             });
-        self.speed = speed;
+        self.pace = pace;
         if pressed && moving {
             self.poked_at = Some(elapsed);
         }
@@ -310,6 +331,12 @@ struct Scene {
     staying: f32,
     /// How many steps are shown as finished.
     shown: u8,
+    /// How long the drop has been turning and changing, and the droplets
+    /// going round, each in seconds at its own pace; and the droplets'
+    /// pace.
+    turned: f32,
+    rounded: f32,
+    droplets_pace: f32,
     /// Where the pointer is, if it is over the window.
     pointer: Option<Pos2>,
     /// Whether the splash is being pressed, or was a moment ago.
@@ -443,16 +470,16 @@ impl Scene {
         let resting = bulk * breath * grown.max(0.0);
         let radius = (resting + (cover(screen) - resting) * open).max(0.0);
         if let Some(first) = beads.first_mut() {
-            *first = self.drop(ctx, middle, radius, drift);
+            *first = self.drop(ctx, middle, radius);
         }
         let mut count = 1;
 
         // The droplets' round: out, one place round the drop, back in.
-        let (out, hops) = self.round();
         // How far each has got round the drop, in places — the same for
-        // all, so each lands where its neighbour was.
-        let place = motion::animate(ctx, id.with("place"), hops, Preset::Smooth);
-        let place_speed = motion::current(ctx, id.with("place")).map_or(0.0, |(_, speed)| speed);
+        // all, so each lands where its neighbour was — and how fast they
+        // are going round.
+        let (out, place, rate) = self.round();
+        let place_speed = rate * self.droplets_pace;
         let slot = std::f32::consts::TAU / f32::from(splash::DROPLETS);
         for index in 0..splash::DROPLETS {
             let out_id = id.with(("out", index));
@@ -469,7 +496,7 @@ impl Scene {
             // The drop turns one way; they go round it the other.
             let angle = slot * (nth - place);
             let reach = bulk * splash::FLING;
-            let size = splash::DROPLET * (1.0 - splash::DROPLET_LESS * nth);
+            let size = splash::DROPLET;
             // A circle, which does not spin. In flight it is drawn out
             // along the way it is going — outward, round, or back — and is
             // round again when it stops.
@@ -516,28 +543,27 @@ impl Scene {
     }
 
     /// Where the droplets are in their round: whether they are out of the
-    /// drop, and how many places round it they have been sent in all.
-    fn round(&self) -> (bool, f32) {
-        if !(self.moving && self.loading) || self.elapsed < splash::ROUND_FROM {
-            return (false, 0.0);
-        }
-        let since = self.elapsed - splash::ROUND_FROM;
-        let rounds = (since / splash::ROUND_EVERY).floor();
-        let into = since - rounds * splash::ROUND_EVERY;
-        let hopped = if into >= splash::ROUND_HOP_AT {
-            1.0
-        } else {
-            0.0
-        };
-        (into < splash::ROUND_BACK_AT, rounds + hopped)
+    /// drop; how many places round it they have got, in all; and how fast
+    /// they are going round, in places for each second of their own time.
+    /// They leave, travel one place — easing away and easing in — and are
+    /// called back; and the next round starts from where they landed.
+    fn round(&self) -> (bool, f32, f32) {
+        let rounds = (self.rounded / splash::ROUND_EVERY).floor();
+        let into = self.rounded - rounds * splash::ROUND_EVERY;
+        let travel = splash::ROUND_BACK_AT - splash::ROUND_HOP_AT;
+        let gone = ((into - splash::ROUND_HOP_AT) / travel).clamp(0.0, 1.0);
+        let place = rounds + gone * gone * (3.0 - 2.0 * gone);
+        let rate = 6.0 * gone * (1.0 - gone) / travel;
+        let out = self.moving && self.loading && self.rounded > 0.0 && into < splash::ROUND_BACK_AT;
+        (out, place, rate)
     }
 
-    /// The drop in the middle, of this `radius`, `drift` seconds in. While
+    /// The drop in the middle, of this `radius`. While
     /// the app loads it snaps from one outline to the next — quickly, and
     /// past the mark and back, as liquid does — and all the while it
     /// turns, steadily. To open over the window it is a plain circle
     /// again.
-    fn drop(&self, ctx: &egui::Context, centre: Pos2, radius: f32, drift: f32) -> Bead {
+    fn drop(&self, ctx: &egui::Context, centre: Pos2, radius: f32) -> Bead {
         let id = self.id.with("drop");
         let changing = self.moving && self.loading;
         #[allow(
@@ -545,7 +571,7 @@ impl Scene {
             clippy::cast_sign_loss,
             reason = "floored and not below 0.0; a count of steps"
         )]
-        let step = (drift.max(0.0) / splash::SHAPE_STEP).floor() as usize;
+        let step = (self.turned.max(0.0) / splash::SHAPE_STEP).floor() as usize;
         let outline = |step: usize| splash::SHAPES[step % splash::SHAPES.len()];
         let preset = if changing {
             Preset::Wobble
@@ -574,7 +600,7 @@ impl Scene {
             *slot = (outline(owner).0, depth * radius);
         }
         Bead {
-            turn: drift * splash::TURN_SPEED,
+            turn: self.turned * splash::TURN_SPEED,
             waves,
             ..Bead::round(centre, radius)
         }
@@ -635,32 +661,41 @@ impl Scene {
     }
 }
 
-/// The slider that sets how fast the splash runs, in the window's
-/// bottom-left corner, with the number it is at — the number to put in
-/// `splash::SPEED` once a pace is liked.
-fn speed_slider(ui: &mut egui::Ui, screen: Rect, speed: &mut f32) {
+/// The two sliders that set the splash's paces, in the window's
+/// bottom-left corner, each with the number it is at — the numbers to put
+/// in `splash::DROP_SPEED` and `splash::DROPLETS_SPEED` once they are
+/// liked.
+fn pace_sliders(ui: &mut egui::Ui, screen: Rect, pace: &mut Pace) {
     let (slowest, fastest) = splash::SPEED_RANGE;
     let height = Size::Medium.height();
-    let at = Rect::from_min_size(
-        screen.left_bottom() + Vec2::new(splash::SPEED_INSET, -splash::SPEED_INSET - height),
-        Vec2::new(splash::SPEED_SLIDER, height),
-    );
-    let mut row = ui.new_child(
-        UiBuilder::new()
-            .id_salt("jellyrs.splash.speed")
-            .max_rect(at)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-    let _ =
-        row.add(Slider::new(speed, slowest..=fastest, "Splash speed").width(splash::SPEED_SLIDER));
-    let _ = label::draw(
-        ui.painter(),
-        at.left_top() - Vec2::new(0.0, 8.0),
-        Align2::LEFT_BOTTOM,
-        &format!("Speed {speed:.2}×"),
-        text::caption(),
-        color::TEXT_SECONDARY,
-    );
+    let row = height + splash::SPEED_GAP;
+    let rows = [
+        ("Drop: turning and outlines", &mut pace.drop),
+        ("Droplets: their round", &mut pace.droplets),
+    ];
+    let mut top = screen.bottom() - splash::SPEED_INSET - height - row;
+    for (name, speed) in rows {
+        let at = Rect::from_min_size(
+            egui::pos2(screen.left() + splash::SPEED_INSET, top),
+            Vec2::new(splash::SPEED_SLIDER, height),
+        );
+        let mut line = ui.new_child(
+            UiBuilder::new()
+                .id_salt(("jellyrs.splash.pace", name))
+                .max_rect(at)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        let _ = line.add(Slider::new(speed, slowest..=fastest, name).width(splash::SPEED_SLIDER));
+        let _ = label::draw(
+            ui.painter(),
+            at.left_top() - Vec2::new(0.0, 4.0),
+            Align2::LEFT_BOTTOM,
+            &format!("{name}  {speed:.2}×"),
+            text::caption(),
+            color::TEXT_SECONDARY,
+        );
+        top += row;
+    }
 }
 
 /// A length of time on the motion clock, as the `f32` seconds animation
@@ -702,39 +737,48 @@ mod tests {
     /// each round, so in time every droplet has been everywhere.
     #[test]
     fn the_droplets_go_out_round_one_place_and_back_each_round() {
-        let at = |elapsed: f32| {
+        let at = |rounded: f32| {
             Scene {
                 id: Id::unique("round"),
-                elapsed,
+                elapsed: 5.0,
                 moving: true,
                 loading: true,
                 staying: 1.0,
                 shown: 0,
+                turned: 0.0,
+                rounded,
+                droplets_pace: 1.0,
                 pointer: None,
                 poked: false,
             }
             .round()
         };
-        let from = splash::ROUND_FROM;
-        assert_eq!(at(from - 0.1), (false, 0.0), "not yet begun");
-        assert_eq!(at(from + 0.05), (true, 0.0), "out, not yet off round");
-        assert_eq!(
-            at(from + splash::ROUND_HOP_AT + 0.05),
-            (true, 1.0),
-            "going round"
+        let near = |place: f32, to: f32| (place - to).abs() < 1e-4;
+        let (out, place, rate) = at(0.0);
+        assert!(
+            !out && near(place, 0.0) && rate.abs() < 1e-4,
+            "not yet begun"
         );
-        assert_eq!(
-            at(from + splash::ROUND_BACK_AT + 0.05),
-            (false, 1.0),
-            "called back"
+        let (out, place, rate) = at(0.05);
+        assert!(
+            out && near(place, 0.0) && rate.abs() < 1e-4,
+            "out, not yet off"
         );
-        let next = from + splash::ROUND_EVERY;
-        assert_eq!(at(next + 0.05), (true, 1.0), "out again, where they landed");
-        assert_eq!(
-            at(next + splash::ROUND_HOP_AT + 0.05),
-            (true, 2.0),
-            "a place further"
+        let half = (splash::ROUND_HOP_AT + splash::ROUND_BACK_AT) * 0.5;
+        let (out, place, rate) = at(half);
+        assert!(
+            out && near(place, 0.5) && rate > 0.0,
+            "half-way round, moving"
         );
+        let (out, place, rate) = at(splash::ROUND_BACK_AT + 0.05);
+        assert!(
+            !out && near(place, 1.0) && rate.abs() < 1e-4,
+            "arrived, called back"
+        );
+        let (out, place, _) = at(splash::ROUND_EVERY + 0.05);
+        assert!(out && near(place, 1.0), "out again, from where they landed");
+        let (_, place, _) = at(splash::ROUND_EVERY + splash::ROUND_BACK_AT);
+        assert!(near(place, 2.0), "a place further");
     }
 
     /// The pointer's droplet may be anywhere in the window, so with the
