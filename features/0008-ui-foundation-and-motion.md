@@ -850,6 +850,19 @@ All five shapes are the glass shader's one shape — a rounded box — at differ
 
 Seen in three screenshots; I have not dragged the sliders. 159 tests.
 
+**Splash screen: outlines, your paces, a new ending, a new background, 2026-11-25.** Four messages from you in a row:
+
+- *"Remove the complex circle with like 30 exits, it's too busy; add square and circle back."* The twelve-waved burst is gone. A plain circle and a rounded square are back. The drop now goes circle, nine-sided cookie, pentagon, rounded square, sun, four-sided cookie, six-sided cookie, rounded triangle.
+- *"0.40 and 0.7."* Those are the defaults now: the drop at 0.40×, the droplets at 0.7×. The sliders on a held splash start there.
+- *"Make the droplets … go around in a circle and go in quite quickly after one another — stop circling and then they go into the centre one."* The ending before the drop opens: all five are out and go round one place more (0.7 s); they stop; then they go into the drop one after another, 0.09 s apart, and the drop swells a little as each lands. Then the opening you like, unchanged. I first read "align" as lining up in a row above the drop and built that; you corrected it before I showed it, and the row is gone.
+- *"Make the background more streaming-app related, it's just too random now."* The drifting coloured lights and points are gone. Behind the glass is a wall of poster cards — rows of two-by-three cards drifting slowly past, alternate rows the other way, darker towards the window's edges. **The cards are plain colours with a pale line where a title would be: no artwork is loaded this early.**
+
+A fast start is now about 4.1 s in all: steps to 1.44 s, the ending 1.45 s more, then the opening and the thinning. That is longer than before because of the ending.
+
+Seen in slow-motion stills: the wall, the drop bending the cards' edges, the droplets out round the drop at the end and merging into it, the opening. On flat cards the clear glass shows mostly where it crosses a card's edge — less than it did over the lights. 160 tests.
+
+*Your question: could the background be real posters, cached from the server after signing in — or is that too much for a splash?* Not too much, and it would look far better than coloured cards. What it involves: after the home rows load, save a few dozen small poster images to the app's cache folder; at the next start, read them off the UI thread and fade them onto the cards as they arrive. What to know: the very first start, and any start after signing out, has no posters and shows the coloured cards; the cache has to be cleared on signing out, or one person's library would show on the next person's sign-in screen; and it touches the image loader and the cache folder, not only the splash. **Not built — it is yours to say.**
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -1146,6 +1159,9 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-25 — **The splash is rebuilt from the owner's storyboard** (§8.4): drops of clear glass that divide, bridge and merge, one absorbed for each real loading step, then opening over the app. It has its own shader, `widgets/glass/drops.rs` — inside the glass module, so within ADR-0005's scoped `unsafe` — because the main shader draws one rounded box and cannot join shapes.
 - 2026-11-25 — **The splash's loading part follows Google's Material 3 loading indicator** — the owner's reference: one drop, turning steadily, snapping between Google's seven outlines in Google's order. The circling beads are gone; droplets are flung out and fall back at each finished step instead. The zoom ending is kept as it was.
 - 2026-11-25 — The splash's outlines are all the same from every side — no pill, no oval (the owner's call). Its droplets go out, one place round the drop against its turning, and back in, on a repeating round of their own, not tied to the loading steps.
+- 2026-11-25 — The splash's background is a wall of poster cards, not coloured lights: a streaming app's library (the owner's call). Plain colours until there is a poster cache to draw from.
+- 2026-11-25 — The splash's ending: the droplets go round once more, stop, and go into the drop one after another, before it opens. A row of droplets above the drop was built from a misreading of "align" and removed the same hour.
+- 2026-11-25 — The splash's paces are the owner's: drop 0.40×, droplets 0.7×. Its outlines lose the twelve-waved burst and regain the circle and the rounded square.
 - 2026-11-25 — The splash has two paces, the drop's and the droplets' (`tokens::splash::DROP_SPEED`, `DROPLETS_SPEED`), each kept as time run so far so that changing one never makes anything jump; a held splash in a dev build has a slider for each. (This replaced, the same day, one pace applied through the motion clock.)
 - 2026-11-25 — The splash's droplets are all one size, and their round is slower than the drop (the owner's calls).
 - 2026-11-25 — The pointer is a droplet of glass on the splash, and a press pokes the drop (the owner asked for mouse interaction).

@@ -1,10 +1,11 @@
 //! Splash: what the window shows while the app starts.
 //!
-//! Lights rise in the dark, and a drop of perfectly clear glass forms in the
-//! middle. It never keeps still: it turns, steadily, and every two thirds
+//! Over a dim wall of poster cards drifting slowly past — a streaming app's
+//! library — a drop of perfectly clear glass forms in the middle. It never keeps still: it turns, steadily, and every two thirds
 //! of a second it snaps to another outline — a soft burst, a nine-sided
-//! cookie, a pentagon, a sun, a four-sided cookie, a six-sided one, a
-//! rounded triangle; all of them the same from every side. That is the
+//! cookie, a pentagon, a rounded square, a sun, a four-sided cookie, a
+//! six-sided one, a rounded triangle, a plain circle; all of them the same
+//! from every side. That is the
 //! shape-changing loading indicator of Google's Material 3, which is what
 //! the owner asked for after two slower versions (2026-11-25); five of the
 //! outlines and their order are Google's, the glass is ours.
@@ -17,13 +18,15 @@
 //!
 //! A thin line under the name fills with each step of loading and says in
 //! words what is being loaded; the drop is a little larger for each. When
-//! the last is in, the drop opens over the whole window — and what is seen
+//! the last is in, the droplets go round once more, stop circling, and go
+//! into the drop one after another. Then the drop opens over the whole
+//! window — and what is seen
 //! through it is the app, already there behind the dark. The glass thins
 //! to nothing and the splash is gone.
 //!
 //! The glass is `widgets::glass::drops`: as clear as glass gets whatever the
 //! app's glass setting, and with no outline — it is seen only by what it
-//! does to the light behind it, which is what the lights are for.
+//! does to the light behind it, which is what the wall of cards is for.
 //!
 //! The steps are the caller's to count: [`Splash::show`] is told how many of
 //! [`STEPS`] are done. They are *shown* one at a time, a moment apart, so
@@ -71,10 +74,14 @@ const STEP_COUNT: u8 = STEPS.len() as u8;
 /// Where the splash is in its life.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {
-    /// The beads are circling; steps are still being shown as they finish.
+    /// The droplets are going round; steps are still being shown as they
+    /// finish.
     Loading,
-    /// Every step is in and the drop is opening over the window, since
-    /// this moment.
+    /// Every step is in: the droplets go round once more, stop, and go
+    /// into the drop one after another, since this moment.
+    Gathering { since: f64 },
+    /// The last droplet is in and the drop is opening over the window,
+    /// since this moment.
     Opening { since: f64 },
     /// The drop covers the window and the glass is thinning away (or, with
     /// nothing allowed to move, the splash is fading).
@@ -201,9 +208,12 @@ impl Splash {
         self.advance(now, elapsed, steps_done, moving);
         // Each pace runs on its own time, for as long as the app loads.
         let passed = seconds(now - self.last.replace(now).unwrap_or(now));
-        if moving && self.phase == Phase::Loading {
+        let loading = self.phase == Phase::Loading;
+        if moving && (loading || matches!(self.phase, Phase::Gathering { .. })) {
+            // The drop keeps turning while the droplets come in; their
+            // own round is over by then.
             self.pace.drop_time += passed * self.pace.drop;
-            if elapsed >= splash::ROUND_FROM {
+            if loading && elapsed >= splash::ROUND_FROM {
                 self.pace.droplets_time += passed * self.pace.droplets;
             }
         }
@@ -230,7 +240,11 @@ impl Splash {
             id,
             elapsed,
             moving,
-            loading: self.phase == Phase::Loading,
+            loading: matches!(self.phase, Phase::Loading | Phase::Gathering { .. }),
+            gathered: match self.phase {
+                Phase::Gathering { since } => Some(seconds(now - since)),
+                _ => None,
+            },
             staying,
             shown: self.shown,
             turned: self.pace.drop_time,
@@ -278,7 +292,8 @@ impl Splash {
     }
 
     /// Shows the next finished step when it is time to, and moves from
-    /// loading to opening once all are shown, then on to leaving.
+    /// loading to gathering once all are shown, then on to opening and to
+    /// leaving.
     fn advance(&mut self, now: f64, elapsed: f32, steps_done: u8, moving: bool) {
         if self.phase == Phase::Loading {
             // Held, it never gets past the first step; sent away, it is
@@ -301,14 +316,19 @@ impl Splash {
             }
             let settled = elapsed - self.shown_at >= splash::SETTLE;
             if self.shown >= STEP_COUNT && (settled || self.dismissed) {
-                // With nothing allowed to move there is no opening:
-                // straight to the cross-fade.
+                // With nothing allowed to move there is no gathering and no
+                // opening: straight to the cross-fade.
                 self.phase = if moving {
-                    Phase::Opening { since: now }
+                    Phase::Gathering { since: now }
                 } else {
                     Phase::Leaving
                 };
             }
+        }
+        if let Phase::Gathering { since } = self.phase
+            && seconds(now - since) >= gather_length()
+        {
+            self.phase = Phase::Opening { since: now };
         }
         if let Phase::Opening { since } = self.phase
             && seconds(now - since) >= splash::OPEN
@@ -325,8 +345,12 @@ struct Scene {
     elapsed: f32,
     /// Whether anything may move (the full motion policy).
     moving: bool,
-    /// Whether steps are still being shown, the drop not yet opening.
+    /// Whether the drop is not yet opening: steps are still being shown,
+    /// or the droplets are coming in.
     loading: bool,
+    /// How long the droplets have been on their last lap and going in, at
+    /// the end, if they are.
+    gathered: Option<f32>,
     /// `1.0` until the splash is leaving, then down to `0.0`.
     staying: f32,
     /// How many steps are shown as finished.
@@ -399,8 +423,8 @@ impl Scene {
         self.words(ui, screen, chrome * arrive.opacity);
 
         let (beads, count) = self.beads(&ctx, screen, open, arrive.progress);
-        // The whole window once it opens — and whenever the pointer is
-        // over it, since the pointer's droplet may be anywhere.
+        // The whole window once it opens — and whenever the pointer is over
+        // it, since the pointer's droplet may be anywhere.
         let whole = open > 0.001 || opening || self.pointer.is_some();
         let area = if whole {
             screen
@@ -455,10 +479,13 @@ impl Scene {
         } else {
             1.0
         };
+        // And for each droplet that has gone in at the end.
+        let landed = self.gathered.map_or(0, landed);
+        let fed = 1.0 + splash::GATHER_SWELL * f32::from(landed) / f32::from(splash::DROPLETS);
         let bulk = motion::animate(
             ctx,
             id.with("bulk"),
-            (splash::DROP_SMALL + (splash::DROP - splash::DROP_SMALL) * share) * poke,
+            (splash::DROP_SMALL + (splash::DROP - splash::DROP_SMALL) * share) * poke * fed,
             Preset::Wobble,
         );
         let breath = if self.moving && self.loading {
@@ -478,24 +505,37 @@ impl Scene {
         // How far each has got round the drop, in places — the same for
         // all, so each lands where its neighbour was — and how fast they
         // are going round.
-        let (out, place, rate) = self.round();
-        let place_speed = rate * self.droplets_pace;
+        let (rounding, place, rate) = self.round();
+        // At the end they are all out and go round one place more; then
+        // they stop, and go into the drop one after another.
+        let (last_lap, lap_rate) = self.gathered.map_or((0.0, 0.0), last_lap);
+        let place = place + last_lap;
+        let place_speed = rate * self.droplets_pace + lap_rate;
         let slot = std::f32::consts::TAU / f32::from(splash::DROPLETS);
+        let reach = bulk * splash::FLING;
         for index in 0..splash::DROPLETS {
+            let nth = f32::from(index);
+            // Out for their round — or, at the end, until its turn to go in.
+            let out = match self.gathered {
+                Some(since) => since < splash::GATHER_ROUND + splash::DRIP_GAP * nth,
+                None => rounding,
+            };
             let out_id = id.with(("out", index));
             let away = motion::animate(
                 ctx,
                 out_id,
                 if out { 1.0 } else { 0.0 },
-                if out { Preset::Pop } else { Preset::Smooth },
+                if out || self.gathered.is_some() {
+                    Preset::Pop
+                } else {
+                    Preset::Smooth
+                },
             );
             if away <= 0.001 {
                 continue;
             }
-            let nth = f32::from(index);
             // The drop turns one way; they go round it the other.
-            let angle = slot * (nth - place);
-            let reach = bulk * splash::FLING;
+            let to = Vec2::angled(slot * (nth - place)) * reach;
             let size = splash::DROPLET;
             // A circle, which does not spin. In flight it is drawn out
             // along the way it is going — outward, round, or back — and is
@@ -507,18 +547,30 @@ impl Scene {
             let across = size * (1.0 - stretch * 0.5);
             if let Some(bead) = beads.get_mut(count) {
                 *bead = Bead {
-                    centre: middle + Vec2::angled(angle) * (reach * away),
+                    centre: middle + to * away,
                     half: Vec2::new(size * (1.0 + stretch), across),
                     corner: across,
-                    turn: angle + round_about.atan2(outward),
+                    turn: to.angle() + round_about.atan2(outward),
                     waves: [(0.0, 0.0); 2],
                 };
                 count += 1;
             }
         }
 
-        // The pointer's own droplet: it follows a little behind, as liquid
-        // would, and the glass it comes near reaches for it.
+        if let Some(bead) = self.pointer_droplet(ctx)
+            && let Some(slot) = beads.get_mut(count)
+        {
+            *slot = bead;
+            count += 1;
+        }
+        (beads, count)
+    }
+
+    /// The pointer's own droplet, if the pointer is over the window: it
+    /// follows a little behind, as liquid would, and the glass it comes
+    /// near reaches for it.
+    fn pointer_droplet(&self, ctx: &egui::Context) -> Option<Bead> {
+        let id = self.id;
         let here = motion::animate(
             ctx,
             id.with("pointer"),
@@ -529,17 +581,10 @@ impl Scene {
             },
             Preset::Pop,
         );
-        if let Some(at) = self.pointer {
-            let follow = |name: &str, to: f32| motion::animate(ctx, id.with(name), to, Preset::Pop);
-            let centre = Pos2::new(follow("pointer-x", at.x), follow("pointer-y", at.y));
-            if here > 0.01
-                && let Some(bead) = beads.get_mut(count)
-            {
-                *bead = Bead::round(centre, splash::POINTER_DROP * here);
-                count += 1;
-            }
-        }
-        (beads, count)
+        let at = self.pointer?;
+        let follow = |name: &str, to: f32| motion::animate(ctx, id.with(name), to, Preset::Pop);
+        let centre = Pos2::new(follow("pointer-x", at.x), follow("pointer-y", at.y));
+        (here > 0.01).then(|| Bead::round(centre, splash::POINTER_DROP * here))
     }
 
     /// Where the droplets are in their round: whether they are out of the
@@ -553,8 +598,18 @@ impl Scene {
         let travel = splash::ROUND_BACK_AT - splash::ROUND_HOP_AT;
         let gone = ((into - splash::ROUND_HOP_AT) / travel).clamp(0.0, 1.0);
         let place = rounds + gone * gone * (3.0 - 2.0 * gone);
-        let rate = 6.0 * gone * (1.0 - gone) / travel;
-        let out = self.moving && self.loading && self.rounded > 0.0 && into < splash::ROUND_BACK_AT;
+        // Stopped for the ending, they are not going round at all — even
+        // if the ending caught them part-way.
+        let rate = if self.gathered.is_some() {
+            0.0
+        } else {
+            6.0 * gone * (1.0 - gone) / travel
+        };
+        let out = self.moving
+            && self.loading
+            && self.gathered.is_none()
+            && self.rounded > 0.0
+            && into < splash::ROUND_BACK_AT;
         (out, place, rate)
     }
 
@@ -572,7 +627,7 @@ impl Scene {
             reason = "floored and not below 0.0; a count of steps"
         )]
         let step = (self.turned.max(0.0) / splash::SHAPE_STEP).floor() as usize;
-        let outline = |step: usize| splash::SHAPES[step % splash::SHAPES.len()];
+        let outline = |step: usize| &splash::SHAPES[step % splash::SHAPES.len()];
         let preset = if changing {
             Preset::Wobble
         } else {
@@ -591,18 +646,28 @@ impl Scene {
                 ctx,
                 id.with(("waves", set)),
                 if changing && mine {
-                    outline(step).1
+                    outline(step).depth
                 } else {
                     0.0
                 },
                 preset,
             );
-            *slot = (outline(owner).0, depth * radius);
+            *slot = (outline(owner).waves, depth * radius);
         }
+        // Its size and its corner — a circle's, or a rounded square's.
+        let shape = if changing {
+            outline(step)
+        } else {
+            &splash::ROUND
+        };
+        let size = motion::animate(ctx, id.with("size"), shape.size, preset);
+        let corner = motion::animate(ctx, id.with("corner"), shape.corner, preset);
         Bead {
+            centre,
+            half: Vec2::splat(size.max(0.0) * radius),
+            corner: corner.max(0.0) * radius,
             turn: self.turned * splash::TURN_SPEED,
             waves,
-            ..Bead::round(centre, radius)
         }
     }
 
@@ -708,6 +773,35 @@ fn seconds(span: f64) -> f32 {
     span as f32
 }
 
+/// How long the ending's gathering takes: the droplets' last lap, each
+/// going in after the one before, and the last one landing.
+#[must_use]
+fn gather_length() -> f32 {
+    splash::GATHER_ROUND + splash::DRIP_GAP * f32::from(splash::DROPLETS) + splash::DRIP_LAND
+}
+
+/// How many droplets have gone into the drop, `since` this long into the
+/// gathering: none while they are on their last lap, then one more for
+/// each gap.
+#[must_use]
+fn landed(since: f32) -> u8 {
+    (0..splash::DROPLETS)
+        .filter(|&index| since >= splash::GATHER_ROUND + splash::DRIP_GAP * f32::from(index))
+        .fold(0, |count, _| count + 1)
+}
+
+/// The droplets' last lap, `since` this long into the gathering: how far
+/// round they have got — one place in all, easing away and easing to a
+/// stop — and how fast they are going, in places a second.
+#[must_use]
+fn last_lap(since: f32) -> (f32, f32) {
+    let gone = (since / splash::GATHER_ROUND).clamp(0.0, 1.0);
+    (
+        gone * gone * (3.0 - 2.0 * gone),
+        6.0 * gone * (1.0 - gone) / splash::GATHER_ROUND,
+    )
+}
+
 /// The radius at which the drop covers `screen` whole, with the band along
 /// its edge that bends light, and its shadow, off screen too.
 #[must_use]
@@ -725,11 +819,10 @@ mod tests {
     /// than the band that bends light.
     #[test]
     fn every_outline_keeps_a_body_of_glass() {
-        for (_, depth) in splash::SHAPES {
-            assert!(
-                (1.0 - depth) * splash::DROP_SMALL > splash::BEVEL,
-                "{depth}"
-            );
+        for shape in &splash::SHAPES {
+            let body = (shape.size - shape.depth) * splash::DROP_SMALL;
+            assert!(body > splash::BEVEL, "{body}");
+            assert!(shape.corner <= shape.size, "a corner larger than the shape");
         }
     }
 
@@ -745,6 +838,7 @@ mod tests {
                 loading: true,
                 staying: 1.0,
                 shown: 0,
+                gathered: None,
                 turned: 0.0,
                 rounded,
                 droplets_pace: 1.0,
@@ -779,6 +873,28 @@ mod tests {
         assert!(out && near(place, 1.0), "out again, from where they landed");
         let (_, place, _) = at(splash::ROUND_EVERY + splash::ROUND_BACK_AT);
         assert!(near(place, 2.0), "a place further");
+    }
+
+    /// At the end the droplets go into the drop one at a time, the
+    /// first of them first, and only once they have stopped circling; and
+    /// the drop does
+    /// not open until the last is in.
+    #[test]
+    fn at_the_end_the_droplets_go_in_one_by_one() {
+        assert_eq!(landed(0.0), 0);
+        assert_eq!(landed(splash::GATHER_ROUND - 0.01), 0, "still going round");
+        let mut before = 0;
+        for index in 0..splash::DROPLETS {
+            let since = splash::GATHER_ROUND + splash::DRIP_GAP * (f32::from(index) + 0.5);
+            let now = landed(since);
+            assert_eq!(now, before + 1, "one more, {since} in");
+            before = now;
+        }
+        assert_eq!(
+            landed(gather_length()),
+            splash::DROPLETS,
+            "all in before it opens"
+        );
     }
 
     /// The pointer's droplet may be anywhere in the window, so with the
@@ -871,7 +987,11 @@ mod tests {
 
         it.toggle();
         stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
-        assert!(matches!(it.phase, Phase::Opening { .. }), "{:?}", it.phase);
+        assert!(
+            matches!(it.phase, Phase::Gathering { .. }),
+            "{:?}",
+            it.phase
+        );
         let mut frames = 0;
         while !it.done() {
             stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
@@ -889,7 +1009,7 @@ mod tests {
         while !it.done() {
             stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
             assert!(
-                !matches!(it.phase, Phase::Opening { .. }),
+                !matches!(it.phase, Phase::Opening { .. } | Phase::Gathering { .. }),
                 "nothing opens when nothing may move"
             );
             frames += 1;

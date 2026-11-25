@@ -326,13 +326,14 @@ pub(crate) mod tab_bar {
 pub(crate) mod splash {
     use super::Color32;
 
-    /// The splash's two paces; `1.0` is the timings below as written. The
+    /// The splash's two paces; `1.0` is the timings below as written (the
+    /// owner set these two with the sliders, 2026-11-25). The
     /// drop in the middle — its turning and its changes of outline — and
     /// the droplets' round about it, which goes slower than the drop (the
     /// owner's call). These are what the two sliders on a held splash (F4
     /// in a dev build) start from and are for finding; and the range those
     /// sliders offer.
-    pub(crate) const DROP_SPEED: f32 = 1.25;
+    pub(crate) const DROP_SPEED: f32 = 0.4;
     pub(crate) const DROPLETS_SPEED: f32 = 0.7;
     pub(crate) const SPEED_RANGE: (f32, f32) = (0.2, 3.0);
     /// The sliders: how wide they are, how far in from the window's
@@ -344,83 +345,97 @@ pub(crate) mod splash {
     /// The dark behind everything.
     pub(crate) const BACKGROUND: Color32 = Color32::from_rgb(6, 7, 12);
 
-    /// One of the soft lights drifting behind the glass: its colour at its
-    /// middle; its radius and how far it wanders across and down, as parts
-    /// of the window's shorter side; how fast it goes round, in radians a
-    /// second; and where on its round it starts.
-    pub(crate) struct Light {
-        pub(crate) colour: Color32,
-        pub(crate) radius: f32,
-        pub(crate) orbit: (f32, f32),
-        pub(crate) speed: f32,
-        pub(crate) phase: f32,
-    }
-    pub(crate) const LIGHTS: [Light; 4] = [
-        // Teal, violet, rose and a little amber: light in deep water.
-        Light {
-            colour: Color32::from_rgba_premultiplied(18, 120, 132, 190),
-            radius: 0.62,
-            orbit: (0.26, 0.16),
-            speed: 0.50,
-            phase: 0.0,
-        },
-        Light {
-            colour: Color32::from_rgba_premultiplied(84, 52, 168, 190),
-            radius: 0.58,
-            orbit: (0.24, 0.20),
-            speed: -0.41,
-            phase: 2.1,
-        },
-        Light {
-            colour: Color32::from_rgba_premultiplied(150, 40, 104, 170),
-            radius: 0.46,
-            orbit: (0.30, 0.14),
-            speed: 0.33,
-            phase: 4.0,
-        },
-        Light {
-            colour: Color32::from_rgba_premultiplied(150, 92, 30, 150),
-            radius: 0.30,
-            orbit: (0.16, 0.22),
-            speed: -0.62,
-            phase: 5.3,
-        },
+    /// Behind the glass, a wall of poster cards, as a streaming app's
+    /// library is. How many rows of them fit the window's height; the gap
+    /// between cards and their corner; how fast the rows drift, in points a
+    /// second, alternate rows the other way; and how bright the line is
+    /// that stands for a title.
+    pub(crate) const POSTER_ROWS: f32 = 3.3;
+    pub(crate) const POSTER_GAP: f32 = 16.0;
+    pub(crate) const POSTER_RADIUS: f32 = 12.0;
+    pub(crate) const POSTER_DRIFT: f32 = 16.0;
+    pub(crate) const POSTER_TITLE: f32 = 0.16;
+    /// The cards' colours: deep and muted, as film posters seen in the
+    /// dark are. No artwork is loaded this early.
+    pub(crate) const POSTERS: [Color32; 8] = [
+        Color32::from_rgb(142, 54, 92),
+        Color32::from_rgb(38, 124, 134),
+        Color32::from_rgb(150, 104, 40),
+        Color32::from_rgb(78, 62, 164),
+        Color32::from_rgb(44, 88, 160),
+        Color32::from_rgb(156, 68, 48),
+        Color32::from_rgb(52, 128, 84),
+        Color32::from_rgb(118, 56, 148),
     ];
-    /// How bright a light still is half-way out from its middle.
-    pub(crate) const LIGHT_HALFWAY: f32 = 0.42;
-
-    /// Small points of light among the large ones — something with an
-    /// edge for clear glass to bend and magnify, which smooth light alone
-    /// does not give it. How many; their colour; their radius, smallest
-    /// and largest, and how far from the middle they are, nearest and
-    /// furthest, as parts of the window's shorter side; and how fast they
-    /// go round, in radians a second.
-    pub(crate) const MOTES: u16 = 11;
-    pub(crate) const MOTE_COLOUR: Color32 = Color32::from_rgba_premultiplied(120, 130, 150, 150);
-    pub(crate) const MOTE_RADIUS: (f32, f32) = (0.008, 0.026);
-    pub(crate) const MOTE_REACH: (f32, f32) = (0.05, 0.42);
-    pub(crate) const MOTE_SPEED: f32 = 0.09;
+    /// The shade over the wall: how dark over the middle, and at the
+    /// window's corners.
+    pub(crate) const POSTER_SHADE: (f32, f32) = (0.12, 0.86);
 
     /// The drop: its radius when the splash begins, and with every step of
     /// loading in. It swells a little with each one.
     pub(crate) const DROP_SMALL: f32 = 80.0;
     pub(crate) const DROP: f32 = 98.0;
 
-    /// The outlines the drop keeps changing between: how many waves run
-    /// round its edge, and how deep they are as a part of its radius. All
-    /// of them are the same from every side — no long shapes (the owner's
-    /// call). Five are from Google's Material 3 loading indicator, in its
-    /// order — a soft burst, a nine-sided cookie, a pentagon, a sun, a
-    /// four-sided cookie — and in place of its pill and its oval, a
-    /// six-sided cookie and a rounded triangle. The depths are ours, by eye.
-    pub(crate) const SHAPES: [(f32, f32); 7] = [
-        (12.0, 0.05),
-        (9.0, 0.075),
-        (5.0, 0.07),
-        (8.0, 0.13),
-        (4.0, 0.17),
-        (6.0, 0.1),
-        (3.0, 0.15),
+    /// One of the outlines the drop keeps changing between: its size and
+    /// its corner as parts of its radius — the same both ways, so every
+    /// outline is the same from every side — and how many waves run round
+    /// its edge and how deep they are, also as a part of its radius.
+    pub(crate) struct Shape {
+        pub(crate) size: f32,
+        pub(crate) corner: f32,
+        pub(crate) waves: f32,
+        pub(crate) depth: f32,
+    }
+    /// A circle: also what the drop is when it arrives and when it opens.
+    pub(crate) const ROUND: Shape = Shape {
+        size: 1.0,
+        corner: 1.0,
+        waves: 0.0,
+        depth: 0.0,
+    };
+    /// A circle, a nine-sided cookie, a pentagon, a rounded square, a sun,
+    /// a four-sided cookie, a six-sided one, a rounded triangle. No long
+    /// shapes, and nothing with more waves than nine: the twelve-waved
+    /// burst was too busy (the owner's calls). The cookies, the pentagon
+    /// and the sun are from Google's Material 3 loading indicator; the
+    /// depths are ours, by eye.
+    pub(crate) const SHAPES: [Shape; 8] = [
+        ROUND,
+        Shape {
+            waves: 9.0,
+            depth: 0.075,
+            ..ROUND
+        },
+        Shape {
+            waves: 5.0,
+            depth: 0.07,
+            ..ROUND
+        },
+        Shape {
+            size: 0.9,
+            corner: 0.34,
+            ..ROUND
+        },
+        Shape {
+            waves: 8.0,
+            depth: 0.13,
+            ..ROUND
+        },
+        Shape {
+            waves: 4.0,
+            depth: 0.17,
+            ..ROUND
+        },
+        Shape {
+            waves: 6.0,
+            depth: 0.1,
+            ..ROUND
+        },
+        Shape {
+            waves: 3.0,
+            depth: 0.15,
+            ..ROUND
+        },
     ];
     /// How long the drop keeps one outline, in seconds (Google's keeps one
     /// for about 0.65), and how fast it turns — steadily, never in jumps —
@@ -483,7 +498,17 @@ pub(crate) mod splash {
     /// starts to thin.
     pub(crate) const FIRST_STEP_AT: f32 = 0.6;
     pub(crate) const STEP_GAP: f32 = 0.42;
-    pub(crate) const SETTLE: f32 = 0.5;
+    pub(crate) const SETTLE: f32 = 0.2;
+    /// The ending, before the drop opens: the droplets, all out, go round
+    /// one place more; then they stop circling and go into the drop one
+    /// after another, quickly. How long that last lap takes; how long
+    /// after one the next goes in; and how long the last has to land. And
+    /// how much larger the drop is with all of them in, as a part of its
+    /// size.
+    pub(crate) const GATHER_ROUND: f32 = 0.7;
+    pub(crate) const DRIP_GAP: f32 = 0.09;
+    pub(crate) const DRIP_LAND: f32 = 0.3;
+    pub(crate) const GATHER_SWELL: f32 = 0.08;
     pub(crate) const OPEN: f32 = 0.5;
     /// Opened, how far past the window's corners the drop reaches beyond
     /// its own bending edge — generously, because it is still finding its
