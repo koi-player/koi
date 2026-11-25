@@ -722,7 +722,7 @@ Still large, left as they are: `widgets/glass.rs` (1,200 lines, a quarter of it 
 
 *Your first look, 2026-11-24: "It doesn't have the same glass drag effect that segmented control has."* It has now. The tabs are one control, built as the segmented control is: press the bar and the pill swells into a clear glass lens; keep holding and the lens follows the pointer along the bar, taking the width of whichever tab it is over (tabs are each as wide as their word, so the lens changes width as it travels); whatever is under it reads as chosen; **the choice is made by letting go**. The lens moves along the bar only, never up or down. With keyboard focus the bar is one stop: left and right arrows move the choice, Home and End go to the ends. The part both controls share — following a hold and reporting where it was let go — is now one function (`state::hold`) used by both.
 
-*Measured.* Optimized dev-tools build, moving backdrop, the bar opening and closing without pause for 10 seconds at 144 Hz, RTX 3080, two runs: 144.0 frames a second, 1 frame late of 1,440 in each run, UI-thread time 3.0 ms a frame (the whole gallery page is laid out each frame, as in the other measurements).
+*Measured* (two runs — which turned out to be lucky ones; see the performance pass below). Optimized dev-tools build, moving backdrop, the bar opening and closing without pause for 10 seconds at 144 Hz, RTX 3080: 144.0 frames a second, 1 frame late of 1,440 in each run, UI-thread time 3.0 ms a frame (the whole gallery page is laid out each frame, as in the other measurements).
 
 *Seen and not seen.* Seen in screenshots: the bar, the sidebar, and frames caught part-way between them (`JELLYRS_GALLERY_SIDEBAR=cycle` makes the gallery's sample open and close on its own). A test presses the button, checks there is still exactly one piece of glass and that it has the sidebar's shape, presses a row, and presses the button again. Two more tests cover the tabs: one holds the bar, drags, and checks nothing is chosen until the button is let go and that the lens stays on the bar's line; one moves the choice with the arrow keys. **Not tried with a real mouse or keyboard.** The sidebar's rows and the button are ordinary pressable controls, which take focus and answer Space and Enter elsewhere in the foundation, but no test checks that here.
 
@@ -733,6 +733,33 @@ Still large, left as they are: `widgets/glass.rs` (1,200 lines, a quarter of it 
 - Anything for a bar wider than its window — it is held inside the window and its last tabs are cut off. With five one-word tabs that takes a window narrower than about 510 points.
 - Letting the user rearrange or hide tabs; the bottom tab bar Apple uses in a narrow window.
 - A page that runs under the sidebar. The page is moved aside; a screen that wants artwork under the glass can draw it over the whole area itself.
+
+**Independent performance pass, 2026-11-25.** You asked for one last, independent pass. A separate reviewer, given the code and not my conclusions, read everything that runs each frame; separately I measured. Both arrived at the same first finding.
+
+*The finding that mattered.* A piece of glass keeps a texture the size of the area it draws into. Whenever that size changed, the old texture was thrown away, a new one made, and a buffer of zeros as large as the texture uploaded to it. Glass that changes size a little is rounded to 16-point steps, so that was rare — but the tab bar opening into a sidebar crosses dozens of steps in 0.4 seconds, and a list growing out of its button does the same. On a quiet machine, with the bar opening and closing non-stop, five runs of 1,440 frames missed 26, 4, 3, 49 and 3 frames: fine most of the time, and badly off in two runs of five. (The 1-in-1,440 I reported for the tab bar the day before was two lucky runs.)
+
+*What changed:*
+
+| | |
+| --- | --- |
+| Glass that changes size | Keeps its texture; the capture itself gives it its new storage (`glCopyTexImage2D`), so nothing is allocated or uploaded from the app. |
+| Glass that changes size a lot | Can be given room for the largest size it will reach, for the length of the change (`Liquid::room`). The tab bar does. |
+| The glass shader | Reads the backdrop once where it read it three times for an effect that is switched off (colour dispersion), and skips a fourth read when there is no bleed. Same picture. |
+| Text | Laid out once whatever colour it is drawn in. A fading label used to be laid out again on every frame of the fade. Font names are shared instead of made anew for every label. |
+| Animations | An animation's stored state is written only when it changes, not on every frame. |
+| Controls that settle | The list of controls with an animation still settling forgot nothing: a button that led to another screen stayed on it for good. It now drops what is no longer drawn. |
+
+*Measured.* Old and new builds run alternately, four rounds, the tab bar opening and closing non-stop. Time the UI thread spends issuing the glass's drawing commands: **0.67 ms a frame (0.46–0.90), worst single frame 13 ms (5–21) → 0.03 ms a frame, worst 0.13 ms (0.07–0.18)**. The ranges do not overlap. That is the stall that produced the bad runs.
+
+**Not measured: late frames after the change.** A game was started on this machine during the comparison and took a third of the graphics card; from then on both builds missed about 200 frames in 1,400, which says nothing about either (docs/13 L-0016). The rounds before it showed no difference to speak of (old: 3, 2 and 1, 12 late; new: 6, 19 and 3) — too few runs to claim anything. This needs four or five rounds on a quiet machine: build the commit before this pass and this one, and run them alternately.
+
+*Looked at and left:*
+
+- **Animations run on for about a fifth of a second after the eye can see no change** (they stop within a thousandth of their target; a hundredth would do for light amounts). Stopping them sooner saves frames after every hover, but it is a change to how every control settles and wants a look by eye first. Not done.
+- The reviewer's other suggestion — one window-sized texture shared by all clear glass, each piece still copying its own area — might be cheaper than a texture each. It needs measuring before building. Not done.
+- Checked and found fine: nothing asks for frames at rest; glass out of sight is not drawn; a press does not resize a capture.
+
+The benchmark scripts now warn, naming the program, when something else is using the graphics card.
 
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
@@ -1027,6 +1054,9 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-24 — **Glass fades with the ui it is drawn in** (`Ui::opacity`). Glass is drawn by the GPU outside egui's own fading; without this a fading container showed glass bodies with no labels.
 - 2026-11-24 — A toolbar is one piece of glass and what sits on it is plain: `IconButton::plain()`. It draws its glass from the size it measured the frame before, so it has none on its very first frame.
 - 2026-11-24 — **The tab bar and the sidebar it opens into are one component and one piece of glass** (§8.4). Two components cross-fading would show two panels at once and could not share the button.
+- 2026-11-25 — **Glass keeps its texture when its size changes** and takes its storage from the capture; a surface changing size a lot is given room for its largest size while it changes (§8.4, performance pass).
+- 2026-11-25 — **Text is laid out without a colour and coloured when painted** (`label::draw`), so one layout serves every colour and every frame of a fade.
+- 2026-11-25 — Animations keep stopping within a thousandth of their target (ADR-0008). Loosening it for light amounts is noted in §8.4 and not done: it changes how every control settles and has not been looked at by eye.
 - 2026-11-24 — **The tab bar's tabs are one control, chosen from by holding and letting go, like the segmented control** — the owner's call after the first look. Separate pressable tabs could not carry a lens from one to the next.
 - 2026-11-24 — **The tab bar draws the caller's page itself**, through a closure, instead of handing back a rectangle. Glass shows what was drawn before it, so the page has to be drawn first, and where the page goes depends on how far open the bar is.
 - 2026-11-24 — The tab bar's sidebar moves the page aside instead of lying over it. A screen that wants artwork under the glass draws it over the whole area.
@@ -1042,7 +1072,8 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 **The first version is built and the owner has tried it eight times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
 1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`, the timings in `ui/motion/preset.rs`. Twenty-one components exist — every row of Appendix D.1 that is a single control, and the tab bar that opens into a sidebar (the newest; the owner has not tried it yet). What is left there is assembled from them (collection, poster lockup, player transport) or belongs to a screen (scroll edge fade), so the next step is the migration (§5), starting with a real screen. Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
-2. **Frame pacing while the window is resized** — about one frame in five takes two refresh intervals; the same before and after this branch (§8.4, clean-up). Not looked into.
+2. **Measure the performance pass on a quiet machine** (§8.4): late frames, old build against new, alternately, four or five rounds each, for the Stress section and for the tab bar opening and closing. Only the UI-thread half is measured so far.
+2a. **Frame pacing while the window is resized** — about one frame in five takes two refresh intervals; the same before and after this branch (§8.4, clean-up). Not looked into.
 3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.
 4. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.
 5. **Step 2** onward (§5). Before step 5, move `widgets/glass.rs` to `ui/material/` and finish its hardening (§8.2).

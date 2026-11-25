@@ -183,7 +183,9 @@ function Get-JellyGpuRivals {
   }
   $byPid.GetEnumerator() | Where-Object { $_.Value -ge $AtLeast } | Sort-Object Value -Descending | ForEach-Object {
     $p = Get-Process -Id $_.Key -ErrorAction SilentlyContinue
-    if (-not $p -or $p.ProcessName -ne 'jellyrs') {
+    # Not the app itself, and not the desktop compositor: that one is busy
+    # exactly when the app is drawing, putting its frames on screen.
+    if (-not $p -or $p.ProcessName -notin 'jellyrs', 'dwm') {
       [pscustomobject]@{ Name = $(if ($p) { $p.ProcessName } else { "pid $($_.Key)" }); Percent = [math]::Round($_.Value, 1) }
     }
   }
