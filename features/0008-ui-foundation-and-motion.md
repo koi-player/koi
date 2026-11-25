@@ -828,6 +828,17 @@ All five shapes are the glass shader's one shape — a rounded box — at differ
 
 *Seen and not seen.* Photographed frame by frame in slow motion: a whole fast start — the burst, the cookie and the pentagon, three bursts of droplets, the opening and the app — and, with the splash held, all seven outlines and a burst from the sun and from the soft burst. Only three of the seven outlines fit in a fast start. Not seen in motion by me. Tests: 157, among them that every outline keeps a body of glass thicker than the band that bends light.
 
+**Splash screen: your next look, 2026-11-25.** "A little too fast now; maybe make them go out, spin other way until they're in the same pos of another thing and go back in, like counter clockwise; also I don't like the long shape — only symmetrical shapes! Maybe add some mouse interaction?"
+
+| | |
+| --- | --- |
+| Pace | The drop keeps an outline for 0.66 s (was 0.5) and turns once in about 3.5 s (was 2.6). A fast start is about 2.9 s in all (was 2.2). |
+| Outlines | Only ones that are the same from every side. The pill and the oval are gone; in their place a six-sided cookie and a rounded triangle. The other five are still Google's, in its order. |
+| Droplets | No longer flung out and straight back. Five leave the drop, all round it; then each travels one place round the drop **the other way from the drop's turning**, to where its neighbour was; then they go back in. That round repeats every 1.9 s for as long as the app loads, and each round leaves them one place further on. They are drawn out along whichever way they are going, and do not spin. They no longer wait for a loading step: the line and the words show the steps, and the drop still grows with each. |
+| The pointer | It is a droplet of glass too: it follows the pointer a little behind, as liquid would, and whatever glass it comes near reaches for it and joins it. Pressing anywhere makes the drop swell and wobble. With the pointer over the window the glass is drawn across the whole window, since its droplet may be anywhere. |
+
+*Seen and not seen.* Photographed in slow motion: the droplets leaving, part-way round and stretched along their path, landed, and going back in; the pentagon; the opening. The pointer's droplet appeared in those frames because the cursor happened to be over the window; **I cannot move a real pointer over the window myself, so how it follows and merges is untried by me**, and pressing is untested beyond the code. Tests: 159, with two new ones — the round goes out, one place on, and back, and a place further each time; and with the pointer over it the glass takes the whole window.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -1123,6 +1134,8 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-24 — **The tab bar and the sidebar it opens into are one component and one piece of glass** (§8.4). Two components cross-fading would show two panels at once and could not share the button.
 - 2026-11-25 — **The splash is rebuilt from the owner's storyboard** (§8.4): drops of clear glass that divide, bridge and merge, one absorbed for each real loading step, then opening over the app. It has its own shader, `widgets/glass/drops.rs` — inside the glass module, so within ADR-0005's scoped `unsafe` — because the main shader draws one rounded box and cannot join shapes.
 - 2026-11-25 — **The splash's loading part follows Google's Material 3 loading indicator** — the owner's reference: one drop, turning steadily, snapping between Google's seven outlines in Google's order. The circling beads are gone; droplets are flung out and fall back at each finished step instead. The zoom ending is kept as it was.
+- 2026-11-25 — The splash's outlines are all the same from every side — no pill, no oval (the owner's call). Its droplets go out, one place round the drop against its turning, and back in, on a repeating round of their own, not tied to the loading steps.
+- 2026-11-25 — The pointer is a droplet of glass on the splash, and a press pokes the drop (the owner asked for mouse interaction).
 - 2026-11-25 — Droplets are circles and do not spin (the owner's call); the drop turns smoothly, without the quarter-turn it used to make at each change.
 - 2026-11-25 — In the drops shader a drop's edge can carry waves, two sets, so one outline's waves can fade while the next one's grow.
 - 2026-11-25 — (superseded the same day) The splash's drops are shapes that morph and turn, not circles — the owner's call on seeing circles only. The shader's drop is a turned rounded box.

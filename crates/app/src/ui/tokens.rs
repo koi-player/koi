@@ -391,82 +391,51 @@ pub(crate) mod splash {
     pub(crate) const DROP_SMALL: f32 = 80.0;
     pub(crate) const DROP: f32 = 98.0;
 
-    /// One of the outlines the drop keeps changing between: half its width
-    /// and half its height, and its corner, as parts of its radius; and
-    /// how many waves run round its edge and how deep they are, also as a
-    /// part of its radius.
-    pub(crate) struct Shape {
-        pub(crate) half: (f32, f32),
-        pub(crate) corner: f32,
-        pub(crate) waves: f32,
-        pub(crate) depth: f32,
-    }
-    /// A circle: what the drop is when it arrives and when it opens.
-    pub(crate) const ROUND: Shape = Shape {
-        half: (1.0, 1.0),
-        corner: 1.0,
-        waves: 0.0,
-        depth: 0.0,
-    };
-    /// The seven of Google's Material 3 loading indicator, in its order: a
-    /// soft burst, a nine-sided cookie, a pentagon, a pill, a sun, a
-    /// four-sided cookie, an oval. The depths are ours, by eye.
-    pub(crate) const SHAPES: [Shape; 7] = [
-        Shape {
-            waves: 12.0,
-            depth: 0.05,
-            ..ROUND
-        },
-        Shape {
-            waves: 9.0,
-            depth: 0.075,
-            ..ROUND
-        },
-        Shape {
-            waves: 5.0,
-            depth: 0.07,
-            ..ROUND
-        },
-        Shape {
-            half: (1.36, 0.7),
-            corner: 0.7,
-            ..ROUND
-        },
-        Shape {
-            waves: 8.0,
-            depth: 0.13,
-            ..ROUND
-        },
-        Shape {
-            waves: 4.0,
-            depth: 0.17,
-            ..ROUND
-        },
-        Shape {
-            half: (1.22, 0.82),
-            corner: 0.82,
-            ..ROUND
-        },
+    /// The outlines the drop keeps changing between: how many waves run
+    /// round its edge, and how deep they are as a part of its radius. All
+    /// of them are the same from every side — no long shapes (the owner's
+    /// call). Five are from Google's Material 3 loading indicator, in its
+    /// order — a soft burst, a nine-sided cookie, a pentagon, a sun, a
+    /// four-sided cookie — and in place of its pill and its oval, a
+    /// six-sided cookie and a rounded triangle. The depths are ours, by eye.
+    pub(crate) const SHAPES: [(f32, f32); 7] = [
+        (12.0, 0.05),
+        (9.0, 0.075),
+        (5.0, 0.07),
+        (8.0, 0.13),
+        (4.0, 0.17),
+        (6.0, 0.1),
+        (3.0, 0.15),
     ];
     /// How long the drop keeps one outline, in seconds (Google's keeps one
     /// for about 0.65), and how fast it turns — steadily, never in jumps —
     /// in radians a second.
-    pub(crate) const SHAPE_STEP: f32 = 0.5;
-    pub(crate) const TURN_SPEED: f32 = 2.4;
+    pub(crate) const SHAPE_STEP: f32 = 0.66;
+    pub(crate) const TURN_SPEED: f32 = 1.8;
 
-    /// At each step of loading that finishes, droplets are flung out of the
-    /// drop, all round it, and fall straight back: how many; the radius of
-    /// the largest, and how much smaller each next one is, as a part of it;
-    /// how far they go, in the drop's own radii; and for how long they are
-    /// sent before they are called back, in seconds.
+    /// Droplets leave the drop, all round it; go one place round it the
+    /// other way from its turning, each to where its neighbour was; and go
+    /// back in — again and again while the app loads. How many; the radius
+    /// of the largest, and how much smaller each next one is, as a part of
+    /// it; and how far out they go, in the drop's own radii.
     pub(crate) const DROPLETS: u8 = 5;
     pub(crate) const DROPLET: f32 = 17.0;
     pub(crate) const DROPLET_LESS: f32 = 0.1;
-    pub(crate) const FLING: f32 = 2.0;
-    pub(crate) const FLING_FOR: f32 = 0.16;
-    /// While a step is taking long, how often they are flung again, in
-    /// seconds.
-    pub(crate) const BURST_EVERY: f32 = 1.5;
+    pub(crate) const FLING: f32 = 1.95;
+    /// One round of that, in seconds: when the first begins; how long a
+    /// round is; how long into it they set off round the drop; and how
+    /// long into it they are called back.
+    pub(crate) const ROUND_FROM: f32 = 0.45;
+    pub(crate) const ROUND_EVERY: f32 = 1.9;
+    pub(crate) const ROUND_HOP_AT: f32 = 0.3;
+    pub(crate) const ROUND_BACK_AT: f32 = 1.0;
+
+    /// The pointer is a droplet too, and joins whatever glass it comes
+    /// near: its radius. A press makes the drop swell for a moment — by
+    /// this part of its size, for this long in seconds.
+    pub(crate) const POINTER_DROP: f32 = 22.0;
+    pub(crate) const POKE_SWELL: f32 = 0.12;
+    pub(crate) const POKE_FOR: f32 = 0.12;
     /// A droplet in flight is drawn out along its way, and is round again
     /// once it is there: how much for each unit of its speed, and the most.
     pub(crate) const STRETCH: f32 = 0.085;
@@ -498,9 +467,9 @@ pub(crate) mod splash {
     /// least time between two; how long the drop rests after the last
     /// before it opens; and how long it has to open before the glass
     /// starts to thin.
-    pub(crate) const FIRST_STEP_AT: f32 = 0.55;
-    pub(crate) const STEP_GAP: f32 = 0.32;
-    pub(crate) const SETTLE: f32 = 0.22;
+    pub(crate) const FIRST_STEP_AT: f32 = 0.6;
+    pub(crate) const STEP_GAP: f32 = 0.42;
+    pub(crate) const SETTLE: f32 = 0.5;
     pub(crate) const OPEN: f32 = 0.5;
     /// Opened, how far past the window's corners the drop reaches beyond
     /// its own bending edge — generously, because it is still finding its
