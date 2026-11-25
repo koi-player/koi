@@ -326,6 +326,17 @@ pub(crate) mod tab_bar {
 pub(crate) mod splash {
     use super::Color32;
 
+    /// How fast the whole splash runs: `1.0` is every timing below as
+    /// written, `1.5` half as fast again. One number for its pace — and
+    /// what the slider on a held splash (F4 in a dev build) starts from
+    /// and is for finding — with the range that slider offers.
+    pub(crate) const SPEED: f32 = 1.0;
+    pub(crate) const SPEED_RANGE: (f32, f32) = (0.4, 2.5);
+    /// The slider: how wide it is, and how far in from the window's
+    /// bottom-left corner.
+    pub(crate) const SPEED_SLIDER: f32 = 220.0;
+    pub(crate) const SPEED_INSET: f32 = 28.0;
+
     /// The dark behind everything.
     pub(crate) const BACKGROUND: Color32 = Color32::from_rgb(6, 7, 12);
 

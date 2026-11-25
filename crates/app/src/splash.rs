@@ -35,15 +35,20 @@
 //!
 //! `JELLYRS_SPLASH=off` skips it (the dev scripts set this); `=hold` keeps
 //! it loading for ever, for looking at it. In a dev build F4 shows it and
-//! sends it away.
+//! sends it away, and a held splash has a slider for how fast it runs —
+//! for finding the pace to put in `splash::SPEED`.
 
 mod backdrop;
 
-use eframe::egui::{self, Align2, Area, Color32, Id, LayerId, Order, Pos2, Rect, Sense, Vec2};
+use eframe::egui::{
+    self, Align, Align2, Area, Color32, Id, LayerId, Layout, Order, Pos2, Rect, Sense, UiBuilder,
+    Vec2,
+};
 
+use crate::ui::components::Slider;
 use crate::ui::label;
 use crate::ui::motion::{self, Policy, Preset};
-use crate::ui::tokens::{color, splash, text};
+use crate::ui::tokens::{Size, color, splash, text};
 use crate::widgets::glass::drops::{self, Bead, Look};
 
 /// The app's name, as the splash shows it. Temporary — the owner asked for
@@ -95,6 +100,10 @@ pub(crate) struct Splash {
     shown_at: f32,
     /// How long after the splash appeared it was last pressed.
     poked_at: Option<f32>,
+    /// How fast it runs (`splash::SPEED`, unless the slider has moved it),
+    /// and the app's own animation speed to put back when it is over.
+    speed: f32,
+    app_speed: Option<f32>,
 }
 
 impl Splash {
@@ -122,6 +131,8 @@ impl Splash {
             shown: 0,
             shown_at: 0.0,
             poked_at: None,
+            speed: splash::SPEED,
+            app_speed: None,
         }
     }
 
@@ -132,8 +143,10 @@ impl Splash {
     #[cfg(debug_assertions)]
     pub(crate) fn toggle(&mut self) {
         if self.done() {
+            // Back at the speed it was left at: the slider's setting stays.
             *self = Self {
                 hold: true,
+                speed: self.speed,
                 ..Self::fresh()
             };
         } else {
@@ -159,6 +172,16 @@ impl Splash {
             return;
         }
         let moving = policy == Policy::Full;
+        // The splash runs at its own speed, by running the motion clock at
+        // it for as long as the splash is up: its springs, its turning and
+        // its timings all follow that one clock.
+        let app_speed = *self
+            .app_speed
+            .get_or_insert_with(|| motion::settings(ctx).time_scale);
+        let wanted = app_speed * self.speed;
+        if (motion::settings(ctx).time_scale - wanted).abs() > f32::EPSILON {
+            motion::update_settings(ctx, |settings| settings.time_scale = wanted);
+        }
         let now = motion::now(ctx);
         let started = *self.started.get_or_insert(now);
         let elapsed = seconds(now - started);
@@ -176,6 +199,9 @@ impl Splash {
         let screen = ctx.content_rect();
         if leaving && staying <= 0.01 {
             self.phase = Phase::Done;
+            if let Some(app_speed) = self.app_speed.take() {
+                motion::update_settings(ctx, |settings| settings.time_scale = app_speed);
+            }
             // The captures are as large as the window: give them back.
             let painter = ctx.layer_painter(LayerId::new(Order::Foreground, id.with("release")));
             drops::release(&painter, Rect::from_min_size(screen.min, Vec2::splat(1.0)));
@@ -196,6 +222,10 @@ impl Splash {
                 .is_some_and(|at| elapsed - at < splash::POKE_FOR),
         };
         let mut pressed = false;
+        // For finding the pace by hand: a slider, on a splash that is being
+        // held up to be looked at, in a dev build.
+        let tuning = cfg!(debug_assertions) && self.hold && !self.dismissed;
+        let mut speed = self.speed;
         let _ = Area::new(id.with("area"))
             .order(Order::Foreground)
             .fixed_pos(screen.min)
@@ -207,7 +237,11 @@ impl Splash {
                     .allocate_rect(screen, Sense::click_and_drag())
                     .is_pointer_button_down_on();
                 scene.paint(ui, screen);
+                if tuning {
+                    speed_slider(ui, screen, &mut speed);
+                }
             });
+        self.speed = speed;
         if pressed && moving {
             self.poked_at = Some(elapsed);
         }
@@ -599,6 +633,34 @@ impl Scene {
             color::TEXT_SECONDARY.gamma_multiply(opacity),
         );
     }
+}
+
+/// The slider that sets how fast the splash runs, in the window's
+/// bottom-left corner, with the number it is at — the number to put in
+/// `splash::SPEED` once a pace is liked.
+fn speed_slider(ui: &mut egui::Ui, screen: Rect, speed: &mut f32) {
+    let (slowest, fastest) = splash::SPEED_RANGE;
+    let height = Size::Medium.height();
+    let at = Rect::from_min_size(
+        screen.left_bottom() + Vec2::new(splash::SPEED_INSET, -splash::SPEED_INSET - height),
+        Vec2::new(splash::SPEED_SLIDER, height),
+    );
+    let mut row = ui.new_child(
+        UiBuilder::new()
+            .id_salt("jellyrs.splash.speed")
+            .max_rect(at)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let _ =
+        row.add(Slider::new(speed, slowest..=fastest, "Splash speed").width(splash::SPEED_SLIDER));
+    let _ = label::draw(
+        ui.painter(),
+        at.left_top() - Vec2::new(0.0, 8.0),
+        Align2::LEFT_BOTTOM,
+        &format!("Speed {speed:.2}×"),
+        text::caption(),
+        color::TEXT_SECONDARY,
+    );
 }
 
 /// A length of time on the motion clock, as the `f32` seconds animation
