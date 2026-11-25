@@ -1,53 +1,66 @@
 //! Splash: what the window shows while the app starts.
 //!
-//! A piece of fully clear glass floats over slow, coloured light and keeps
-//! changing shape — a circle, a rounded square, a capsule lying down, one
-//! standing up, a soft blob — for as long as the app is loading. When the
-//! app is ready the glass opens until it covers the whole window, and the
-//! splash fades to the app's first screen. (The owner's idea, 2026-11-25.)
+//! Lights rise in the dark. A drop of perfectly clear glass forms in the
+//! middle and divides: smaller beads bud off it and circle it, and when two
+//! come close they reach for each other, bridge and part again — liquid
+//! glass meeting liquid glass. Each step of loading that finishes pulls one
+//! bead back into the drop, which grows; a thin line under the name fills
+//! with it and says in words what is being loaded. When the last is in, the
+//! drop opens over the whole window — and what is seen through it is the
+//! app, already there behind the dark. The glass thins to nothing and the
+//! splash is gone. (The owner's idea and storyboard, 2026-11-25.)
 //!
-//! Every one of those shapes is the glass shader's one shape, a rounded box,
-//! at a different width, height and corner. What makes it look liquid is
-//! that the three travel on their own springs and so never arrive together.
-//! Clear glass can only be seen by what it bends, which is what the light
-//! behind it is for.
+//! The glass is `widgets::glass::drops`: as clear as glass gets whatever the
+//! app's glass setting, and with no outline — it is seen only by what it
+//! does to the light behind it, which is what the lights are for.
 //!
-//! "Loading" is the caller's to say: the splash stays until it is told the
-//! app is ready, and never less than [`splash::MIN`] seconds, so that a
-//! fast start still shows it.
+//! The steps are the caller's to count: [`Splash::show`] is told how many of
+//! [`STEPS`] are done. They are *shown* one at a time, a moment apart, so
+//! each bead is seen going in even when the app was ready at once — which
+//! is also what gives the splash its least length, about two seconds.
 //!
-//! Motion policy: under *reduced* nothing moves — a still circle, then a
-//! cross-fade to the app; under *off* there is no splash at all.
+//! Motion policy: under *reduced* nothing moves — one still drop, the line
+//! filling, then a cross-fade to the app; under *off* there is no splash.
 //!
 //! `JELLYRS_SPLASH=off` skips it (the dev scripts set this); `=hold` keeps
 //! it loading for ever, for looking at it. In a dev build F4 shows it and
 //! sends it away.
 
-use eframe::egui::{
-    self, Align2, Area, Color32, Id, Mesh, Order, Painter, Pos2, Rect, Sense, Stroke, StrokeKind,
-    Vec2,
-};
+mod backdrop;
+
+use eframe::egui::{self, Align2, Area, Color32, Id, LayerId, Order, Rect, Sense, Vec2};
 
 use crate::ui::label;
-use crate::ui::material::{Glass, Liquid};
 use crate::ui::motion::{self, Policy, Preset};
-use crate::ui::state::Interaction;
-use crate::ui::tokens::{color, liquid, splash, text};
+use crate::ui::tokens::{color, splash, text};
+use crate::widgets::glass::drops::{self, Bead, Look};
 
 /// The app's name, as the splash shows it. Temporary — the owner asked for
 /// a working name on 2026-11-25. *Aurelia* is the moon jellyfish: a jelly
 /// that is as good as clear glass.
 pub(crate) const NAME: &str = "Aurelia";
 
+/// The steps of loading, in the order they finish, as the splash names
+/// them while each is under way. One bead circles the drop for each.
+pub(crate) const STEPS: [&str; 3] = ["Starting up", "Signing in", "Loading your library"];
+
+/// How many steps there are.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "a handful of steps, known at compile time"
+)]
+const STEP_COUNT: u8 = STEPS.len() as u8;
+
 /// Where the splash is in its life.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {
-    /// The glass is changing shape; the app is not ready, or the splash has
-    /// not been up for long enough yet.
+    /// The beads are circling; steps are still being shown as they finish.
     Loading,
-    /// The glass is opening to cover the window, since this moment.
+    /// Every step is in and the drop is opening over the window, since
+    /// this moment.
     Opening { since: f64 },
-    /// The glass covers the window and the splash is fading to the app.
+    /// The drop covers the window and the glass is thinning away (or, with
+    /// nothing allowed to move, the splash is fading).
     Leaving,
     /// Gone: nothing is drawn and nothing is asked of the app.
     Done,
@@ -63,9 +76,12 @@ pub(crate) struct Splash {
     /// Kept up whatever the app says: `JELLYRS_SPLASH=hold`, or brought
     /// back by hand to be looked at.
     hold: bool,
-    /// Sent away by hand: it goes now, whether or not the app is ready or
-    /// its least time is up.
+    /// Sent away by hand: it goes now, whether or not the app is ready.
     dismissed: bool,
+    /// How many steps have been shown as finished, and how long after the
+    /// splash appeared the last of them was.
+    shown: u8,
+    shown_at: f32,
 }
 
 impl Splash {
@@ -78,24 +94,33 @@ impl Splash {
             } else {
                 Phase::Loading
             },
-            started: None,
             hold: setting == "hold",
+            ..Self::fresh()
+        }
+    }
+
+    /// A splash that has not been shown yet.
+    fn fresh() -> Self {
+        Self {
+            phase: Phase::Loading,
+            started: None,
+            hold: false,
             dismissed: false,
+            shown: 0,
+            shown_at: 0.0,
         }
     }
 
     /// Shows the splash or sends it away — for looking at it (F4 in a dev
-    /// build). Over, it comes back from its start and stays, changing
-    /// shape, until this is called again; showing, it opens over the
-    /// window and fades to the app at once.
+    /// build). Over, it comes back from its start and stays, its beads
+    /// circling, until this is called again; showing, it gathers, opens
+    /// over the window and is gone.
     #[cfg(debug_assertions)]
     pub(crate) fn toggle(&mut self) {
         if self.done() {
             *self = Self {
-                phase: Phase::Loading,
-                started: None,
                 hold: true,
-                dismissed: false,
+                ..Self::fresh()
             };
         } else {
             self.dismissed = true;
@@ -108,9 +133,9 @@ impl Splash {
     }
 
     /// Draws the splash over the whole window, above everything else, and
-    /// moves it along. `ready` is whether the app has what it needs to show
-    /// its first screen.
-    pub(crate) fn show(&mut self, ctx: &egui::Context, ready: bool) {
+    /// moves it along. `steps_done` is how many of [`STEPS`] the app has
+    /// finished; with all of them done the app has its first screen.
+    pub(crate) fn show(&mut self, ctx: &egui::Context, steps_done: u8) {
         if self.done() {
             return;
         }
@@ -123,19 +148,23 @@ impl Splash {
         let now = motion::now(ctx);
         let started = *self.started.get_or_insert(now);
         let elapsed = seconds(now - started);
-        self.advance(now, elapsed, ready, moving);
+        self.advance(now, elapsed, steps_done, moving);
 
-        // A replayed splash is a new one: its animations start afresh.
+        // A splash brought back is a new one: its animations start afresh.
         let id = Id::unique("jellyrs.splash").with(started.to_bits());
         let leaving = self.phase == Phase::Leaving;
-        let fade = motion::animate(
+        let staying = motion::animate(
             ctx,
-            id.with("fade"),
+            id.with("staying"),
             if leaving { 0.0 } else { 1.0 },
             Preset::Fade,
         );
-        if leaving && fade <= 0.01 {
+        let screen = ctx.content_rect();
+        if leaving && staying <= 0.01 {
             self.phase = Phase::Done;
+            // The captures are as large as the window: give them back.
+            let painter = ctx.layer_painter(LayerId::new(Order::Foreground, id.with("release")));
+            drops::release(&painter, Rect::from_min_size(screen.min, Vec2::splat(1.0)));
             return;
         }
 
@@ -144,8 +173,9 @@ impl Splash {
             elapsed,
             moving,
             loading: self.phase == Phase::Loading,
+            staying,
+            shown: self.shown,
         };
-        let screen = ctx.content_rect();
         let _ = Area::new(id.with("area"))
             .order(Order::Foreground)
             .fixed_pos(screen.min)
@@ -153,13 +183,12 @@ impl Splash {
                 ui.set_clip_rect(screen);
                 // Nothing under the splash can be pressed through it.
                 let _ = ui.allocate_rect(screen, Sense::click_and_drag());
-                ui.set_opacity(fade);
                 scene.paint(ui, screen);
             });
 
-        // The light drifts and the shapes change by the clock, not by any
+        // The lights drift and the beads circle by the clock, not by any
         // input: keep the frames coming while that is so. With nothing
-        // moving, look in now and then for the app becoming ready.
+        // moving, look in now and then for the next step.
         if moving {
             ctx.request_repaint();
         } else {
@@ -167,19 +196,38 @@ impl Splash {
         }
     }
 
-    /// Moves from loading to opening once the app is ready and the splash
-    /// has been up for long enough, and from opening to leaving once the
-    /// glass has had time to cover the window.
-    fn advance(&mut self, now: f64, elapsed: f32, ready: bool, moving: bool) {
-        let due = ready && !self.hold && elapsed >= splash::MIN;
-        if self.phase == Phase::Loading && (due || self.dismissed) {
-            // With nothing allowed to move there is no opening: straight to
-            // the cross-fade.
-            self.phase = if moving {
-                Phase::Opening { since: now }
+    /// Shows the next finished step when it is time to, and moves from
+    /// loading to opening once all are shown, then on to leaving.
+    fn advance(&mut self, now: f64, elapsed: f32, steps_done: u8, moving: bool) {
+        if self.phase == Phase::Loading {
+            // Held, it never gets past the first step; sent away, it is
+            // through all of them at once.
+            let done = if self.dismissed {
+                STEP_COUNT
+            } else if self.hold {
+                steps_done.min(1)
             } else {
-                Phase::Leaving
+                steps_done.min(STEP_COUNT)
             };
+            if self.dismissed {
+                self.shown = STEP_COUNT;
+            } else if self.shown < done
+                && elapsed >= splash::FIRST_STEP_AT
+                && elapsed - self.shown_at >= splash::STEP_GAP
+            {
+                self.shown += 1;
+                self.shown_at = elapsed;
+            }
+            let settled = elapsed - self.shown_at >= splash::SETTLE;
+            if self.shown >= STEP_COUNT && (settled || self.dismissed) {
+                // With nothing allowed to move there is no opening:
+                // straight to the cross-fade.
+                self.phase = if moving {
+                    Phase::Opening { since: now }
+                } else {
+                    Phase::Leaving
+                };
+            }
         }
         if let Phase::Opening { since } = self.phase
             && seconds(now - since) >= splash::OPEN
@@ -196,76 +244,221 @@ struct Scene {
     elapsed: f32,
     /// Whether anything may move (the full motion policy).
     moving: bool,
-    /// Whether the glass is still changing shape, not yet opening.
+    /// Whether steps are still being shown, the drop not yet opening.
     loading: bool,
+    /// `1.0` until the splash is leaving, then down to `0.0`.
+    staying: f32,
+    /// How many steps are shown as finished.
+    shown: u8,
 }
 
 impl Scene {
-    /// The lights, the name, and over them the glass.
+    /// The lights; the name and the line; and over them the glass.
     fn paint(&self, ui: &mut egui::Ui, screen: Rect) {
         let ctx = ui.ctx().clone();
         let id = self.id;
         let drift = if self.moving { self.elapsed } else { 0.0 };
-        backdrop(ui.painter(), screen, drift);
+        let opening = !self.loading;
+        // With motion, leaving is the glass thinning away over the app.
+        // Without, it is the whole splash fading.
+        let (strength, layer) = if self.moving {
+            (self.staying, 1.0)
+        } else {
+            (1.0, self.staying)
+        };
+        let open = if self.moving {
+            motion::animate(
+                &ctx,
+                id.with("open"),
+                if opening { 1.0 } else { 0.0 },
+                Preset::Expand,
+            )
+        } else {
+            0.0
+        };
+        // What is seen through the drop turns from the lights to the app
+        // as it opens.
+        let reveal = if self.moving {
+            motion::animate(
+                &ctx,
+                id.with("reveal"),
+                if opening { 1.0 } else { 0.0 },
+                Preset::Fade,
+            )
+        } else {
+            0.0
+        };
+
+        // The app, as it is under the splash — remembered before the dark
+        // is drawn over it.
+        if reveal > 0.0 {
+            drops::capture_under(ui, screen);
+        }
+        ui.set_opacity(layer);
+        backdrop::backdrop(ui.painter(), screen, drift);
 
         let arrive = motion::presence(&ctx, id.with("arrive"), true, Preset::Bouncy);
-        let named = motion::animate(
+        let chrome = motion::animate(
             &ctx,
-            id.with("name"),
+            id.with("chrome"),
             if self.loading { 1.0 } else { 0.0 },
             Preset::FadeQuick,
         );
-        // Under the glass, so the glass bends it as it opens over it.
+        // Under the glass, so the glass bends them as it opens over them.
+        self.words(ui, screen, chrome * arrive.opacity);
+
+        let (beads, count) = self.beads(&ctx, screen, open, arrive.progress);
+        let whole = open > 0.001 || opening;
+        let area = if whole {
+            screen
+        } else {
+            Rect::from_center_size(screen.center(), Vec2::splat(splash::STAGE)).intersect(screen)
+        };
+        let unit = |amount: f32| amount.clamp(0.0, 1.0);
+        drops::drops(
+            ui,
+            area,
+            beads.get(..count).unwrap_or(&beads),
+            Look {
+                reach: splash::REACH,
+                bevel: splash::BEVEL,
+                bend: splash::BEND,
+                dispersion: splash::DISPERSION,
+                // Opened wide, a glint would be a long bright line along
+                // the rim: it goes as the drop opens.
+                glint: splash::GLINT * (1.0 - unit(open)),
+                caustic: splash::CAUSTIC,
+                rim: splash::RIM,
+                shadow: splash::SHADOW,
+                shadow_blur: splash::SHADOW_BLUR,
+                // It arrives by its lensing coming up, and leaves by it
+                // going.
+                strength: unit(strength) * unit(arrive.progress),
+                reveal: unit(reveal),
+                zoom: 1.0 + splash::ZOOM * unit(open) * unit(strength),
+                opacity: unit(layer) * unit(arrive.opacity),
+            },
+        );
+    }
+
+    /// The drop in the middle and the beads round it, and how many.
+    fn beads(
+        &self,
+        ctx: &egui::Context,
+        screen: Rect,
+        open: f32,
+        arrived: f32,
+    ) -> ([Bead; drops::MAX], usize) {
+        let id = self.id;
+        let middle = screen.center();
+        let drift = if self.moving { self.elapsed } else { 0.0 };
+        let mut beads = [Bead {
+            centre: middle,
+            radius: 0.0,
+        }; drops::MAX];
+        let mut count = 1;
+        let mut away_now = [false; splash::SATELLITES.len()];
+
+        for (index, bead) in splash::SATELLITES.iter().enumerate() {
+            // Out from its turn to leave until its step is shown finished.
+            let its_turn = splash::DIVIDE_AT + splash::STAGGER * as_f32(index);
+            let away = self.moving
+                && self.loading
+                && self.elapsed >= its_turn
+                && index >= usize::from(self.shown);
+            if let Some(slot) = away_now.get_mut(index) {
+                *slot = away;
+            }
+            let out = motion::animate(
+                ctx,
+                id.with(("out", index)),
+                if away { 1.0 } else { 0.0 },
+                if away { Preset::Bouncy } else { Preset::Smooth },
+            );
+            if out <= 0.001 {
+                continue;
+            }
+            // It circles, and swings nearer and further as it goes — near
+            // enough, now and then, for the glass to bridge.
+            let angle = bead.phase + bead.speed * drift;
+            let swing = 1.0 + splash::SWAY * (drift * splash::SWAY_SPEED + bead.phase * 1.7).sin();
+            if let Some(slot) = beads.get_mut(count) {
+                *slot = Bead {
+                    centre: middle + Vec2::angled(angle) * (bead.orbit * swing * out),
+                    radius: bead.radius,
+                };
+                count += 1;
+            }
+        }
+
+        // The drop gives up what its beads take and has it back when they
+        // return — on a spring, so it wobbles as each goes in.
+        let bulk = motion::animate(ctx, id.with("bulk"), drop_radius(&away_now), Preset::Wobble);
+        let breath = if self.moving && self.loading {
+            1.0 + splash::BREATHE * (drift * 2.1).sin()
+        } else {
+            1.0
+        };
+        let grown = splash::ARRIVE_SCALE + (1.0 - splash::ARRIVE_SCALE) * arrived;
+        let resting = bulk * breath * grown.max(0.0);
+        let radius = resting + (cover(screen) - resting) * open;
+        if let Some(first) = beads.first_mut() {
+            first.radius = radius.max(0.0);
+        }
+        (beads, count)
+    }
+
+    /// The name, the line that fills as steps finish, and the step under
+    /// way in words.
+    fn words(&self, ui: &egui::Ui, screen: Rect, opacity: f32) {
+        if opacity <= 0.003 {
+            return;
+        }
+        let painter = ui.painter();
+        let ctx = ui.ctx();
+        let name_at = screen.center() + Vec2::new(0.0, splash::NAME_BELOW);
         let _ = label::draw(
-            ui.painter(),
-            screen.center() + Vec2::new(0.0, splash::NAME_BELOW),
+            painter,
+            name_at,
             Align2::CENTER_CENTER,
             NAME,
             text::title(),
-            color::TEXT.gamma_multiply(named * arrive.opacity),
+            color::TEXT.gamma_multiply(opacity),
         );
 
-        let (target, preset) = if self.loading {
-            (shape_at(drift), Preset::Bouncy)
-        } else {
-            (cover(screen), Preset::Expand)
-        };
-        let mut size = Vec2::new(
-            motion::animate(&ctx, id.with("w"), target.0, preset),
-            motion::animate(&ctx, id.with("h"), target.1, preset),
+        let filled = motion::animate(
+            ctx,
+            self.id.with("line"),
+            f32::from(self.shown) / f32::from(STEP_COUNT),
+            Preset::Smooth,
         );
-        let corner = motion::animate(&ctx, id.with("r"), target.2, preset);
-        if self.moving {
-            size = breathe(size, self.elapsed);
+        let track = Rect::from_center_size(
+            name_at + Vec2::new(0.0, splash::LINE_BELOW),
+            Vec2::new(splash::LINE_WIDTH, splash::LINE_HEIGHT),
+        );
+        let round = splash::LINE_HEIGHT * 0.5;
+        painter.rect_filled(
+            track,
+            round,
+            Color32::WHITE.gamma_multiply(splash::LINE_TRACK * opacity),
+        );
+        let mut fill = track;
+        fill.set_width(track.width() * filled.clamp(0.0, 1.0));
+        if fill.width() > 0.5 {
+            painter.rect_filled(fill, round, color::TEXT.gamma_multiply(opacity));
         }
-        // Arriving, it comes up to size as its lensing comes up.
-        let grown = splash::ARRIVE_SCALE + (1.0 - splash::ARRIVE_SCALE) * arrive.progress;
-        let rect = Rect::from_center_size(screen.center(), size * grown.max(0.0));
-        // Room for the largest it will be, so its texture is made once for
-        // the shapes and once for the opening — not at every step between.
-        let room = if self.loading {
-            Vec2::splat(splash::ROOM)
-        } else {
-            let (width, height, _) = cover(screen);
-            Vec2::new(width, height)
-        };
-        let body = Liquid::new(Glass::Clear)
-            .radius(corner.max(0.0))
-            .lens(splash::MAGNIFY)
-            .shadow(splash::SHADOW)
-            .appear(arrive.progress)
-            .opacity(arrive.opacity)
-            .room(room)
-            .paint(ui, id.with("glass"), rect, &Interaction::rest());
-        // The bright edge that makes a clear lens read as glass.
-        ui.painter().rect_stroke(
-            body.rect,
-            body.radius,
-            Stroke::new(
-                1.0,
-                Color32::WHITE.gamma_multiply(liquid::LENS_RIM * arrive.progress.clamp(0.0, 1.0)),
-            ),
-            StrokeKind::Inside,
+
+        let step = STEPS
+            .get(usize::from(self.shown))
+            .copied()
+            .unwrap_or("Ready");
+        let _ = label::draw(
+            painter,
+            track.center() + Vec2::new(0.0, splash::STEP_BELOW),
+            Align2::CENTER_CENTER,
+            step,
+            text::caption(),
+            color::TEXT_SECONDARY.gamma_multiply(opacity),
         );
     }
 }
@@ -280,91 +473,30 @@ fn seconds(span: f64) -> f32 {
     span as f32
 }
 
-/// The shape the glass is making for `elapsed` seconds into loading: its
-/// width, height and corner.
+/// A bead's place in the row, as a number to multiply by.
+#[allow(clippy::cast_precision_loss, reason = "a handful of beads")]
+fn as_f32(index: usize) -> f32 {
+    index as f32
+}
+
+/// The drop's radius with these beads away from it: glass is neither made
+/// nor lost, so what a bead takes with it the drop gives up.
 #[must_use]
-fn shape_at(elapsed: f32) -> (f32, f32, f32) {
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "floored and clamped to 0.0 or above; a step count"
-    )]
-    let step = (elapsed.max(0.0) / splash::STEP).floor() as usize;
-    splash::SHAPES[step % splash::SHAPES.len()]
+fn drop_radius(away: &[bool]) -> f32 {
+    let taken: f32 = splash::SATELLITES
+        .iter()
+        .zip(away)
+        .filter(|&(_, &gone)| gone)
+        .map(|(bead, _)| bead.radius * bead.radius)
+        .sum();
+    (splash::DROP * splash::DROP - taken).max(1.0).sqrt()
 }
 
-/// The shape that covers `screen` whole: the window's own shape, larger on
-/// every side, so its four edges leave the window together. (Not a circle:
-/// a lens bends light in a band as wide as half its corner, and a circle
-/// big enough to cover a window would bend most of what it showed.)
+/// The radius at which the drop covers `screen` whole, with the band along
+/// its edge that bends light, and its shadow, off screen too.
 #[must_use]
-fn cover(screen: Rect) -> (f32, f32, f32) {
-    let size = screen.size() + Vec2::splat(2.0 * splash::OVER);
-    (size.x, size.y, splash::COVER_CORNER)
-}
-
-/// `size`, swelling and settling a little as a held drop of liquid does —
-/// its width and its height out of step.
-#[must_use]
-fn breathe(size: Vec2, elapsed: f32) -> Vec2 {
-    Vec2::new(
-        size.x * (1.0 + splash::BREATHE * (elapsed * 2.3).sin()),
-        size.y * (1.0 + splash::BREATHE * (elapsed * 1.9 + 1.3).sin()),
-    )
-}
-
-/// The dark behind the splash, and the soft lights drifting in it — what
-/// the glass has to bend.
-fn backdrop(painter: &Painter, screen: Rect, elapsed: f32) {
-    painter.rect_filled(screen, 0.0, splash::BACKGROUND);
-    let reach = screen.width().min(screen.height());
-    for light in &splash::LIGHTS {
-        let angle = elapsed * light.speed + light.phase;
-        let centre = screen.center()
-            + Vec2::new(
-                angle.cos() * light.orbit.0 * reach,
-                (angle * 0.8).sin() * light.orbit.1 * reach,
-            );
-        glow(painter, centre, light.radius * reach, light.colour, 48);
-    }
-    // The small ones: spread by the golden angle so they never line up,
-    // each at its own distance, size and pace.
-    for mote in 0..splash::MOTES {
-        let n = f32::from(mote);
-        let part = |salt: f32| (n * salt).fract();
-        let (near, far) = splash::MOTE_REACH;
-        let (small, large) = splash::MOTE_RADIUS;
-        let angle = n * 2.399_963 + elapsed * splash::MOTE_SPEED * (0.6 + part(0.37));
-        let away = (near + (far - near) * part(0.618_034)) * reach;
-        let centre = screen.center() + Vec2::new(angle.cos() * away * 1.5, angle.sin() * away);
-        let radius = (small + (large - small) * part(0.754_877)) * reach;
-        glow(painter, centre, radius, splash::MOTE_COLOUR, 20);
-    }
-}
-
-/// One soft light: brightest at `centre`, gone at `radius`.
-fn glow(painter: &Painter, centre: Pos2, radius: f32, colour: Color32, spokes: u32) {
-    let mut mesh = Mesh::default();
-    mesh.colored_vertex(centre, colour);
-    // Two rings: a straight fade from the middle to the edge shows as a
-    // cone with a point; a bend half-way out makes it a soft falloff.
-    let half = colour.gamma_multiply(splash::LIGHT_HALFWAY);
-    for spoke in 0..spokes {
-        #[allow(clippy::cast_precision_loss, reason = "a few dozen spokes")]
-        let angle = std::f32::consts::TAU * spoke as f32 / spokes as f32;
-        let out = Vec2::new(angle.cos(), angle.sin()) * radius;
-        mesh.colored_vertex(centre + out * 0.5, half);
-        mesh.colored_vertex(centre + out, Color32::TRANSPARENT);
-    }
-    for spoke in 0..spokes {
-        let next = (spoke + 1) % spokes;
-        let (inner, outer) = (1 + 2 * spoke, 2 + 2 * spoke);
-        let (next_inner, next_outer) = (1 + 2 * next, 2 + 2 * next);
-        mesh.add_triangle(0, inner, next_inner);
-        mesh.add_triangle(inner, outer, next_outer);
-        mesh.add_triangle(inner, next_outer, next_inner);
-    }
-    painter.add(mesh);
+fn cover(screen: Rect) -> f32 {
+    screen.size().length() * 0.5 + splash::BEVEL + splash::OVER
 }
 
 #[cfg(test)]
@@ -373,13 +505,79 @@ mod tests {
     use crate::ui::testing::Stage;
     use eframe::egui::pos2;
 
-    fn splash() -> Splash {
-        Splash {
-            phase: Phase::Loading,
-            started: None,
-            hold: false,
-            dismissed: false,
+    #[test]
+    fn the_drop_gives_up_what_its_beads_take() {
+        let all_in = drop_radius(&[false, false, false]);
+        let all_out = drop_radius(&[true, true, true]);
+        assert!((all_in - splash::DROP).abs() < 1e-4);
+        assert!(all_out < all_in);
+        // It stays the largest of them: the beads circle a drop, not each
+        // other.
+        for bead in &splash::SATELLITES {
+            assert!(all_out > bead.radius, "{all_out} against {}", bead.radius);
         }
+        // And each bead, at its nearest, is still clear of it — so the
+        // glass bridges and parts, and never simply stays joined.
+        for bead in &splash::SATELLITES {
+            let nearest = bead.orbit * (1.0 - splash::SWAY) - bead.radius - all_out;
+            assert!(nearest > 0.0, "a bead never leaves the drop: {nearest}");
+            let furthest = bead.orbit * (1.0 + splash::SWAY) - bead.radius - all_out;
+            assert!(furthest > splash::REACH, "a bead never lets go: {furthest}");
+        }
+    }
+
+    #[test]
+    fn opened_the_drop_keeps_its_edge_off_screen() {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(600.0, 400.0));
+        let to_corner = (screen.max - screen.center()).length();
+        assert!(cover(screen) - to_corner >= splash::BEVEL);
+    }
+
+    #[test]
+    fn it_stays_while_the_app_loads_and_goes_once_it_is_ready() {
+        let mut stage = Stage::new();
+        let mut it = Splash::fresh();
+        // Five seconds with only the first step done: still there, the one
+        // step shown, one piece of glass.
+        for _ in 0..300 {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), 1));
+        }
+        assert_eq!(it.phase, Phase::Loading);
+        assert_eq!(it.shown, 1);
+        assert_eq!(stage.glass.len(), 1);
+
+        // Everything done: it opens, thins and is gone — and then draws
+        // nothing.
+        let mut frames = 0;
+        while !it.done() {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+            frames += 1;
+            assert!(frames < 400, "the splash never left");
+        }
+        stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+        assert!(stage.glass.is_empty());
+    }
+
+    /// Ready from the first frame, the steps are still shown one at a time
+    /// — which is what makes a fast start show the splash at all.
+    #[test]
+    fn steps_are_shown_one_at_a_time_however_fast_the_app_is() {
+        let mut stage = Stage::new();
+        let mut it = Splash::fresh();
+        let mut seen = Vec::new();
+        for _ in 0..90 {
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+            if seen.last() != Some(&it.shown) {
+                seen.push(it.shown);
+            }
+        }
+        // A second and a half in: under way, not over.
+        assert_eq!(it.phase, Phase::Loading);
+        assert!(
+            seen.windows(2).all(|pair| pair[1] == pair[0] + 1),
+            "{seen:?}"
+        );
+        assert!(seen.len() >= 2, "{seen:?}");
     }
 
     /// The dev key: it brings a finished splash back and keeps it up, and
@@ -387,93 +585,51 @@ mod tests {
     #[test]
     fn toggling_brings_it_back_to_stay_and_then_sends_it_away() {
         let mut stage = Stage::new();
-        let mut it = splash();
+        let mut it = Splash::fresh();
         it.phase = Phase::Done;
         it.toggle();
-        // The app is ready all along; it stays regardless.
+        // The app is ready all along; it stays regardless, a step short.
         for _ in 0..300 {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), true));
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
         }
         assert_eq!(it.phase, Phase::Loading);
-        assert_eq!(stage.glass.len(), 1);
+        assert_eq!(it.shown, 1);
 
         it.toggle();
-        stage.frame(vec![], |ui| it.show(ui.ctx(), false));
+        stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
         assert!(matches!(it.phase, Phase::Opening { .. }), "{:?}", it.phase);
         let mut frames = 0;
         while !it.done() {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), false));
+            stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
             frames += 1;
             assert!(frames < 300, "the splash never left");
         }
     }
 
     #[test]
-    fn the_glass_goes_through_every_shape_and_starts_over() {
-        let count = splash::SHAPES.len();
-        for step in 0..count * 2 {
-            #[allow(clippy::cast_precision_loss, reason = "a handful of steps")]
-            let elapsed = (step as f32 + 0.5) * splash::STEP;
-            assert_eq!(shape_at(elapsed), splash::SHAPES[step % count]);
-        }
-        assert_eq!(shape_at(-3.0), splash::SHAPES[0], "before it began");
-    }
-
-    #[test]
-    fn the_cover_reaches_past_the_windows_corners() {
-        let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(600.0, 400.0));
-        let (width, height, corner) = cover(screen);
-        // The window's corner is where the rounded corner cuts in the most.
-        // It has to be inside the glass by more than the band along the
-        // edge that bends light, so none of that band is on screen.
-        let corner_centre = Vec2::new(width, height) * 0.5 - Vec2::splat(corner);
-        let window_corner = screen.size() * 0.5;
-        let inside_by = corner - (window_corner - corner_centre).length();
-        assert!(inside_by > corner * liquid::LENS_BEVEL, "{inside_by}");
-    }
-
-    #[test]
-    fn it_stays_while_the_app_loads_and_goes_once_it_is_ready() {
+    fn with_nothing_allowed_to_move_it_is_still_and_fades() {
         let mut stage = Stage::new();
-        let mut it = splash();
-        // Five seconds of loading: still there, one piece of glass.
-        for _ in 0..300 {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), false));
-        }
-        assert!(!it.done());
-        assert_eq!(it.phase, Phase::Loading);
-        assert_eq!(stage.glass.len(), 1);
-
-        // Ready: it opens, fades and is gone — and then draws nothing.
+        motion::update_settings(&stage.ctx, |s| s.forced = Some(Policy::Reduced));
+        let mut it = Splash::fresh();
         let mut frames = 0;
         while !it.done() {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), true));
+            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
+            assert!(
+                !matches!(it.phase, Phase::Opening { .. }),
+                "nothing opens when nothing may move"
+            );
             frames += 1;
-            assert!(frames < 300, "the splash never left");
+            assert!(frames < 400, "the splash never left");
         }
-        stage.frame(vec![], |ui| it.show(ui.ctx(), true));
-        assert!(stage.glass.is_empty());
-    }
-
-    #[test]
-    fn a_fast_start_still_shows_it_for_its_least_time() {
-        let mut stage = Stage::new();
-        let mut it = splash();
-        // Ready from the first frame; half a second later it is still up.
-        for _ in 0..30 {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), true));
-        }
-        assert_eq!(it.phase, Phase::Loading);
     }
 
     #[test]
     fn with_motion_off_there_is_no_splash() {
-        let stage = Stage::new();
+        let mut stage = Stage::new();
         motion::update_settings(&stage.ctx, |s| s.forced = Some(Policy::Off));
-        let mut stage = stage;
-        let mut it = splash();
-        stage.frame(vec![], |ui| it.show(ui.ctx(), false));
-        stage.frame(vec![], |ui| it.show(ui.ctx(), false));
+        let mut it = Splash::fresh();
+        stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
+        stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
         assert!(it.done());
         assert!(stage.glass.is_empty());
     }

@@ -784,6 +784,25 @@ All five shapes are the glass shader's one shape — a rounded box — at differ
 
 *In a dev build:* **F4** toggles it (you asked for a key, 2026-11-25): pressed when the splash is over, it brings it back from its start and it stays, changing shape, for as long as you like; pressed again, it opens over the window and fades to the app at once. `JELLYRS_SPLASH=off` skips it — the dev scripts set this unless told otherwise, or every screenshot and measurement would begin under it — and `JELLYRS_SPLASH=hold` keeps it loading for ever.
 
+**Splash screen, rebuilt from your storyboard, 2026-11-25.** After seeing the first one you said: no white outline; make it creative — the glass should become several balls that interact, as liquid glass does; it looked frosted and must be fully clear whatever the settings; it must be impressive; and it must be plain that something is loading. I drew a storyboard of eight frames, you said to build it, and this replaces the first version above (its shapes, its outline and its fade are gone).
+
+| | |
+| --- | --- |
+| The drop | Lights rise in the dark and a drop of clear glass forms in the middle. |
+| It divides | Three smaller beads bud off it, one after another, and circle it. The drop shrinks by what they take. |
+| They meet | Each bead swings nearer and further as it circles. Near, the glass reaches across, a neck forms and the two are one; further, the neck thins and lets go. |
+| One per step | Each step of loading that finishes pulls one bead back into the drop, which swells and wobbles. Under the name a thin line fills by a third, and the step under way is named in words: "Starting up", "Signing in", "Loading your library", "Ready". |
+| It opens | With the last bead in, the drop opens over the whole window — and what is seen through it is **the app**, already there, while the dark is still all around the drop. Its edge bends the app as it sweeps outward. |
+| It thins | Covering the window, the glass thins to nothing and the splash is gone. There is no fade. |
+
+*The glass* is a new, small shader beside the main one (`widgets/glass/drops.rs`): the smooth joining of up to eight round drops, which is what lets them bridge and pinch off. It is fully clear whatever the glass setting — no tint, no frost, no lift — and has **no outline**. Its edge is seen by what it does to the light: a band along the rim bends what is behind it inward, the colours part a little there, the very edge is a shade darker, there is one small glint toward the light and a brighter crescent on the side away from it.
+
+*The steps are real, and there are three.* The app says how many are done; the splash shows them one at a time, a third of a second apart, so each bead is seen going in even when everything was ready at once. That pacing is the splash's least length: about 2.0 s to the opening, 2.8 s in all on a fast start. **The line moves in three steps, not smoothly** — the app has no finer measure of its start-up, and a smooth bar would be invented.
+
+*Seen and not seen.* Photographed in slow motion, thirty frames across the whole of it (`JELLYRS_MOTION_SPEED=0.17`): the drop forming, the three beads leaving, necks between beads and drop, each step's label, the gathered drop, the app showing through the opening drop, and the app alone. Seven tests: the drop gives up what its beads take, and each bead's swing takes it both within reach and out of it; opened, its bending edge is off screen; it stays while the app loads and goes when it is ready; steps are shown one at a time however fast the app is; F4 brings it back to stay and sends it away; reduced motion is a still drop and a fade, with no opening; none with motion off. **Not seen in motion by me, and the timing is a first guess.** Not measured for frame pace: while it opens it copies the whole window twice a frame.
+
+*Sizes and timings* are in `tokens::splash`; the steps' names in `splash::STEPS`.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -1077,7 +1096,11 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-24 — **Glass fades with the ui it is drawn in** (`Ui::opacity`). Glass is drawn by the GPU outside egui's own fading; without this a fading container showed glass bodies with no labels.
 - 2026-11-24 — A toolbar is one piece of glass and what sits on it is plain: `IconButton::plain()`. It draws its glass from the size it measured the frame before, so it has none on its very first frame.
 - 2026-11-24 — **The tab bar and the sidebar it opens into are one component and one piece of glass** (§8.4). Two components cross-fading would show two panels at once and could not share the button.
-- 2026-11-25 — **Splash screen** (§8.4): one piece of clear glass changing shape over drifting light until the app is ready, then opening over the window and fading to the app. Working name **Aurelia**, shown on the splash only.
+- 2026-11-25 — **The splash is rebuilt from the owner's storyboard** (§8.4): drops of clear glass that divide, bridge and merge, one absorbed for each real loading step, then opening over the app. It has its own shader, `widgets/glass/drops.rs` — inside the glass module, so within ADR-0005's scoped `unsafe` — because the main shader draws one rounded box and cannot join shapes.
+- 2026-11-25 — The splash's glass has no outline and ignores the glass setting: the owner's call. The first version's white rim and faint lift are gone.
+- 2026-11-25 — The splash shows the app *through* the opening drop instead of fading to it: the picture is captured once before the splash's dark is drawn and once after, and the glass shows the first through itself.
+- 2026-11-25 — The splash's progress is the three real steps of start-up, shown one at a time; no smooth bar is invented.
+- 2026-11-25 — **Splash screen, first version** (§8.4, superseded the same day): one piece of clear glass changing shape over drifting light until the app is ready, then opening over the window and fading to the app. Working name **Aurelia**, shown on the splash only.
 - 2026-11-25 — The splash's glass opens as the window's shape, not as a circle: a lens bends light in a band half its corner wide, and a circle big enough to cover a window bends most of what it shows.
 - 2026-11-25 — The splash is a screen (`crates/app/src/splash.rs`), not a component: it is not in the gallery's registry. F4 shows it and sends it away in a dev build.
 - 2026-11-25 — **Glass keeps its texture when its size changes** and takes its storage from the capture; a surface changing size a lot is given room for its largest size while it changes (§8.4, performance pass).
@@ -1098,7 +1121,7 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 **The first version is built and the owner has tried it eight times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
 1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`, the timings in `ui/motion/preset.rs`. Twenty-one components exist — every row of Appendix D.1 that is a single control, and the tab bar that opens into a sidebar (the newest; the owner has not tried it yet). What is left there is assembled from them (collection, poster lockup, player transport) or belongs to a screen (scroll edge fade), so the next step is the migration (§5), starting with a real screen. Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
-1a. **The splash screen** (§8.4) has not been seen by the owner. Its timings, colours and the name are first guesses; all are in `tokens::splash` and `splash::NAME`.
+1a. **The splash screen** (§8.4, the version from the storyboard) has not been seen in motion by the owner. Its timings, sizes, colours and the name are first guesses; all are in `tokens::splash`, `splash::STEPS` and `splash::NAME`. Its frame pace while opening is not measured.
 2. **Measure the performance pass on a quiet machine** (§8.4): late frames, old build against new, alternately, four or five rounds each, for the Stress section and for the tab bar opening and closing. Only the UI-thread half is measured so far.
 2a. **Frame pacing while the window is resized** — about one frame in five takes two refresh intervals; the same before and after this branch (§8.4, clean-up). Not looked into.
 3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.

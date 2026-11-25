@@ -386,41 +386,94 @@ pub(crate) mod splash {
     pub(crate) const MOTE_REACH: (f32, f32) = (0.05, 0.42);
     pub(crate) const MOTE_SPEED: f32 = 0.09;
 
-    /// The shapes the glass goes through while the app loads — width,
-    /// height, corner — and how long it keeps each, in seconds: a circle, a
-    /// rounded square, a capsule lying down, a soft blob, a capsule
-    /// standing up.
-    pub(crate) const SHAPES: [(f32, f32, f32); 5] = [
-        (136.0, 136.0, 68.0),
-        (150.0, 150.0, 42.0),
-        (236.0, 100.0, 50.0),
-        (176.0, 148.0, 66.0),
-        (104.0, 212.0, 52.0),
+    /// The drop before it divides: its radius.
+    pub(crate) const DROP: f32 = 88.0;
+
+    /// One of the beads that bud off the drop and circle it — one for each
+    /// step of loading, in the order the steps finish: its radius, how far
+    /// out it circles, how fast in radians a second, and where on its
+    /// round it starts.
+    pub(crate) struct Satellite {
+        pub(crate) radius: f32,
+        pub(crate) orbit: f32,
+        pub(crate) speed: f32,
+        pub(crate) phase: f32,
+    }
+    pub(crate) const SATELLITES: [Satellite; 3] = [
+        Satellite {
+            radius: 36.0,
+            orbit: 172.0,
+            speed: 0.95,
+            phase: 3.6,
+        },
+        Satellite {
+            radius: 28.0,
+            orbit: 158.0,
+            speed: -0.72,
+            phase: 0.5,
+        },
+        Satellite {
+            radius: 21.0,
+            orbit: 144.0,
+            speed: 1.25,
+            phase: 1.9,
+        },
     ];
-    pub(crate) const STEP: f32 = 0.72;
-    /// How much it swells and settles while it waits.
-    pub(crate) const BREATHE: f32 = 0.025;
+    /// How much each bead's distance swings in and out as it circles, as a
+    /// part of its orbit, and how fast: near enough at one end for the
+    /// glass to bridge, far enough at the other for it to let go.
+    pub(crate) const SWAY: f32 = 0.24;
+    pub(crate) const SWAY_SPEED: f32 = 1.5;
+    /// How much the drop swells and settles while it waits.
+    pub(crate) const BREATHE: f32 = 0.02;
     /// The size it arrives at, as a part of its full size.
-    pub(crate) const ARRIVE_SCALE: f32 = 0.6;
-    /// The area kept for the glass while it changes shape: larger than the
-    /// largest of the shapes, bounce included.
-    pub(crate) const ROOM: f32 = 288.0;
+    pub(crate) const ARRIVE_SCALE: f32 = 0.5;
+    /// The side of the square the drops are drawn in while they circle:
+    /// the furthest a bead goes, its own size and its shadow.
+    pub(crate) const STAGE: f32 = 600.0;
 
-    /// The least time the splash is up, however fast the app starts, and
-    /// how long the glass takes to open over the window before the fade.
-    pub(crate) const MIN: f32 = 1.5;
-    pub(crate) const OPEN: f32 = 0.48;
-    /// Opened, the glass is the window's own shape and this much larger on
-    /// every side, with this corner — far enough out that its edge, the
-    /// band along it that bends light, and its shadow are all off screen.
-    pub(crate) const OVER: f32 = 72.0;
-    pub(crate) const COVER_CORNER: f32 = 80.0;
+    /// The glass. How far apart two drops start reaching for each other;
+    /// the width of the band along the edge that bends light, and how far
+    /// the very edge bends it; how far the colours part there, as a part
+    /// of the bend; the glint toward the light and the crescent away from
+    /// it; how much darker the very edge is; and the shadow underneath.
+    pub(crate) const REACH: f32 = 44.0;
+    pub(crate) const BEVEL: f32 = 38.0;
+    pub(crate) const BEND: f32 = 32.0;
+    pub(crate) const DISPERSION: f32 = 0.12;
+    pub(crate) const GLINT: f32 = 0.9;
+    pub(crate) const CAUSTIC: f32 = 0.55;
+    pub(crate) const RIM: f32 = 0.2;
+    pub(crate) const SHADOW: f32 = 0.35;
+    pub(crate) const SHADOW_BLUR: f32 = 18.0;
 
-    /// The glass: how much it magnifies what is under it, and its shadow.
-    pub(crate) const MAGNIFY: f32 = 1.22;
-    pub(crate) const SHADOW: f32 = 0.45;
-    /// How far under the window's middle the name sits.
-    pub(crate) const NAME_BELOW: f32 = 158.0;
+    /// Timing, in seconds. When the drop starts to divide, and how long
+    /// after one bead the next leaves; the earliest a finished step is
+    /// shown, and the least time between two; how long the whole drop
+    /// rests before it opens; and how long it has to open before the glass
+    /// starts to thin.
+    pub(crate) const DIVIDE_AT: f32 = 0.45;
+    pub(crate) const STAGGER: f32 = 0.11;
+    pub(crate) const FIRST_STEP_AT: f32 = 1.0;
+    pub(crate) const STEP_GAP: f32 = 0.34;
+    pub(crate) const SETTLE: f32 = 0.28;
+    pub(crate) const OPEN: f32 = 0.5;
+    /// Opened, how far past the window's corners the drop reaches beyond
+    /// its own bending edge, and how much what is seen through it is
+    /// magnified before the glass thins.
+    pub(crate) const OVER: f32 = 24.0;
+    pub(crate) const ZOOM: f32 = 0.05;
+
+    /// How far under the window's middle the name sits; the line under the
+    /// name that fills as steps finish — how far below, its size, how
+    /// bright its empty part is; and how far under the line the step is
+    /// named.
+    pub(crate) const NAME_BELOW: f32 = 262.0;
+    pub(crate) const LINE_BELOW: f32 = 28.0;
+    pub(crate) const LINE_WIDTH: f32 = 132.0;
+    pub(crate) const LINE_HEIGHT: f32 = 2.0;
+    pub(crate) const LINE_TRACK: f32 = 0.2;
+    pub(crate) const STEP_BELOW: f32 = 18.0;
 }
 
 /// A toolbar. Ours.

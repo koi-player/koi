@@ -1,0 +1,475 @@
+//! Drops: several round beads of perfectly clear glass that reach for each
+//! other, bridge and merge when they come close, as liquid does.
+//!
+//! The glass panels of the rest of the app are one rounded box each. This
+//! is a second, much smaller shader for the one place that wants liquid
+//! glass *joining*: the splash screen. Its shape is the smooth union of up
+//! to [`MAX`] circles, so two drops near each other grow a neck between
+//! them, and one pulled out of another pinches off.
+//!
+//! It is as clear as glass gets, whatever the app's glass setting: no tint,
+//! no frost, no lift, and **no outline**. Its edge is seen only by what it
+//! does to the light — the band along the rim bends what is behind it
+//! inward, the colours part a little there, the very edge is a shade
+//! darker, there is one small glint toward the light and a brighter
+//! crescent on the side away from it.
+//!
+//! What is seen *through* the drops can be something other than what is
+//! right behind them: [`capture_under`] remembers the picture at one point
+//! in the frame, and `reveal` shows that through the glass instead. The
+//! splash uses it to show the app through the drop while the splash's own
+//! dark is still all around it.
+//!
+//! Same mechanism, same scoped `unsafe`, as the parent module (ADR-0005).
+
+use std::sync::{Arc, Mutex, OnceLock};
+
+use eframe::egui::{self, Pos2, Rect};
+use glow::HasContext as _;
+
+use super::{GLASS_VERT, GlassError, ensure_shared, gl};
+
+/// The most drops one call can draw.
+pub(crate) const MAX: usize = 8;
+
+/// One bead: where its middle is, in points, and its radius.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Bead {
+    pub(crate) centre: Pos2,
+    pub(crate) radius: f32,
+}
+
+/// How the drops look, in points where a length.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Look {
+    /// How far apart two drops start reaching for each other.
+    pub(crate) reach: f32,
+    /// The width of the band along the edge that bends light.
+    pub(crate) bevel: f32,
+    /// How far the very edge bends what is behind it.
+    pub(crate) bend: f32,
+    /// How far the colours part at the edge, as a part of the bend.
+    pub(crate) dispersion: f32,
+    /// The small bright spot toward the light, and the brighter crescent
+    /// on the side away from it.
+    pub(crate) glint: f32,
+    pub(crate) caustic: f32,
+    /// How much darker the very edge is.
+    pub(crate) rim: f32,
+    /// The soft shadow under the drops, and how far it spreads.
+    pub(crate) shadow: f32,
+    pub(crate) shadow_blur: f32,
+    /// All of the above at once: `1.0` glass, `0.0` nothing there at all.
+    pub(crate) strength: f32,
+    /// What is seen through the drops: `0.0` what is right behind them,
+    /// `1.0` the picture [`capture_under`] remembered.
+    pub(crate) reveal: f32,
+    /// How much what is seen through them is magnified, about the middle
+    /// of the area.
+    pub(crate) zoom: f32,
+    pub(crate) opacity: f32,
+}
+
+const FRAG: &str = r"
+#version 140
+in vec2 v_uv;
+out vec4 fragColor;
+uniform sampler2D u_scene;
+uniform sampler2D u_under;
+uniform vec2 u_size;
+uniform vec4 u_drops[8];
+uniform int u_count;
+// reach, bevel, bend, dispersion
+uniform vec4 u_a;
+// glint, caustic, shadow, shadow blur
+uniform vec4 u_b;
+// strength, reveal, zoom, opacity
+uniform vec4 u_c;
+// rim
+uniform vec4 u_d;
+
+// Smooth minimum: two shapes closer than k grow into each other.
+float smin(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - h * h * k * 0.25;
+}
+
+float field(vec2 p) {
+    float k = max(u_a.x, 0.001);
+    float d = 1e9;
+    for (int i = 0; i < 8; i++) {
+        if (i >= u_count) break;
+        d = smin(d, length(p - u_drops[i].xy) - u_drops[i].z, k);
+    }
+    return d;
+}
+
+vec2 flipped(vec2 uv) {
+    // The capture is bottom-up, v_uv top-down.
+    return clamp(uv, vec2(0.001), vec2(0.999)) * vec2(1.0, -1.0) + vec2(0.0, 1.0);
+}
+
+void main() {
+    vec2 p = v_uv * u_size;
+    float d = field(p);
+    float strength = clamp(u_c.x, 0.0, 1.0);
+    float opacity = clamp(u_c.w, 0.0, 1.0);
+
+    if (d > 1.0) {
+        // Outside: only the shadow, a little further below than above.
+        float amount = u_b.z * strength;
+        float blur = max(u_b.w, 0.001);
+        if (amount <= 0.0 || d > blur * 1.5 + 2.0) discard;
+        float below = field(p - vec2(0.0, blur * 0.35));
+        float dark = amount * (1.0 - smoothstep(-blur * 0.4, blur, below)) * opacity;
+        if (dark <= 0.003) discard;
+        fragColor = vec4(0.0, 0.0, 0.0, dark);
+        return;
+    }
+
+    // Which way is out, from the shape's own slope.
+    vec2 g = vec2(
+        field(p + vec2(1.0, 0.0)) - field(p - vec2(1.0, 0.0)),
+        field(p + vec2(0.0, 1.0)) - field(p - vec2(0.0, 1.0)));
+    float steep = length(g);
+    vec2 n = steep > 1e-5 ? g / steep : vec2(0.0);
+
+    // 1 at the very edge, 0 once a bevel's width inside: how much the glass
+    // is tilted here.
+    float t = clamp(max(-d, 0.0) / max(u_a.y, 1.0), 0.0, 1.0);
+    float edge = (1.0 - t) * (1.0 - t);
+
+    // The tilted edge shows what is further in; the colours part there.
+    vec2 off = -n * u_a.z * edge * strength;
+    vec2 middle = u_size * 0.5;
+    vec2 base = middle + (p - middle) / max(u_c.z, 0.001);
+    float part = u_a.w * strength;
+    vec2 uvR = flipped((base + off * (1.0 + part)) / u_size);
+    vec2 uvG = flipped((base + off) / u_size);
+    vec2 uvB = flipped((base + off * (1.0 - part)) / u_size);
+    vec3 col = vec3(texture(u_scene, uvR).r, texture(u_scene, uvG).g, texture(u_scene, uvB).b);
+    if (u_c.y > 0.0) {
+        vec3 under = vec3(texture(u_under, uvR).r, texture(u_under, uvG).g, texture(u_under, uvB).b);
+        col = mix(col, under, clamp(u_c.y, 0.0, 1.0));
+    }
+
+    // The very edge is a shade darker, as a drop's is.
+    col *= 1.0 - u_d.x * strength * smoothstep(0.72, 1.0, edge);
+
+    // One small glint toward the light (up and to the left), set a little
+    // inside the edge so it is a spot and not a line along it.
+    vec3 normal = normalize(vec3(n * edge * 1.6, 1.0));
+    vec3 light = normalize(vec3(-0.42, -0.55, 0.72));
+    float glint = pow(max(dot(normal, light), 0.0), 90.0) * u_b.x * strength;
+
+    // And the light the drop gathers: a brighter crescent on the far side.
+    float away = max(dot(n, normalize(vec2(0.6, 0.8))), 0.0);
+    float band = edge * (1.0 - edge) * 4.0;
+    float caustic = away * away * away * band * u_b.y * strength;
+
+    col += vec3(glint) + col * caustic * 1.4 + vec3(caustic * 0.1);
+
+    float mask = (1.0 - smoothstep(-1.0, 1.0, d)) * opacity;
+    fragColor = vec4(col * mask, mask);
+}
+";
+
+/// The program and where its inputs are.
+struct Program {
+    handle: glow::Program,
+    scene: Option<glow::UniformLocation>,
+    under: Option<glow::UniformLocation>,
+    size: Option<glow::UniformLocation>,
+    drops: Option<glow::UniformLocation>,
+    count: Option<glow::UniformLocation>,
+    a: Option<glow::UniformLocation>,
+    b: Option<glow::UniformLocation>,
+    c: Option<glow::UniformLocation>,
+    d: Option<glow::UniformLocation>,
+}
+
+/// A capture of part of the picture, and how big it was made.
+#[derive(Clone, Copy)]
+struct Capture {
+    texture: glow::Texture,
+    width: i32,
+    height: i32,
+}
+
+#[derive(Default)]
+struct State {
+    program: Option<Program>,
+    /// What is right behind the drops.
+    scene: Option<Capture>,
+    /// What [`capture_under`] remembered.
+    under: Option<Capture>,
+    failed: bool,
+}
+
+static STATE: OnceLock<Mutex<State>> = OnceLock::new();
+
+fn state() -> std::sync::MutexGuard<'static, State> {
+    STATE
+        .get_or_init(|| Mutex::new(State::default()))
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Copies the part of the picture in the current viewport into `slot`'s
+/// texture, making or resizing the texture as needed, and leaves it bound.
+#[allow(unsafe_code, reason = "see the parent module's `gl` justification")]
+#[allow(
+    clippy::cast_possible_wrap,
+    reason = "GL enum constants are small, fixed values that always fit in i32"
+)]
+fn capture(
+    gl: &glow::Context,
+    slot: &mut Option<Capture>,
+    vp: &egui::epaint::ViewportInPixels,
+) -> Result<glow::Texture, GlassError> {
+    let (width, height) = (vp.width_px.max(1), vp.height_px.max(1));
+    // SAFETY: called from inside egui_glow's paint callback, with a live,
+    // current GL context; the texture is owned by `STATE`.
+    unsafe {
+        let fresh = slot.is_none();
+        let texture = match slot {
+            Some(existing) => existing.texture,
+            None => gl
+                .create_texture()
+                .map_err(|e| GlassError::Alloc(format!("texture: {e}")))?,
+        };
+        gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+        if fresh {
+            for (name, value) in [
+                (glow::TEXTURE_MIN_FILTER, glow::LINEAR),
+                (glow::TEXTURE_MAG_FILTER, glow::LINEAR),
+                (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
+                (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
+            ] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, name, value as i32);
+            }
+        }
+        let same = slot.is_some_and(|c| c.width == width && c.height == height);
+        if same {
+            gl.copy_tex_sub_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                0,
+                0,
+                vp.left_px,
+                vp.from_bottom_px,
+                width,
+                height,
+            );
+        } else {
+            // Sizes the texture and fills every texel of it in one call.
+            gl.copy_tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA,
+                vp.left_px,
+                vp.from_bottom_px,
+                width,
+                height,
+                0,
+            );
+        }
+        *slot = Some(Capture {
+            texture,
+            width,
+            height,
+        });
+        Ok(texture)
+    }
+}
+
+/// Compiles the program the first time it is needed.
+#[allow(unsafe_code, reason = "see the parent module's `gl` justification")]
+fn program(gl: &glow::Context, state: &mut State) -> Option<()> {
+    if state.program.is_some() {
+        return Some(());
+    }
+    if state.failed {
+        return None;
+    }
+    // SAFETY: called from inside egui_glow's paint callback, with a live,
+    // current GL context; the program is owned by `STATE`.
+    let built = unsafe {
+        gl::compile_shader(gl, glow::VERTEX_SHADER, GLASS_VERT, "vertex").and_then(|vs| {
+            let fs = gl::compile_shader(gl, glow::FRAGMENT_SHADER, FRAG, "fragment")?;
+            let program = gl::link_program(gl, vs, fs)?;
+            let at = |name: &str| gl.get_uniform_location(program, name);
+            Ok(Program {
+                handle: program,
+                scene: at("u_scene"),
+                under: at("u_under"),
+                size: at("u_size"),
+                drops: at("u_drops"),
+                count: at("u_count"),
+                a: at("u_a"),
+                b: at("u_b"),
+                c: at("u_c"),
+                d: at("u_d"),
+            })
+        })
+    };
+    match built {
+        Ok(program) => {
+            state.program = Some(program);
+            Some(())
+        }
+        Err(err) => {
+            state.failed = true;
+            tracing::error!(%err, "glass drops: GL init failed, drawing none");
+            None
+        }
+    }
+}
+
+/// Remembers the picture inside `rect` as it is at this point in the frame,
+/// for [`drops`] to show through the glass with [`Look::reveal`]. Call it
+/// before drawing whatever should *not* be seen through the drops.
+pub(crate) fn capture_under(ui: &egui::Ui, rect: Rect) {
+    let cb = egui_glow::CallbackFn::new(move |info, painter| {
+        let mut state = state();
+        if let Err(err) = capture(painter.gl(), &mut state.under, &info.viewport_in_pixels()) {
+            tracing::error!(%err, "glass drops: capture failed");
+        }
+    });
+    ui.painter().add(egui::PaintCallback {
+        rect,
+        callback: Arc::new(cb),
+    });
+}
+
+/// Draws `beads` as glass inside `rect`. Their centres are in the same
+/// points as `rect`; anything of them outside it is not drawn. At most
+/// [`MAX`] are drawn.
+pub(crate) fn drops(ui: &egui::Ui, rect: Rect, beads: &[Bead], look: Look) {
+    let count = beads.len().min(MAX);
+    if count == 0 || look.opacity <= 0.003 {
+        return;
+    }
+    let mut placed = [(0.0_f32, 0.0_f32, 0.0_f32); MAX];
+    for (slot, bead) in placed.iter_mut().zip(beads) {
+        *slot = (
+            bead.centre.x - rect.left(),
+            bead.centre.y - rect.top(),
+            bead.radius.max(0.0),
+        );
+    }
+    let cb = egui_glow::CallbackFn::new(move |info, painter| {
+        #[cfg(debug_assertions)]
+        let _timed = crate::dev_perf::scope("glass");
+        let gl = painter.gl();
+        if ensure_shared(gl).is_err() {
+            return;
+        }
+        let Some(vao) = super::GL_SHARED.get().and_then(|cell| {
+            cell.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .as_ref()
+                .map(|shared| shared.vao)
+        }) else {
+            return;
+        };
+        let mut state = state();
+        if program(gl, &mut state).is_none() {
+            return;
+        }
+        let vp = info.viewport_in_pixels();
+        let ppp = info.pixels_per_point;
+        let Ok(scene) = capture(gl, &mut state.scene, &vp) else {
+            return;
+        };
+        // With nothing remembered, the scene stands in for it.
+        let under = state.under.map_or(scene, |c| c.texture);
+        let Some(program) = state.program.as_ref() else {
+            return;
+        };
+        let mut packed = [0.0_f32; MAX * 4];
+        for (chunk, &(x, y, radius)) in packed.chunks_exact_mut(4).zip(&placed) {
+            chunk.copy_from_slice(&[x * ppp, y * ppp, radius * ppp, 0.0]);
+        }
+        #[allow(unsafe_code, reason = "see the parent module's `gl` justification")]
+        // SAFETY: called from inside egui_glow's paint callback, with a
+        // live, current GL context; every handle used is owned by `STATE`
+        // or the parent's shared objects, and unbound again below.
+        unsafe {
+            gl.use_program(Some(program.handle));
+            gl.active_texture(glow::TEXTURE1);
+            gl.bind_texture(glow::TEXTURE_2D, Some(under));
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(scene));
+            gl.uniform_1_i32(program.scene.as_ref(), 0);
+            gl.uniform_1_i32(program.under.as_ref(), 1);
+            #[allow(
+                clippy::cast_precision_loss,
+                reason = "pixel sizes, far inside f32's exact range"
+            )]
+            gl.uniform_2_f32(
+                program.size.as_ref(),
+                vp.width_px.max(1) as f32,
+                vp.height_px.max(1) as f32,
+            );
+            gl.uniform_4_f32_slice(program.drops.as_ref(), &packed);
+            gl.uniform_1_i32(program.count.as_ref(), i32::try_from(count).unwrap_or(0));
+            gl.uniform_4_f32(
+                program.a.as_ref(),
+                look.reach * ppp,
+                look.bevel * ppp,
+                look.bend * ppp,
+                look.dispersion,
+            );
+            gl.uniform_4_f32(
+                program.b.as_ref(),
+                look.glint,
+                look.caustic,
+                look.shadow,
+                look.shadow_blur * ppp,
+            );
+            gl.uniform_4_f32(
+                program.c.as_ref(),
+                look.strength,
+                look.reveal,
+                look.zoom,
+                look.opacity,
+            );
+            gl.uniform_4_f32(program.d.as_ref(), look.rim, 0.0, 0.0, 0.0);
+            gl.bind_vertex_array(Some(vao));
+            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+            gl.bind_vertex_array(None);
+            gl.active_texture(glow::TEXTURE1);
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            gl.active_texture(glow::TEXTURE0);
+            gl.use_program(None);
+        }
+    });
+    ui.painter().add(egui::PaintCallback {
+        rect,
+        callback: Arc::new(cb),
+    });
+}
+
+/// Gives the captures back: they are as large as the window, and the splash
+/// is the only thing that uses them. Call it once the drops are gone.
+pub(crate) fn release(painter: &egui::Painter, rect: Rect) {
+    let cb = egui_glow::CallbackFn::new(move |_info, painter| {
+        let mut state = state();
+        for capture in [state.scene.take(), state.under.take()]
+            .into_iter()
+            .flatten()
+        {
+            #[allow(unsafe_code, reason = "see the parent module's `gl` justification")]
+            // SAFETY: the texture was created on this context and, taken
+            // out of `STATE`, is referenced nowhere else.
+            unsafe {
+                painter.gl().delete_texture(capture.texture);
+            }
+        }
+    });
+    painter.add(egui::PaintCallback {
+        rect,
+        callback: Arc::new(cb),
+    });
+}

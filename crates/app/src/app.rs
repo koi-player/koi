@@ -40,7 +40,18 @@ fn start_motion(ctx: &egui::Context, configured: crate::ui::motion::Setting) {
         .ok()
         .and_then(|value| motion::Setting::parse(&value))
         .unwrap_or(configured);
-    motion::update_settings(ctx, |settings| settings.setting = setting);
+    // `JELLYRS_MOTION_SPEED=0.2` runs every animation at a fifth of its
+    // speed for this run — for photographing one frame by frame.
+    let speed = std::env::var("JELLYRS_MOTION_SPEED")
+        .ok()
+        .and_then(|value| value.trim().parse::<f32>().ok())
+        .filter(|speed| speed.is_finite() && *speed > 0.0);
+    motion::update_settings(ctx, |settings| {
+        settings.setting = setting;
+        if let Some(speed) = speed {
+            settings.time_scale = speed;
+        }
+    });
     tracing::info!(?setting, policy = ?setting.resolve(), "motion policy");
 }
 
@@ -484,17 +495,20 @@ fn prefetch_home(
 
 impl JellyrsApp {
     /// The splash covers everything else until the app has its first
-    /// screen: a saved session restored (or none to restore) and, when
-    /// signed in, the home rows loaded. In a dev build F4 shows it, to stay,
-    /// and sends it away again.
+    /// screen. It is told how many of its steps (`splash::STEPS`) are
+    /// done: the app has started; a saved session is restored, or there
+    /// is none to restore; and, when signed in, the home rows are loaded.
+    /// In a dev build F4 shows it, to stay, and sends it away again.
     fn show_splash(&mut self, ctx: &egui::Context) {
         #[cfg(debug_assertions)]
         if ctx.input(|i| i.key_pressed(egui::Key::F4)) {
             self.splash.toggle();
         }
         if !self.splash.done() {
-            let ready = !matches!(self.screen, Screen::Connecting) && !self.home_loading;
-            self.splash.show(ctx, ready);
+            let signed_in = !matches!(self.screen, Screen::Connecting);
+            let loaded = signed_in && !self.home_loading;
+            self.splash
+                .show(ctx, 1 + u8::from(signed_in) + u8::from(loaded));
         }
     }
 }
