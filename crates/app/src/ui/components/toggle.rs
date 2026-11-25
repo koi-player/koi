@@ -255,7 +255,7 @@ mod tests {
         let (left, right) = ends(rect);
         assert!(travel_at(left, rect).abs() < f32::EPSILON);
         assert!((travel_at(right, rect) - 1.0).abs() < f32::EPSILON);
-        assert!((travel_at((left + right) * 0.5, rect) - 0.5).abs() < 1e-4);
+        assert!((travel_at(f32::midpoint(left, right), rect) - 0.5).abs() < 1e-4);
         // Past the on end: beyond 1, by more the further it is pulled, but
         // never by more than a few points of travel.
         let span = right - left;

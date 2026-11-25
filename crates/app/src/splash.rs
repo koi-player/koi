@@ -803,7 +803,7 @@ mod tests {
             assert!(frames < 400, "the splash never left");
         }
         stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
-        assert!(stage.glass.is_empty());
+        assert_eq!(stage.glass, Vec::<Rect>::new());
     }
 
     /// Ready from the first frame, the steps are still shown one at a time
@@ -1054,6 +1054,6 @@ mod tests {
         stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
         stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
         assert!(it.done());
-        assert!(stage.glass.is_empty());
+        assert_eq!(stage.glass, Vec::<Rect>::new());
     }
 }

@@ -1,6 +1,6 @@
-# ADR-0004 — Secret storage: `keyring` 3.x (batteries-included), not `keyring-core`
+# ADR-0004 — Secret storage: `keyring` (batteries-included), not `keyring-core` directly
 
-- **Status:** Accepted
+- **Status:** Accepted — revised 2026-11-25: now `keyring` 4.2 (see "Revision" at the end)
 - **Date:** 2026-06-15
 - **Deciders:** Project author (via the AI agent building M0)
 - **Related:** [03 Tech Stack §3.4](../03-TECH-STACK.md), [10 Considerations §10.7](../10-CONSIDERATIONS-AND-DECISIONS.md), [02 Architecture §2.6](../02-ARCHITECTURE.md), [features/0001](../../features/0001-server-connection-and-login.md)
@@ -32,3 +32,11 @@ We will use **`keyring` 3.6.3** with per-OS target features — `windows-native`
 - **Positive:** mature and proven for a security path; one dependency; no cmake/C build (windows-gnu-friendly); `apple-native` / `linux-native` features are available to switch on at M4 for cross-platform.
 - **Negative / costs:** we are a major version behind the "latest" (4.x) — but 4.x is sample-only, so this is the current real library, not technical debt. Keychain access is synchronous/blocking; M0 calls it on one-shot user actions (login/logout), acceptable; move to `spawn_blocking` if it ever janks. The keychain-unavailable / locked case is handled gracefully (a missing token just means "log in again"), satisfying [doc 10 §10.7](../10-CONSIDERATIONS-AND-DECISIONS.md).
 - **Follow-ups:** **M0 verified Windows only.** macOS (`apple-native`) and Linux (`linux-native-sync-persistent`, which pulls `dbus-secret-service`) store features + their builds are an **M4** (cross-platform packaging) task. The `secrets` module is a thin wrapper (`store`/`load`/`delete`), so a future migration to `keyring-core` — or a backend swap — is cheap and isolated.
+
+## Revision — 2026-11-25: `keyring` 4.2
+
+The reason for staying on 3.x no longer holds. `keyring` 4.2 is "All-in-One" again: its `v1` feature is the familiar `Entry` API (`new`, `get_password`, `set_password`, `delete_credential`, `Error::NoEntry`) over `keyring-core`, and it sets up the platform's store itself — Windows Credential Manager, macOS Keychain, the Linux Secret Service — each store crate compiled only on its own OS.
+
+- **Compatibility checked in the source:** `windows-native-keyring-store` 1.1 names a credential `{user}.{service}` by default (`Store::new` with delimiters `["", ".", ""]`), exactly as `keyring` 3.6 did, so tokens saved by 3.x are read by 4.2 and nobody is signed out by the upgrade.
+- **Code change:** none in `secrets.rs`; only the dependency (`features = ["v1"]`).
+- **Bonus:** the macOS and Linux stores now come with the same feature — one of the cross-platform blockers in docs/16 §16.5 (keyring was Windows-only) is gone.

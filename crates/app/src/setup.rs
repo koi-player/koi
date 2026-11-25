@@ -451,7 +451,7 @@ mod tests {
             message: "Incorrect username or password.".to_owned(),
         });
         assert_eq!(setup.username, "alice");
-        assert!(setup.password.is_empty());
+        assert_eq!(setup.password, "");
         assert!(setup.error().is_some());
         assert_eq!(setup.busy(), None);
     }

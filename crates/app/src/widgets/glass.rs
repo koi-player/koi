@@ -975,8 +975,8 @@ fn panel_center_px(panel: Rect, pixels_per_point: f32, left_px: i32, top_px: i32
     let top = (pixels_per_point * panel.min.y).round();
     let bottom = (pixels_per_point * panel.max.y).round();
     (
-        (left + right) * 0.5 - left_px as f32,
-        (top + bottom) * 0.5 - top_px as f32,
+        f32::midpoint(left, right) - left_px as f32,
+        f32::midpoint(top, bottom) - top_px as f32,
     )
 }
 

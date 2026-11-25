@@ -297,7 +297,7 @@ mod tests {
         assert!(messages[3].contains("503"));
         // All distinct and non-empty.
         for (i, a) in messages.iter().enumerate() {
-            assert!(!a.is_empty());
+            assert_ne!(*a, "");
             for b in &messages[i + 1..] {
                 assert_ne!(a, b);
             }

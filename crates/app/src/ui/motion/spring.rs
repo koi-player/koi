@@ -135,7 +135,7 @@ impl Spring {
             }
             let mut lo = 0.0;
             for _ in 0..24 {
-                let mid = 0.5 * (lo + hi);
+                let mid = f32::midpoint(lo, hi);
                 if bound(mid) > SETTLE_EPSILON {
                     lo = mid;
                 } else {

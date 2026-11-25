@@ -230,9 +230,7 @@ fn primary_tag(item: &BaseItemDto) -> Option<String> {
 }
 
 fn year_str(item: &BaseItemDto) -> String {
-    item.production_year
-        .map(|year| year.to_string())
-        .unwrap_or_default()
+    item.production_year.map_or_default(|year| year.to_string())
 }
 
 /// Title/subtitle for an item: series + `S2 · E1` for episodes, else name + year.

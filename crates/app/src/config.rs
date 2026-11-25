@@ -352,7 +352,7 @@ mod tests {
         // An older/partial file (only a device id) must still load cleanly.
         let parsed: Config = toml::from_str("device_id = \"abc\"").unwrap();
         assert_eq!(parsed.device_id, "abc");
-        assert!(parsed.accounts.is_empty());
+        assert_eq!(parsed.accounts, Vec::new());
         assert!(parsed.active.is_none());
     }
 

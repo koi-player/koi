@@ -437,11 +437,9 @@ impl JellyrsApp {
                 }
             }
             AppEvent::RestoreFailed => {
-                let (server, username) = self
-                    .config
-                    .active_account()
-                    .map(|account| (account.server_url.clone(), account.user_name.clone()))
-                    .unwrap_or_default();
+                let (server, username) = self.config.active_account().map_or_default(|account| {
+                    (account.server_url.clone(), account.user_name.clone())
+                });
                 self.setup_again(server, username);
             }
             AppEvent::HomeData(data) => self.on_home_data(data),
@@ -596,8 +594,7 @@ impl JellyrsApp {
         let name = self
             .config
             .active_account()
-            .map(|account| account.user_name.clone())
-            .unwrap_or_default();
+            .map_or_default(|account| account.user_name.clone());
         let modal = egui::Modal::new(egui::Id::unique("confirm_logout")).show(ctx, |ui| {
             ui.set_width(300.0);
             ui.heading("Log out?");

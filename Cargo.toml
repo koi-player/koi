@@ -22,25 +22,25 @@ authors = ["JellyRS contributors"]
 
 [workspace.dependencies]
 # --- shared runtime deps (added as the code that needs them lands) ---
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.150"
-url = "2.5.8"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+url = "2.5.9"
 # Percent-encode the values in the `Authorization: MediaBrowser …` header
 # (docs/04 §4.1). Tiny, C-dep-free, maintained by the `url` authors (already a
 # transitive dep of `url`); the canonical tool vs. hand-rolling an encoder.
 percent-encoding = "2.3.2"
 # HTTP client (async). default-features = false keeps `default-tls` (= aws-lc-rs)
 # out; we bring our own provider via `rustls-no-provider` + the `rustls` dep below.
-reqwest = { version = "0.13.4", default-features = false, features = ["json", "rustls-no-provider"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls-no-provider"] }
 # Pinned to reqwest's rustls major (0.23). `ring` provider only — its defaults
 # would pull `aws_lc_rs` + `prefer-post-quantum`, both needing cmake/NASM, which
 # we avoid on the windows-gnu toolchain (ADR-0003, docs/14 §14.1).
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 # Async runtime owned by `app`; `api`'s async I/O runs on it. Features per-crate
 # (the app enables the multi-thread runtime; api's tests enable macros).
-tokio = { version = "1.52.3", default-features = false }
-thiserror = "2.0.18"               # typed errors in library crates
-anyhow = "1.0.102"                 # ergonomic top-level errors, `app` only
+tokio = { version = "1.54.1", default-features = false }
+thiserror = "2.0.21"               # typed errors in library crates
+anyhow = "1.0.105"                 # ergonomic top-level errors, `app` only
 
 # GUI: eframe with the glow (OpenGL) backend — the default is wgpu, but MPV's
 # render API needs an OpenGL context (docs/03 Decision A, docs/05).
@@ -57,16 +57,18 @@ glow = "0.17.0"
 # Diagnostics: structured logging + a log file.
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-tracing-appender = "0.2"           # non-rolling file appender for the cache-dir log
+tracing-appender = "0.2.5"           # non-rolling file appender for the cache-dir log
 
 # Persistence & identity.
-uuid = { version = "1.23.3", features = ["v4"] }
+uuid = { version = "1.29.3", features = ["v4"] }
 directories = "6.0.0"              # per-OS config/cache/data dirs
-toml = "1.1"                       # config file format (docs/02 §2.6)
-# OS keychain for the access token. keyring 3.x is the mature, batteries-included
-# crate; v4 is sample-only (see ADR-0004). Platform store feature set per-OS in
-# each consuming crate; windows-native = windows-sys + byteorder (no cmake).
-keyring = { version = "3.6.3", default-features = false }
+toml = "1.2"                       # config file format (docs/02 §2.6)
+# OS keychain for the access token. keyring 4.2's `v1` feature is the
+# batteries-included API again (ADR-0004, revised 2026-11-25): the Windows,
+# macOS and Linux stores, each compiled only on its own OS. It names Windows
+# credentials exactly as 3.x did (`{user}.{service}`), so saved tokens carry
+# over.
+keyring = { version = "4.2.0", default-features = false }
 
 # Image decoding for poster/backdrop art fetched from Jellyfin. default-features
 # off keeps the codec set to what Jellyfin actually serves (JPEG/PNG/WebP) — all
@@ -83,7 +85,7 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 # .cargo/config.toml (machine-specific for now; the real per-OS packaging
 # story is docs/05 §5.7, not solved here).
 libmpv2 = { version = "7.0.1", default-features = false, features = ["render"] }
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.61.2", features = [
     "Win32_Graphics_OpenGL",
     "Win32_System_LibraryLoader",
     "Win32_Foundation",

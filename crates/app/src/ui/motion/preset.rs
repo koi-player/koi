@@ -246,7 +246,7 @@ pub(crate) fn ease_in_out(x: f32) -> f32 {
     if (bezier(s, X1, X2) - x).abs() > 1e-4 {
         let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
         for _ in 0..20 {
-            s = 0.5 * (lo + hi);
+            s = f32::midpoint(lo, hi);
             if bezier(s, X1, X2) < x {
                 lo = s;
             } else {

@@ -123,7 +123,7 @@ impl<'a> ListRow<'a> {
             Some(subtitle) => {
                 let title = text::line_height(text::body().size);
                 let second = text::line_height(text::caption().size);
-                let top = rect.center().y - (title + second) * 0.5;
+                let top = rect.center().y - f32::midpoint(title, second);
                 label::draw(
                     painter,
                     egui::pos2(left, top + title * 0.5),

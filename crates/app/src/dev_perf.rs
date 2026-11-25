@@ -50,12 +50,6 @@
 //! drawn. The report says so (`unpaced_hz`) rather than report every frame
 //! as on time or late against an interval that was never in force.
 
-// Its `thread_local!` is already `const`; Clippy 1.96's
-// `missing_const_for_thread_local` fires on it anyway (docs/16 §16.3).
-#![allow(
-    clippy::missing_const_for_thread_local,
-    reason = "already const; a false positive in Clippy 1.96"
-)]
 #![cfg(debug_assertions)]
 
 mod overlay;

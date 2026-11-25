@@ -266,7 +266,7 @@ Cargo's `build-dir` holds *intermediate* artifacts — compiled dependencies, in
 **libmpv comes along too.** `vendor/mpv/` is gitignored, so worktrees have none. `crates/app/build.rs` finds the main checkout's through the worktree's `.git` file (or `JELLYRS_MPV_DIR`), adds it to the link path, and copies `libmpv-2.dll` both next to the worktree's own exe and onto cargo's library path for `cargo run`/`cargo test`.
 
 Things to know:
-- **Cargo does not document sharing a build directory between checkouts**; the layout is described as internal and subject to change. It works on 1.96 as measured above. If a toolchain update breaks it, delete the `build-dir` line — everything falls back to per-checkout builds. (Cargo's documented tool for this is `sccache`; not installed here, and it would not share proc-macro crates.)
+- **Cargo does not document sharing a build directory between checkouts**; the layout is described as internal and subject to change. It works on 1.96 as measured above, and on 1.100. If a toolchain update breaks it, delete the `build-dir` line — everything falls back to per-checkout builds. (Cargo's documented tool for this is `sccache`; not installed here, and it would not share proc-macro crates.)
 - Two builds running at the same moment from different worktrees are expected to queue on the directory's lock rather than run in parallel. Not measured.
 - `cargo clean` in any checkout may empty the shared directory for all of them; the next build anywhere is a full one.
 - On a new machine: create `.cargo/config.toml` in the main checkout with the linker pin ([§14.1](#141-prerequisites)), the `-L` to `vendor/mpv`, and this `[build]` section with that machine's own absolute path.

@@ -245,7 +245,7 @@ fn upright_opaque(pixels: &[u8], width: u32, height: u32) -> Vec<u8> {
     for source in pixels.chunks_exact(row).take(height as usize).rev() {
         image.extend_from_slice(source);
     }
-    for pixel in image.chunks_exact_mut(4) {
+    for pixel in image.as_chunks_mut::<4>().0 {
         pixel[3] = 255;
     }
     image

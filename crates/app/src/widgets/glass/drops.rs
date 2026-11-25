@@ -455,9 +455,11 @@ fn packed(beads: &[Bead; MAX], ppp: f32) -> Packed {
     };
     let rows = packed
         .middles
-        .chunks_exact_mut(4)
-        .zip(packed.turns.chunks_exact_mut(4))
-        .zip(packed.waves.chunks_exact_mut(4));
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(packed.turns.as_chunks_mut::<4>().0.iter_mut())
+        .zip(packed.waves.as_chunks_mut::<4>().0.iter_mut());
     for (((middle, turn), waves), bead) in rows.zip(beads) {
         middle.copy_from_slice(&[
             bead.centre.x * ppp,

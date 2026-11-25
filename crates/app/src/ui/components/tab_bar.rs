@@ -639,14 +639,14 @@ mod tests {
         let (first, second) = (130.0, 210.0 + tab_bar::GAP);
         assert!(strip.slot_at(first).abs() < 1e-4);
         assert!((strip.slot_at(second) - 1.0).abs() < 1e-4);
-        assert!((strip.slot_at((first + second) * 0.5) - 0.5).abs() < 1e-4);
+        assert!((strip.slot_at(f32::midpoint(first, second)) - 0.5).abs() < 1e-4);
         // Dragged past either end: held at the ends.
         assert!(strip.slot_at(-400.0).abs() < f32::EPSILON);
         assert!((strip.slot_at(9000.0) - 1.0).abs() < f32::EPSILON);
         // Half-way, the pill is half-way between the two widths as well.
         let between = strip.slot(0.5);
         assert!((between.width() - 80.0).abs() < 1e-4);
-        assert!((between.center().x - (first + second) * 0.5).abs() < 1e-4);
+        assert!((between.center().x - f32::midpoint(first, second)).abs() < 1e-4);
         assert!((strip.slot(1.0).width() - 100.0).abs() < 1e-4);
         // Letting go chooses the tab under the pointer; the nearer one in
         // the gap, the end one past either end.

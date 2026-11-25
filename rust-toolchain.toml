@@ -5,5 +5,5 @@
 # default-host is: on the Windows dev box `x86_64-pc-windows-gnu` (MinGW, no
 # Visual Studio — ADR-0003; docs/13 L-0002 for why that alignment matters).
 [toolchain]
-channel = "1.96.0"
+channel = "1.100.0"
 components = ["clippy", "rustfmt"]

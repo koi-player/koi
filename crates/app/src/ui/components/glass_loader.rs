@@ -306,7 +306,7 @@ mod tests {
         let response = stage.frame(vec![], |ui| {
             ui.add(GlassLoader::new("Loading").radius(12.0))
         });
-        assert!(!stage.glass.is_empty());
+        assert_ne!(stage.glass, Vec::<Rect>::new());
         assert!((response.rect.width() - 2.0 * reach(12.0)).abs() < 0.01);
     }
 }

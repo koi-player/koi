@@ -261,7 +261,7 @@ fn render(
     let mut bytes = frame.as_raw().to_vec();
     // A window is opaque: whatever alpha the blending left behind is not
     // something a person looking at the app would see.
-    for pixel in bytes.chunks_exact_mut(4) {
+    for pixel in bytes.as_chunks_mut::<4>().0 {
         pixel[3] = 255;
     }
     RgbaImage::from_raw(size_px[0], size_px[1], bytes)
