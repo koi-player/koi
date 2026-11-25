@@ -83,6 +83,8 @@ pub(crate) struct JellyrsApp {
     /// Debug-only component and motion gallery (F2) — features/0008 §1.
     #[cfg(debug_assertions)]
     gallery: crate::dev_gallery::Gallery,
+    /// What the window shows while the app starts (`splash`).
+    splash: crate::splash::Splash,
 }
 
 impl JellyrsApp {
@@ -132,6 +134,7 @@ impl JellyrsApp {
             automation,
             #[cfg(debug_assertions)]
             gallery,
+            splash: crate::splash::Splash::new(),
         };
         // Dev-only: render the connected shell with synthetic data, bypassing
         // login/restore entirely, so UI work (e.g. the Liquid Glass topbar,
@@ -479,6 +482,22 @@ fn prefetch_home(
     }
 }
 
+impl JellyrsApp {
+    /// The splash covers everything else until the app has its first
+    /// screen: a saved session restored (or none to restore) and, when
+    /// signed in, the home rows loaded. F4 plays it again in a dev build.
+    fn show_splash(&mut self, ctx: &egui::Context) {
+        #[cfg(debug_assertions)]
+        if ctx.input(|i| i.key_pressed(egui::Key::F4)) {
+            self.splash = crate::splash::Splash::replay();
+        }
+        if !self.splash.done() {
+            let ready = !matches!(self.screen, Screen::Connecting) && !self.home_loading;
+            self.splash.show(ctx, ready);
+        }
+    }
+}
+
 impl eframe::App for JellyrsApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // From here on this thread is "the UI thread" (ADR-0006).
@@ -596,6 +615,8 @@ impl eframe::App for JellyrsApp {
         // Every frame, on every screen — see `player::service`'s doc for why
         // this has to run even when no video is showing.
         crate::player::service(ui);
+
+        self.show_splash(ui.ctx());
 
         // Last thing this frame, after every other layer has painted —
         // see `Automation::maybe_capture_screenshot`'s doc comment for why

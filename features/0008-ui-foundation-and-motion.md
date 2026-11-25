@@ -761,6 +761,29 @@ Still large, left as they are: `widgets/glass.rs` (1,200 lines, a quarter of it 
 
 The benchmark scripts now warn, naming the program, when something else is using the graphics card.
 
+**Splash screen, 2026-11-25.** You asked for a splash: a working name, and a piece of fully clear Liquid Glass changing from one shape to another until the app has loaded, then covering the whole window and fading into the app — and left the details to me.
+
+*The name:* **Aurelia**, for now. It is the moon jellyfish — a jelly that is as good as clear glass — which ties the server's name to the look. It is one constant (`splash::NAME`); the window title, the client name sent to the server and the repository are untouched. Others I considered: Vitro ("in glass"), Lumen. Medusa was ruled out — another media tool has it.
+
+*What is built* (`crates/app/src/splash.rs`, numbers in `tokens::splash`):
+
+| | |
+| --- | --- |
+| Behind | Near-black, with four large soft lights (teal, violet, rose, amber) drifting slowly round the middle, and eleven small points of light among them. Clear glass can only be seen by what it bends; smooth light alone gave it almost nothing, which is what the small points are for. |
+| The glass | One piece of fully clear glass in the middle, a lens: it magnifies what is under it and bends it along its edge, with a bright rim and a soft shadow. It arrives by its lensing coming up. |
+| While loading | Every 0.72 s it goes to the next shape: a circle, a rounded square, a capsule lying down, a soft blob, a capsule standing up, and round again. Its width, height and corner each travel on their own `bouncy` spring, so they do not arrive together — that, and a slight swell and settle, is what makes it read as liquid. The name sits under it. |
+| When the app is ready | The glass opens (`expand`) to the window's own shape and a little beyond, so its four edges leave the window together; the name fades as the glass passes over it. Then the whole splash fades (`fade`) to the app's first screen. |
+| "Ready" | A saved session restored, or none to restore, and — when signed in — the home rows loaded. The splash is never up for less than 1.5 s, so a fast start still shows it; from then it takes about 0.8 s to open and fade. |
+| Reduced motion | Nothing moves: a still circle, then a cross-fade. With motion off there is no splash. |
+
+All five shapes are the glass shader's one shape — a rounded box — at different sizes and corners. **A free-form blob is not possible without changing the shader**, and I did not: the "blob" is a rounded box with unequal sides and a large corner.
+
+*One thing I changed after seeing it:* I first had the glass open as a circle large enough to cover the window. A lens bends light in a band half as wide as its corner, so a circle that large bent most of what it showed, left a grey haze in one corner, and its bright edge could not be drawn (the UI library cannot stroke a corner larger than 255 points). It opens as the window's shape instead.
+
+*Seen and not seen.* Seen in screenshots: four of the five shapes, the opening part-way and nearly complete, and the fully covered frame before the fade. The app held 144 fps while it played, with a game running on the same card. Five tests: the shapes cycle; the opened glass keeps its light-bending edge off screen; it stays while the app loads and goes once it is ready; a fast start still shows it for its least time; no splash with motion off. **Not seen in motion by me, and not tried by you yet.** The timing of the changes of shape, the 1.5 s minimum and the lights' colours are first guesses.
+
+*In a dev build:* **F4** plays it again. `JELLYRS_SPLASH=off` skips it — the dev scripts set this unless told otherwise, or every screenshot and measurement would begin under it — and `JELLYRS_SPLASH=hold` keeps it loading for ever.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -1054,6 +1077,9 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-24 — **Glass fades with the ui it is drawn in** (`Ui::opacity`). Glass is drawn by the GPU outside egui's own fading; without this a fading container showed glass bodies with no labels.
 - 2026-11-24 — A toolbar is one piece of glass and what sits on it is plain: `IconButton::plain()`. It draws its glass from the size it measured the frame before, so it has none on its very first frame.
 - 2026-11-24 — **The tab bar and the sidebar it opens into are one component and one piece of glass** (§8.4). Two components cross-fading would show two panels at once and could not share the button.
+- 2026-11-25 — **Splash screen** (§8.4): one piece of clear glass changing shape over drifting light until the app is ready, then opening over the window and fading to the app. Working name **Aurelia**, shown on the splash only.
+- 2026-11-25 — The splash's glass opens as the window's shape, not as a circle: a lens bends light in a band half its corner wide, and a circle big enough to cover a window bends most of what it shows.
+- 2026-11-25 — The splash is a screen (`crates/app/src/splash.rs`), not a component: it is not in the gallery's registry. F4 replays it in a dev build.
 - 2026-11-25 — **Glass keeps its texture when its size changes** and takes its storage from the capture; a surface changing size a lot is given room for its largest size while it changes (§8.4, performance pass).
 - 2026-11-25 — **Text is laid out without a colour and coloured when painted** (`label::draw`), so one layout serves every colour and every frame of a fade.
 - 2026-11-25 — Animations keep stopping within a thousandth of their target (ADR-0008). Loosening it for light amounts is noted in §8.4 and not done: it changes how every control settles and has not been looked at by eye.
@@ -1072,6 +1098,7 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 **The first version is built and the owner has tried it eight times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/jellyrs.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `JELLYRS_DEV_GALLERY=1`. Next, in this order:
 
 1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`, the timings in `ui/motion/preset.rs`. Twenty-one components exist — every row of Appendix D.1 that is a single control, and the tab bar that opens into a sidebar (the newest; the owner has not tried it yet). What is left there is assembled from them (collection, poster lockup, player transport) or belongs to a screen (scroll edge fade), so the next step is the migration (§5), starting with a real screen. Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
+1a. **The splash screen** (§8.4) has not been seen by the owner. Its timings, colours and the name are first guesses; all are in `tokens::splash` and `splash::NAME`.
 2. **Measure the performance pass on a quiet machine** (§8.4): late frames, old build against new, alternately, four or five rounds each, for the Stress section and for the tab bar opening and closing. Only the UI-thread half is measured so far.
 2a. **Frame pacing while the window is resized** — about one frame in five takes two refresh intervals; the same before and after this branch (§8.4, clean-up). Not looked into.
 3. **Merge with the 0007 harness branch** (`claude/silly-chaplygin-56bd11`). It changes `app.rs`, `library.rs`, `main.rs` and replaces `dev_automation` with `dev_scenario`; it is on egui 0.34.3 and needs the 0.37 commit (`8cb400d`) and `egui_kittest` 0.37. Then add gallery commands to the scenario runner and the first headless screenshots of the state grids.

@@ -90,7 +90,11 @@ function Start-Jelly {
 
   $before = [JellyWin]::GetForegroundWindow()
   $saved = @{}
-  $vars = @{ JELLYRS_DEV_NO_ACTIVATE = '1' } + $Env
+  # No splash screen unless the caller asks for it: it would cover the first
+  # seconds of every screenshot and measurement.
+  $vars = @{ JELLYRS_DEV_NO_ACTIVATE = '1' }
+  if (-not $Env.ContainsKey('JELLYRS_SPLASH')) { $vars['JELLYRS_SPLASH'] = 'off' }
+  $vars += $Env
   if ($WindowPos) { $vars['JELLYRS_DEV_WINDOW_POS'] = $WindowPos }
   if ($ExtraPath.Count) { $vars['PATH'] = (($ExtraPath + $env:PATH) -join ';') }
   foreach ($k in $vars.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); Set-Item "env:$k" $vars[$k] }

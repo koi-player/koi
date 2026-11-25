@@ -181,7 +181,6 @@ pub(crate) mod text {
 
     /// A page title.
     #[must_use]
-    #[allow(dead_code, reason = "for the first page built on the foundation")]
     pub(crate) fn title() -> FontId {
         font(28.0, family::BOLD)
     }
@@ -321,6 +320,107 @@ pub(crate) mod tab_bar {
     /// How wide it is as a sidebar.
     pub(crate) const SIDEBAR_WIDTH: f32 = 240.0;
     pub(crate) const SHADOW: f32 = 0.35;
+}
+
+/// The splash screen. Ours.
+pub(crate) mod splash {
+    use super::Color32;
+
+    /// The dark behind everything.
+    pub(crate) const BACKGROUND: Color32 = Color32::from_rgb(6, 7, 12);
+
+    /// One of the soft lights drifting behind the glass: its colour at its
+    /// middle; its radius and how far it wanders across and down, as parts
+    /// of the window's shorter side; how fast it goes round, in radians a
+    /// second; and where on its round it starts.
+    pub(crate) struct Light {
+        pub(crate) colour: Color32,
+        pub(crate) radius: f32,
+        pub(crate) orbit: (f32, f32),
+        pub(crate) speed: f32,
+        pub(crate) phase: f32,
+    }
+    pub(crate) const LIGHTS: [Light; 4] = [
+        // Teal, violet, rose and a little amber: light in deep water.
+        Light {
+            colour: Color32::from_rgba_premultiplied(18, 120, 132, 190),
+            radius: 0.62,
+            orbit: (0.26, 0.16),
+            speed: 0.50,
+            phase: 0.0,
+        },
+        Light {
+            colour: Color32::from_rgba_premultiplied(84, 52, 168, 190),
+            radius: 0.58,
+            orbit: (0.24, 0.20),
+            speed: -0.41,
+            phase: 2.1,
+        },
+        Light {
+            colour: Color32::from_rgba_premultiplied(150, 40, 104, 170),
+            radius: 0.46,
+            orbit: (0.30, 0.14),
+            speed: 0.33,
+            phase: 4.0,
+        },
+        Light {
+            colour: Color32::from_rgba_premultiplied(150, 92, 30, 150),
+            radius: 0.30,
+            orbit: (0.16, 0.22),
+            speed: -0.62,
+            phase: 5.3,
+        },
+    ];
+    /// How bright a light still is half-way out from its middle.
+    pub(crate) const LIGHT_HALFWAY: f32 = 0.42;
+
+    /// Small points of light among the large ones — something with an
+    /// edge for clear glass to bend and magnify, which smooth light alone
+    /// does not give it. How many; their colour; their radius, smallest
+    /// and largest, and how far from the middle they are, nearest and
+    /// furthest, as parts of the window's shorter side; and how fast they
+    /// go round, in radians a second.
+    pub(crate) const MOTES: u16 = 11;
+    pub(crate) const MOTE_COLOUR: Color32 = Color32::from_rgba_premultiplied(120, 130, 150, 150);
+    pub(crate) const MOTE_RADIUS: (f32, f32) = (0.008, 0.026);
+    pub(crate) const MOTE_REACH: (f32, f32) = (0.05, 0.42);
+    pub(crate) const MOTE_SPEED: f32 = 0.09;
+
+    /// The shapes the glass goes through while the app loads — width,
+    /// height, corner — and how long it keeps each, in seconds: a circle, a
+    /// rounded square, a capsule lying down, a soft blob, a capsule
+    /// standing up.
+    pub(crate) const SHAPES: [(f32, f32, f32); 5] = [
+        (136.0, 136.0, 68.0),
+        (150.0, 150.0, 42.0),
+        (236.0, 100.0, 50.0),
+        (176.0, 148.0, 66.0),
+        (104.0, 212.0, 52.0),
+    ];
+    pub(crate) const STEP: f32 = 0.72;
+    /// How much it swells and settles while it waits.
+    pub(crate) const BREATHE: f32 = 0.025;
+    /// The size it arrives at, as a part of its full size.
+    pub(crate) const ARRIVE_SCALE: f32 = 0.6;
+    /// The area kept for the glass while it changes shape: larger than the
+    /// largest of the shapes, bounce included.
+    pub(crate) const ROOM: f32 = 288.0;
+
+    /// The least time the splash is up, however fast the app starts, and
+    /// how long the glass takes to open over the window before the fade.
+    pub(crate) const MIN: f32 = 1.5;
+    pub(crate) const OPEN: f32 = 0.48;
+    /// Opened, the glass is the window's own shape and this much larger on
+    /// every side, with this corner — far enough out that its edge, the
+    /// band along it that bends light, and its shadow are all off screen.
+    pub(crate) const OVER: f32 = 72.0;
+    pub(crate) const COVER_CORNER: f32 = 80.0;
+
+    /// The glass: how much it magnifies what is under it, and its shadow.
+    pub(crate) const MAGNIFY: f32 = 1.22;
+    pub(crate) const SHADOW: f32 = 0.45;
+    /// How far under the window's middle the name sits.
+    pub(crate) const NAME_BELOW: f32 = 158.0;
 }
 
 /// A toolbar. Ours.
