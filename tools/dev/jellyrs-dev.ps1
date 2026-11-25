@@ -169,6 +169,37 @@ function Stop-Jelly {
 
 function Get-JellyLogPath { $script:Log }
 
+# Other programs that are using the graphics card right now: name and share
+# of its 3D engine, largest first, for those at -AtLeast percent or more.
+# A game or a video running beside a measurement takes frames from the app,
+# and the numbers then say nothing about the app (docs/13 L-0016). Empty when
+# the card is quiet, or when Windows has no GPU counters to read.
+function Get-JellyGpuRivals {
+  param([double]$AtLeast = 10)
+  $samples = (Get-Counter '\GPU Engine(*engtype_3D)\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples
+  $byPid = @{}
+  foreach ($s in $samples) {
+    if ($s.InstanceName -match 'pid_(\d+)_') { $id = [int]$Matches[1]; $byPid[$id] = [double]$byPid[$id] + $s.CookedValue }
+  }
+  $byPid.GetEnumerator() | Where-Object { $_.Value -ge $AtLeast } | Sort-Object Value -Descending | ForEach-Object {
+    $p = Get-Process -Id $_.Key -ErrorAction SilentlyContinue
+    if (-not $p -or $p.ProcessName -ne 'jellyrs') {
+      [pscustomobject]@{ Name = $(if ($p) { $p.ProcessName } else { "pid $($_.Key)" }); Percent = [math]::Round($_.Value, 1) }
+    }
+  }
+}
+
+# Warns when another program is using the graphics card. Call it before and
+# after a measurement.
+function Test-JellyGpuQuiet {
+  $rivals = @(Get-JellyGpuRivals)
+  if ($rivals.Count -gt 0) {
+    $who = ($rivals | ForEach-Object { "$($_.Name) $($_.Percent)%" }) -join ', '
+    Write-Warning "the graphics card is busy with another program ($who) - late frames in this run are not the app's; measure again when it is closed"
+  }
+  $rivals.Count -eq 0
+}
+
 # Prints a frame-profiler report (perf.json) as one row per segment plus the
 # worst frames. -Resize takes the results of Invoke-JellyResizeStress keyed by
 # segment label, to show them alongside.

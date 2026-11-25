@@ -13,6 +13,13 @@
 //! Not published, so ours: every measurement, the bar's capsule shape and
 //! how the current tab is marked.
 //!
+//! The tabs are chosen from as a segmented control is: a pill sits on the
+//! current one; press the bar and the pill swells into a clear glass lens;
+//! keep holding and it follows the pointer along the bar, taking the width
+//! of whichever tab it is over. **The choice is made by letting go.** With
+//! keyboard focus, the left and right arrow keys move the choice, Home and
+//! End go to the first and last place.
+//!
 //! One piece of glass does both jobs: its shape travels between the bar and
 //! the sidebar while one set of contents fades out and the other fades in.
 //! Everything on it is placed from the glass's own corner, so it travels
@@ -22,17 +29,18 @@
 //! it under the glass and in the area the glass leaves free.
 
 use eframe::egui::{
-    self, Align, Align2, Color32, CursorIcon, FontId, Layout, Rect, Role, Shape, UiBuilder, Vec2,
-    WidgetInfo, lerp, pos2,
+    self, Align, Align2, Color32, CursorIcon, FontId, Id, Layout, Rect, Role, Sense, UiBuilder,
+    Vec2, WidgetInfo, lerp, pos2,
 };
 
 use super::icon_button::IconButton;
+use super::segmented::{Move, PILL, as_slot, keyed};
 use super::sidebar::{self, SidebarEntry};
 use crate::ui::label;
 use crate::ui::material::{self, Body, Glass, Liquid};
 use crate::ui::motion::{self, Preset};
 use crate::ui::state::{self, Interaction};
-use crate::ui::tokens::{Size, color, radius, sidebar as side_tokens, tab_bar, text};
+use crate::ui::tokens::{Size, color, liquid, radius, sidebar as side_tokens, tab_bar, text};
 use crate::widgets::icon::{self, lucide};
 
 /// A tab bar that can open into a sidebar.
@@ -169,7 +177,18 @@ impl<'a> TabBar<'a> {
         page(&mut under);
 
         let body = morph(bar, side, open);
+        // On its way between the two shapes the glass is a different size
+        // every frame: it is given room for the largest it will be.
+        let target = if *self.open { 1.0 } else { 0.0 };
+        let changing = motion::current(&ctx, id.with("open"))
+            .is_some_and(|(at, speed)| (at - target).abs() > 1e-3 || speed.abs() > 1e-3);
+        let room = if changing {
+            bar.size().max(side.size())
+        } else {
+            Vec2::ZERO
+        };
         let _ = Liquid::new(Glass::Panel)
+            .room(room)
             .radius(body.radius)
             .shadow(tab_bar::SHADOW)
             .paint(ui, id, body.rect, &Interaction::rest());
@@ -190,10 +209,15 @@ impl<'a> TabBar<'a> {
                     .max_rect(Rect::from_min_size(from, Vec2::new(tabs, tab_bar::HEIGHT)))
                     .layout(Layout::left_to_right(Align::Center)),
             );
-            child.set_clip_rect(clip);
+            // Kept inside the glass while it changes shape. At rest a held
+            // lens may swell a little past the bar's edge, as it does past
+            // a segmented control's track.
+            let changing = bar_fade < 0.99;
+            if changing {
+                child.set_clip_rect(clip);
+            }
             child.set_opacity(bar_fade);
-            child.spacing_mut().item_spacing.x = tab_bar::GAP;
-            changed |= self.bar_tabs(&mut child, id, &font, bar_fade < 0.99);
+            changed |= self.bar_tabs(&mut child, id, &font, changing);
         }
         if side_fade > 0.01 {
             let pad = side_tokens::PAD;
@@ -231,55 +255,56 @@ impl<'a> TabBar<'a> {
         changed
     }
 
-    /// The places as tabs along the bar, with a pill behind the current
-    /// one that slides when the choice changes — or, with `snap`, is simply
-    /// there: the bar is only just appearing, and the choice may have been
-    /// made in the sidebar. Returns whether the choice changed.
-    fn bar_tabs(&mut self, ui: &mut egui::Ui, id: egui::Id, font: &FontId, snap: bool) -> bool {
-        // The pill goes under the tabs, but where it goes is known only
-        // once they are laid out: keep its place in the drawing order.
-        let origin = ui.max_rect().left();
-        let pill_slot = ui.painter().add(Shape::Noop);
-        let mut changed = false;
-        let mut current_rect = None;
+    /// The places as tabs along the bar: one control, chosen from as a
+    /// segmented control is. With `snap` the pill is simply on the current
+    /// tab instead of sliding to it: the bar is only just appearing, and
+    /// the choice may have been made in the sidebar. Returns whether the
+    /// choice changed.
+    fn bar_tabs(&mut self, ui: &mut egui::Ui, id: Id, font: &FontId, snap: bool) -> bool {
         let places: Vec<(char, &str)> = self.places().collect();
-        for (place, (glyph, words)) in places.into_iter().enumerate() {
-            let current = place == *self.selected;
-            let (pressed, rect) = tab(ui, glyph, words, font, current);
-            if current {
-                current_rect = Some(rect);
-            }
-            if pressed && !current {
-                *self.selected = place;
-                changed = true;
+        let widths: Vec<f32> = places
+            .iter()
+            .map(|&(_, words)| tab_width(ui, words, font))
+            .collect();
+        let gaps = tab_bar::GAP * as_slot(places.len().saturating_sub(1));
+        let size = Vec2::new(widths.iter().sum::<f32>() + gaps, tab_bar::TAB_HEIGHT);
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let id = id.with("tabs");
+        let response = ui.interact(rect, id, Sense::click_and_drag());
+        let enabled = ui.is_enabled();
+        let tabs = Tabs {
+            strip: Strip::new(rect, &widths),
+            places: &places,
+            font,
+        };
+        let mut selected = (*self.selected).min(tabs.strip.last());
+
+        // While the button is held the pill is under the pointer — but the
+        // choice is made only when it is let go, wherever the pill is then.
+        let hold = state::hold(ui, id, &response);
+        if let Some(x) = hold.let_go_at {
+            selected = tabs.strip.tab_at(x);
+        }
+        if enabled && response.has_focus() {
+            state::keep_arrows(ui, id, false);
+            if let Some(to) = Move::read(ui) {
+                selected = keyed(selected, places.len(), to);
             }
         }
-        if let Some(rect) = current_rect {
-            // Measured from the bar's own edge, so the pill travels with it.
-            let ctx = ui.ctx().clone();
-            let slide = |name: &str, to: f32| {
-                if snap {
-                    motion::set(&ctx, id.with(name), to);
-                    to
-                } else {
-                    motion::animate(&ctx, id.with(name), to, Preset::Snappy)
-                }
-            };
-            let centre = slide("pill-x", rect.center().x - origin);
-            let width = slide("pill-w", rect.width());
-            let pill = Rect::from_center_size(
-                pos2(origin + centre, rect.center().y),
-                Vec2::new(width, rect.height()),
-            );
-            ui.painter().set(
-                pill_slot,
-                Shape::rect_filled(
-                    pill,
-                    pill.height() * 0.5,
-                    Color32::from_white_alpha(material::to_u8(side_tokens::CURRENT)),
-                ),
-            );
+        let changed = selected != *self.selected;
+        *self.selected = selected;
+        let chosen = places.get(selected).map_or("", |&(_, words)| words);
+        let name = self.label;
+        response.widget_info(|| {
+            WidgetInfo::labeled(Role::RadioGroup, enabled, format!("{name}: {chosen}"))
+        });
+
+        let ix = Interaction::track(ui, id, rect, &response);
+        if ui.is_rect_visible(rect.expand(16.0)) {
+            let pill_at = hold.at.map(|x| tabs.strip.slot_at(x));
+            paint_tabs(ui, id, &tabs, &ix, selected, pill_at, snap);
         }
+        let _ = state::cursor(ui, response, CursorIcon::PointingHand);
         changed
     }
 
@@ -318,68 +343,217 @@ fn tab_width(ui: &egui::Ui, words: &str, font: &FontId) -> f32 {
         + 2.0 * tab_bar::TAB_PAD_X
 }
 
-/// One tab of the bar: its icon and its word side by side. Returns whether
-/// it was pressed, and where it is.
-fn tab(ui: &mut egui::Ui, glyph: char, words: &str, font: &FontId, current: bool) -> (bool, Rect) {
-    let size = Vec2::new(tab_width(ui, words, font), tab_bar::TAB_HEIGHT);
-    let (rect, response) = state::pressable(ui, size);
-    let enabled = ui.is_enabled();
-    response.widget_info(|| WidgetInfo::selected(Role::Tab, enabled, current, words));
-    let ix = Interaction::track_pressable(ui, response.id, rect, &response);
-    if ui.is_rect_visible(rect) {
-        let opacity = ix.opacity();
-        let painter = ui.painter();
-        if !current {
-            let lift =
-                side_tokens::HOVER * ix.hover + side_tokens::PRESS * ix.press.clamp(0.0, 1.0);
-            painter.rect_filled(
-                rect,
-                rect.height() * 0.5,
-                Color32::from_white_alpha(material::to_u8(lift * opacity)),
+/// Where the tabs are along the bar. Unlike a segmented control's, they are
+/// each as wide as their own word.
+struct Strip {
+    rect: Rect,
+    /// Each tab's left edge and its width.
+    spans: Vec<(f32, f32)>,
+}
+
+impl Strip {
+    /// Tabs of these widths, one after another from `rect`'s left edge.
+    fn new(rect: Rect, widths: &[f32]) -> Self {
+        let mut left = rect.left();
+        let spans = widths
+            .iter()
+            .map(|&width| {
+                let span = (left, width);
+                left += width + tab_bar::GAP;
+                span
+            })
+            .collect();
+        Self { rect, spans }
+    }
+
+    /// The last tab's index.
+    fn last(&self) -> usize {
+        self.spans.len().saturating_sub(1)
+    }
+
+    /// The left edge and the width of tab `index` — of the last one, for an
+    /// index past the end.
+    fn span(&self, index: usize) -> (f32, f32) {
+        self.spans
+            .get(index.min(self.last()))
+            .copied()
+            .unwrap_or((self.rect.left(), 0.0))
+    }
+
+    fn centre(&self, index: usize) -> f32 {
+        let (left, width) = self.span(index);
+        left + width * 0.5
+    }
+
+    /// Which tab a horizontal position is on: the nearer one in the gap
+    /// between two, the end one past either end.
+    fn tab_at(&self, x: f32) -> usize {
+        self.spans
+            .iter()
+            .position(|&(left, width)| x < left + width + tab_bar::GAP * 0.5)
+            .unwrap_or(self.last())
+    }
+
+    /// Where along the bar a pill centred on `x` sits, in tabs — a fraction
+    /// while it is between two, kept on the bar.
+    fn slot_at(&self, x: f32) -> f32 {
+        for index in 0..self.last() {
+            let (from, to) = (self.centre(index), self.centre(index + 1));
+            if x <= to {
+                return as_slot(index) + ((x - from) / (to - from).max(1.0)).clamp(0.0, 1.0);
+            }
+        }
+        as_slot(self.last())
+    }
+
+    /// The pill at the (possibly fractional) slot `slot`: between two tabs
+    /// it is part-way between their places and between their widths.
+    fn slot(&self, slot: f32) -> Rect {
+        let slot = slot.clamp(0.0, as_slot(self.last()));
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to 0.0 or above, and to a handful of tabs"
+        )]
+        let from = slot.floor() as usize;
+        let part = slot - slot.floor();
+        let ((left, width), (next_left, next_width)) = (self.span(from), self.span(from + 1));
+        Rect::from_min_size(
+            pos2(lerp(left..=next_left, part), self.rect.top()),
+            Vec2::new(lerp(width..=next_width, part), self.rect.height()),
+        )
+    }
+}
+
+/// The tabs of the bar, laid out.
+struct Tabs<'a> {
+    strip: Strip,
+    places: &'a [(char, &'a str)],
+    font: &'a FontId,
+}
+
+impl Tabs<'_> {
+    /// Draws every tab — its icon and its word side by side — in `ink`.
+    fn draw(&self, painter: &egui::Painter, ink: Color32) {
+        for (index, &(glyph, words)) in self.places.iter().enumerate() {
+            let (left, _) = self.strip.span(index);
+            let at = pos2(left + tab_bar::TAB_PAD_X, self.strip.rect.center().y);
+            label::draw(
+                painter,
+                at,
+                Align2::LEFT_CENTER,
+                &glyph.to_string(),
+                icon::font(tab_bar::ICON),
+                ink,
+            );
+            label::draw(
+                painter,
+                at + Vec2::new(tab_bar::ICON + tab_bar::ICON_GAP, 0.0),
+                Align2::LEFT_CENTER,
+                words,
+                self.font.clone(),
+                ink,
             );
         }
-        material::focus_ring(
-            painter,
-            Body {
-                rect,
-                radius: rect.height() * 0.5,
-            },
-            ix.focus,
-        );
-        let ink = if current {
-            color::TEXT
-        } else {
-            color::TEXT_SECONDARY
-        }
-        .gamma_multiply(opacity);
-        let left = rect.left() + tab_bar::TAB_PAD_X;
-        label::draw(
-            painter,
-            pos2(left, rect.center().y),
-            Align2::LEFT_CENTER,
-            &glyph.to_string(),
-            icon::font(tab_bar::ICON),
-            ink,
-        );
-        label::draw(
-            painter,
-            pos2(left + tab_bar::ICON + tab_bar::ICON_GAP, rect.center().y),
-            Align2::LEFT_CENTER,
-            words,
-            font.clone(),
-            ink,
-        );
     }
-    let pressed = response.clicked();
-    let _ = state::cursor(ui, response, CursorIcon::PointingHand);
-    (pressed, rect)
+}
+
+/// Paints the tabs and the pill — as the segmented control paints its own,
+/// on the bar's glass instead of a track.
+fn paint_tabs(
+    ui: &mut egui::Ui,
+    id: Id,
+    tabs: &Tabs<'_>,
+    ix: &Interaction,
+    selected: usize,
+    pill_at: Option<f32>,
+    snap: bool,
+) {
+    let ctx = ui.ctx().clone();
+    let opacity = ix.opacity();
+    let strip = &tabs.strip;
+
+    // Held: the pill keeps up with the pointer on a quick spring. Otherwise
+    // it slides to the current tab — or is put there, with `snap`. It is
+    // kept in tabs, not in points, so it travels with the bar.
+    let slot_id = id.with("pill");
+    let slot = match pill_at {
+        Some(target) => motion::animate(&ctx, slot_id, target, Preset::Press),
+        None if snap => {
+            motion::set(&ctx, slot_id, as_slot(selected));
+            as_slot(selected)
+        }
+        None => motion::animate(&ctx, slot_id, as_slot(selected), Preset::Snappy),
+    };
+    let lifted = ix.press.clamp(0.0, 1.0);
+    let grow = 1.0 + (liquid::PILL_GROW - 1.0) * lifted * motion::elasticity(&ctx);
+    // The pill moves along the bar only — never up or down.
+    let pill = strip.slot(slot).scale_from_center(grow);
+    let pill_radius = pill.height() * 0.5;
+
+    let painter = ui.painter().clone();
+    if let Some(pointer) = ix.pointer.filter(|_| ix.hover > 0.01 && lifted < 0.01) {
+        let index = strip.tab_at(strip.rect.center().x + pointer.x);
+        if index != selected {
+            painter.rect_filled(
+                strip.slot(as_slot(index)),
+                pill_radius,
+                Color32::from_white_alpha(material::to_u8(side_tokens::HOVER * ix.hover)),
+            );
+        }
+    }
+    // Quiet tabs beside the pill, the current tab's colour inside it — so
+    // whatever the pill is over reads as chosen, mid-slide too. Both are
+    // drawn before the lens, which is what lets the lens bend them.
+    let beside = [
+        Rect::from_min_max(strip.rect.min, pos2(pill.left(), strip.rect.bottom())),
+        Rect::from_min_max(pos2(pill.right(), strip.rect.top()), strip.rect.max),
+    ];
+    for side in beside {
+        if side.is_positive() {
+            tabs.draw(
+                &painter.with_clip_rect(side),
+                color::TEXT_SECONDARY.gamma_multiply(opacity),
+            );
+        }
+    }
+    let pill_ix = Interaction {
+        pointer: ix
+            .pointer
+            .map(|p| p - (pill.center() - strip.rect.center())),
+        ..*ix
+    };
+    material::knob_fill(&painter, pill, pill_radius, lifted, PILL, &pill_ix);
+    tabs.draw(
+        &painter.with_clip_rect(pill),
+        color::TEXT.gamma_multiply(opacity),
+    );
+
+    // The lens: clear glass over all of that while the bar is held.
+    let _ = material::knob_lens(
+        ui,
+        id.with("pill-lens"),
+        pill,
+        pill_radius,
+        lifted,
+        &pill_ix,
+    );
+
+    material::focus_ring(
+        &painter,
+        Body {
+            rect: strip.slot(as_slot(selected)),
+            radius: strip.rect.height() * 0.5,
+        },
+        ix.focus,
+    );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::testing::{Stage, button, moved};
-    use eframe::egui::vec2;
+    use crate::ui::testing::{Stage, button, key, moved};
+    use eframe::egui::{Key, vec2};
 
     const PLACES: [SidebarEntry<'static>; 4] = [
         SidebarEntry::Item {
@@ -399,6 +573,21 @@ mod tests {
 
     fn area() -> Rect {
         Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, 400.0))
+    }
+
+    /// Where the bar for `PLACES` is in `area`.
+    fn bar_in(ui: &egui::Ui, area: Rect) -> Rect {
+        let font = text::control(tab_bar::TEXT);
+        let tabs: f32 = PLACES
+            .iter()
+            .filter_map(|entry| match *entry {
+                SidebarEntry::Item { label, .. } => {
+                    Some(tab_width(ui, label, &font) + tab_bar::GAP)
+                }
+                SidebarEntry::Header(_) => None,
+            })
+            .sum();
+        shapes(area, 2.0 * tab_bar::PAD + Size::Medium.height() + tabs).0
     }
 
     #[test]
@@ -442,6 +631,112 @@ mod tests {
     }
 
     #[test]
+    fn a_held_pill_takes_the_place_and_the_width_of_the_tab_it_is_over() {
+        // Two tabs, 60 and 100 wide, from x = 100: centres at 130 and,
+        // after the gap, 212 + the gap.
+        let rect = Rect::from_min_size(pos2(100.0, 0.0), vec2(162.0 + tab_bar::GAP, 36.0));
+        let strip = Strip::new(rect, &[60.0, 100.0]);
+        let (first, second) = (130.0, 210.0 + tab_bar::GAP);
+        assert!(strip.slot_at(first).abs() < 1e-4);
+        assert!((strip.slot_at(second) - 1.0).abs() < 1e-4);
+        assert!((strip.slot_at((first + second) * 0.5) - 0.5).abs() < 1e-4);
+        // Dragged past either end: held at the ends.
+        assert!(strip.slot_at(-400.0).abs() < f32::EPSILON);
+        assert!((strip.slot_at(9000.0) - 1.0).abs() < f32::EPSILON);
+        // Half-way, the pill is half-way between the two widths as well.
+        let between = strip.slot(0.5);
+        assert!((between.width() - 80.0).abs() < 1e-4);
+        assert!((between.center().x - (first + second) * 0.5).abs() < 1e-4);
+        assert!((strip.slot(1.0).width() - 100.0).abs() < 1e-4);
+        // Letting go chooses the tab under the pointer; the nearer one in
+        // the gap, the end one past either end.
+        assert_eq!(strip.tab_at(120.0), 0);
+        assert_eq!(strip.tab_at(160.0 + tab_bar::GAP * 0.25), 0);
+        assert_eq!(strip.tab_at(160.0 + tab_bar::GAP * 0.75), 1);
+        assert_eq!(strip.tab_at(-50.0), 0);
+        assert_eq!(strip.tab_at(9000.0), 1);
+    }
+
+    /// As on the segmented control: holding the bar and moving over the
+    /// tabs changes nothing yet; the choice is made by letting go.
+    #[test]
+    fn a_tab_is_chosen_by_letting_go_and_the_pill_is_a_lens_while_held() {
+        let mut stage = Stage::new();
+        let (mut selected, mut open) = (0_usize, false);
+        let area = area();
+        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
+            stage.frame(events, |ui| {
+                let changed =
+                    TabBar::new(&mut selected, &mut open, &PLACES, "Main").show(ui, area, |_| {});
+                (changed, selected)
+            })
+        };
+        for _ in 0..3 {
+            show(&mut stage, vec![]);
+        }
+        assert_eq!(stage.glass.len(), 1, "at rest the pill is not glass");
+        let bar = stage.frame(vec![], |ui| bar_in(ui, area));
+        let y = bar.center().y;
+        let first = pos2(
+            bar.left() + tab_bar::PAD + Size::Medium.height() + tab_bar::GAP + 10.0,
+            y,
+        );
+        let last = pos2(bar.right() - tab_bar::PAD - 10.0, y);
+
+        show(&mut stage, vec![moved(last)]);
+        let (changed, place) = show(&mut stage, vec![button(last, true)]);
+        assert_eq!(place, 0, "pressed on the last tab: nothing yet");
+        assert!(!changed);
+        // Pulled well below the bar: the lens stays on the bar's line.
+        show(&mut stage, vec![moved(pos2(last.x, y + 120.0))]);
+        for _ in 0..30 {
+            show(&mut stage, vec![]);
+        }
+        assert_eq!(stage.glass.len(), 2, "the bar and the held lens");
+        for glass in &stage.glass {
+            assert!((glass.center().y - y).abs() < 0.01, "{glass:?}");
+        }
+        show(&mut stage, vec![moved(last)]);
+        let (changed, place) = show(&mut stage, vec![button(last, false)]);
+        assert_eq!(place, 2, "let go over the last tab: chosen");
+        assert!(changed);
+
+        // A plain click, without moving, chooses too.
+        show(&mut stage, vec![moved(first)]);
+        show(&mut stage, vec![button(first, true)]);
+        let (_, place) = show(&mut stage, vec![button(first, false)]);
+        assert_eq!(place, 0);
+    }
+
+    #[test]
+    fn arrows_move_the_choice_along_a_focused_bar() {
+        let mut stage = Stage::new();
+        let (mut selected, mut open) = (0_usize, false);
+        let area = area();
+        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
+            stage.frame(events, |ui| {
+                let id = ui.scope_id().with(("tab-bar", "Main")).with("tabs");
+                let _ =
+                    TabBar::new(&mut selected, &mut open, &PLACES, "Main").show(ui, area, |_| {});
+                (id, selected)
+            })
+        };
+        let (id, _) = show(&mut stage, vec![]);
+        stage.ctx.memory_mut(|m| m.request_focus(id));
+        show(&mut stage, vec![]);
+        show(&mut stage, vec![]);
+        let (_, place) = show(&mut stage, vec![key(Key::ArrowRight, true)]);
+        assert_eq!(place, 1);
+        assert!(
+            stage.ctx.memory(|m| m.has_focus(id)),
+            "the arrow moved the choice, not the focus"
+        );
+        show(&mut stage, vec![key(Key::ArrowRight, false)]);
+        let (_, place) = show(&mut stage, vec![key(Key::End, true)]);
+        assert_eq!(place, 2);
+    }
+
+    #[test]
     fn its_button_opens_it_into_a_sidebar_and_back_and_a_row_changes_the_place() {
         let mut stage = Stage::new();
         let (mut selected, mut open) = (0_usize, false);
@@ -462,12 +757,11 @@ mod tests {
         let ((_, page), ..) = show(&mut stage, vec![]);
         assert_eq!(stage.glass.len(), 1);
         assert!(page.top() > tab_bar::HEIGHT && page.left().abs() < 1e-3);
-        let bar_glass = stage.glass[0];
+        let bar = stage.frame(vec![], |ui| bar_in(ui, area));
 
-        // The button at the bar's leading end. The bar is as wide as its
-        // tabs, which the glass that was drawn for it tells.
+        // The button at the bar's leading end.
         let button_at = pos2(
-            bar_glass.left() + tab_bar::PAD + 18.0,
+            bar.left() + tab_bar::PAD + 18.0,
             tab_bar::MARGIN + tab_bar::HEIGHT * 0.5,
         );
         show(&mut stage, vec![moved(button_at)]);

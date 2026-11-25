@@ -35,7 +35,7 @@ use crate::widgets::icon;
 /// Space between the track's edge and the pill.
 const INSET: f32 = 3.0;
 /// The pill at rest: a soft light fill.
-const PILL: Color32 = Color32::from_rgba_premultiplied(58, 58, 58, 58);
+pub(super) const PILL: Color32 = Color32::from_rgba_premultiplied(58, 58, 58, 58);
 
 /// A segmented control over `options`, with `selected` the chosen index.
 /// `ui.add(Segmented::new(&mut index, &["Full", "Reduced", "Off"], "Motion"))`.
@@ -127,13 +127,13 @@ fn segment_at(x: f32, left: f32, segment_width: f32, count: usize) -> usize {
 
 /// A segment index as a position along the track.
 #[allow(clippy::cast_precision_loss, reason = "a handful of segments")]
-fn as_slot(index: usize) -> f32 {
+pub(super) fn as_slot(index: usize) -> f32 {
     index as f32
 }
 
 /// What the keyboard asked of a focused control on this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Move {
+pub(super) enum Move {
     Back,
     Forward,
     First,
@@ -141,7 +141,7 @@ enum Move {
 }
 
 impl Move {
-    fn read(ui: &egui::Ui) -> Option<Self> {
+    pub(super) fn read(ui: &egui::Ui) -> Option<Self> {
         ui.input(|i| {
             [
                 (Key::Home, Self::First),
@@ -157,7 +157,7 @@ impl Move {
 
 /// Which of `count` options a key moves the choice to from `selected`. It
 /// stops at the ends rather than wrapping round.
-fn keyed(selected: usize, count: usize, to: Move) -> usize {
+pub(super) fn keyed(selected: usize, count: usize, to: Move) -> usize {
     let last = count.saturating_sub(1);
     let index = selected.min(last);
     match to {
@@ -260,24 +260,9 @@ impl Widget for Segmented<'_> {
 
         // While the button is held the pill is under the pointer — but the
         // choice is made only when it is let go, wherever the pill is then.
-        let held_id = id.with("held-at");
-        let held_at = if enabled && response.is_pointer_button_down_on() {
-            response.interact_pointer_pos().map(|pos| pos.x)
-        } else {
-            None
-        };
-        let was_held_at = ui.data(|d| d.get_temp::<f32>(held_id));
-        match (held_at, was_held_at) {
-            (Some(x), _) => {
-                ui.data_mut(|d| d.insert_temp(held_id, x));
-            }
-            (None, Some(x)) => {
-                ui.data_mut(|d| d.remove::<f32>(held_id));
-                if enabled {
-                    selected = track.segment_at(x);
-                }
-            }
-            (None, None) => {}
+        let hold = state::hold(ui, id, &response);
+        if let Some(x) = hold.let_go_at {
+            selected = track.segment_at(x);
         }
         if enabled && response.has_focus() {
             state::keep_arrows(ui, id, false);
@@ -297,7 +282,7 @@ impl Widget for Segmented<'_> {
 
         let ix = Interaction::track(ui, id, rect, &response);
         if ui.is_rect_visible(rect.expand(16.0)) {
-            let pill_at = held_at.map(|x| track.slot_at(x));
+            let pill_at = hold.at.map(|x| track.slot_at(x));
             paint(ui, id, track, &ix, &content, selected, pill_at);
         }
 

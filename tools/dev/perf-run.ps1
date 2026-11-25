@@ -40,6 +40,7 @@ function Phase([string]$Label) {
   if ($Screenshots) { Start-Sleep -Milliseconds 400; Send-Jelly ('{"type":"screenshot","path":"' + (& $json (Join-Path $OutDir "$Label.png")) + '"}') }
 }
 
+[void](Test-JellyGpuQuiet)                       # before the app starts: anything here is not ours
 Start-Jelly -WindowPos $WindowPos -ExtraPath $ExtraPath -Env $AppEnv -Profile $Profile -StdErrFile (Join-Path $OutDir 'stderr.log')
 $resize = @{}
 try {
@@ -92,5 +93,6 @@ $count = { param($pattern) @($run | Select-String -SimpleMatch $pattern).Count }
 "errors: $(& $count 'Z ERROR ')   GL errors: $(& $count 'GL error')   mpv calls over 50 ms: $(& $count 'slow to take')"
 $manual = (& $count 'trailer: card opened') - (& $count 'automation: opened card')
 if ($manual -gt 0) { Write-Warning "$manual card(s) were opened by hand during the run - someone clicked in the window; the numbers above are not a clean run" }
+[void](Test-JellyGpuQuiet)
 "report: $report"
 "log:    $(Get-JellyLogPath)"

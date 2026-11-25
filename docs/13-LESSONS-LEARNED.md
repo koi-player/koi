@@ -33,6 +33,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0016 — A change that looked like a regression: a game had been started between the two measurements
+
+- **Date:** 2026-11-25
+- **What happened:** After a set of performance changes the steady-animation benchmark went from 0–1 late frames in 1,440 to about 150, and from 144 to about 120 frames a second. The UI thread's time per frame had not changed. The first suspect was one of the changes (the capture texture's format), and one build-and-measure round went into it.
+- **Root cause:** Nothing in the app. The baseline was measured on a quiet machine; before the second measurement a game was started on the same graphics card and was using about 40% of it. The app was simply getting fewer frames.
+- **Fix:** Measured again once the game was closed.
+- **Guard:** `Test-JellyGpuQuiet` in `tools/dev/jellyrs-dev.ps1` reads Windows' per-process GPU counters and warns, naming the program, when anything else is using a tenth or more of the card; `tools/dev/perf-run.ps1` calls it before and after a run. The rule it enforces: **a before/after comparison is only one if both sides were measured on the same, quiet machine — check what else is on the GPU before believing a regression, and before bisecting one.** (The same shape of mistake as L-0015: the difference was in the measuring, not in the change.)
+
 ### L-0015 — A faster build that looked slower: the measuring build paced the GPU differently from a release build
 
 - **Date:** 2026-11-24

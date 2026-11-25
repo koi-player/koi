@@ -68,6 +68,9 @@ pub(super) struct Demo {
     /// `JELLYRS_GALLERY_SIDEBAR=cycle`: the tab bar opens and closes on
     /// its own, for looking at and measuring the change itself.
     tab_cycle: bool,
+    /// `JELLYRS_GALLERY_SIDEBAR=held`: the tab bar is drawn as if it were
+    /// being held, its pill lifted into a lens — for a screenshot.
+    tab_held: bool,
 }
 
 impl Default for Demo {
@@ -100,8 +103,9 @@ impl Default for Demo {
             library: 0,
             place: 1,
             tab_place: 1,
-            tab_open: std::env::var_os("JELLYRS_GALLERY_SIDEBAR").is_some(),
+            tab_open: std::env::var("JELLYRS_GALLERY_SIDEBAR").is_ok_and(|v| v != "held"),
             tab_cycle: std::env::var("JELLYRS_GALLERY_SIDEBAR").is_ok_and(|v| v == "cycle"),
+            tab_held: std::env::var("JELLYRS_GALLERY_SIDEBAR").is_ok_and(|v| v == "held"),
         }
     }
 }
@@ -413,8 +417,8 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "tab_bar",
         title: "Tab bar",
-        note: "The app's top-level places as a capsule of glass floating at the top — which opens into a sidebar and closes back. iPadOS's navigation: the button at the bar's leading end turns it into a sidebar on the leading edge, the same button turns it back, and one piece of glass does both. Few tabs, one word each.",
-        motion: "expand (the glass travels between bar and sidebar while their contents cross over) · snappy (the pill under the current tab slides)",
+        note: "The app's top-level places as a capsule of glass floating at the top — which opens into a sidebar and closes back. iPadOS's navigation: the button at the bar's leading end turns it into a sidebar on the leading edge, the same button turns it back, and one piece of glass does both. Few tabs, one word each. The tabs are chosen from as a segmented control is: hold the bar and the pill lifts into a lens that follows the pointer; the choice is made by letting go.",
+        motion: "expand (the glass travels between bar and sidebar while their contents cross over) · snappy (the pill slides to the chosen tab) · press (the pill follows a held pointer, and lifts into a lens)",
         live: tab_bar_live,
         variants: &[],
     },

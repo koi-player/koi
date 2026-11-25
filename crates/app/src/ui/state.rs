@@ -90,6 +90,48 @@ pub(crate) fn keep_arrows(ui: &egui::Ui, id: Id, vertical: bool) {
     });
 }
 
+/// A hold on a control that is chosen from by holding and letting go — a
+/// segmented control, a tab bar. The choice is made where the pointer is
+/// when the control is let go, not while it is held.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Hold {
+    /// The pointer's horizontal position, for as long as the control is
+    /// held.
+    pub(crate) at: Option<f32>,
+    /// Where the pointer was when the control was let go — on that one
+    /// frame only.
+    pub(crate) let_go_at: Option<f32>,
+}
+
+/// Follows a hold on the control `id`. Call it every frame.
+pub(crate) fn hold(ui: &egui::Ui, id: Id, response: &Response) -> Hold {
+    let key = id.with("held-at");
+    let enabled = ui.is_enabled();
+    let at = if enabled && response.is_pointer_button_down_on() {
+        response.interact_pointer_pos().map(|pos| pos.x)
+    } else {
+        None
+    };
+    let was = ui.data(|d| d.get_temp::<f32>(key));
+    match (at, was) {
+        (Some(x), _) => {
+            ui.data_mut(|d| d.insert_temp(key, x));
+            Hold {
+                at,
+                let_go_at: None,
+            }
+        }
+        (None, Some(x)) => {
+            ui.data_mut(|d| d.remove::<f32>(key));
+            Hold {
+                at: None,
+                let_go_at: enabled.then_some(x),
+            }
+        }
+        (None, None) => Hold::default(),
+    }
+}
+
 /// Whether the focused control is being pressed from the keyboard: Space or
 /// Enter is down. (egui turns the key press into a click by itself; this is
 /// what lets the control *look* pressed for as long as the key is held.)
@@ -365,6 +407,11 @@ struct Lit {
 /// Below this an animated amount counts as back at rest.
 const SETTLED: f32 = 1e-3;
 
+/// How many frames a settling control may go unheard before the field
+/// forgets it: more than one, so a control that misses a single frame
+/// carries on where it was.
+const AWAKE_FRAMES: u64 = 4;
+
 /// What the controls share: which were lit on the last frame and on this
 /// one, which still have something settling, and any forced state. All of
 /// it is almost always empty — which is what lets a control at rest find
@@ -374,8 +421,11 @@ struct Field {
     frame_plus_one: u64,
     previous: Vec<Lit>,
     current: Vec<Lit>,
-    /// Controls whose interaction amounts are not all back at zero.
-    awake: Vec<Id>,
+    /// Controls whose interaction amounts are not all back at zero, and
+    /// the frame each last said so. One that stops being drawn while it
+    /// is settling — the button that led to another screen — never says
+    /// it is done, so those not heard from for a few frames are dropped.
+    awake: Vec<(Id, u64)>,
     forced: Option<Forced>,
 }
 
@@ -407,12 +457,15 @@ fn look(ctx: &egui::Context, id: Id, rect: Rect) -> Seen {
         if field.frame_plus_one != frame_plus_one {
             field.previous = std::mem::take(&mut field.current);
             field.frame_plus_one = frame_plus_one;
+            field
+                .awake
+                .retain(|&(_, heard)| heard + AWAKE_FRAMES >= frame_plus_one);
         }
         let mut seen = Seen {
             forced: field.forced,
             spill: 0.0,
             spill_from: Vec2::ZERO,
-            awake: field.awake.contains(&id),
+            awake: field.awake.iter().any(|&(other, _)| other == id),
         };
         for lit in field.previous.iter().filter(|lit| lit.id != id) {
             let amount = spill_amount(rect, lit.rect, lit.energy);
@@ -432,13 +485,19 @@ fn report(ctx: &egui::Context, id: Id, rect: Rect, energy: f32, awake: bool) {
         if energy > 0.02 {
             field.current.push(Lit { id, rect, energy });
         }
-        let known = field.awake.iter().position(|other| *other == id);
+        let frame = field.frame_plus_one;
+        let known = field.awake.iter().position(|&(other, _)| other == id);
         match (awake, known) {
-            (true, None) => field.awake.push(id),
+            (true, None) => field.awake.push((id, frame)),
+            (true, Some(index)) => {
+                if let Some(entry) = field.awake.get_mut(index) {
+                    entry.1 = frame;
+                }
+            }
             (false, Some(index)) => {
                 field.awake.swap_remove(index);
             }
-            _ => {}
+            (false, None) => {}
         }
     });
 }

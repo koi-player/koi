@@ -322,6 +322,9 @@ pub(super) fn tab_bar_live(ui: &mut egui::Ui, demo: &mut Demo) {
         })
         .nth(demo.tab_place)
         .unwrap_or_default();
+    if demo.tab_held {
+        state::force(ui.ctx(), Some(state::Forced::Pressed));
+    }
     let _ = TabBar::new(&mut demo.tab_place, &mut demo.tab_open, &NAVIGATION, "Main").show(
         ui,
         stage,
@@ -337,6 +340,9 @@ pub(super) fn tab_bar_live(ui: &mut egui::Ui, demo: &mut Demo) {
             );
         },
     );
+    if demo.tab_held {
+        state::force(ui.ctx(), None);
+    }
 }
 
 pub(super) fn sidebar_live(ui: &mut egui::Ui, demo: &mut Demo) {

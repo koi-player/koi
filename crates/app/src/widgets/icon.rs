@@ -5,6 +5,8 @@
 //! "icons" font family by `ui::fonts::install`. [`lucide`] gives a `char` per
 //! icon; render inline with [`text`].
 
+use std::sync::OnceLock;
+
 use eframe::egui::{Color32, FontFamily, FontId, RichText};
 
 pub(crate) mod lucide;
@@ -14,7 +16,11 @@ const ICON_FAMILY: &str = "icons";
 
 /// A [`FontId`] for the Lucide icon font at `size` px.
 pub(crate) fn font(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(ICON_FAMILY.into()))
+    // The family's name is a shared string: made once, not for every icon
+    // on every frame.
+    static FAMILY: OnceLock<FontFamily> = OnceLock::new();
+    let family = FAMILY.get_or_init(|| FontFamily::Name(ICON_FAMILY.into()));
+    FontId::new(size, family.clone())
 }
 
 /// `icon` as coloured `RichText`, for inline use inside a `ui.label` call

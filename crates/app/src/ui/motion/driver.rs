@@ -72,7 +72,7 @@ struct Clock {
 }
 
 /// One animation's stored state.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Anim {
     from: f32,
     velocity: f32,
@@ -250,7 +250,17 @@ fn load(ctx: &egui::Context, id: Id) -> Option<Anim> {
 }
 
 fn store(ctx: &egui::Context, id: Id, anim: Anim) {
-    ctx.data_mut(|d| d.insert_temp(id, anim));
+    store_changed(ctx, id, load(ctx, id), anim);
+}
+
+/// Stores `anim` under `id` unless it is what was there (`was`). An
+/// animation's stored state only changes when it is given a new target or
+/// comes to rest, but it is asked for on every frame — and each write is an
+/// allocation and an exclusive lock on egui's memory.
+fn store_changed(ctx: &egui::Context, id: Id, was: Option<Anim>, anim: Anim) {
+    if was != Some(anim) {
+        ctx.data_mut(|d| d.insert_temp(id, anim));
+    }
 }
 
 /// Asks for another frame because something is still moving.
@@ -278,7 +288,8 @@ fn drive(
         store(ctx, id, Anim::resting(target));
         return target;
     };
-    let mut anim = load(ctx, id).unwrap_or_else(|| Anim::resting(initial));
+    let was = load(ctx, id);
+    let mut anim = was.unwrap_or_else(|| Anim::resting(initial));
     let (value, velocity, finished) = anim.sample(clock.now);
     let retarget = (anim.target - target).abs() > SAME;
     let retime = !finished && anim.timing != Some(timing);
@@ -291,7 +302,7 @@ fn drive(
     if !finished {
         keep_going(ctx, clock);
     }
-    store(ctx, id, anim);
+    store_changed(ctx, id, was, anim);
     value
 }
 
@@ -422,7 +433,6 @@ pub(crate) fn set(ctx: &egui::Context, id: Id, value: f32) {
 
 /// The value and velocity stored under `id` right now, if any.
 #[must_use]
-#[allow(dead_code, reason = "an ADR-0008 entry point; see `ui::motion`")]
 pub(crate) fn current(ctx: &egui::Context, id: Id) -> Option<(f32, f32)> {
     let clock = tick(ctx);
     load(ctx, id).map(|anim| {

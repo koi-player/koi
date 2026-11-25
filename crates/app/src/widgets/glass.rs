@@ -269,11 +269,18 @@ void main() {
     vec2 flipY = vec2(1.0, -1.0);
     vec2 flipOff = vec2(0.0, 1.0);
 
-    vec3 refracted = vec3(
-        textureLod(u_tex, clamp(uvR, vec2(0.001), vec2(0.999)) * flipY + flipOff, u_blurLod).r,
-        textureLod(u_tex, clamp(uvG, vec2(0.001), vec2(0.999)) * flipY + flipOff, u_blurLod).g,
-        textureLod(u_tex, clamp(uvB, vec2(0.001), vec2(0.999)) * flipY + flipOff, u_blurLod).b
-    );
+    // Without dispersion the three colours are read from the same place:
+    // one read, not three.
+    vec3 refracted;
+    if (u_dispersion == 0.0) {
+        refracted = textureLod(u_tex, clamp(uvG, vec2(0.001), vec2(0.999)) * flipY + flipOff, u_blurLod).rgb;
+    } else {
+        refracted = vec3(
+            textureLod(u_tex, clamp(uvR, vec2(0.001), vec2(0.999)) * flipY + flipOff, u_blurLod).r,
+            textureLod(u_tex, clamp(uvG, vec2(0.001), vec2(0.999)) * flipY + flipOff, u_blurLod).g,
+            textureLod(u_tex, clamp(uvB, vec2(0.001), vec2(0.999)) * flipY + flipOff, u_blurLod).b
+        );
+    }
     refracted = faceColorMatrix(refracted, u_faceWhite, u_faceBlack, u_faceSat, u_maxLuma);
 
     // Two-sided rim highlight (key + fill at opposite angles) using a
@@ -294,9 +301,12 @@ void main() {
     // Bleed: a soft glow pulled from a heavily blurred sample of the whole
     // shape — Apple's own words: 'light from colorful content nearby...
     // bleeds into the shadow as well.'
-    vec3 bleedSample = textureLod(u_tex, clamp(baseUv, vec2(0.001), vec2(0.999)) * flipY + flipOff, u_bleedLod).rgb;
-    float bleedLuma = dot(bleedSample, vec3(0.299, 0.587, 0.114));
-    vec3 bleed = bleedSample * u_bleedAmount * (0.4 + 0.6 * bleedLuma);
+    vec3 bleed = vec3(0.0);
+    if (u_bleedAmount > 0.0) {
+        vec3 bleedSample = textureLod(u_tex, clamp(baseUv, vec2(0.001), vec2(0.999)) * flipY + flipOff, u_bleedLod).rgb;
+        float bleedLuma = dot(bleedSample, vec3(0.299, 0.587, 0.114));
+        bleed = bleedSample * u_bleedAmount * (0.4 + 0.6 * bleedLuma);
+    }
 
     vec3 original = textureLod(u_tex, clamp(v_uv, vec2(0.001), vec2(0.999)) * flipY + flipOff, 0.0).rgb;
     // Pointer light: an even lift over the whole surface plus a soft pool
@@ -463,22 +473,29 @@ fn ensure_shared(gl: &glow::Context) -> Result<(), GlassError> {
     Ok(())
 }
 
-/// Creates (or resizes) the capture texture for one named panel, filled with
-/// a DEFINED color at allocation: leaving newly (re)sized GPU memory
-/// uninitialized shows through as stray colors wherever a panel's capture
-/// region doesn't fully cover the allocated size (docs/13 L-0007 — a stray
-/// green seam at a window's exact right edge, from viewport/DPI rounding).
+/// The capture texture for one named panel, and whether it has to be given
+/// its storage on this frame — it is new, or the panel is a different size
+/// from last time. The caller then makes the capture with
+/// `glCopyTexImage2D`, which sizes the texture and fills every texel of it
+/// from the framebuffer in one call.
+///
+/// Every texel has to be defined: storage left as the driver hands it out
+/// showed through as a stray seam at a window's edge (docs/13 L-0007). It
+/// used to be defined by uploading a buffer of zeros to a brand-new texture
+/// at every change of size, which made a panel that was changing size —
+/// a bar opening into a sidebar, a list growing out of its button — cost
+/// an allocation, an upload and a new texture object on most frames.
 #[allow(unsafe_code, reason = "see the `gl` module's justification above")]
 #[allow(
     clippy::cast_possible_wrap,
-    reason = "GL enum constants (RGBA/LINEAR_MIPMAP_LINEAR/etc.) are small, fixed values that always fit in i32"
+    reason = "GL enum constants (LINEAR_MIPMAP_LINEAR/etc.) are small, fixed values that always fit in i32"
 )]
 fn ensure_texture(
     gl: &glow::Context,
     key: GlassKey,
     w: i32,
     h: i32,
-) -> Result<glow::Texture, GlassError> {
+) -> Result<(glow::Texture, bool), GlassError> {
     let now = Instant::now();
     let cell = GL_TEXTURES.get_or_init(|| {
         Mutex::new(Captures {
@@ -508,12 +525,10 @@ fn ensure_texture(
 
     if let Some(existing) = captures.textures.get_mut(&key) {
         existing.used = now;
-        if existing.w == w && existing.h == h {
-            return Ok(existing.tex);
-        }
-        // SAFETY: `existing.tex` was created on this same context and isn't
-        // referenced anywhere else once replaced below.
-        unsafe { gl.delete_texture(existing.tex) };
+        let resized = existing.w != w || existing.h != h;
+        existing.w = w;
+        existing.h = h;
+        return Ok((existing.tex, resized));
     }
 
     // SAFETY: called with a live, current GL context from inside egui_glow's
@@ -523,18 +538,6 @@ fn ensure_texture(
             .create_texture()
             .map_err(|e| GlassError::Alloc(format!("texture: {e}")))?;
         gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-        let fill = vec![0u8; usize::try_from(w * h * 4).unwrap_or(0)]; // opaque black, not garbage memory
-        gl.tex_image_2d(
-            glow::TEXTURE_2D,
-            0,
-            glow::RGBA as i32,
-            w,
-            h,
-            0,
-            glow::RGBA,
-            glow::UNSIGNED_BYTE,
-            glow::PixelUnpackData::Slice(Some(&fill)),
-        );
         gl.tex_parameter_i32(
             glow::TEXTURE_2D,
             glow::TEXTURE_MIN_FILTER,
@@ -568,7 +571,7 @@ fn ensure_texture(
             used: now,
         },
     );
-    Ok(tex)
+    Ok((tex, true))
 }
 
 fn bytes_of(data: &[f32]) -> &[u8] {
@@ -1023,21 +1026,36 @@ pub(crate) fn glass_panel(
             // The shader works in physical pixels (`u_panelSize`); shapes
             // and styles are given in points.
             let ppp = info.pixels_per_point;
-            let Ok(tex) = ensure_texture(gl, key, w, h) else {
+            let Ok((tex, resized)) = ensure_texture(gl, key, w, h) else {
                 return;
             };
 
             gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-            gl.copy_tex_sub_image_2d(
-                glow::TEXTURE_2D,
-                0,
-                0,
-                0,
-                vp.left_px,
-                vp.from_bottom_px,
-                w,
-                h,
-            );
+            if resized {
+                // New, or a new size: this gives the texture its storage
+                // and fills all of it from the framebuffer.
+                gl.copy_tex_image_2d(
+                    glow::TEXTURE_2D,
+                    0,
+                    glow::RGBA,
+                    vp.left_px,
+                    vp.from_bottom_px,
+                    w,
+                    h,
+                    0,
+                );
+            } else {
+                gl.copy_tex_sub_image_2d(
+                    glow::TEXTURE_2D,
+                    0,
+                    0,
+                    0,
+                    vp.left_px,
+                    vp.from_bottom_px,
+                    w,
+                    h,
+                );
+            }
             // Blur and bleed are read from the capture's mip levels. Build
             // only as far down as this style samples: a control's light
             // frost needs two levels, not the whole chain to 1x1 — and

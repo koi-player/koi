@@ -8,7 +8,7 @@ use super::tokens::text;
 #[must_use]
 pub(crate) fn measure(ui: &egui::Ui, text: &str, font: FontId) -> Vec2 {
     ui.painter()
-        .layout_no_wrap(text.to_owned(), font, Color32::WHITE)
+        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
         .size()
 }
 
@@ -23,7 +23,15 @@ pub(crate) fn draw(
     font: FontId,
     color: Color32,
 ) -> Rect {
-    painter.text(pos, anchor, text, font, color)
+    // Laid out without a colour, and coloured when painted: egui keeps
+    // laid-out text by its content *and* its colour, so a label that is
+    // fading — a new colour every frame — would otherwise be laid out
+    // again on each frame of the fade. This way measuring it and drawing it
+    // in any colour all find the same one.
+    let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
+    let rect = anchor.anchor_size(pos, galley.size());
+    painter.galley(rect.min, galley, color);
+    rect
 }
 
 /// Text in the layout flow, each line in a line box of the height the

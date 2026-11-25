@@ -237,6 +237,7 @@ pub(crate) struct Liquid {
     tint: Option<Color32>,
     lens: Option<f32>,
     shadow: f32,
+    room: Vec2,
 }
 
 impl Liquid {
@@ -250,6 +251,7 @@ impl Liquid {
             tint: None,
             lens: None,
             shadow: 0.0,
+            room: Vec2::ZERO,
         }
     }
 
@@ -287,6 +289,18 @@ impl Liquid {
     /// through its middle stays sharp and undistorted.
     pub(crate) fn lens(mut self, magnify: f32) -> Self {
         self.lens = Some(magnify);
+        self
+    }
+
+    /// Captures and draws into an area at least `size` big, however small
+    /// the surface is on this frame — for one that is changing size a lot,
+    /// frame after frame (a bar opening into a panel). The capture texture
+    /// is as big as that area, and giving the GPU a new one each time the
+    /// surface grows a step costs far more than capturing a little extra
+    /// for the length of the change. Pass the largest size it will reach,
+    /// and only while it is changing.
+    pub(crate) fn room(mut self, size: Vec2) -> Self {
+        self.room = size;
         self
     }
 
@@ -362,7 +376,10 @@ impl Liquid {
         // would be gone a moment before its body.
         let opacity = (self.opacity * ix.opacity() * ui.opacity()).clamp(0.0, 1.0);
         let appear = self.appear.clamp(0.0, 1.15);
-        let panel = panel_for(rect);
+        let panel = panel_for(Rect::from_center_size(
+            rect.center(),
+            rect.size().max(self.room),
+        ));
         if opacity <= 0.003 || appear <= 0.003 || !ui.is_rect_visible(panel) {
             return body;
         }

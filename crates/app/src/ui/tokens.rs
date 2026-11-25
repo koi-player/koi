@@ -139,9 +139,28 @@ pub(crate) mod family {
 /// (the owner's choice, 2026-11-23), in four weights.
 pub(crate) mod text {
     use super::{FontFamily, FontId, family};
+    use std::sync::OnceLock;
 
     fn font(size: f32, family: &str) -> FontId {
-        FontId::new(size, FontFamily::Name(family.into()))
+        // A text style is asked for by every label on every frame, and a
+        // family's name is a shared string: made once here and handed out,
+        // not allocated again each time.
+        static NAMES: OnceLock<[(&str, FontFamily); 5]> = OnceLock::new();
+        let names = NAMES.get_or_init(|| {
+            [
+                family::REGULAR,
+                family::MEDIUM,
+                family::SEMIBOLD,
+                family::BOLD,
+                family::CONTROL,
+            ]
+            .map(|name| (name, FontFamily::Name(name.into())))
+        });
+        let family = names.iter().find(|(name, _)| *name == family).map_or_else(
+            || FontFamily::Name(family.into()),
+            |(_, shared)| shared.clone(),
+        );
+        FontId::new(size, family)
     }
 
     /// The height of a line of text set at `size` — the line box. One rule
