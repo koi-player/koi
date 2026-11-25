@@ -119,6 +119,7 @@ impl JellyrsApp {
         crate::ui::fonts::use_system_for_controls(&cc.egui_ctx);
         start_motion(&cc.egui_ctx, config.motion);
         crate::ui::material::set_glassiness(&cc.egui_ctx, glassiness(config.glass_intensity));
+        let splash = crate::splash::Splash::new(runtime.handle(), &paths.cache_dir, &cc.egui_ctx);
         let (events_tx, events_rx) = std::sync::mpsc::channel();
         #[cfg(debug_assertions)]
         let automation = crate::dev_automation::Automation::new(&paths.cache_dir, &cc.egui_ctx);
@@ -145,7 +146,7 @@ impl JellyrsApp {
             automation,
             #[cfg(debug_assertions)]
             gallery,
-            splash: crate::splash::Splash::new(),
+            splash,
         };
         // Dev-only: render the connected shell with synthetic data, bypassing
         // login/restore entirely, so UI work (e.g. the Liquid Glass topbar,
@@ -316,6 +317,8 @@ impl JellyrsApp {
             self.persist
                 .save_config(&self.config, &self.paths.config_file);
         }
+        // The splash's posters are this account's library: gone with it.
+        crate::splash::posters::clear(self.runtime.handle(), &self.paths.cache_dir);
         self.client = None;
         self.home = HomeData::default();
         self.home_loading = false;
@@ -362,6 +365,13 @@ impl JellyrsApp {
                 self.runtime.handle(),
                 client,
                 &data,
+            );
+            // And keep a few posters for the next start's splash.
+            crate::splash::posters::save(
+                self.runtime.handle(),
+                client,
+                &data,
+                &self.paths.cache_dir,
             );
         }
         self.home = data;

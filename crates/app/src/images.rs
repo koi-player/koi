@@ -260,7 +260,7 @@ async fn load(
 }
 
 /// Decode encoded image `bytes` (JPEG/PNG/WebP) into an egui [`ColorImage`].
-fn decode(bytes: &[u8]) -> Option<ColorImage> {
+pub(crate) fn decode(bytes: &[u8]) -> Option<ColorImage> {
     crate::ui_thread::must_not_block("decoding an image");
     let decoded = image::load_from_memory(bytes).ok()?;
     let rgba = decoded.to_rgba8();

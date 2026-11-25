@@ -863,6 +863,30 @@ Seen in slow-motion stills: the wall, the drop bending the cards' edges, the dro
 
 *Your question: could the background be real posters, cached from the server after signing in — or is that too much for a splash?* Not too much, and it would look far better than coloured cards. What it involves: after the home rows load, save a few dozen small poster images to the app's cache folder; at the next start, read them off the UI thread and fade them onto the cards as they arrive. What to know: the very first start, and any start after signing out, has no posters and shows the coloured cards; the cache has to be cleared on signing out, or one person's library would show on the next person's sign-in screen; and it touches the image loader and the cache folder, not only the splash. **Not built — it is yours to say.**
 
+**Splash screen: real posters, a grey wall, colour through the glass, 2026-11-25.** "Yes build poster cache; make them gray by default (?) or maybe up the contrast a bit so it pops better with the liquid glass; when finishing the animation make it snap to the nearest point instead of a fixed pos so it's fast and dynamic; and inner shape a circle." And, while I was building it: "the glass is now a little too invisible, esp the smaller dots — how can we solve that?"
+
+*The poster cache* (`crates/app/src/splash/posters.rs`):
+
+| | |
+| --- | --- |
+| Saved | Once the home screen has loaded: up to 24 portrait posters from it, 240 pixels wide, into `splash-posters/` in the app's cache folder, with a list of which they are. If the list is unchanged from last time, nothing is fetched. They are fetched one after another, so they do not crowd out the art the home screen is loading. |
+| Read | At the next start, on a background thread; each is decoded there and handed over, and the window takes one in per frame. The wall's cards fill with them a few frames into the splash, each fading in. |
+| When there are none | The first start ever, and any start after signing out: plain grey cards. |
+| Signing out | **Clears the cache** — the posters are that account's library, and would otherwise be on the next person's sign-in screen. |
+| The UI thread | Never touches the disk or the network for any of this (ADR-0006); the guard that panics in a dev build if it does is in every function that reads or writes. |
+
+On this machine the first run saved 18 posters, 1.4 MB.
+
+*Grey, and how the glass shows up.* With real posters behind it, clear glass was all but invisible — a picture bent slightly over the same picture. So the wall is now drawn in **grey** (each poster is also kept in grey, a little harder in contrast, and held back in brightness), and **the glass shows the same wall in colour**. The drop and every droplet are the only colour in the window. It is done by drawing the wall in colour first, having the glass remember that, and drawing the grey over it. The glass's shadow is also stronger, its edge a shade darker, and the droplets a little larger (radius 20, from 17). With no posters, the cards are grey and the glass shows them warmed.
+
+*The opening* now reads differently, and I think better: the drop opens as a growing circle of full colour over the grey, and inside it the colour gives way to the app.
+
+*The ending.* The drop becomes a plain circle. The droplets no longer do a set lap: wherever each has got to, it snaps to the nearest place (0.22 s), and then they go in one after another. The whole ending is about 0.75 s.
+
+*Seen and not seen.* Seen in the app with this machine's real posters: the grey wall, colour in the drop and the droplets, the opening circle of colour, the app. In slow-motion stills, not live. **Signing out and seeing the cache go is not tried** — it would have signed your account out; the function that clears is three lines and is not covered by a test either. 164 tests: among the new ones, which cards are kept (portrait, with art, each once, no more than 24), that what is saved is read back in order and a later save replaces it, that a greyed poster has no colour and more contrast, and that a poster fills its card without being squeezed.
+
+*Cost.* While the splash is up the window is now drawn twice a frame behind the glass (the wall in colour, then in grey) and the area round the drop is copied twice. Not measured.
+
 **Drawing cost**, optimized dev-tools build (`--profile perf`), the gallery's Stress section on screen, six seconds of continuous frames, RTX 3080, one run each:
 
 | | Before | After |
@@ -1159,6 +1183,9 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-25 — **The splash is rebuilt from the owner's storyboard** (§8.4): drops of clear glass that divide, bridge and merge, one absorbed for each real loading step, then opening over the app. It has its own shader, `widgets/glass/drops.rs` — inside the glass module, so within ADR-0005's scoped `unsafe` — because the main shader draws one rounded box and cannot join shapes.
 - 2026-11-25 — **The splash's loading part follows Google's Material 3 loading indicator** — the owner's reference: one drop, turning steadily, snapping between Google's seven outlines in Google's order. The circling beads are gone; droplets are flung out and fall back at each finished step instead. The zoom ending is kept as it was.
 - 2026-11-25 — The splash's outlines are all the same from every side — no pill, no oval (the owner's call). Its droplets go out, one place round the drop against its turning, and back in, on a repeating round of their own, not tied to the loading steps.
+- 2026-11-25 — **The splash keeps a small poster cache** (`splash/posters.rs`): saved after the home screen loads, read at the next start off the UI thread, **cleared on signing out**. The splash can only ever show what an earlier run left.
+- 2026-11-25 — **The splash's wall is grey and its glass shows the wall in colour.** Clear glass over a busy picture cannot be seen; glass that is the only colour in the window cannot be missed. The glass shader already had a way to show a remembered picture through itself (made for showing the app at the opening); the colour wall is that picture until the app takes its place.
+- 2026-11-25 — The splash's ending snaps each droplet to its nearest place instead of sending all of them a fixed lap, and the drop is a circle for it (the owner's calls).
 - 2026-11-25 — The splash's background is a wall of poster cards, not coloured lights: a streaming app's library (the owner's call). Plain colours until there is a poster cache to draw from.
 - 2026-11-25 — The splash's ending: the droplets go round once more, stop, and go into the drop one after another, before it opens. A row of droplets above the drop was built from a misreading of "align" and removed the same hour.
 - 2026-11-25 — The splash's paces are the owner's: drop 0.40×, droplets 0.7×. Its outlines lose the twelve-waved burst and regain the circle and the rounded square.

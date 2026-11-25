@@ -355,21 +355,40 @@ pub(crate) mod splash {
     pub(crate) const POSTER_RADIUS: f32 = 12.0;
     pub(crate) const POSTER_DRIFT: f32 = 16.0;
     pub(crate) const POSTER_TITLE: f32 = 0.16;
-    /// The cards' colours: deep and muted, as film posters seen in the
-    /// dark are. No artwork is loaded this early.
+    /// The cards when there is no poster for them — the first start, or
+    /// after signing out: greys, a few shades apart, so that the wall has
+    /// edges for the glass to bend but no colour to compete with it (the
+    /// owner's call).
     pub(crate) const POSTERS: [Color32; 8] = [
-        Color32::from_rgb(142, 54, 92),
-        Color32::from_rgb(38, 124, 134),
-        Color32::from_rgb(150, 104, 40),
-        Color32::from_rgb(78, 62, 164),
-        Color32::from_rgb(44, 88, 160),
-        Color32::from_rgb(156, 68, 48),
-        Color32::from_rgb(52, 128, 84),
-        Color32::from_rgb(118, 56, 148),
+        Color32::from_gray(58),
+        Color32::from_gray(92),
+        Color32::from_gray(70),
+        Color32::from_gray(112),
+        Color32::from_gray(80),
+        Color32::from_gray(50),
+        Color32::from_gray(102),
+        Color32::from_gray(66),
     ];
+    /// The same plain cards as the glass shows them: warmed, a little
+    /// lighter — so that with no posters at all the glass still differs
+    /// from the window round it.
+    pub(crate) const POSTER_GLASS_TINT: [Color32; 8] = [
+        Color32::from_rgb(150, 62, 100),
+        Color32::from_rgb(44, 132, 142),
+        Color32::from_rgb(158, 112, 46),
+        Color32::from_rgb(86, 70, 172),
+        Color32::from_rgb(50, 96, 168),
+        Color32::from_rgb(164, 76, 54),
+        Color32::from_rgb(58, 136, 92),
+        Color32::from_rgb(126, 62, 156),
+    ];
+    /// How light the grey posters are drawn, out of 255: held back, so the
+    /// name over them can be read and the glass is the brightest thing in
+    /// the window.
+    pub(crate) const POSTER_GREY_LIGHT: u8 = 150;
     /// The shade over the wall: how dark over the middle, and at the
     /// window's corners.
-    pub(crate) const POSTER_SHADE: (f32, f32) = (0.12, 0.86);
+    pub(crate) const POSTER_SHADE: (f32, f32) = (0.08, 0.84);
 
     /// The drop: its radius when the splash begins, and with every step of
     /// loading in. It swells a little with each one.
@@ -449,7 +468,7 @@ pub(crate) mod splash {
     /// radius, the same for all (the owner's call); and how far out they
     /// go, in the drop's own radii.
     pub(crate) const DROPLETS: u8 = 5;
-    pub(crate) const DROPLET: f32 = 17.0;
+    pub(crate) const DROPLET: f32 = 20.0;
     pub(crate) const FLING: f32 = 1.95;
     /// One round of that, in seconds at a pace of `1.0`: when the first
     /// begins; how long a round is; how long into it they set off round the
@@ -462,7 +481,7 @@ pub(crate) mod splash {
     /// The pointer is a droplet too, and joins whatever glass it comes
     /// near: its radius. A press makes the drop swell for a moment — by
     /// this part of its size, for this long in seconds.
-    pub(crate) const POINTER_DROP: f32 = 17.0;
+    pub(crate) const POINTER_DROP: f32 = 20.0;
     pub(crate) const POKE_SWELL: f32 = 0.12;
     pub(crate) const POKE_FOR: f32 = 0.12;
     /// A droplet in flight is drawn out along its way, and is round again
@@ -488,9 +507,9 @@ pub(crate) mod splash {
     pub(crate) const DISPERSION: f32 = 0.12;
     pub(crate) const GLINT: f32 = 0.9;
     pub(crate) const CAUSTIC: f32 = 0.55;
-    pub(crate) const RIM: f32 = 0.2;
-    pub(crate) const SHADOW: f32 = 0.35;
-    pub(crate) const SHADOW_BLUR: f32 = 18.0;
+    pub(crate) const RIM: f32 = 0.3;
+    pub(crate) const SHADOW: f32 = 0.6;
+    pub(crate) const SHADOW_BLUR: f32 = 20.0;
 
     /// Timing, in seconds. The earliest a finished step is shown, and the
     /// least time between two; how long the drop rests after the last
@@ -499,13 +518,14 @@ pub(crate) mod splash {
     pub(crate) const FIRST_STEP_AT: f32 = 0.6;
     pub(crate) const STEP_GAP: f32 = 0.42;
     pub(crate) const SETTLE: f32 = 0.1;
-    /// The ending, before the drop opens: the droplets, all out, go round
-    /// one place more; then they stop circling and go into the drop one
-    /// after another, quickly. How long that last lap takes; how long
+    /// The ending, before the drop opens: the drop is a plain circle, and
+    /// the droplets, wherever they are on their way round, snap to the
+    /// nearest place and go into it one after another, quickly. How long
+    /// they have to snap (and to come out, if they were in); how long
     /// after one the next goes in; and how long the last has to land. And
     /// how much larger the drop is with all of them in, as a part of its
     /// size.
-    pub(crate) const GATHER_ROUND: f32 = 0.4;
+    pub(crate) const GATHER_SNAP: f32 = 0.22;
     pub(crate) const DRIP_GAP: f32 = 0.055;
     pub(crate) const DRIP_LAND: f32 = 0.16;
     pub(crate) const GATHER_SWELL: f32 = 0.08;

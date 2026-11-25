@@ -4,17 +4,35 @@
 //! middle has the eye. (The owner's call, 2026-11-25: the coloured lights
 //! that were here before had nothing to do with what the app is.)
 //!
-//! No artwork is loaded this early, so the cards are plain colours with a
-//! pale line where a title would be. Clear glass can only be seen by what
-//! it bends, and the cards' edges are what this glass bends.
+//! A card shows a poster from the user's library when the cache has one for
+//! it (`super::posters`), fading in as it arrives; otherwise it is a plain
+//! card with a pale line where a title would be.
+//!
+//! The wall is drawn twice, in two tones. In **grey** it is what the window
+//! shows. In **colour** it is what the glass shows: the splash draws the
+//! colour first and has the glass remember it, then draws the grey over it.
+//! Clear glass over a busy picture cannot be seen; glass that is the only
+//! colour in a grey window cannot be missed.
 
-use eframe::egui::{Color32, Mesh, Painter, Rect, Vec2, pos2};
+use eframe::egui::{self, Color32, Id, Mesh, Painter, Rect, Vec2, epaint::RectShape, pos2};
 
+use super::posters::Wall;
+use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::splash;
 
-/// The dark, the wall of cards `elapsed` seconds into its drift, and the
-/// shade over it.
-pub(super) fn backdrop(painter: &Painter, screen: Rect, elapsed: f32) {
+/// Which of its two tones the wall is drawn in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Tone {
+    /// As the window shows it.
+    Grey,
+    /// As the glass shows it.
+    Colour,
+}
+
+/// The dark and the wall of cards, `elapsed` seconds into its drift, in
+/// `tone`. `posters` is what the cache has ready.
+pub(super) fn wall(ui: &egui::Ui, id: Id, screen: Rect, elapsed: f32, posters: &Wall, tone: Tone) {
+    let painter = ui.painter();
     painter.rect_filled(screen, 0.0, splash::BACKGROUND);
 
     // A row is as tall as the window allows `POSTER_ROWS` of; a card is two
@@ -43,7 +61,7 @@ pub(super) fn backdrop(painter: &Painter, screen: Rect, elapsed: f32) {
         #[allow(clippy::cast_precision_loss, reason = "a handful of rows")]
         let nth = row as f32;
         // How far this row has drifted, and how many whole cards have gone
-        // by: a card keeps its colour as it crosses the window.
+        // by: a card keeps what it shows as it crosses the window.
         let drifted = elapsed * splash::POSTER_DRIFT * way + nth * pitch * 0.37;
         let gone = whole(drifted / pitch);
         #[allow(clippy::cast_precision_loss, reason = "cards gone by: small")]
@@ -52,39 +70,92 @@ pub(super) fn backdrop(painter: &Painter, screen: Rect, elapsed: f32) {
             #[allow(clippy::cast_precision_loss, reason = "a handful of columns")]
             let left = screen.left() + column as f32 * pitch + shift;
             let at = Rect::from_min_size(pos2(left, top + nth * pitch_down), card);
-            if !at.intersects(screen) {
-                continue;
+            if at.intersects(screen) {
+                // Which card of the wall this is, however far it has drifted.
+                let which = row * 7 + (column - gone) * 11;
+                one_card(ui, id, at, which, posters, tone);
             }
-            let which = (row * 5 + (column - gone) * 3).rem_euclid(colours());
-            let colour = usize::try_from(which)
-                .ok()
-                .and_then(|index| splash::POSTERS.get(index))
-                .copied()
-                .unwrap_or(splash::BACKGROUND);
-            painter.rect_filled(at, splash::POSTER_RADIUS, colour);
-            // Where a title would be.
-            let title = Rect::from_min_size(
-                pos2(at.left() + card.x * 0.12, at.bottom() - card.y * 0.14),
-                Vec2::new(card.x * 0.5, (card.y * 0.022).max(2.0)),
-            );
-            painter.rect_filled(
-                title,
-                title.height() * 0.5,
-                Color32::WHITE.gamma_multiply(splash::POSTER_TITLE),
-            );
         }
     }
-    shade(painter, screen);
 }
 
-/// How many colours the cards come in.
-fn colours() -> i32 {
-    i32::try_from(splash::POSTERS.len()).unwrap_or(1).max(1)
+/// One card of the wall: the poster there is for it, or a plain card.
+fn one_card(ui: &egui::Ui, id: Id, at: Rect, which: i32, posters: &Wall, tone: Tone) {
+    let painter = ui.painter();
+    let pick = |among: usize| {
+        let among = i32::try_from(among).unwrap_or(1).max(1);
+        usize::try_from(which.rem_euclid(among)).unwrap_or(0)
+    };
+    // Plain cards: greys for the window, and for the glass the same greys
+    // warmed a little, so that even with no posters the glass differs.
+    let plain = splash::POSTERS
+        .get(pick(splash::POSTERS.len()))
+        .copied()
+        .unwrap_or(splash::BACKGROUND);
+    let plain = match tone {
+        Tone::Grey => plain,
+        Tone::Colour => splash::POSTER_GLASS_TINT
+            .get(pick(splash::POSTER_GLASS_TINT.len()))
+            .copied()
+            .unwrap_or(plain),
+    };
+    painter.rect_filled(at, splash::POSTER_RADIUS, plain);
+
+    // Each card keeps the same one of the cache's posters, so a poster
+    // arriving later fills its own cards and moves no other.
+    let place = pick(posters.total);
+    let Some(poster) = posters.ready.get(place).filter(|_| posters.total > 0) else {
+        // Where a title would be.
+        let title = Rect::from_min_size(
+            pos2(
+                at.left() + at.width() * 0.12,
+                at.bottom() - at.height() * 0.14,
+            ),
+            Vec2::new(at.width() * 0.5, (at.height() * 0.022).max(2.0)),
+        );
+        painter.rect_filled(
+            title,
+            title.height() * 0.5,
+            Color32::WHITE.gamma_multiply(splash::POSTER_TITLE),
+        );
+        return;
+    };
+    let shown = motion::animate_from(ui.ctx(), id.with(("poster", place)), 0.0, 1.0, Preset::Fade);
+    // The grey wall is also held back a little, so the name over it can be
+    // read and the glass is the brightest thing in the window.
+    let (texture, light) = match tone {
+        Tone::Grey => (poster.grey, Color32::from_gray(splash::POSTER_GREY_LIGHT)),
+        Tone::Colour => (poster.colour, Color32::WHITE),
+    };
+    painter.add(
+        RectShape::filled(
+            at,
+            splash::POSTER_RADIUS,
+            light.gamma_multiply(shown.clamp(0.0, 1.0)),
+        )
+        .with_texture(texture, cover(poster.size, at.size())),
+    );
 }
 
-/// A shade over the wall: some over the middle, so the name can be read
-/// and the glass is what is bright, and deep at the window's edges.
-fn shade(painter: &Painter, screen: Rect) {
+/// The part of a picture `size` big that fills a card `card` big without
+/// being squeezed: all of it one way, the middle of it the other.
+#[must_use]
+fn cover(size: Vec2, card: Vec2) -> Rect {
+    if size.x <= 0.0 || size.y <= 0.0 || card.x <= 0.0 || card.y <= 0.0 {
+        return Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    }
+    let (picture, wanted) = (size.x / size.y, card.x / card.y);
+    let (across, down) = if picture > wanted {
+        (wanted / picture, 1.0)
+    } else {
+        (1.0, picture / wanted)
+    };
+    Rect::from_center_size(pos2(0.5, 0.5), Vec2::new(across, down))
+}
+
+/// A shade over the grey wall: a little over the middle, so the name can
+/// be read, and deep at the window's edges.
+pub(super) fn shade(painter: &Painter, screen: Rect) {
     const SPOKES: u32 = 48;
     let (middle, edge) = splash::POSTER_SHADE;
     let dark = |amount: f32| Color32::BLACK.gamma_multiply(amount);
@@ -101,4 +172,29 @@ fn shade(painter: &Painter, screen: Rect) {
         mesh.add_triangle(0, 1 + spoke, 1 + (spoke + 1) % SPOKES);
     }
     painter.add(mesh);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_poster_fills_its_card_without_being_squeezed() {
+        let card = Vec2::new(200.0, 300.0);
+        // The card's own shape: all of it.
+        let all = cover(Vec2::new(240.0, 360.0), card);
+        assert!((all.width() - 1.0).abs() < 1e-4 && (all.height() - 1.0).abs() < 1e-4);
+        // A wide picture: its full height, the middle of its width.
+        let wide = cover(Vec2::new(600.0, 300.0), card);
+        assert!((wide.height() - 1.0).abs() < 1e-4);
+        assert!((wide.width() - 1.0 / 3.0).abs() < 1e-4);
+        assert!((wide.center().x - 0.5).abs() < 1e-4);
+        // A tall one: its full width, the middle of its height.
+        let tall = cover(Vec2::new(100.0, 300.0), card);
+        assert!((tall.width() - 1.0).abs() < 1e-4);
+        assert!((tall.height() - 0.5).abs() < 1e-4);
+        // Nothing to go on: all of it, and no division by nothing.
+        let none = cover(Vec2::ZERO, card);
+        assert!((none.width() - 1.0).abs() < 1e-4);
+    }
 }
