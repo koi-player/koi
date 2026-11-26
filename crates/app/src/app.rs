@@ -10,6 +10,8 @@ use eframe::egui;
 use api::{AccessToken, AuthContext, ImageType};
 
 use crate::config::{self, Account, AppPaths, Config};
+use crate::detail;
+#[cfg(debug_assertions)]
 use crate::dev_art;
 use crate::images::{ImageKey, ImageStore};
 use crate::library::{self, POSTER_REQ_W};
@@ -17,10 +19,12 @@ use crate::media::HomeData;
 use crate::secrets;
 use crate::session::{AppEvent, ConnectedView, NowPlaying, Screen, Sink, UiAction};
 use crate::setup::{self, Setup};
+use crate::shell;
 use crate::splash::Splash;
 use crate::splash::avatar::Avatar;
 use crate::splash::posters::Posters;
 use crate::tasks;
+use crate::ui::components::{ButtonKind, Dialog};
 
 const CLIENT_NAME: &str = "JellyRS";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -76,7 +80,9 @@ fn start_motion(ctx: &egui::Context, configured: crate::ui::motion::Setting) {
 
 /// The whole application state, owned by eframe.
 pub(crate) struct JellyrsApp {
-    runtime: tokio::runtime::Runtime,
+    /// The tokio runtime's handle. The runtime itself stays in `main`,
+    /// which shuts it down without waiting once the window has closed.
+    runtime: tokio::runtime::Handle,
     egui_ctx: egui::Context,
     events_tx: Sender<AppEvent>,
     events_rx: Receiver<AppEvent>,
@@ -94,8 +100,15 @@ pub(crate) struct JellyrsApp {
     home: HomeData,
     /// Whether a home load is in flight (drives the loading state).
     home_loading: bool,
-    /// Whether the log-out confirmation dialog is showing.
-    confirm_logout: bool,
+    /// The shell round the signed-in pages: the library menu, search and
+    /// the account menu (features/0012).
+    shell: crate::shell::Shell,
+    /// Signing out, or switching server or user, waiting on the user's
+    /// answer — and whether the dialog asking it is open.
+    leaving: Option<Leave>,
+    asking: bool,
+    /// Items fetched for their detail pages, by id (features/0013).
+    details: std::collections::HashMap<String, crate::detail::State>,
     /// The Quick Connect request being waited on, if any — aborted when the
     /// user leaves that step (features/0011).
     quick_connect: Option<tokio::task::JoinHandle<()>>,
@@ -119,6 +132,10 @@ pub(crate) struct JellyrsApp {
     /// Debug-only component and motion gallery (F2) — features/0008 §1.
     #[cfg(debug_assertions)]
     gallery: crate::dev_gallery::Gallery,
+    /// Debug-only dev menu (F1): glass, art loading, the frame readout —
+    /// remembered between runs (`dev_menu`).
+    #[cfg(debug_assertions)]
+    dev_menu: crate::dev_menu::DevMenu,
     /// What the window shows while the app starts (`splash`).
     splash: crate::splash::Splash,
 }
@@ -128,10 +145,11 @@ impl JellyrsApp {
     /// server is on record (without blocking startup on the network).
     pub(crate) fn new(
         cc: &eframe::CreationContext<'_>,
-        runtime: tokio::runtime::Runtime,
+        runtime: tokio::runtime::Handle,
         paths: AppPaths,
         config: Config,
         #[cfg(debug_assertions)] scenario: Option<crate::dev_scenario::Launch>,
+        #[cfg(debug_assertions)] dev_settings: crate::dev_menu::DevSettings,
     ) -> Self {
         prepare_context(&cc.egui_ctx);
         start_motion(&cc.egui_ctx, config.motion);
@@ -146,7 +164,7 @@ impl JellyrsApp {
         let splash = if skip_splash {
             crate::splash::Splash::skipped()
         } else {
-            crate::splash::Splash::new(runtime.handle(), &paths.cache_dir, &cc.egui_ctx)
+            crate::splash::Splash::new(&runtime, &paths.cache_dir, &cc.egui_ctx)
         };
         let (events_tx, events_rx) = std::sync::mpsc::channel();
         // Dev builds start muted and stay so until a scenario's `mute` step
@@ -163,6 +181,19 @@ impl JellyrsApp {
             || scenario
                 .as_ref()
                 .is_some_and(crate::dev_scenario::Launch::preview_data);
+        let images = ImageStore::new();
+        // The dev menu's settings, remembered from the last run — not for a
+        // scenario, which starts from the defaults and saves nothing.
+        #[cfg(debug_assertions)]
+        let mut perf = crate::dev_perf::Perf::default();
+        #[cfg(debug_assertions)]
+        let dev_menu = crate::dev_menu::DevMenu::new(
+            scenario
+                .is_none()
+                .then_some((dev_settings, paths.cache_dir.as_path())),
+            &images,
+            &mut perf,
+        );
         #[cfg(debug_assertions)]
         let scenario = scenario.map(|launch| {
             crate::dev_scenario::Runner::new(
@@ -181,20 +212,25 @@ impl JellyrsApp {
             screen: Screen::Connecting,
             client: None,
             persist: crate::persist::Persist::start(),
-            images: ImageStore::new(),
+            images,
             home: HomeData::default(),
             home_loading: false,
-            confirm_logout: false,
+            shell: crate::shell::Shell::default(),
+            leaving: None,
+            asking: false,
+            details: std::collections::HashMap::new(),
             quick_connect: None,
             library: library::LibraryState::new(),
             #[cfg(debug_assertions)]
-            perf: crate::dev_perf::Perf::default(),
+            perf,
             #[cfg(debug_assertions)]
             home_arrived: false,
             #[cfg(debug_assertions)]
             scenario,
             #[cfg(debug_assertions)]
             gallery,
+            #[cfg(debug_assertions)]
+            dev_menu,
             splash,
         };
         // Dev-only: show the card screen with made-up items, bypassing
@@ -214,7 +250,7 @@ impl JellyrsApp {
             && !app.splash.done()
         {
             let avatar = Avatar::load(
-                app.runtime.handle(),
+                &app.runtime,
                 &app.paths.cache_dir,
                 None,
                 &account.user_id,
@@ -265,6 +301,16 @@ impl JellyrsApp {
                     title: format!("Glasswing {n}"),
                     subtitle: "2026".to_owned(),
                     image_tag: Some("preview".to_owned()),
+                    // BlurHash's own sample hashes: what a real server's
+                    // placeholders look like, without one.
+                    blur: [
+                        "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+                        "LGF5]+Yk^6#M@-5c,1J5@[or[Q6.",
+                        "L6PZfSi_.AyE_3t7t7R**0o#DgR4",
+                        "LKO2:N%2Tw=w]~RBVZRi};RPxuwH",
+                    ]
+                    .get(n % 4)
+                    .map(|hash| (*hash).to_owned()),
                     shape: crate::media::Shape::Poster,
                     progress: 0.0,
                     overview: "A generated placeholder item for previewing the card grid \
@@ -280,7 +326,9 @@ impl JellyrsApp {
                 })
                 .collect(),
             libraries: vec![],
+            views: crate::shell::preview_libraries(),
         };
+        self.shell.set_libraries(self.home.views.clone());
 
         for (n, hue) in (1..=7u32).zip(hues.iter().cycle()) {
             let item_id = format!("dev-latest-{n}");
@@ -404,11 +452,13 @@ impl JellyrsApp {
         }
         // The splash's posters are this account's library, and its avatar
         // their face: gone with it.
-        crate::splash::posters::clear(self.runtime.handle(), &self.paths.cache_dir);
-        crate::splash::avatar::clear(self.runtime.handle(), &self.paths.cache_dir);
+        crate::splash::posters::clear(&self.runtime, &self.paths.cache_dir);
+        crate::splash::avatar::clear(&self.runtime, &self.paths.cache_dir);
         self.client = None;
         self.home = HomeData::default();
         self.home_loading = false;
+        self.shell.reset();
+        self.details.clear();
         // Signed out on purpose: a clean setup, server field included (the
         // owner's call, 2026-11-25).
         self.screen = Screen::Setup(Box::new(Setup::signed_out()));
@@ -443,6 +493,18 @@ impl JellyrsApp {
                 self.setup_again(server, username);
             }
             AppEvent::HomeData(data) => self.on_home_data(data),
+            AppEvent::Item { id, item } => self.on_item(id, item),
+            AppEvent::Search {
+                scope,
+                attempt,
+                hits,
+            } => {
+                self.prefetch_posters(hits.iter().map(|hit| (&hit.id, &hit.image_tag)));
+                self.shell.search_answer(scope, attempt, hits);
+            }
+            AppEvent::SearchOptions { filter, options } => {
+                self.shell.search_options(filter, options);
+            }
         }
     }
 
@@ -455,21 +517,16 @@ impl JellyrsApp {
         }
         tracing::info!(latest_count = data.latest.len(), "home data loaded");
         if let Some(client) = &self.client {
-            prefetch_home(
-                &self.images,
-                &self.egui_ctx,
-                self.runtime.handle(),
-                client,
-                &data,
-            );
+            prefetch_home(&self.images, &self.egui_ctx, &self.runtime, client, &data);
             // And keep a few posters for the next start's splash.
-            crate::splash::posters::save(
-                self.runtime.handle(),
-                client,
-                &data,
-                &self.paths.cache_dir,
-            );
+            crate::splash::posters::save(&self.runtime, client, &data, &self.paths.cache_dir);
         }
+        self.shell.set_libraries(data.views.clone());
+        self.prefetch_posters(
+            data.views
+                .iter()
+                .map(|library| (&library.id, &library.image_tag)),
+        );
         self.home = data;
     }
 
@@ -517,7 +574,7 @@ impl JellyrsApp {
         let Some(client) = &self.client else {
             return;
         };
-        let runtime = self.runtime.handle();
+        let runtime = &self.runtime;
         let posters = || Posters::fetch(runtime, client, user_id, &self.egui_ctx);
         if from_setup {
             self.splash = Splash::after_sign_in(posters(), &self.egui_ctx);
@@ -552,6 +609,17 @@ impl JellyrsApp {
         self.home_loading = false;
         match api::Client::new(&account.server_url, self.base_auth().with_token(token)) {
             Ok(client) => {
+                // The account menu's picture: the splash's cached avatar,
+                // or fetched (features/0012).
+                self.shell.set_search_button(self.config.search_button);
+                self.shell.set_avatar(Avatar::load(
+                    &self.runtime,
+                    &self.paths.cache_dir,
+                    Some(&client),
+                    &account.user_id,
+                    account.avatar_tag.as_deref(),
+                    &self.egui_ctx,
+                ));
                 self.client = Some(client.clone());
                 self.home_loading = true;
                 self.spawn(tasks::load_home(client, account.user_id.clone()));
@@ -589,37 +657,79 @@ impl JellyrsApp {
         }
     }
 
-    /// Show the log-out confirmation modal; perform the logout only on confirm.
-    fn show_logout_confirm(&mut self, ctx: &egui::Context) {
+    /// The dialog asking whether to sign out (or switch server or user);
+    /// signs out only on its yes. Drawn every frame while there is a
+    /// question, so it fades out after an answer as it faded in.
+    fn ask_leave(&mut self, ui: &egui::Ui) {
+        let Some(leave) = self.leaving else {
+            return;
+        };
         let name = self
             .config
             .active_account()
             .map_or_default(|account| account.user_name.clone());
-        let modal = egui::Modal::new(egui::Id::unique("confirm_logout")).show(ctx, |ui| {
-            ui.set_width(300.0);
-            ui.heading("Log out?");
-            ui.add_space(8.0);
-            let detail = if name.is_empty() {
-                "You'll be signed out of this account.".to_owned()
-            } else {
-                format!("You'll be signed out of {name}.")
-            };
-            ui.label(detail);
-            ui.add_space(18.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let confirm = ui.button("Log out").clicked();
-                ui.add_space(8.0);
-                let cancel = ui.button("Cancel").clicked();
-                (confirm, cancel)
-            })
-            .inner
-        });
-        let (confirm, cancel) = modal.inner;
-        if confirm {
-            self.confirm_logout = false;
+        let message = leave.message(&name);
+        let buttons = [
+            ("Cancel", ButtonKind::Plain),
+            (leave.verb(), ButtonKind::Tinted),
+        ];
+        let answer = Dialog::new(leave.title())
+            .message(&message)
+            .buttons(&buttons)
+            .show(ui, &mut self.asking);
+        if answer.is_some() {
+            self.asking = false;
+        }
+        if answer == Some(1) {
+            self.leaving = None;
+            let server = self
+                .config
+                .active_account()
+                .map(|account| account.server_url.clone());
             self.logout();
-        } else if cancel || modal.should_close() {
-            self.confirm_logout = false;
+            // Switching: the setup keeps the server's address, ready to
+            // sign in to it as someone else, or to change it.
+            if leave.0 == shell::Leave::SwitchUser
+                && let (Some(server), Screen::Setup(setup)) = (server, &mut self.screen)
+            {
+                setup.address = server;
+            }
+        }
+    }
+}
+
+/// Leaving the signed-in account, as the account menu asks (features/0012):
+/// signing out, or switching server or user — which, while several accounts
+/// at once are parked, is signing out to sign in again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Leave(shell::Leave);
+
+impl Leave {
+    fn title(self) -> &'static str {
+        match self.0 {
+            shell::Leave::SignOut => "Sign out?",
+            shell::Leave::SwitchUser => "Switch server or user?",
+        }
+    }
+
+    fn verb(self) -> &'static str {
+        match self.0 {
+            shell::Leave::SignOut => "Sign out",
+            shell::Leave::SwitchUser => "Switch",
+        }
+    }
+
+    fn message(self, name: &str) -> String {
+        let who = if name.is_empty() {
+            "this account".to_owned()
+        } else {
+            name.to_owned()
+        };
+        match self.0 {
+            shell::Leave::SignOut => format!("You'll be signed out of {who}."),
+            shell::Leave::SwitchUser => format!(
+                "You'll be signed out of {who}, then you can sign in again — on this server or another."
+            ),
         }
     }
 }
@@ -689,6 +799,151 @@ impl JellyrsApp {
     }
 }
 
+impl JellyrsApp {
+    /// The signed-in pages, in the shell (features/0012, 0013): Home is the
+    /// card grid; an item has its detail page; a library and the settings
+    /// are placeholders for now.
+    fn signed_in_screen(&mut self, ui: &mut egui::Ui, user_name: &str) -> UiAction {
+        let network = self.client.as_ref().map(|client| library::NetworkContext {
+            client,
+            runtime: &self.runtime,
+        });
+        let mut action = UiAction::None;
+        let (state, home, images, details) =
+            (&mut self.library, &self.home, &self.images, &self.details);
+        self.shell.set_quiet(self.asking);
+        let asked = self
+            .shell
+            .show(ui, user_name, images, |ui, page| match page {
+                shell::Page::Home => {
+                    action = library::screen(ui, state, home, images, network.as_ref());
+                }
+                shell::Page::Library(library) => shell::placeholder(
+                    ui,
+                    library.kind.icon(),
+                    &library.name,
+                    "This library's contents come in a later step.",
+                ),
+                shell::Page::Item { id, title } => {
+                    match detail::show(ui, title, details.get(id), images) {
+                        Some(detail::Action::Play { id, title }) => {
+                            action = UiAction::Play(id, title);
+                        }
+                        Some(detail::Action::Trailer(url)) => action = UiAction::OpenLink(url),
+                        None => {}
+                    }
+                }
+                // The shell draws the search and settings pages itself.
+                shell::Page::Search | shell::Page::Settings => {}
+            });
+        self.load_item_showing();
+        match asked {
+            Some(shell::Action::Leave(leave)) => UiAction::Leave(leave),
+            Some(shell::Action::Search(request)) => UiAction::Search(request),
+            Some(shell::Action::Play { id, title }) => UiAction::Play(id, title),
+            Some(shell::Action::Mark { id, mark, on }) => UiAction::Mark { id, mark, on },
+            Some(shell::Action::SearchButton(choice)) => UiAction::SearchButton(choice),
+            Some(shell::Action::SearchOptions(filter)) => UiAction::SearchOptions(filter),
+            None => action,
+        }
+    }
+
+    /// Fetches the posters the quick switcher shows, for these `(id, tag)`s:
+    /// a search's results, and the libraries.
+    fn prefetch_posters<'a>(
+        &self,
+        posters: impl Iterator<Item = (&'a String, &'a Option<String>)>,
+    ) {
+        let Some(client) = &self.client else {
+            return;
+        };
+        for (id, tag) in posters {
+            if tag.is_some() {
+                self.images.prefetch(
+                    &self.egui_ctx,
+                    &self.runtime,
+                    client,
+                    shell::results::poster_key(id),
+                    tag.clone(),
+                );
+            }
+        }
+    }
+
+    /// Puts `mark` on the item `id`, or takes it off, on the server — off
+    /// this thread, and without waiting: the search result shows it
+    /// already. A failure is logged. A detail page fetched earlier is
+    /// forgotten, so it is fetched afresh.
+    fn mark(&mut self, id: String, mark: shell::Mark, on: bool) {
+        let (Some(client), Some(account)) = (self.client.clone(), self.config.active_account())
+        else {
+            return;
+        };
+        let user_id = account.user_id.clone();
+        self.details.remove(&id);
+        drop(self.runtime.spawn(async move {
+            let done = match mark {
+                shell::Mark::Watched => client.set_played(&user_id, &id, on).await,
+                shell::Mark::Favourite => client.set_favorite(&user_id, &id, on).await,
+            };
+            if let Err(error) = done {
+                tracing::warn!(%error, ?mark, on, "couldn't change a mark on an item");
+            }
+        }));
+    }
+
+    /// The dev menu (F1), and saving what it remembers.
+    #[cfg(debug_assertions)]
+    fn dev_tools(&mut self, ctx: &egui::Context) {
+        if let Some((path, text)) = self.dev_menu.show(ctx, &self.images, &self.perf) {
+            self.persist.write_file(&path, text);
+        }
+        self.perf.set_overlay_layout(self.dev_menu.readout());
+    }
+
+    /// The client and the signed-in user's id, if there is one.
+    fn signed_in(&self) -> Option<(api::Client, String)> {
+        let client = self.client.clone()?;
+        let user = self.config.active_account()?.user_id.clone();
+        Some((client, user))
+    }
+
+    /// Fetches the item whose page is showing, the first time it shows.
+    fn load_item_showing(&mut self) {
+        let Some(id) = self.shell.item_showing().map(str::to_owned) else {
+            return;
+        };
+        if self.details.contains_key(&id) {
+            return;
+        }
+        let (Some(client), Some(account)) = (&self.client, self.config.active_account()) else {
+            return;
+        };
+        let task = tasks::load_item(client.clone(), account.user_id.clone(), id.clone());
+        self.details.insert(id, detail::State::Loading);
+        self.spawn(task);
+    }
+
+    /// An item for its page has arrived (or failed): keep it, and fetch
+    /// the pictures the page shows.
+    fn on_item(&mut self, id: String, item: Option<Box<api::BaseItemDto>>) {
+        let state = match item {
+            Some(item) => {
+                let found = detail::Detail::from_item(&item);
+                if let Some(client) = &self.client {
+                    for (key, tag) in found.images() {
+                        self.images
+                            .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
+                    }
+                }
+                detail::State::Ready(Box::new(found))
+            }
+            None => detail::State::Failed,
+        };
+        self.details.insert(id, state);
+    }
+}
+
 impl eframe::App for JellyrsApp {
     /// While a scenario runs, this is where its clicks go in and the real
     /// mouse and keyboard are kept out — before egui has processed the
@@ -742,18 +997,9 @@ impl eframe::App for JellyrsApp {
                 UiAction::None
             }
             (false, Screen::Connected(view)) if view.playing.is_some() => player_view(ui, view),
-            (false, Screen::Connected(_)) => {
-                let network = self.client.as_ref().map(|client| library::NetworkContext {
-                    client,
-                    runtime: self.runtime.handle(),
-                });
-                library::screen(
-                    ui,
-                    &mut self.library,
-                    &self.home,
-                    &self.images,
-                    network.as_ref(),
-                )
+            (false, Screen::Connected(view)) => {
+                let name = view.account.user_name.clone();
+                self.signed_in_screen(ui, &name)
             }
         };
 
@@ -762,7 +1008,29 @@ impl eframe::App for JellyrsApp {
 
         match action {
             UiAction::Setup(command) => self.run_setup(command),
-            UiAction::Logout => self.confirm_logout = true,
+            UiAction::Search(request) => {
+                if let Some((client, user)) = self.signed_in() {
+                    self.spawn(tasks::search(client, user, request));
+                }
+            }
+            UiAction::SearchOptions(filter) => {
+                if let Some((client, user)) = self.signed_in() {
+                    self.spawn(tasks::search_options(client, user, filter));
+                }
+            }
+            UiAction::Mark { id, mark, on } => self.mark(id, mark, on),
+            UiAction::SearchButton(choice) => {
+                self.config.search_button = choice;
+                self.persist
+                    .save_config(&self.config, &self.paths.config_file);
+            }
+            UiAction::OpenLink(url) => {
+                let _ = crate::external::open_in_browser(&self.runtime, &url);
+            }
+            UiAction::Leave(leave) => {
+                self.leaving = Some(Leave(leave));
+                self.asking = true;
+            }
             UiAction::Play(item_id, title) => {
                 if let Some(client) = &self.client {
                     let url = client.direct_stream_url(&item_id);
@@ -791,9 +1059,8 @@ impl eframe::App for JellyrsApp {
             UiAction::None => {}
         }
 
-        if self.confirm_logout {
-            let ctx = ui.ctx().clone();
-            self.show_logout_confirm(&ctx);
+        if matches!(self.screen, Screen::Connected(_)) {
+            self.ask_leave(ui);
         }
 
         // Every frame, on every screen — see `player::service`'s doc for why
@@ -801,6 +1068,8 @@ impl eframe::App for JellyrsApp {
         crate::player::service(ui);
 
         self.show_splash(ui.ctx());
+        #[cfg(debug_assertions)]
+        self.dev_tools(ui.ctx());
 
         // Last thing this frame, after every other layer has painted: a
         // screenshot a scenario asked for must show the finished frame.

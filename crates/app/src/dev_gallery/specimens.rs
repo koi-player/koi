@@ -9,21 +9,22 @@ mod panels;
 use eframe::egui;
 
 use crate::ui::components::{
-    Button, ButtonKind, Checkbox, IconButton, ListRow, Menu, Radio, SearchField, Segmented, Select,
-    Slider, TextField, Toggle,
+    AvatarButton, Button, ButtonKind, Checkbox, IconButton, ListRow, Menu, Radio, SearchField,
+    Segmented, Select, Slider, TextField, Toggle,
 };
 use crate::ui::label;
 use crate::ui::tokens::{Size, color, text};
 use crate::widgets::icon::lucide;
 
 use controls::{
-    LIBRARIES, LIBRARY_ICONS, badge_live, button_live, checkbox_live, glass_loader_live,
-    icon_button_live, progress_live, radio_live, search_live, segmented_live, slider_live,
-    step_dots_live, text_field_live, toggle_live,
+    LIBRARIES, LIBRARY_ICONS, avatar_button_live, badge_live, button_live, checkbox_live,
+    chip_live, glass_loader_live, icon_button_live, media_row_live, poster_card_live,
+    progress_live, radio_live, search_live, segmented_live, slider_live, step_dots_live,
+    text_field_live, toggle_live,
 };
 use panels::{
-    ACTIONS, AUDIO, SORT, dialog_live, list_row_live, menu_live, popover_live, select_live,
-    sidebar_live, surface_live, tab_bar_live, toolbar_live, tooltip_live,
+    ACTIONS, AUDIO, SORT, context_menu_live, dialog_live, list_row_live, menu_live, popover_live,
+    select_live, sidebar_live, surface_live, tab_bar_live, toolbar_live, tooltip_live,
 };
 pub(super) use panels::{neighbours, stress};
 
@@ -46,6 +47,7 @@ pub(super) struct Demo {
     quality: usize,
     tab: usize,
     favourite: bool,
+    genres: [bool; 4],
     remember: bool,
     resume: bool,
     streaming: usize,
@@ -93,6 +95,7 @@ impl Default for Demo {
             quality: 1,
             tab: 0,
             favourite: false,
+            genres: [false, true, false, false],
             remember: true,
             resume: false,
             streaming: 0,
@@ -184,6 +187,70 @@ pub(super) const SPECIMENS: &[Specimen] = &[
             }),
             ("selected", |ui, _| {
                 let _ = ui.add(IconButton::new(lucide::HEART, "Favourite").selected(true));
+            }),
+        ],
+    },
+    Specimen {
+        name: "media_row",
+        title: "Media row",
+        note: "A landscape picture (an episode's still) with a title and a second line beside it, pressed as a whole. For things whose picture is wide: episodes in search results, later an episode list. An icon stands in until the picture arrives. Not glass.",
+        motion: "hover and press lighten the row a little; nothing moves",
+        live: media_row_live,
+        variants: &[
+            ("no picture yet", |ui, _| {
+                ui.set_width(360.0);
+                let _ = ui.add(
+                    crate::ui::components::MediaRow::new("Good News About Hell", lucide::TV)
+                        .subtitle("Severance · S1 · E1"),
+                );
+            }),
+            ("selected", |ui, _| {
+                ui.set_width(360.0);
+                let _ = ui.add(
+                    crate::ui::components::MediaRow::new("Half Loop", lucide::TV)
+                        .subtitle("Severance · S1 · E2")
+                        .selected(true),
+                );
+            }),
+        ],
+    },
+    Specimen {
+        name: "poster_card",
+        title: "Poster card",
+        note: "A poster with its title under it and a second line under that, pressed as a whole to open the thing. Until the picture arrives (or when there is none) the poster's place shows an icon for the kind of thing. Not glass. The quick switcher's results are these (features/0013).",
+        motion: "hover and press lighten the poster a little; nothing moves",
+        live: poster_card_live,
+        variants: &[
+            ("no picture yet", |ui, _| {
+                let _ = ui.add(
+                    crate::ui::components::PosterCard::new("Dune", lucide::FILM)
+                        .subtitle("Film · 2021"),
+                );
+            }),
+            ("selected", |ui, _| {
+                let _ = ui.add(
+                    crate::ui::components::PosterCard::new(
+                        "A very long series title indeed",
+                        lucide::TV,
+                    )
+                    .subtitle("Series · 2008")
+                    .selected(true),
+                );
+            }),
+        ],
+    },
+    Specimen {
+        name: "avatar_button",
+        title: "Avatar button",
+        note: "A round glass button showing a person: their picture inside the glass's rim, or the first letter of their name until it arrives (or when they have none). Opens what belongs to them — the account menu at the top of the app shell (features/0012). Here with initials; the picture is the splash's cached avatar.",
+        motion: "press · hover · hold — as Icon button",
+        live: avatar_button_live,
+        variants: &[
+            ("large", |ui, _| {
+                let _ = ui.add(AvatarButton::new("Alex", "Account").size(Size::Large));
+            }),
+            ("medium", |ui, _| {
+                let _ = ui.add(AvatarButton::new("sam", "Account"));
             }),
         ],
     },
@@ -331,6 +398,21 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         })],
     },
     Specimen {
+        name: "context_menu",
+        title: "Context menu",
+        note: "What a right-click on something offers — Apple's contextual menu: the list a Menu drops down, opened where the pointer is, with only the actions that make sense for that thing (Play, Mark as watched, Add to favourites). Never the only way to do something. Right-click the poster.",
+        motion: "pop (the list grows out of the pointer) · fade-quick (it leaves)",
+        live: context_menu_live,
+        variants: &[("on a poster", |ui, _| {
+            let response = ui.add(
+                crate::ui::components::PosterCard::new("Dune", lucide::FILM)
+                    .subtitle("Film · 2021"),
+            );
+            let _ =
+                crate::ui::components::ContextMenu::new(&panels::ITEM_ACTIONS).show(ui, &response);
+        })],
+    },
+    Specimen {
         name: "progress",
         title: "Progress",
         note: "How far along something is: a bar when that is known, a spinner when it is not. Not glass. The spinner keeps the app drawing while it is on screen, so show one only while something is really happening; with motion off it is a still ring.",
@@ -360,6 +442,14 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         note: "A short fact in a small box — 4K, HDR, New, a count. It says something and does nothing: it cannot be pressed. Quiet by default; solid for the one fact that has to stand out.",
         motion: "none",
         live: badge_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "chip",
+        title: "Chip",
+        note: "A filter that is on or off — Favourites, a genre. Accent-tinted when on. With a chevron it opens more chips (in a popover) instead of switching. Glass on the page; plain where it sits on glass.",
+        motion: "press (as a button)",
+        live: chip_live,
         variants: &[],
     },
     Specimen {

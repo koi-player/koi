@@ -24,7 +24,9 @@ const ON_TIME: Color32 = Color32::from_rgb(90, 200, 120);
 const LATE: Color32 = Color32::from_rgb(240, 80, 70);
 const IDLE: Color32 = Color32::from_gray(70);
 
-pub(super) fn show(ctx: &egui::Context, perf: &Perf, with_graph: bool) {
+/// Draws the readout; it can be dragged anywhere. Returns its new top-right
+/// corner while it is being dragged.
+pub(super) fn show(ctx: &egui::Context, perf: &Perf, with_graph: bool) -> Option<egui::Pos2> {
     let interval_ms = perf.refresh.interval_ms();
     let newest = perf.history.back().map_or(Duration::ZERO, |f| f.at);
     let recent = perf
@@ -40,10 +42,17 @@ pub(super) fn show(ctx: &egui::Context, perf: &Perf, with_graph: bool) {
     }
 
     let r = perf.readout;
-    egui::Area::new(egui::Id::unique("dev_perf_overlay"))
-        .anchor(egui::Align2::RIGHT_TOP, vec2(-8.0, 8.0))
+    let corner = perf
+        .overlay_at
+        .unwrap_or_else(|| ctx.content_rect().right_top() + vec2(-8.0, 8.0));
+    let shown = egui::Area::new(egui::Id::unique("dev_perf_overlay"))
+        .pivot(egui::Align2::RIGHT_TOP)
+        // Placed from the profiler's own record every frame (so the dev
+        // menu can put it back); a drag moves that record.
+        .current_pos(corner)
         .order(egui::Order::Tooltip)
-        .interactable(false)
+        .movable(true)
+        .constrain(true)
         .show(ctx, |ui| {
             egui::Frame::new()
                 .fill(Color32::from_black_alpha(200))
@@ -91,6 +100,14 @@ pub(super) fn show(ctx: &egui::Context, perf: &Perf, with_graph: bool) {
                     }
                 });
         });
+    let response = shown.response;
+    if !response.dragged() {
+        return None;
+    }
+    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+    // Kept on the window.
+    let moved = corner + response.drag_delta();
+    Some(moved.clamp(ctx.content_rect().min, ctx.content_rect().max))
 }
 
 /// One bar per frame, newest on the right: height is the gap to the next

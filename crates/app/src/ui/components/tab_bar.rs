@@ -53,19 +53,30 @@ use crate::widgets::icon::{self, lucide};
 ///
 /// `selected` counts the places only, headings skipped. The label names the
 /// bar for accessibility and tests; it is not drawn.
+///
+/// When the places don't all fit on the bar, it shows as many as do — the
+/// current one always among them — and ends in a "More" button that opens
+/// the sidebar, which lists them all (features/0012).
 #[must_use = "a TabBar does nothing until it is shown"]
 pub(crate) struct TabBar<'a> {
     selected: &'a mut usize,
     open: &'a mut bool,
     entries: &'a [SidebarEntry<'a>],
     label: &'a str,
+    reserve: f32,
 }
 
-/// Where the bar and the sidebar are in `area`, for a bar `bar_width` wide:
-/// the bar centred at the top, the sidebar down the leading edge.
+/// The name of the button at the bar's end when not every place fits.
+pub(crate) const MORE_LABEL: &str = "More places";
+
+/// Where the bar and the sidebar are in `area`, for a bar `bar_width` wide
+/// that keeps `reserve` clear at either end of the window: the bar centred
+/// at the top, the sidebar down the leading edge.
 #[must_use]
-fn shapes(area: Rect, bar_width: f32) -> (Rect, Rect) {
-    let width = bar_width.min(area.width() - 2.0 * tab_bar::MARGIN).max(1.0);
+fn shapes(area: Rect, bar_width: f32, reserve: f32) -> (Rect, Rect) {
+    let width = bar_width
+        .min(area.width() - 2.0 * (tab_bar::MARGIN + reserve))
+        .max(1.0);
     let bar = Rect::from_min_size(
         pos2(area.center().x - width * 0.5, area.top() + tab_bar::MARGIN),
         Vec2::new(width, tab_bar::HEIGHT),
@@ -130,7 +141,15 @@ impl<'a> TabBar<'a> {
             open,
             entries,
             label,
+            reserve: 0.0,
         }
+    }
+
+    /// Keeps `width` clear at both ends of the window, for the page's own
+    /// controls beside the bar. The bar stays centred.
+    pub(crate) fn reserve(mut self, width: f32) -> Self {
+        self.reserve = width.max(0.0);
+        self
     }
 
     /// The places, without the headings.
@@ -156,11 +175,16 @@ impl<'a> TabBar<'a> {
         let font = text::control(tab_bar::TEXT);
         let button = Size::Medium.height();
 
-        let tabs: f32 = self
+        let widths: Vec<f32> = self
             .places()
-            .map(|(_, words)| tab_width(ui, words, &font) + tab_bar::GAP)
-            .sum();
-        let (bar, side) = shapes(area, 2.0 * tab_bar::PAD + button + tabs);
+            .map(|(_, words)| tab_width(ui, words, &font))
+            .collect();
+        let room = area.width() - 2.0 * (tab_bar::MARGIN + self.reserve + tab_bar::PAD) - button;
+        let shown = fit(&widths, *self.selected, room, button);
+        let more = shown.len() < widths.len();
+        let tabs: f32 = shown.iter().map(|&i| widths[i] + tab_bar::GAP).sum();
+        let end = if more { button } else { 0.0 };
+        let (bar, side) = shapes(area, 2.0 * tab_bar::PAD + button + tabs + end, self.reserve);
         let open = motion::animate(
             &ctx,
             id.with("open"),
@@ -187,7 +211,7 @@ impl<'a> TabBar<'a> {
         } else {
             Vec2::ZERO
         };
-        let _ = Liquid::new(Glass::Panel)
+        let _ = Liquid::new(Glass::Bar)
             .room(room)
             .radius(body.radius)
             .shadow(tab_bar::SHADOW)
@@ -217,7 +241,14 @@ impl<'a> TabBar<'a> {
                 child.set_clip_rect(clip);
             }
             child.set_opacity(bar_fade);
-            changed |= self.bar_tabs(&mut child, id, &font, changing);
+            changed |= self.bar_tabs(&mut child, id, &font, &shown, changing);
+            if more {
+                let at = from + Vec2::new(tabs, (tab_bar::HEIGHT - button) * 0.5);
+                let place = Rect::from_min_size(at, Vec2::splat(button));
+                if more_button(ui, id, place, clip, bar_fade) {
+                    *self.open = true;
+                }
+            }
         }
         if side_fade > 0.01 {
             let pad = side_tokens::PAD;
@@ -260,8 +291,16 @@ impl<'a> TabBar<'a> {
     /// tab instead of sliding to it: the bar is only just appearing, and
     /// the choice may have been made in the sidebar. Returns whether the
     /// choice changed.
-    fn bar_tabs(&mut self, ui: &mut egui::Ui, id: Id, font: &FontId, snap: bool) -> bool {
-        let places: Vec<(char, &str)> = self.places().collect();
+    fn bar_tabs(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: Id,
+        font: &FontId,
+        shown: &[usize],
+        snap: bool,
+    ) -> bool {
+        let all: Vec<(char, &str)> = self.places().collect();
+        let places: Vec<(char, &str)> = shown.iter().filter_map(|&i| all.get(i).copied()).collect();
         let widths: Vec<f32> = places
             .iter()
             .map(|&(_, words)| tab_width(ui, words, font))
@@ -277,12 +316,20 @@ impl<'a> TabBar<'a> {
             places: &places,
             font,
         };
-        let mut selected = (*self.selected).min(tabs.strip.last());
+        // Counted along the bar from here on: the bar may not show every
+        // place, but it always shows the current one.
+        let before = shown
+            .iter()
+            .position(|&place| place == *self.selected)
+            .unwrap_or(0);
+        let mut selected = before.min(tabs.strip.last());
 
-        // While the button is held the pill is under the pointer — but the
-        // choice is made only when it is let go, wherever the pill is then.
+        // A press puts the pill on the tab pressed (where it is already, for
+        // the current one); dragged, it goes with the pointer from there.
+        // The choice is made when it is let go, under the pill.
         let hold = state::hold(ui, id, &response);
-        if let Some(x) = hold.let_go_at {
+        let centre_of = |x: f32| tabs.strip.centre(tabs.strip.tab_at(x));
+        if let Some(x) = hold.chosen_at(centre_of) {
             selected = tabs.strip.tab_at(x);
         }
         if enabled && response.has_focus() {
@@ -291,8 +338,10 @@ impl<'a> TabBar<'a> {
                 selected = keyed(selected, places.len(), to);
             }
         }
-        let changed = selected != *self.selected;
-        *self.selected = selected;
+        let changed = selected != before;
+        if changed && let Some(&place) = shown.get(selected) {
+            *self.selected = place;
+        }
         let chosen = places.get(selected).map_or("", |&(_, words)| words);
         let name = self.label;
         response.widget_info(|| {
@@ -301,7 +350,7 @@ impl<'a> TabBar<'a> {
 
         let ix = Interaction::track(ui, id, rect, &response);
         if ui.is_rect_visible(rect.expand(16.0)) {
-            let pill_at = hold.at.map(|x| tabs.strip.slot_at(x));
+            let pill_at = hold.pill_centre(centre_of).map(|x| tabs.strip.slot_at(x));
             paint_tabs(ui, id, &tabs, &ix, selected, pill_at, snap);
         }
         let _ = state::cursor(ui, response, CursorIcon::PointingHand);
@@ -333,6 +382,55 @@ impl<'a> TabBar<'a> {
             });
         changed
     }
+}
+
+/// The "More" button at the bar's end, at `place`, faded with the bar's
+/// contents. Returns whether it was pressed.
+fn more_button(ui: &mut egui::Ui, id: Id, place: Rect, clip: Rect, fade: f32) -> bool {
+    let mut end = ui.new_child(UiBuilder::new().id_salt(id.with("more")).max_rect(place));
+    end.set_clip_rect(clip);
+    end.set_opacity(fade);
+    end.add(IconButton::new(lucide::ELLIPSIS, MORE_LABEL).plain())
+        .clicked()
+}
+
+/// Which places the bar shows, given each one's width, the current place
+/// and the `room` for tabs: all of them if they fit; otherwise the first
+/// few that fit beside a "More" button `more` wide — with the current
+/// place in place of the last of them when it would be left off. Never
+/// none: a bar too narrow for one tab still shows the current place.
+#[must_use]
+fn fit(widths: &[f32], selected: usize, room: f32, more: f32) -> Vec<usize> {
+    let width = |places: &[usize]| -> f32 {
+        places
+            .iter()
+            .filter_map(|&i| widths.get(i))
+            .map(|w| w + tab_bar::GAP)
+            .sum()
+    };
+    let all: Vec<usize> = (0..widths.len()).collect();
+    if widths.is_empty() || width(&all) <= room {
+        return all;
+    }
+    let room = room - more;
+    let mut shown: Vec<usize> = Vec::new();
+    for (place, w) in widths.iter().enumerate() {
+        if width(&shown) + w + tab_bar::GAP > room {
+            break;
+        }
+        shown.push(place);
+    }
+    let selected = selected.min(widths.len() - 1);
+    if !shown.contains(&selected) {
+        // Room for it from the end; it goes last, which keeps the order,
+        // since every place still shown comes before it.
+        let own = widths[selected] + tab_bar::GAP;
+        while !shown.is_empty() && width(&shown) + own > room {
+            shown.pop();
+        }
+        shown.push(selected);
+    }
+    shown
 }
 
 /// How wide a tab with these words is.
@@ -587,12 +685,12 @@ mod tests {
                 SidebarEntry::Header(_) => None,
             })
             .sum();
-        shapes(area, 2.0 * tab_bar::PAD + Size::Medium.height() + tabs).0
+        shapes(area, 2.0 * tab_bar::PAD + Size::Medium.height() + tabs, 0.0).0
     }
 
     #[test]
     fn the_bar_is_centred_at_the_top_and_the_sidebar_runs_down_the_leading_edge() {
-        let (bar, side) = shapes(area(), 300.0);
+        let (bar, side) = shapes(area(), 300.0, 0.0);
         assert!((bar.center().x - 300.0).abs() < 1e-3);
         assert!((bar.top() - tab_bar::MARGIN).abs() < 1e-3);
         assert!((bar.height() - tab_bar::HEIGHT).abs() < 1e-3);
@@ -600,13 +698,33 @@ mod tests {
         assert!((side.width() - tab_bar::SIDEBAR_WIDTH).abs() < 1e-3);
         assert!((side.bottom() - (400.0 - tab_bar::MARGIN)).abs() < 1e-3);
         // A bar too wide for the window is held inside it.
-        let (wide, _) = shapes(area(), 5000.0);
+        let (wide, _) = shapes(area(), 5000.0, 0.0);
         assert!(wide.left() >= tab_bar::MARGIN - 1e-3 && wide.right() <= 600.0 - tab_bar::MARGIN);
+        // And clear of what is kept free at the window's ends, still centred.
+        let (kept, _) = shapes(area(), 5000.0, 100.0);
+        assert!(kept.left() >= 100.0 + tab_bar::MARGIN - 1e-3);
+        assert!(kept.right() <= 500.0 - tab_bar::MARGIN + 1e-3);
+        assert!((kept.center().x - 300.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn places_that_dont_fit_are_left_to_the_sidebar_but_the_current_one_never_is() {
+        let widths = [100.0, 100.0, 100.0, 100.0, 100.0];
+        let each = 100.0 + tab_bar::GAP;
+        assert_eq!(fit(&widths, 0, 5.0 * each, 36.0), [0, 1, 2, 3, 4]);
+        // Room for three beside the More button.
+        let room = 36.0 + 3.0 * each + 1.0;
+        assert_eq!(fit(&widths, 1, room, 36.0), [0, 1, 2]);
+        // The current place is the fifth: it takes the third's spot.
+        assert_eq!(fit(&widths, 4, room, 36.0), [0, 1, 4]);
+        // Too narrow for anything: still the current place.
+        assert_eq!(fit(&widths, 3, 10.0, 36.0), [3]);
+        assert_eq!(fit(&[], 0, 10.0, 36.0), Vec::<usize>::new());
     }
 
     #[test]
     fn the_glass_is_the_bar_at_one_end_and_the_sidebar_at_the_other() {
-        let (bar, side) = shapes(area(), 300.0);
+        let (bar, side) = shapes(area(), 300.0, 0.0);
         let closed = morph(bar, side, 0.0);
         assert_eq!(closed.rect, bar);
         assert!(

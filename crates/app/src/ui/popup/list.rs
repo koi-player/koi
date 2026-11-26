@@ -25,8 +25,9 @@ use eframe::egui::{
 };
 
 use super::item::{Item, Rows};
-use super::{fade_of, grown, grown_radius, out_of_sight, panel, place, place_over, presence};
+use super::{fade_of, grown, grown_radius, out_of_sight, panel, place, place_over};
 use crate::ui::label;
+use crate::ui::motion::Preset;
 use crate::ui::tokens::{Size, color, menu, text};
 use crate::widgets::icon::{self, lucide};
 
@@ -37,6 +38,16 @@ pub(crate) struct List<'a> {
     /// The row shown with a check mark — the current choice of a select.
     /// `None` for a menu of actions, which has no check column at all.
     pub(crate) checked: Option<usize>,
+}
+
+impl<'a> List<'a> {
+    /// A menu of actions: no check column.
+    pub(crate) fn actions(rows: Rows<'a>) -> Self {
+        Self {
+            rows,
+            checked: None,
+        }
+    }
 }
 
 /// What a list remembers between frames.
@@ -369,6 +380,18 @@ fn keys(ctx: &egui::Context, list: &List<'_>, now: &mut State) -> Option<usize> 
 /// or closing, and handles its keys and clicks. Returns the row chosen on
 /// this frame; the list has then been closed.
 pub(crate) fn show(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Option<usize> {
+    show_arriving(ui, id, anchor, list, Preset::Pop)
+}
+
+/// Like [`show`], arriving on `arrive` — [`Preset::PopQuick`] for a list
+/// that opens at the pointer (a right-click menu).
+pub(crate) fn show_arriving(
+    ui: &egui::Ui,
+    id: Id,
+    anchor: Rect,
+    list: &List<'_>,
+    arrive: Preset,
+) -> Option<usize> {
     let ctx = ui.ctx().clone();
     let mut now = state(&ctx, id);
     let before = now;
@@ -377,7 +400,7 @@ pub(crate) fn show(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Opti
     if now.open && out_of_sight(anchor, ui.clip_rect()) {
         now.open = false;
     }
-    let presence = presence(&ctx, id.with("popup-presence"), now.open);
+    let presence = super::arrival(&ctx, id.with("popup-presence"), now.open, arrive);
     if !presence.visible {
         if now != before {
             set_state(&ctx, id, now);
@@ -433,6 +456,11 @@ pub(crate) fn show(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Opti
                 chosen = Some(row);
             }
         });
+
+    // Always over what it opened from: a click on the window it belongs to
+    // (the quick switcher, a dialog — on the same layer) would otherwise
+    // raise that window over the list.
+    ctx.move_to_top(area.response.layer_id);
 
     // Pressed anywhere else: closed. A press on the anchor itself is the
     // anchor's to handle (it closes an open list too).

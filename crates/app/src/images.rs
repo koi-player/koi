@@ -108,6 +108,43 @@ struct Inner {
     slots: HashMap<ImageKey, Slot>,
     /// Decoded images waiting to be handed to egui, oldest first.
     decoded: VecDeque<Decoded>,
+    /// `BlurHash` placeholders by hash: decoded and uploaded, or not a hash.
+    blurs: HashMap<String, Option<TextureHandle>>,
+    /// How many placeholders have been decoded on frame `blur_pass` (egui's
+    /// pass number) — counted here, so nothing else has to reset it.
+    blurs_decoded: usize,
+    blur_pass: u64,
+    /// Every load asked for, with its tag, and what to load them with —
+    /// so the dev tools can load them all again.
+    #[cfg(debug_assertions)]
+    asked: HashMap<ImageKey, Option<String>>,
+    #[cfg(debug_assertions)]
+    loader: Option<(Handle, Client)>,
+    #[cfg(debug_assertions)]
+    dev: DevArt,
+}
+
+/// The dev tools' hold on art loading (F5 in a dev build, or
+/// `JELLYRS_ART`): see `crate::dev_loading`.
+#[cfg(debug_assertions)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct DevArt {
+    /// Never show a loaded image: placeholders only.
+    pub(crate) hold: bool,
+    /// Wait this long before each fetch, in seconds.
+    pub(crate) delay: f32,
+    /// Show no placeholders: the plain grey, as before them.
+    pub(crate) no_placeholders: bool,
+}
+
+/// How the art is doing, for the dev tools.
+#[cfg(debug_assertions)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ArtCounts {
+    pub(crate) loading: usize,
+    pub(crate) ready: usize,
+    pub(crate) failed: usize,
+    pub(crate) placeholders: usize,
 }
 
 struct Decoded {
@@ -133,10 +170,50 @@ impl ImageStore {
     /// The ready texture for `key`, or `None` while it is loading, on failure, or
     /// before the first [`ImageStore::prefetch`].
     pub(crate) fn texture(&self, key: &ImageKey) -> Option<TextureHandle> {
-        match self.lock().slots.get(key) {
+        let inner = self.lock();
+        #[cfg(debug_assertions)]
+        if inner.dev.hold {
+            return None;
+        }
+        match inner.slots.get(key) {
             Some(Slot::Ready(texture)) => Some(texture.clone()),
             _ => None,
         }
+    }
+
+    /// The blurred likeness that `hash` (a `BlurHash`) describes, to show
+    /// until the real image arrives; `None` if it isn't a hash, or its turn
+    /// to be decoded hasn't come yet this frame ([`tokens::art::BLURS_A_FRAME`]
+    /// at most — another frame is asked for).
+    ///
+    /// [`tokens::art::BLURS_A_FRAME`]: crate::ui::tokens::art::BLURS_A_FRAME
+    pub(crate) fn placeholder(&self, ctx: &Context, hash: &str) -> Option<TextureHandle> {
+        {
+            let mut inner = self.lock();
+            #[cfg(debug_assertions)]
+            if inner.dev.no_placeholders {
+                return None;
+            }
+            if let Some(known) = inner.blurs.get(hash) {
+                return known.clone();
+            }
+            let pass = ctx.cumulative_pass_nr();
+            if inner.blur_pass != pass {
+                inner.blur_pass = pass;
+                inner.blurs_decoded = 0;
+            }
+            if inner.blurs_decoded >= crate::ui::tokens::art::BLURS_A_FRAME {
+                ctx.request_repaint();
+                return None;
+            }
+            inner.blurs_decoded += 1;
+        }
+        // A few dozen cosines over 32×32 pixels: well under a millisecond,
+        // done outside the lock.
+        let texture = crate::blurhash::decode(hash)
+            .map(|image| ctx.load_texture(format!("blur:{hash}"), image, TextureOptions::LINEAR));
+        self.lock().blurs.insert(hash.to_owned(), texture.clone());
+        texture
     }
 
     /// How many images are still on their way (being fetched, decoded, or
@@ -200,13 +277,34 @@ impl ImageStore {
                 return;
             }
             inner.slots.insert(key.clone(), Slot::Loading);
+            #[cfg(debug_assertions)]
+            {
+                inner.asked.insert(key.clone(), tag.clone());
+                inner.loader = Some((runtime.clone(), client.clone()));
+            }
         }
+        self.spawn_load(ctx, runtime, client, key, tag);
+    }
 
+    fn spawn_load(
+        &self,
+        ctx: &Context,
+        runtime: &Handle,
+        client: &Client,
+        key: ImageKey,
+        tag: Option<String>,
+    ) {
         let store = self.clone();
         let ctx = ctx.clone();
         let client = client.clone();
         let limiter = self.limiter.clone();
+        #[cfg(debug_assertions)]
+        let delay = self.lock().dev.delay;
         runtime.spawn(async move {
+            #[cfg(debug_assertions)]
+            if delay > 0.0 {
+                tokio::time::sleep(std::time::Duration::from_secs_f32(delay)).await;
+            }
             let loaded = load(&client, &key, tag.as_deref(), &limiter).await;
             {
                 let mut inner = store.lock();
@@ -231,10 +329,67 @@ impl ImageStore {
     /// Register a decoded image directly as `key`'s ready texture, bypassing
     /// fetch/decode entirely — for sources that already have pixels in hand
     /// (a locally-generated preview image; a future local-file import).
+    #[cfg_attr(
+        not(debug_assertions),
+        allow(dead_code, reason = "used by the dev tools only")
+    )]
     pub(crate) fn insert_ready(&self, ctx: &Context, key: ImageKey, image: ColorImage) {
         let name = format!("art:preview:{}", key.id);
         let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
         self.lock().slots.insert(key, Slot::Ready(texture));
+    }
+
+    /// The dev tools' hold on art loading.
+    #[cfg(debug_assertions)]
+    pub(crate) fn dev(&self) -> DevArt {
+        self.lock().dev
+    }
+
+    #[cfg(debug_assertions)]
+    pub(crate) fn set_dev(&self, dev: DevArt) {
+        self.lock().dev = dev;
+    }
+
+    /// How many images are loading, shown, failed; how many placeholders.
+    #[cfg(debug_assertions)]
+    pub(crate) fn counts(&self) -> ArtCounts {
+        let inner = self.lock();
+        let mut counts = ArtCounts {
+            placeholders: inner.blurs.values().filter(|blur| blur.is_some()).count(),
+            ..ArtCounts::default()
+        };
+        for slot in inner.slots.values() {
+            match slot {
+                Slot::Loading => counts.loading += 1,
+                Slot::Ready(_) => counts.ready += 1,
+                Slot::Failed => counts.failed += 1,
+            }
+        }
+        counts
+    }
+
+    /// Forgets every image loaded from the server and loads them all again
+    /// (with the dev delay, if one is set) — to watch them arrive. Images
+    /// put in by hand ([`ImageStore::insert_ready`]) and placeholders stay.
+    #[cfg(debug_assertions)]
+    pub(crate) fn reload(&self, ctx: &Context) {
+        let (asked, loader) = {
+            let mut inner = self.lock();
+            let asked = inner.asked.clone();
+            for key in asked.keys() {
+                inner.slots.insert(key.clone(), Slot::Loading);
+            }
+            inner
+                .decoded
+                .retain(|decoded| !asked.contains_key(&decoded.key));
+            (asked, inner.loader.clone())
+        };
+        let Some((runtime, client)) = loader else {
+            return;
+        };
+        for (key, tag) in asked {
+            self.spawn_load(ctx, &runtime, &client, key, tag);
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {

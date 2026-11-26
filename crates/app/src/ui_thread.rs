@@ -30,6 +30,10 @@ pub(crate) fn claim() {
 }
 
 /// Whether the calling thread is the one that draws the UI.
+#[cfg_attr(
+    not(debug_assertions),
+    allow(dead_code, reason = "used by the dev tools only")
+)]
 pub(crate) fn is_ui_thread() -> bool {
     UI_THREAD
         .get()

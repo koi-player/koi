@@ -1,5 +1,7 @@
 //! Progress: how far along something is — a bar when that is known, a
-//! spinner when it is not (Apple's two progress indicators).
+//! spinner when it is not (Apple's two progress indicators), and a thin
+//! sweeping bar for a wait of unknown length that sits in a line, along the
+//! top of a list that is loading (Apple's indeterminate linear indicator).
 //!
 //! Neither is glass. The bar's fill glides to a new value rather than
 //! jumping. The spinner turns for as long as it is on screen, which keeps
@@ -22,6 +24,9 @@ enum Kind {
     Bar { fraction: f32, width: f32 },
     /// A ring that turns, this many points across.
     Spinner { size: f32 },
+    /// A thin track this wide with a part sweeping along it — the track
+    /// itself drawn or not.
+    Sweep { width: f32, track: bool },
 }
 
 /// A progress indicator. `ui.add(Progress::bar(download.fraction, "Download"))`
@@ -56,9 +61,32 @@ impl<'a> Progress<'a> {
         }
     }
 
-    /// The bar's width (a spinner ignores it).
+    /// A thin bar with a part sweeping along it, for a wait of unknown
+    /// length — searching, loading a list.
+    pub(crate) fn sweep(label: &'a str) -> Self {
+        Self {
+            kind: Kind::Sweep {
+                width: progress::BAR_WIDTH,
+                track: true,
+            },
+            label,
+        }
+    }
+
+    /// A sweep with no track, only the moving part — for one laid along
+    /// the edge of something, a light running along it (a sweep only).
+    pub(crate) fn without_track(mut self) -> Self {
+        if let Kind::Sweep { track, .. } = &mut self.kind {
+            *track = false;
+        }
+        self
+    }
+
+    /// A bar's width (a spinner ignores it).
     pub(crate) fn width(mut self, width: f32) -> Self {
-        if let Kind::Bar { width: current, .. } = &mut self.kind {
+        if let Kind::Bar { width: current, .. } | Kind::Sweep { width: current, .. } =
+            &mut self.kind
+        {
             *current = width;
         }
         self
@@ -74,6 +102,21 @@ fn turn(seconds: f64) -> f32 {
     )]
     let turns = (seconds / f64::from(progress::SPIN_SECONDS)).fract() as f32;
     turns
+}
+
+/// Where the sweeping part is along a track `width` wide at `seconds`:
+/// its left and right edges, kept on the track (it slides in from the left
+/// edge and out at the right).
+#[must_use]
+fn sweep_span(seconds: f64, width: f32) -> (f32, f32) {
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "a fraction of a sweep, between 0 and 1"
+    )]
+    let t = (seconds / f64::from(progress::SWEEP_SECONDS)).fract() as f32;
+    let part = width * progress::SWEEP_PART;
+    let left = -part + t * (width + part);
+    (left.max(0.0), (left + part).min(width))
 }
 
 /// The points of an arc of a circle from `start` over `sweep` turns.
@@ -122,6 +165,41 @@ impl Widget for Progress<'_> {
                     if shown > 0.0 {
                         painter.rect_filled(
                             Rect::from_min_size(rect.min, Vec2::new(filled, rect.height())),
+                            radius,
+                            color::ACCENT,
+                        );
+                    }
+                }
+                response
+            }
+            Kind::Sweep { width, track } => {
+                let width = width.min(ui.available_width()).max(1.0);
+                let (rect, response) = ui
+                    .allocate_exact_size(Vec2::new(width, progress::SWEEP_HEIGHT), Sense::hover());
+                response
+                    .widget_info(|| WidgetInfo::labeled(Role::ProgressIndicator, enabled, label));
+                if ui.is_rect_visible(rect) {
+                    let ctx = ui.ctx();
+                    let radius = rect.height() * 0.5;
+                    let painter = ui.painter();
+                    if track {
+                        painter.rect_filled(rect, radius, color::TRACK);
+                    }
+                    // With motion off the part stands still in the middle,
+                    // and asks for no frames.
+                    let (left, right) = if motion::policy(ctx) == Policy::Off {
+                        let part = width * progress::SWEEP_PART;
+                        (f32::midpoint(width, -part), f32::midpoint(width, part))
+                    } else {
+                        ctx.request_repaint();
+                        sweep_span(motion::now(ctx), width)
+                    };
+                    if right > left {
+                        painter.rect_filled(
+                            Rect::from_min_max(
+                                rect.min + Vec2::new(left, 0.0),
+                                egui::pos2(rect.left() + right, rect.bottom()),
+                            ),
                             radius,
                             color::ACCENT,
                         );
@@ -189,6 +267,23 @@ mod tests {
                 .iter()
                 .all(|p| ((*p - centre).length() - 10.0).abs() < 1e-3)
         );
+    }
+
+    #[test]
+    fn the_sweep_slides_across_and_stays_on_its_track() {
+        let width = 100.0;
+        let period = f64::from(progress::SWEEP_SECONDS);
+        let (left, right) = sweep_span(0.0, width);
+        assert!(
+            left.abs() < 1e-4 && right.abs() < 1e-4,
+            "just off the left edge"
+        );
+        let (left, right) = sweep_span(period * 0.5, width);
+        assert!(left > 0.0 && right < width, "in the middle");
+        for step in 0..50_u8 {
+            let (left, right) = sweep_span(period * f64::from(step) / 50.0, width);
+            assert!(left >= 0.0 && right <= width && left <= right);
+        }
     }
 
     #[test]

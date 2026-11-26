@@ -29,7 +29,9 @@
 )]
 
 pub(crate) mod components;
+pub(crate) mod debounce;
 pub(crate) mod fonts;
+pub(crate) mod grid_keys;
 pub(crate) mod label;
 pub(crate) mod layout;
 pub(crate) mod material;

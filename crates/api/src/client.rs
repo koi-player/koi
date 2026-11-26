@@ -15,8 +15,8 @@ use url::Url;
 use crate::auth::{AccessToken, AuthContext};
 use crate::error::{Error, Result};
 use crate::models::{
-    AuthenticationResult, BaseItemDto, ImageType, PublicSystemInfo, QueryResult,
-    QuickConnectResult, UserDto,
+    AuthenticationResult, BaseItemDto, FilterOptions, ImageType, ItemFilter, PublicSystemInfo,
+    QueryResult, QuickConnectResult, UserDto,
 };
 use crate::server_url::{candidate_base_urls, endpoint_url};
 
@@ -359,6 +359,124 @@ impl Client {
         Ok(result.items)
     }
 
+    /// `GET /Items/{item_id}?userId=` — one item, with everything the server
+    /// knows about it (a single item comes with all its fields, and with the
+    /// user's own data — progress, played — when `userId` is given). For the
+    /// detail page.
+    ///
+    /// # Errors
+    /// [`Error::Http`] with 404 for an item that doesn't exist or this user
+    /// can't see; otherwise as for [`Client::user_views`].
+    pub async fn item(&self, user_id: &str, item_id: &str) -> Result<BaseItemDto> {
+        let path = format!("/Items/{item_id}");
+        let response = self
+            .request_with_query(Method::GET, &path, &[("userId", user_id)])
+            .send()
+            .await?;
+        read_json(response).await
+    }
+
+    /// `GET /Items?searchTerm=` — the user's items of the kinds in `types`
+    /// (Jellyfin's item types, comma-separated: `"Movie,Series"`,
+    /// `"Episode"`) whose name matches `term`, narrowed and ordered by
+    /// `filter`, at most `limit` (docs/04 "Search": the generic item query
+    /// is the documented way, and it answers with the same items as every
+    /// other row). An empty `term` matches every name — the filter alone
+    /// decides.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn search(
+        &self,
+        user_id: &str,
+        term: &str,
+        types: &str,
+        limit: u32,
+        filter: &ItemFilter,
+    ) -> Result<Vec<BaseItemDto>> {
+        let limit = limit.to_string();
+        let mut query: Vec<(&str, String)> = vec![
+            ("userId", user_id.to_owned()),
+            ("limit", limit),
+            ("recursive", "true".to_owned()),
+            ("includeItemTypes", types.to_owned()),
+            (
+                "fields",
+                "Overview,Genres,OfficialRating,RemoteTrailers".to_owned(),
+            ),
+            ("enableTotalRecordCount", "false".to_owned()),
+        ];
+        if !term.is_empty() {
+            query.push(("searchTerm", term.to_owned()));
+        }
+        filter_query(filter, &mut query);
+        let pairs: Vec<(&str, &str)> = query.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let response = self
+            .request_with_query(Method::GET, "/Items", &pairs)
+            .send()
+            .await?;
+        let result: QueryResult = read_json(response).await?;
+        Ok(result.items)
+    }
+
+    /// `GET /Items/Filters` — the genres and years among the user's items
+    /// of the kinds in `types`, for offering as filters.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn filter_options(&self, user_id: &str, types: &str) -> Result<FilterOptions> {
+        let response = self
+            .request_with_query(
+                Method::GET,
+                "/Items/Filters",
+                &[
+                    ("userId", user_id),
+                    ("includeItemTypes", types),
+                    ("recursive", "true"),
+                ],
+            )
+            .send()
+            .await?;
+        read_json(response).await
+    }
+
+    /// Makes `item_id` one of the user's favourites (`POST
+    /// /UserFavoriteItems/{id}`), or not (`DELETE`) — Jellyfin 10.9's
+    /// routes, with the user as a query parameter.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn set_favorite(&self, user_id: &str, item_id: &str, favorite: bool) -> Result<()> {
+        self.mark("/UserFavoriteItems", user_id, item_id, favorite)
+            .await
+    }
+
+    /// Marks `item_id` as watched (`POST /UserPlayedItems/{id}`) or not
+    /// (`DELETE`). For a series it marks every episode.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn set_played(&self, user_id: &str, item_id: &str, played: bool) -> Result<()> {
+        self.mark("/UserPlayedItems", user_id, item_id, played)
+            .await
+    }
+
+    /// `POST` (`on`) or `DELETE` `{route}/{item_id}?userId=`.
+    async fn mark(&self, route: &str, user_id: &str, item_id: &str, on: bool) -> Result<()> {
+        let method = if on { Method::POST } else { Method::DELETE };
+        let path = format!("{route}/{item_id}");
+        let response = self
+            .request_with_query(method, &path, &[("userId", user_id)])
+            .send()
+            .await?;
+        let status = response.status();
+        if status.is_success() {
+            Ok(())
+        } else {
+            Err(status_to_error(status))
+        }
+    }
+
     /// `GET /Items/{item_id}/Images/{type}` — the encoded image bytes for an
     /// item, scaled server-side to at most `max_width` px wide. `tag` is the
     /// cache-busting image tag from the item's [`ImageTags`].
@@ -466,6 +584,35 @@ struct QuickConnectRequest<'a> {
 
 /// Check the status (mapping 401 and other non-success codes to typed errors)
 /// and decode a JSON body. Shared by every JSON `GET`/`POST`.
+/// `filter`'s query parameters, added to `query`.
+fn filter_query(filter: &ItemFilter, query: &mut Vec<(&'static str, String)>) {
+    if !filter.years.is_empty() {
+        let years: Vec<String> = filter.years.iter().map(u32::to_string).collect();
+        query.push(("years", years.join(",")));
+    }
+    if !filter.genres.is_empty() {
+        query.push(("genres", filter.genres.join("|")));
+    }
+    if let Some(played) = filter.played {
+        query.push(("isPlayed", played.to_string()));
+    }
+    if filter.resumable {
+        query.push(("filters", "IsResumable".to_owned()));
+    }
+    if filter.favourite {
+        query.push(("isFavorite", "true".to_owned()));
+    }
+    if let Some(sort) = filter.sort {
+        query.push(("sortBy", sort.by.as_query().to_owned()));
+        let order = if sort.descending {
+            "Descending"
+        } else {
+            "Ascending"
+        };
+        query.push(("sortOrder", order.to_owned()));
+    }
+}
+
 async fn read_json<T: serde::de::DeserializeOwned>(response: reqwest::Response) -> Result<T> {
     let status = response.status();
     if !status.is_success() {

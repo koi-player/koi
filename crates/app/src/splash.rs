@@ -681,7 +681,7 @@ fn dim_behind(painter: &egui::Painter, column: Rect, opacity: f32) {
 /// The middle square of a picture `size` big, as texture coordinates — so
 /// a picture that isn't square fills a circle without being squeezed.
 #[must_use]
-fn middle_square(size: Vec2) -> Rect {
+pub(crate) fn middle_square(size: Vec2) -> Rect {
     if size.x <= 0.0 || size.y <= 0.0 {
         return Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0));
     }

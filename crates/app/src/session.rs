@@ -80,6 +80,22 @@ pub(crate) enum AppEvent {
     /// The home screen's rows finished loading (best-effort — empty rows are
     /// normal). Carries the assembled view-model.
     HomeData(crate::media::HomeData),
+    /// An item for its detail page, or `None` if it couldn't be had.
+    Item {
+        id: String,
+        item: Option<Box<api::BaseItemDto>>,
+    },
+    /// The answer to the quick switcher's search number `attempt`.
+    Search {
+        scope: crate::shell::results::Scope,
+        attempt: u32,
+        hits: Vec<crate::shell::results::Hit>,
+    },
+    /// What the server has to filter one kind by, for the search page.
+    SearchOptions {
+        filter: crate::shell::results::Filter,
+        options: crate::shell::refine::Options,
+    },
 }
 
 /// An action the rendered UI wants the app to take this frame.
@@ -87,8 +103,23 @@ pub(crate) enum UiAction {
     None,
     /// Work the setup screen asks for.
     Setup(crate::setup::Command),
-    /// Sign out of the active account.
-    Logout,
+    /// Sign out, or switch server or user — asked from the shell's
+    /// account menu; the app confirms first.
+    Leave(crate::shell::Leave),
+    /// Run the quick switcher's search.
+    Search(crate::shell::results::Request),
+    /// Ask what this kind can be filtered by.
+    SearchOptions(crate::shell::results::Filter),
+    /// Open this link in the user's browser.
+    OpenLink(String),
+    /// Keep the search button's new setting in the config.
+    SearchButton(crate::config::SearchButton),
+    /// Put a mark on an item, or take it off, on the server.
+    Mark {
+        id: String,
+        mark: crate::shell::Mark,
+        on: bool,
+    },
     /// A card was clicked and its detail view's Play control was activated —
     /// start playing this item (`item_id`, display `title`).
     Play(String, String),

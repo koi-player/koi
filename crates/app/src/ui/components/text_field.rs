@@ -20,6 +20,7 @@ use eframe::egui::{
     emath::GuiRounding as _,
 };
 
+use crate::ui::debounce::{Debounce, Poll};
 use crate::ui::label;
 use crate::ui::material::{self, Glass, Liquid};
 use crate::ui::state::{Interaction, Signals};
@@ -42,6 +43,8 @@ pub(crate) struct TextField<'a> {
     width: f32,
     radius: f32,
     clearable: bool,
+    glass: Glass,
+    debounce: Option<f64>,
 }
 
 impl<'a> TextField<'a> {
@@ -58,7 +61,24 @@ impl<'a> TextField<'a> {
             width: 280.0,
             radius: radius::FIELD,
             clearable: false,
+            glass: Glass::Standard,
+            debounce: None,
         }
+    }
+
+    /// Waits for typing to pause for `seconds` before saying the text has
+    /// settled ([`settled`]) — for a field whose every change starts work:
+    /// a search, a filter, a check against a server.
+    pub(crate) fn debounce(mut self, seconds: f64) -> Self {
+        self.debounce = Some(seconds);
+        self
+    }
+
+    /// The glass it is made of — [`Glass::Standard`] unless it is part of
+    /// the app's chrome ([`Glass::Bar`]).
+    pub(crate) fn glass(mut self, glass: Glass) -> Self {
+        self.glass = glass;
+        self
     }
 
     /// A leading icon (a Lucide glyph).
@@ -134,8 +154,66 @@ fn lay_out_line(
     ui.fonts_mut(|fonts| fonts.layout_job(job))
 }
 
+/// Where a field's debounce is kept, and the pass on which it last settled.
+fn debounce_ids(response: &Response) -> (Id, Id) {
+    (response.id.with("debounce"), response.id.with("settled-on"))
+}
+
+/// Runs the field's debounce for this frame: restarts it on a change, and
+/// notes the pass on which typing settles.
+fn debounce(ui: &egui::Ui, response: &Response, pause: f64) {
+    let (state_id, settled_id) = debounce_ids(response);
+    let now = ui.input(|i| i.time);
+    let mut state = ui
+        .data(|d| d.get_temp::<Debounce>(state_id))
+        .unwrap_or_else(|| Debounce::new(pause));
+    if response.changed() {
+        state.changed(now);
+    }
+    match state.poll(now) {
+        Poll::Settled => {
+            let pass = ui.ctx().cumulative_pass_nr();
+            ui.data_mut(|d| d.insert_temp(settled_id, pass));
+        }
+        Poll::Waiting(due) => {
+            #[allow(
+                clippy::cast_possible_truncation,
+                reason = "a fraction of a second, as f32 seconds"
+            )]
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f32((due - now) as f32));
+        }
+        Poll::Idle => {}
+    }
+    ui.data_mut(|d| d.insert_temp(state_id, state));
+}
+
+/// Whether typing in the debounced field `response` settled on this frame
+/// — the moment to act on its text. Always `false` for a field without
+/// [`TextField::debounce`].
+pub(crate) fn settled(ui: &egui::Ui, response: &Response) -> bool {
+    let (_, settled_id) = debounce_ids(response);
+    ui.data(|d| d.get_temp::<u64>(settled_id)) == Some(ui.ctx().cumulative_pass_nr())
+}
+
+/// Whether the debounced field `response` has typing still waiting to
+/// settle.
+pub(crate) fn typing(ui: &egui::Ui, response: &Response) -> bool {
+    let (state_id, _) = debounce_ids(response);
+    ui.data(|d| d.get_temp::<Debounce>(state_id))
+        .is_some_and(|state| state.pending())
+}
+
 /// The field's glass body, its error outline and its focus ring.
-fn paint_body(ui: &mut egui::Ui, id: Id, rect: Rect, radius: f32, ix: &Interaction, error: bool) {
+fn paint_body(
+    ui: &mut egui::Ui,
+    id: Id,
+    rect: Rect,
+    radius: f32,
+    ix: &Interaction,
+    error: bool,
+    glass: Glass,
+) {
     // A field does not lean after a pointer dragged off it the way a button
     // does — the text in it stays put, and the glass must stay with the
     // text. The light still follows the pointer along it.
@@ -146,7 +224,7 @@ fn paint_body(ui: &mut egui::Ui, id: Id, rect: Rect, radius: f32, ix: &Interacti
             .map(|p| Vec2::new(p.x.clamp(-half.x, half.x), p.y.clamp(-half.y, half.y))),
         ..*ix
     };
-    let body = Liquid::new(Glass::Standard)
+    let body = Liquid::new(glass)
         .radius(radius)
         .paint(ui, id, rect, &glass_ix);
     if error {
@@ -294,7 +372,7 @@ impl Widget for TextField<'_> {
             ui.ctx().request_repaint();
         }
 
-        paint_body(ui, id, rect, self.radius, &ix, self.error);
+        paint_body(ui, id, rect, self.radius, &ix, self.error, self.glass);
 
         // The text is placed from the field's own rectangle, not from the
         // body the material shaped: a press grows the glass, and the line
@@ -339,6 +417,9 @@ impl Widget for TextField<'_> {
         }
         if response.gained_focus() {
             response.scroll_to_me(None);
+        }
+        if let Some(pause) = self.debounce {
+            debounce(ui, &response, pause);
         }
         let held = enabled && response.is_pointer_button_down_on();
         if held != held_on_text {

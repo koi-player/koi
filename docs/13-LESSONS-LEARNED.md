@@ -33,6 +33,40 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0023 — Escape closed the genre popover and went back a page: "is something open?" was asked after the popover had already closed
+
+- **Date:** 2026-11-26 · **Type:** UI input order · **Severity:** low (caught by a headless test before anyone saw it)
+- **What happened:** on the search page, Escape with the genre popover open closed the popover *and* left the page.
+- **Root cause:** within one frame the page is drawn first — the popover sees Escape and closes — and the shell's back-on-Escape check runs after it. That check asked "does the page hold the keys?" and got the answer for *after* the close: no. The one Escape was used twice.
+- **Fix:** the shell reads whether the page holds the keys **before** drawing it (`page_had_keys` in `Shell::show`). The page's own key handling already used last frame's state, which was right.
+- **Guard:** `the_search_pages_filters_ask_the_server_to_narrow_it` presses Escape with the popover open and checks the page stays. The rule: **when a later handler should stand down because an earlier widget took a key, decide that from state read before the widget ran, not after.**
+- **Also this round:** `SearchField`'s response is the text inside the capsule, not the capsule; the search page drew its "searching" light along that, under the hint text. Anything laid along a field's edge uses the field's own place.
+
+### L-0022 — A pop-up on the same layer as the window it came from went behind that window when the window was clicked
+
+- **Date:** 2026-11-25 · **Type:** UI layering · **Severity:** low (a menu hidden under glass, still open)
+- **What happened:** right-clicking a search result twice put its menu behind the quick switcher's glass.
+- **Root cause:** pop-up lists, the quick switcher and dialogs are all egui `Area`s on `Order::Foreground`. Within one order, egui draws the most recently clicked area on top — so a click on the switcher raised it over the list it had opened. Nothing kept the list above.
+- **Fix:** an open list moves its own layer to the top every frame (`ctx.move_to_top` in `popup::list::show_arriving`). Every list gets it: Select, Menu, the account menu, context menus — inside a dialog too.
+- **Guard:** the comment at the call. The rule: **anything that floats over the window it came from keeps itself on top while it is open; never rely on the order areas were first shown in.**
+- **Also this round:** a full-window "click to close" area (the switcher's dimmed page) took clicks on the switcher's own non-control parts — the field's padding, the results' empty glass — and closed it. Such an area must check that the click is outside everything it surrounds.
+
+### L-0021 — Closing the window hung on background work, and the release build flashed console windows: two things only a release build shows
+
+- **Date:** 2026-11-25 · **Type:** shutdown / platform behaviour · **Severity:** med (every close could freeze; the owner saw it as a crash)
+- **What happened:** the first release build the owner ran kept opening command windows, and closing it "crashed" it. Windows logged an `AppHangTransient` for `jellyrs.exe` at the moment of closing, while yt-dlp runs for trailers were still going.
+- **Root cause:** (1) `main` moved the tokio runtime into the app, so closing the window dropped it on the UI thread — and dropping a runtime waits for every `spawn_blocking` task. A trailer lookup is a blocking `yt-dlp` run of seconds, tried for several URLs in a row. (2) A release build is a GUI-subsystem program with no console (`windows_subsystem = "windows"`), so every console child — yt-dlp and the `deno` it starts — got a console window of its own. A debug build has a console its children share, so neither showed while developing.
+- **Fix:** the runtime stays in `main`; the app holds a `Handle`; after `run_native` returns, `main` calls `Runtime::shutdown_background()`. yt-dlp is started with `CREATE_NO_WINDOW`.
+- **Guard:** the comments at both places. The rule: **any child process is started with `CREATE_NO_WINDOW` on Windows, and nothing on the way out of the app waits for background work.** Try a change that starts processes or touches shutdown in a release build too (`cargo run --release`), not only the debug one.
+
+### L-0020 — L-0015's fix was applied to the measuring build only; the everyday build kept waiting on the graphics card
+
+- **Date:** 2026-11-25 · **Type:** fix applied in one place, not everywhere · **Severity:** med (the build the owner actually runs lagged badly whenever a game shared the GPU)
+- **What happened:** with a game running, the app (started with `cargo run`) felt "super laggy". The profiler's log had over ten thousand late frames, every one with about 1 ms of the app's own work, arriving 11–21 ms apart on a 144 Hz display. Per-process GPU counters showed the app itself at 10–35% of the 3D engine while drawing.
+- **Root cause:** L-0015 found that with debug assertions, egui_glow calls `glGetError` after every mesh and every paint callback, and each call makes the driver finish everything queued first. The fix (`debug-assertions = false` for egui_glow) went into `[profile.perf]` only, because the question then was measurement. The `dev` profile — what `cargo run` builds and what the owner uses day to day — kept the calls. With another program's work in the same GPU queue, each of those dozens of waits per frame also waited for the game.
+- **Fix:** `[profile.dev.package.egui_glow] debug-assertions = false` in the workspace `Cargo.toml`. The app's own GL code (the glass) is unchanged.
+- **Guard:** the two profile sections sit side by side in `Cargo.toml`, each naming the other. The rule: **a fix for how a build talks to the GPU goes into every profile the owner runs, not just the one it was found in.** Not yet measured after the fix with the game running (the old build was still open).
+
 ### L-0019 — A text field's glass body stole the keyboard: Tab stopped on it, and a click on its edge was undone the same frame
 - **Date:** 2026-11-25 · **Type:** bug · **Severity:** med (every text field in the app; found by the owner on the new setup screen)
 - **What happened:** Tab from the username field to the password field did nothing, and clicking a field near its edge (its padding, off the line of text) did not put the cursor in it.

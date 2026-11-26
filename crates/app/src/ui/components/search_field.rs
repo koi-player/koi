@@ -7,6 +7,8 @@
 
 use eframe::egui::{self, Key, Response, Widget};
 
+use crate::ui::material::Glass;
+
 use super::text_field::TextField;
 use crate::ui::tokens::Size;
 use crate::widgets::icon::lucide;
@@ -18,6 +20,8 @@ pub(crate) struct SearchField<'a> {
     hint: &'a str,
     size: Size,
     width: f32,
+    glass: Glass,
+    debounce: Option<f64>,
 }
 
 impl<'a> SearchField<'a> {
@@ -29,7 +33,23 @@ impl<'a> SearchField<'a> {
             hint,
             size: Size::default(),
             width: 280.0,
+            glass: Glass::Standard,
+            debounce: None,
         }
+    }
+
+    /// Waits for typing to pause before saying the search has settled
+    /// ([`text_field::settled`](super::text_field::settled)).
+    pub(crate) fn debounce(mut self, seconds: f64) -> Self {
+        self.debounce = Some(seconds);
+        self
+    }
+
+    /// The glass it is made of: [`Glass::Bar`] when it is part of the
+    /// app's chrome (the quick switcher's field).
+    pub(crate) fn glass(mut self, glass: Glass) -> Self {
+        self.glass = glass;
+        self
     }
 
     pub(crate) fn size(mut self, size: Size) -> Self {
@@ -45,14 +65,17 @@ impl<'a> SearchField<'a> {
 
 impl Widget for SearchField<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
-        let mut response = ui.add(
-            TextField::new(&mut *self.query, self.hint)
-                .icon(lucide::SEARCH)
-                .capsule()
-                .clearable(true)
-                .size(self.size)
-                .width(self.width),
-        );
+        let mut field = TextField::new(&mut *self.query, self.hint)
+            .icon(lucide::SEARCH)
+            .capsule()
+            .clearable(true)
+            .size(self.size)
+            .width(self.width)
+            .glass(self.glass);
+        if let Some(pause) = self.debounce {
+            field = field.debounce(pause);
+        }
+        let mut response = ui.add(field);
         // Escape leaves the field (egui's doing) and empties it (ours).
         if response.lost_focus()
             && ui.input(|i| i.key_pressed(Key::Escape))

@@ -38,6 +38,16 @@ pub(crate) enum Preset {
     /// It is for arriving only: what pops up leaves on [`Self::FadeQuick`],
     /// because something dismissed should be gone at once.
     Pop,
+    /// A menu opening where the pointer is — a right-click menu. Quicker
+    /// than [`Self::Pop`]: it grows from a point, under the hand that asked
+    /// for it, and `pop` felt slow there (owner's feedback, 2026-11-25).
+    /// Ours. It leaves on [`Self::FadeQuick`], as `pop` does.
+    PopQuick,
+    /// A control changing into another and back — the search button growing
+    /// into its field: quick, with one short bounce at each end. Ours:
+    /// `bouncy` (half a second) was too slow there and bounced too long
+    /// (owner's feedback, 2026-11-26).
+    Morph,
     /// Card → detail → fullscreen. Ours: exactly the zoom the app shipped
     /// with (`2π / 0.42`, damping ratio `0.9`), which the owner approved.
     Expand,
@@ -59,7 +69,7 @@ pub(crate) enum Timing {
 
 impl Preset {
     /// Every preset, in the order the gallery shows them.
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Press,
         Self::Hover,
         Self::Snappy,
@@ -67,6 +77,8 @@ impl Preset {
         Self::Bouncy,
         Self::Wobble,
         Self::Pop,
+        Self::PopQuick,
+        Self::Morph,
         Self::Expand,
         Self::Fade,
         Self::FadeQuick,
@@ -83,6 +95,8 @@ impl Preset {
             Self::Bouncy => Timing::Spring(Spring::from_duration_bounce(0.5, 0.3)),
             Self::Wobble => Timing::Spring(Spring::from_duration_bounce(0.32, 0.5)),
             Self::Pop => Timing::Spring(Spring::from_duration_bounce(0.26, 0.12)),
+            Self::PopQuick => Timing::Spring(Spring::from_duration_bounce(0.16, 0.1)),
+            Self::Morph => Timing::Spring(Spring::from_duration_bounce(0.3, 0.22)),
             Self::Expand => Timing::Spring(Spring::from_duration_bounce(0.42, 0.10)),
             Self::Fade => Timing::Ease { duration: 0.30 },
             Self::FadeQuick => Timing::Ease { duration: 0.15 },
@@ -101,6 +115,8 @@ impl Preset {
                 | Self::Bouncy
                 | Self::Wobble
                 | Self::Pop
+                | Self::PopQuick
+                | Self::Morph
                 | Self::Expand
         )
     }
@@ -126,6 +142,8 @@ impl Preset {
             Self::Bouncy => "bouncy",
             Self::Wobble => "wobble",
             Self::Pop => "pop",
+            Self::PopQuick => "pop_quick",
+            Self::Morph => "morph",
             Self::Expand => "expand",
             Self::Fade => "fade",
             Self::FadeQuick => "fade_quick",
@@ -143,6 +161,8 @@ impl Preset {
             Self::Bouncy => "spring · duration 0.5 · bounce 0.3",
             Self::Wobble => "spring · duration 0.32 · bounce 0.5",
             Self::Pop => "spring · duration 0.26 · bounce 0.12",
+            Self::PopQuick => "spring · duration 0.16 · bounce 0.1",
+            Self::Morph => "spring · duration 0.3 · bounce 0.22",
             Self::Expand => "spring · duration 0.42 · bounce 0.10",
             Self::Fade => "ease-in-out · 0.30 s",
             Self::FadeQuick => "ease-in-out · 0.15 s",
@@ -159,6 +179,8 @@ impl Preset {
             Self::Bouncy => "Apple · .bouncy",
             Self::Wobble => "ours · matched by eye to Apple's slider video",
             Self::Pop => "ours · Apple publishes no menu timing",
+            Self::PopQuick => "ours · pop, quicker, for a menu at the pointer",
+            Self::Morph => "ours · bouncy, quicker and with a shorter bounce",
             Self::Hover => "ours · Apple publishes no hover timing",
             Self::Expand => "ours · the card zoom as shipped",
             Self::Fade => "curve Apple, duration ours",
@@ -177,6 +199,10 @@ impl Preset {
             Self::Bouncy => "glass appearing and morphing only",
             Self::Wobble => "a dragged knob's squash and stretch",
             Self::Pop => "menus, popovers and dialogs arriving (they leave on fade_quick)",
+            Self::PopQuick => {
+                "right-click menus arriving at the pointer (they leave on fade_quick)"
+            }
+            Self::Morph => "the search button growing into its field, and back",
             Self::Expand => "card → detail → fullscreen",
             Self::Fade => "content cross-fades; large movement when reduced",
             Self::FadeQuick => "small reveals; small movement when reduced",

@@ -135,6 +135,14 @@ mod_module_files = "warn"             # enforce `module.rs` + `module/` dir styl
 [profile.dev.package."*"]
 opt-level = 3
 
+# The everyday build too (see `profile.perf.package.egui_glow` below for
+# why): without this, every mesh and every glass callback ends in a
+# glGetError that waits for the graphics card to finish everything queued —
+# including another program's work. With a game running, each frame took
+# 11–21 ms for 1 ms of the app's own work (features/0012, docs/13 L-0020).
+[profile.dev.package.egui_glow]
+debug-assertions = false
+
 # An optimized build that keeps the debug-only dev tools (frame profiler,
 # automation, FPS readout — everything behind `cfg(debug_assertions)`):
 #   cargo build --profile perf      ->  target/perf/jellyrs.exe

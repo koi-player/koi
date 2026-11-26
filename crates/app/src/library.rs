@@ -117,8 +117,6 @@ pub(crate) struct LibraryState {
     /// doesn't leave it animating back to a now-stale position (owner,
     /// 2026-11-24: "the animation back to the original position fails").
     card_rects: HashMap<String, Rect>,
-    #[cfg(debug_assertions)]
-    glass_debug: crate::dev_glass_panel::DebugPanel,
 }
 
 impl LibraryState {
@@ -127,8 +125,6 @@ impl LibraryState {
             selected: None,
             placeholders: HashMap::new(),
             card_rects: HashMap::new(),
-            #[cfg(debug_assertions)]
-            glass_debug: crate::dev_glass_panel::DebugPanel::default(),
         }
     }
 
@@ -166,24 +162,6 @@ struct Selected {
     runtime_minutes: Option<u32>,
     logo_tag: Option<String>,
     backdrop_tag: Option<String>,
-    /// Filled in by a background `trailer::resolve_any_cached` task (see
-    /// `select_card`) once it completes — `None` while still resolving, if
-    /// the item has no `RemoteTrailers` entry, or if resolution failed.
-    /// `draw_card_art` is what actually calls `player::load_with_user_agent`
-    /// for this, every frame, rather than the background task doing it
-    /// once: `player::load` silently no-ops until `PLAYER` has been
-    /// initialized, which only happens from *inside* `player::paint`'s GL
-    /// callback (it needs a live GL context) — calling `load` once, from a
-    /// background task that may well finish before the first `paint` call
-    /// ever happens, could lose the load attempt forever. Retrying it every
-    /// frame from the UI thread (where `paint` also runs) means it always
-    /// eventually lands once `PLAYER` exists; `load`'s own "already the
-    /// loaded url?" check makes the repeat calls cheap once it has.
-    resolved_trailer: std::sync::Arc<std::sync::Mutex<Option<crate::trailer::ResolvedTrailer>>>,
-    /// Whether this item has any `RemoteTrailers` at all — gates whether
-    /// `draw_card_art` bothers calling `player::paint` for the (possibly
-    /// still-resolving) trailer preview in the first place.
-    has_trailer: bool,
     origin: Rect,
     /// How far open the detail view is right now, `0.0` (still the grid
     /// card) to `1.0` (fully open) — the expand spring's last value.
@@ -210,17 +188,10 @@ pub(crate) fn screen(
     let mut action = UiAction::None;
     let ctx = ui.ctx().clone();
 
-    #[cfg(debug_assertions)]
-    state.glass_debug.show(&ctx);
-
+    // Signing out is in the shell's account menu now (features/0012).
     ui.horizontal(|ui| {
         ui.add_space(4.0);
         ui.heading("Recently Added Movies");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Log out").clicked() {
-                action = UiAction::Logout;
-            }
-        });
     });
     ui.add_space(8.0);
 
@@ -238,7 +209,20 @@ pub(crate) fn screen(
     };
 
     draw_grid(ui, state, images, items, network);
-    draw_detail_overlay(ui, &ctx, state, images, &mut action);
+    // The open card covers the whole window, the shell's glass included,
+    // which is drawn after this page: so on a layer of its own, above the
+    // page's (features/0012). Below `Foreground`, where pop-ups and dialogs
+    // are.
+    let mut overlay = ui.new_child(
+        egui::UiBuilder::new()
+            .layer_id(egui::LayerId::new(
+                egui::Order::Middle,
+                egui::Id::unique("library-detail-overlay"),
+            ))
+            .max_rect(ctx.content_rect()),
+    );
+    overlay.set_clip_rect(ctx.content_rect());
+    draw_detail_overlay(&mut overlay, &ctx, state, images, &mut action);
 
     action
 }
@@ -371,70 +355,6 @@ fn select_card(
         false,
         0.3,
     );
-    // Same seeding fix for the embedded-video crossfade below.
-    ctx.animate_bool_with_time(
-        egui::Id::unique(&card.item_id).with("video_fade"),
-        false,
-        0.3,
-    );
-
-    // POC trailer resolution (features/0006 "Session 5" — see
-    // `trailer::resolve`'s doc for why this exists and its limitations):
-    // resolve the item's first `RemoteTrailers` URL to a direct stream via
-    // the local `yt-dlp`, off the UI thread, then load it into the shared
-    // player (paused + muted, same as any other `player::load`) the moment
-    // it's ready. `resolved_trailer_url` is filled in by that background
-    // task; `draw_card_art` polls it to know when there's something to
-    // crossfade in.
-    //
-    // This replaces the previous session's "preload the movie itself for
-    // instant Play" behavior: one shared mpv instance can only usefully hold
-    // one stream at a time, and a trailer preview is the more sensible use
-    // of that single slot (owner, 2026-11-24, follow-up request). Play now
-    // fetches and loads the movie's own stream URL fresh when actually
-    // pressed (`app.rs`'s `UiAction::Play` handler) rather than from a
-    // preload — a deliberate scope trade for this POC, noted in the feature
-    // file as a possible later optimization (e.g. a second mpv instance).
-    let resolved_trailer = std::sync::Arc::new(std::sync::Mutex::new(None));
-    let has_trailer = !card.trailer_urls.is_empty();
-    if let Some(net) = network
-        && has_trailer
-    {
-        let trailer_urls = card.trailer_urls.clone();
-        let item_id = card.item_id.clone();
-        let cell = resolved_trailer.clone();
-        let ctx = ctx.clone();
-        let title = card.title.clone();
-        tracing::info!(
-            title,
-            trailer_count = trailer_urls.len(),
-            "trailer: card opened, resolving its trailer"
-        );
-        net.runtime.spawn(async move {
-            let resolved = tokio::task::spawn_blocking(move || {
-                crate::trailer::resolve_any_cached(&item_id, &trailer_urls)
-            })
-            .await
-            .ok()
-            .flatten();
-            match &resolved {
-                Some(resolved) => {
-                    tracing::info!(title, url = %resolved.url, "trailer: resolved, handing to the UI thread to load");
-                }
-                None => {
-                    tracing::info!(title, "trailer: no trailer could be resolved for this item");
-                }
-            }
-            // Deliberately doesn't call `player::load_with_user_agent` here
-            // — see `Selected::resolved_trailer`'s doc comment for why that
-            // has to happen from `draw_card_art` on the UI thread instead.
-            *cell
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = resolved;
-            ctx.request_repaint();
-        });
-    }
-
     if let Some(net) = network {
         images.prefetch(
             ctx,
@@ -476,8 +396,6 @@ fn select_card(
         runtime_minutes: card.runtime_minutes,
         logo_tag: card.logo_tag.clone(),
         backdrop_tag: card.backdrop_tag.clone(),
-        resolved_trailer,
-        has_trailer,
         origin: rect,
         progress: 0.0,
         open: true,
@@ -569,7 +487,6 @@ fn draw_detail_overlay(
         }
 
         draw_card_art(
-            ui,
             ctx,
             &painter,
             cur_rect,
@@ -629,7 +546,6 @@ fn draw_detail_overlay(
     reason = "a tight group of layout/state inputs, not independent knobs"
 )]
 fn draw_card_art(
-    ui: &mut egui::Ui,
     ctx: &egui::Context,
     painter: &egui::Painter,
     cur_rect: Rect,
@@ -715,58 +631,6 @@ fn draw_card_art(
             );
         }
     }
-
-    // The embedded trailer-preview surface: crossfaded in over the art
-    // above once (a) `select_card`'s background `trailer::resolve` task has
-    // filled in a resolved stream URL, (b) that's the stream currently
-    // loaded in the shared player, and (c) mpv has actually decoded a real
-    // frame (`player::video_ready`) — querying mpv's own `width` property
-    // rather than guessing with a fixed delay. Target is `sel.open`, same
-    // reasoning as the enriched-art crossfade just above: it must fade back
-    // out on close, not just vanish or stay stuck on.
-    //
-    // Confined to a 16:9 box at the top of the card (not the full-bleed
-    // `cur_rect` the art layers above use) — owner, 2026-11-24: "make the
-    // area above the logo a 16:9 player". Square corners on this box (a raw
-    // GL quad, not the continuous-corner mesh the textures above use) is a
-    // known POC limitation — see features/0006 "Session 5".
-    let video_rect = {
-        let height = cur_rect.width() * 9.0 / 16.0;
-        Rect::from_min_size(cur_rect.left_top(), Vec2::new(cur_rect.width(), height))
-            .intersect(cur_rect)
-    };
-    if sel.has_trailer {
-        let resolved = sel
-            .resolved_trailer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        // Keep (re-)issuing the load every frame once resolved, rather than
-        // once from the background resolve task — `player::load` silently
-        // no-ops until `PLAYER` exists, which only happens from *inside*
-        // `player::paint`'s own GL callback just below, so a single load
-        // attempt from the background task could easily lose the race
-        // against the very first `paint` call. `load`'s own "already this
-        // url?" check makes repeating it here cheap once it has taken.
-        // See `Selected::resolved_trailer`'s doc comment.
-        if let Some(resolved) = &resolved {
-            crate::player::load_with_user_agent(&resolved.url, &resolved.user_agent);
-        }
-        let ready = resolved
-            .as_ref()
-            .is_some_and(|resolved| crate::player::is_loaded(&resolved.url))
-            && crate::player::video_ready();
-        let video_fade_id = egui::Id::unique(&sel.item_id).with("video_fade");
-        let video_t = ctx.animate_bool_with_time(video_fade_id, sel.open && ready, 0.3);
-        // Always call `paint` (even before anything has resolved/loaded, at
-        // alpha 0) for any item that *might* get a trailer — `paint` is the
-        // only place `player::ensure_player` ever runs (it needs a live GL
-        // context), so waiting for `ready` first here would be the same
-        // deadlock one level further out: nothing can ever become `ready`
-        // until `PLAYER` exists, and `PLAYER` only comes to exist via this
-        // very call.
-        crate::player::paint(ui, video_rect, video_t);
-    }
 }
 
 /// A small "control" glass panel — always [`glass::control_style`] (not a
@@ -828,7 +692,7 @@ fn control_glass(
 }
 
 /// `minutes` as `"1h 42m"` (or just `"42m"` under an hour).
-fn format_runtime(minutes: u32) -> String {
+pub(crate) fn format_runtime(minutes: u32) -> String {
     let h = minutes / 60;
     let m = minutes % 60;
     if h > 0 {
@@ -1316,6 +1180,14 @@ fn texture_for(
     if let Some(texture) = images.texture(&key) {
         return texture;
     }
+    // The picture's own blurred likeness, while it loads.
+    if let Some(texture) = card
+        .blur
+        .as_deref()
+        .and_then(|hash| images.placeholder(ctx, hash))
+    {
+        return texture;
+    }
     if let Some(texture) = placeholders.get(&card.item_id) {
         return texture.clone();
     }
@@ -1383,6 +1255,7 @@ fn demo_items() -> Vec<MediaCard> {
             title: (*title).to_owned(),
             subtitle: (*subtitle).to_owned(),
             image_tag: None,
+            blur: None,
             shape: Shape::Poster,
             progress: 0.0,
             overview: (*overview).to_owned(),

@@ -31,6 +31,12 @@ enum Job {
     DeleteToken {
         account_id: String,
     },
+    /// Any small file, written whole (the dev tools' settings).
+    #[cfg_attr(not(debug_assertions), allow(dead_code, reason = "dev tools only"))]
+    WriteFile {
+        path: PathBuf,
+        contents: String,
+    },
 }
 
 impl Job {
@@ -51,7 +57,24 @@ impl Job {
                     tracing::warn!(%error, "couldn't clear the stored token");
                 }
             }
+            Self::WriteFile { path, contents } => write_file(&path, &contents),
         }
+    }
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "runs on the persist thread, whose whole job is to wait on the disk"
+)]
+fn write_file(path: &Path, contents: &str) {
+    if let Some(dir) = path.parent()
+        && let Err(error) = std::fs::create_dir_all(dir)
+    {
+        tracing::warn!(%error, path = %path.display(), "couldn't make the folder for a file");
+        return;
+    }
+    if let Err(error) = std::fs::write(path, contents) {
+        tracing::warn!(%error, path = %path.display(), "couldn't write a file");
     }
 }
 
@@ -111,6 +134,15 @@ impl Persist {
         self.submit(Job::StoreToken {
             account_id: account_id.to_owned(),
             token: token.clone(),
+        });
+    }
+
+    /// Write `contents` to `path`, whole.
+    #[cfg(debug_assertions)]
+    pub(crate) fn write_file(&self, path: &Path, contents: String) {
+        self.submit(Job::WriteFile {
+            path: path.to_owned(),
+            contents,
         });
     }
 

@@ -54,10 +54,20 @@ pub(crate) enum Glass {
     /// dialog. It follows the setting, but starts part-way frosted: text
     /// over other text is unreadable on perfectly clear glass.
     Panel,
+    /// The app's chrome: the tab bar, the search field and the search
+    /// results. Mostly frosted whatever the setting, and darkened, so its
+    /// words read over any page.
+    Bar,
 }
 
 impl Glass {
-    pub(crate) const ALL: [Self; 4] = [Self::Standard, Self::Frosted, Self::Clear, Self::Panel];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Standard,
+        Self::Frosted,
+        Self::Clear,
+        Self::Panel,
+        Self::Bar,
+    ];
 
     #[must_use]
     pub(crate) fn label(self) -> &'static str {
@@ -66,6 +76,7 @@ impl Glass {
             Self::Frosted => "frosted",
             Self::Clear => "clear",
             Self::Panel => "panel",
+            Self::Bar => "bar",
         }
     }
 
@@ -88,6 +99,10 @@ impl Glass {
             }
             Self::Panel => {
                 let frost = liquid::PANEL_FROST + (1.0 - liquid::PANEL_FROST) * glassiness(ctx);
+                glass::style_from_intensity(frost)
+            }
+            Self::Bar => {
+                let frost = liquid::BAR_FROST + (1.0 - liquid::BAR_FROST) * glassiness(ctx);
                 glass::style_from_intensity(frost)
             }
         }
@@ -410,6 +425,16 @@ impl Liquid {
             },
             style,
         );
+        if self.glass == Glass::Bar {
+            // Darkened inside the rim, so the words on it read.
+            ui.painter().rect_filled(
+                body.rect.shrink(1.0),
+                (body.radius - 1.0).max(0.0),
+                Color32::from_black_alpha(to_u8(
+                    255.0 * liquid::BAR_DIM * appear.min(1.0) * opacity,
+                )),
+            );
+        }
         if self.lens.is_none() {
             // The hairline of light along the edge.
             ui.painter().rect_stroke(

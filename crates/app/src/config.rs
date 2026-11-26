@@ -51,6 +51,17 @@ pub(crate) struct Account {
     pub avatar_tag: Option<String>,
 }
 
+/// What the search button at the top of the window opens.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum SearchButton {
+    /// The quick switcher, over the page.
+    #[default]
+    Quick,
+    /// The search page, with everything and its filters.
+    Page,
+}
+
 /// Persisted, non-secret session metadata.
 ///
 /// Scalars are listed before `accounts` (an array-of-tables) so the serialized
@@ -78,6 +89,9 @@ pub(crate) struct Config {
     /// animation setting — the default), `"full"`, `"reduced"` or `"off"`
     /// (ADR-0008). `JELLYRS_MOTION` overrides it for one run.
     pub motion: crate::ui::motion::Setting,
+    /// What the search button opens: the quick switcher (the default) or
+    /// the search page. A right-click on it opens the other (features/0013).
+    pub search_button: SearchButton,
 
     // --- legacy single-account fields (pre-multi-account) ---
     // Read once for migration into `accounts`, then dropped; never re-serialized.

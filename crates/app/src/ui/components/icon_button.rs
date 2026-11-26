@@ -25,6 +25,7 @@ pub(crate) struct IconButton<'a> {
     size: Size,
     selected: bool,
     plain: bool,
+    glass: Glass,
 }
 
 impl<'a> IconButton<'a> {
@@ -35,7 +36,15 @@ impl<'a> IconButton<'a> {
             size: Size::default(),
             selected: false,
             plain: false,
+            glass: Glass::Standard,
         }
+    }
+
+    /// The glass it is made of — [`Glass::Standard`] unless it is part of
+    /// the app's chrome ([`Glass::Bar`], beside the tab bar).
+    pub(crate) fn glass(mut self, glass: Glass) -> Self {
+        self.glass = glass;
+        self
     }
 
     pub(crate) fn size(mut self, size: Size) -> Self {
@@ -71,11 +80,11 @@ impl Widget for IconButton<'_> {
             let body = if self.plain {
                 plain_body(ui, rect, &ix)
             } else if self.selected {
-                Liquid::new(Glass::Standard)
+                Liquid::new(self.glass)
                     .tint(color::ACCENT)
                     .paint(ui, id, rect, &ix)
             } else {
-                Liquid::new(Glass::Standard).paint(ui, id, rect, &ix)
+                Liquid::new(self.glass).paint(ui, id, rect, &ix)
             };
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);

@@ -30,7 +30,7 @@ use super::tokens::menu;
 pub(crate) use item::{Item, Rows};
 #[cfg(test)]
 pub(crate) use list::offset_of;
-pub(crate) use list::{List, is_open, keep_arrows, set_open, show};
+pub(crate) use list::{List, is_open, keep_arrows, set_open, show, show_arriving};
 
 /// The body of anything that floats over the page with text on it — a
 /// drop-down list, a popover, a tooltip, a dialog. `presence` is how far it
@@ -66,7 +66,14 @@ pub(crate) fn panel(
 /// popover and dialog asks here, so they all move alike.
 #[must_use]
 pub(crate) fn presence(ctx: &egui::Context, id: Id, open: bool) -> motion::Presence {
-    let preset = if open { Preset::Pop } else { Preset::FadeQuick };
+    arrival(ctx, id, open, Preset::Pop)
+}
+
+/// Like [`presence`], arriving on `arrive` — [`Preset::PopQuick`] for a
+/// menu that opens at the pointer.
+#[must_use]
+pub(crate) fn arrival(ctx: &egui::Context, id: Id, open: bool, arrive: Preset) -> motion::Presence {
+    let preset = if open { arrive } else { Preset::FadeQuick };
     motion::presence(ctx, id, open, preset)
 }
 

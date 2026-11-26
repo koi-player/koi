@@ -258,10 +258,13 @@ impl Widget for Segmented<'_> {
         };
         let mut selected = (*self.selected).min(count - 1);
 
-        // While the button is held the pill is under the pointer — but the
-        // choice is made only when it is let go, wherever the pill is then.
+        // A press puts the pill on the option pressed (where it is already,
+        // for the current one); dragged, it goes with the pointer from
+        // there. The choice is made when it is let go, under the pill.
         let hold = state::hold(ui, id, &response);
-        if let Some(x) = hold.let_go_at {
+        let centre_of =
+            |x: f32| track.left + track.segment_width * (as_slot(track.segment_at(x)) + 0.5);
+        if let Some(x) = hold.chosen_at(centre_of) {
             selected = track.segment_at(x);
         }
         if enabled && response.has_focus() {
@@ -282,7 +285,7 @@ impl Widget for Segmented<'_> {
 
         let ix = Interaction::track(ui, id, rect, &response);
         if ui.is_rect_visible(rect.expand(16.0)) {
-            let pill_at = hold.at.map(|x| track.slot_at(x));
+            let pill_at = hold.pill_centre(centre_of).map(|x| track.slot_at(x));
             paint(ui, id, track, &ix, &content, selected, pill_at);
         }
 
@@ -462,6 +465,47 @@ mod tests {
 
     /// The owner's rule: holding the control and moving over the options
     /// changes nothing yet; the choice is made by letting go.
+    #[test]
+    /// The owner: pressing the current option off its centre shifted the
+    /// pill under the pointer. A press swells it in place; a drag moves it
+    /// from where it was grabbed, without a jump.
+    fn pressing_the_current_option_leaves_the_pill_where_it_is() {
+        let mut stage = Stage::new();
+        let mut selected = 0_usize;
+        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
+            stage.frame(events, |ui| {
+                ui.add(Segmented::new(&mut selected, &["One", "Two", "Three"], "T"))
+                    .rect
+            })
+        };
+        let rect = show(&mut stage, vec![]);
+        let width = (rect.width() - 2.0 * INSET) / 3.0;
+        let centre = rect.left() + INSET + width * 0.5;
+        // Pressed near the first option's left edge, and held.
+        let edge = pos2(rect.left() + INSET + 4.0, rect.center().y);
+        show(&mut stage, vec![moved(edge)]);
+        show(&mut stage, vec![button(edge, true)]);
+        for _ in 0..30 {
+            show(&mut stage, vec![]);
+        }
+        let lens = |stage: &Stage| stage.glass.last().map_or(0.0, |glass| glass.center().x);
+        assert!(
+            (lens(&stage) - centre).abs() < 0.5,
+            "held, the pill stays put: {} vs {centre}",
+            lens(&stage)
+        );
+        // Dragged 20 points right: the pill goes 20 points right.
+        show(&mut stage, vec![moved(edge + vec2(20.0, 0.0))]);
+        for _ in 0..30 {
+            show(&mut stage, vec![]);
+        }
+        assert!(
+            (lens(&stage) - (centre + 20.0)).abs() < 0.5,
+            "dragged, it follows from where it was grabbed: {}",
+            lens(&stage)
+        );
+    }
+
     #[test]
     fn the_choice_is_made_on_release_not_while_the_control_is_held() {
         let mut stage = Stage::new();

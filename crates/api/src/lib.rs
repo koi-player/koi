@@ -24,6 +24,6 @@ pub use auth::{AccessToken, AuthContext};
 pub use client::{Client, connect};
 pub use error::{Error, Result};
 pub use models::{
-    AuthenticationResult, BaseItemDto, ImageTags, ImageType, PublicSystemInfo, QuickConnectResult,
-    UserDto, UserItemDataDto,
+    AuthenticationResult, BaseItemDto, FilterOptions, ImageTags, ImageType, ItemFilter,
+    PublicSystemInfo, QuickConnectResult, Sort, SortBy, UserDto, UserItemDataDto,
 };

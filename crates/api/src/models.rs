@@ -105,6 +105,72 @@ pub(crate) struct QueryResult {
     pub(crate) items: Vec<BaseItemDto>,
 }
 
+/// What narrows an item query beyond its words and kinds — `GET /Items`'s
+/// own filters. The default narrows nothing and keeps the server's order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ItemFilter {
+    /// Released in one of these years (`years`).
+    pub years: Vec<u32>,
+    /// In any of these genres (`genres`, `|`-separated).
+    pub genres: Vec<String>,
+    /// Watched, or not (`isPlayed`).
+    pub played: Option<bool>,
+    /// Only those part watched (`filters=IsResumable`).
+    pub resumable: bool,
+    /// Only the user's favourites (`isFavorite`).
+    pub favourite: bool,
+    /// The order; `None` keeps the server's own (best match first).
+    pub sort: Option<Sort>,
+}
+
+impl ItemFilter {
+    /// Whether it narrows or orders anything.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// An order for an item query (`sortBy`, `sortOrder`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sort {
+    pub by: SortBy,
+    pub descending: bool,
+}
+
+/// What to order items by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortBy {
+    Name,
+    /// The release date.
+    Released,
+    /// When it was added to the library.
+    Added,
+    /// The community rating.
+    Rating,
+}
+
+impl SortBy {
+    pub(crate) fn as_query(self) -> &'static str {
+        match self {
+            Self::Name => "SortName",
+            Self::Released => "PremiereDate,SortName",
+            Self::Added => "DateCreated,SortName",
+            Self::Rating => "CommunityRating,SortName",
+        }
+    }
+}
+
+/// The genres and years the user's items of some kinds have — what a
+/// filter can usefully offer (`GET /Items/Filters`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct FilterOptions {
+    #[serde(default)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub years: Vec<u32>,
+}
+
 /// A library item — a movie, series, episode, or a user view/library — as
 /// returned by the browse endpoints. Models only the fields JellyRS renders;
 /// serde ignores the rest (`docs/03 §3.3`).
@@ -157,6 +223,33 @@ pub struct BaseItemDto {
     /// `fields=RemoteTrailers`.
     #[serde(default)]
     pub remote_trailers: Vec<RemoteTrailerDto>,
+    /// A `BlurHash` per image — a few dozen characters each that decode to a
+    /// blurred likeness of it, shown while the real image loads.
+    pub image_blur_hashes: Option<ImageBlurHashes>,
+}
+
+impl BaseItemDto {
+    /// The `BlurHash` of the item's primary image (its poster), if the server
+    /// sent one.
+    pub fn primary_blur_hash(&self) -> Option<&str> {
+        let tag = self.image_tags.as_ref()?.primary.as_deref()?;
+        self.image_blur_hashes
+            .as_ref()?
+            .primary
+            .get(tag)
+            .map(String::as_str)
+    }
+}
+
+/// `BlurHashes` by image kind, then by the image's tag.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct ImageBlurHashes {
+    #[serde(default)]
+    pub primary: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    pub backdrop: std::collections::HashMap<String, String>,
 }
 
 /// One remote trailer entry (`BaseItemDto.RemoteTrailers`) — almost always a
@@ -196,6 +289,9 @@ pub struct UserItemDataDto {
     /// Whether the item is marked fully played.
     #[serde(default)]
     pub played: bool,
+    /// Whether the user has made it one of their favourites.
+    #[serde(default)]
+    pub is_favorite: bool,
 }
 
 /// The kinds of item image JellyRS requests from

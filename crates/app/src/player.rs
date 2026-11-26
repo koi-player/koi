@@ -445,21 +445,6 @@ fn with_player(gl: &glow::Context, ctx: &egui::Context, f: impl FnOnce(&mut Play
 /// 2026-11-24: "preload the first chunk of the movie... so if people press
 /// play it is already ready").
 pub(crate) fn load(url: &str) {
-    load_inner(url, None);
-}
-
-/// Like [`load`], but also sets MPV's own `user-agent` property *before*
-/// loading `url` — needed for a resolved trailer stream (see
-/// `trailer::resolve`'s doc comment): a resolved googlevideo.com URL 403s
-/// unless MPV presents the exact `User-Agent` `yt-dlp` used to resolve it,
-/// confirmed via `ffprobe` during the trailer POC (features/0006 "Session
-/// 5"). Still always leaves the stream paused + muted, same as plain
-/// `load`.
-pub(crate) fn load_with_user_agent(url: &str, user_agent: &str) {
-    load_inner(url, Some(user_agent));
-}
-
-fn load_inner(url: &str, user_agent: Option<&str>) {
     let mut guard = lock_player();
     let Some(PlayerStateCell(state)) = guard.as_mut() else {
         return; // the player doesn't exist yet (no frame has been drawn).
@@ -471,26 +456,20 @@ fn load_inner(url: &str, user_agent: Option<&str>) {
     state.control.send(Command::Load {
         generation: state.generation,
         url: url.to_owned(),
-        user_agent: user_agent.map(str::to_owned),
     });
     state.loaded_url = Some(url.to_owned());
     state.paused = true;
     state.has_frame = false;
 }
 
-/// Whether `url` is the item currently loaded (regardless of play/pause
-/// state) — lets a caller tell whether it's safe to show the live video
-/// surface for a given item yet.
-pub(crate) fn is_loaded(url: &str) -> bool {
-    lock_player()
-        .as_ref()
-        .is_some_and(|PlayerStateCell(state)| state.loaded_url.as_deref() == Some(url))
-}
-
 /// Whether there is an actual picture of the currently loaded item to show
 /// — i.e. mpv has announced that item's first frame and it has been
 /// rendered. The signal to use for "fade the video in now", rather than a
 /// fixed delay.
+#[cfg_attr(
+    not(debug_assertions),
+    allow(dead_code, reason = "used by the dev tools only")
+)]
 pub(crate) fn video_ready() -> bool {
     lock_player()
         .as_ref()

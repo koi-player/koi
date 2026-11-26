@@ -209,6 +209,15 @@ pub(crate) mod text {
         font(12.0, family::REGULAR)
     }
 
+    /// A poster card's title, and the line under it.
+    pub(crate) fn poster_title() -> FontId {
+        font(super::poster::TITLE, family::MEDIUM)
+    }
+
+    pub(crate) fn poster_subtitle() -> FontId {
+        font(super::poster::SUBTITLE, family::REGULAR)
+    }
+
     /// A control's label at `size` points.
     #[must_use]
     pub(crate) fn control(size: f32) -> FontId {
@@ -605,6 +614,22 @@ pub(crate) mod tooltip {
     pub(crate) const RADIUS: f32 = 9.0;
 }
 
+/// Pictures from the server, and what shows while they load.
+pub(crate) mod art {
+    /// How many `BlurHash` placeholders are decoded in one frame at most —
+    /// each well under a millisecond; a screenful arriving at once is
+    /// spread over a few frames.
+    pub(crate) const BLURS_A_FRAME: usize = 12;
+}
+
+/// A filter chip. Ours.
+pub(crate) mod chip {
+    /// Between its icon, words and chevron.
+    pub(crate) const GAP: f32 = 6.0;
+    /// A plain chip's fill while off, of 255.
+    pub(crate) const REST: u8 = 18;
+}
+
 /// A popover. Ours.
 pub(crate) mod popover {
     /// Room between the panel's edge and its content.
@@ -613,6 +638,140 @@ pub(crate) mod popover {
 }
 
 /// A dialog (alert or sheet). Ours.
+/// The quick switcher (features/0013): the search panel that the search
+/// button grows into. Ours.
+pub(crate) mod switcher {
+    /// How wide the field and the results are at most, and how far they
+    /// keep from the window's sides.
+    pub(crate) const WIDTH: f32 = 880.0;
+    pub(crate) const SIDE: f32 = 32.0;
+    /// Where the field's top is, as a part of the window's height.
+    pub(crate) const TOP: f32 = 0.10;
+    /// The results' corners, the padding round them, and the gap between
+    /// the field and the results (two pieces of glass, never one on the
+    /// other — the owner's rule, 2026-11-25).
+    pub(crate) const RADIUS: f32 = 26.0;
+    pub(crate) const PAD: f32 = 16.0;
+    pub(crate) const GAP: f32 = 10.0;
+    /// The results are rows of cards (Libraries, Series, Films, Music):
+    /// this many to a row at most, this far apart; each row's heading, and
+    /// the gap between rows.
+    pub(crate) const COLUMNS: usize = 7;
+    pub(crate) const POSTER_GAP: f32 = 14.0;
+    pub(crate) const HEADING: f32 = 22.0;
+    pub(crate) const ROW_GAP: f32 = 12.0;
+    /// The gap above "See all results", under the results.
+    pub(crate) const LINK_GAP: f32 = 8.0;
+    /// How wide a result's poster is asked for, in pixels.
+    pub(crate) const POSTER_PX: u32 = 200;
+    /// How dark the page behind goes.
+    pub(crate) const SCRIM: f32 = 0.35;
+    /// How long typing must pause before the server is asked, in seconds
+    /// (the field's debounce).
+    pub(crate) const PAUSE: f64 = 0.3;
+    /// The light that runs along the results' top edge while searching:
+    /// how thick, and how far below the edge.
+    pub(crate) const LIGHT: f32 = 2.0;
+    pub(crate) const LIGHT_INSET: f32 = 1.0;
+    /// The results never reach closer than this to the window's bottom;
+    /// past that they scroll.
+    pub(crate) const BOTTOM: f32 = 24.0;
+    /// The glass flying between the button and the field stretches along
+    /// its way as the slider's knob does: at most this much longer (and
+    /// half as much thinner), reached at this speed (points per second).
+    /// When it lands it swings the other way — the `wobble` preset.
+    pub(crate) const STRETCH: f32 = 0.35;
+    pub(crate) const STRETCH_SPEED: f32 = 2600.0;
+}
+
+/// The settings page. Ours.
+pub(crate) mod settings {
+    /// The column's width at most, and the gap under the title.
+    pub(crate) const WIDTH: f32 = 640.0;
+    pub(crate) const GAP: f32 = 24.0;
+}
+
+/// The search page (features/0013): everything the server has, with
+/// filters. Ours.
+pub(crate) mod search_page {
+    /// The field is as wide as the quick switcher's ([`super::switcher::WIDTH`]);
+    /// the results' column is this wide at most, centred under it.
+    pub(crate) const COLUMN: f32 = 1200.0;
+    /// The gap under the field, under the filters, and between sections;
+    /// a section's heading.
+    pub(crate) const GAP: f32 = 16.0;
+    pub(crate) const RESULTS_GAP: f32 = 28.0;
+    pub(crate) const SECTION_GAP: f32 = 28.0;
+    pub(crate) const HEADING: f32 = 34.0;
+    /// The empty page: its icon's size, and the gap under it.
+    pub(crate) const EMPTY_ICON: f32 = 40.0;
+    pub(crate) const EMPTY_GAP: f32 = 12.0;
+    /// How far down the page the empty state sits, as a part of what is
+    /// left under the filters.
+    pub(crate) const EMPTY_AT: f32 = 0.3;
+    /// The results: a card's least width (the grid fits as many as it can),
+    /// the gap between cards, and how many rows a list (episodes, songs)
+    /// shows under "All" before its "Show all".
+    pub(crate) const CARD_MIN: f32 = 140.0;
+    pub(crate) const CARD_GAP: f32 = 18.0;
+    pub(crate) const ROWS_UNDER_ALL: usize = 4;
+    /// How many of each kind the server is asked for under "All", and how
+    /// many of one kind under its own filter.
+    pub(crate) const EACH: u32 = 12;
+    pub(crate) const LIMIT: u32 = 60;
+    /// The light along the field's bottom while it searches.
+    pub(crate) const LIGHT: f32 = 2.0;
+    /// The row of filters under the kinds: the gap between them, and
+    /// under the kinds.
+    pub(crate) const REFINE_GAP: f32 = 8.0;
+    /// The genre popover: its width, the gap between its chips, and how
+    /// tall it grows before it scrolls.
+    pub(crate) const GENRES_WIDTH: f32 = 440.0;
+    pub(crate) const GENRES_GAP: f32 = 6.0;
+    pub(crate) const GENRES_MAX: f32 = 340.0;
+    /// The oldest decade offered when the server gives no years.
+    pub(crate) const OLDEST_DECADE: u32 = 1930;
+}
+
+/// A media row: a landscape picture (an episode's still) with a title and a
+/// second line beside it.
+pub(crate) mod media_row {
+    /// The picture: its width, and its height to width (16:9).
+    pub(crate) const THUMB: f32 = 112.0;
+    pub(crate) const ASPECT: f32 = 9.0 / 16.0;
+    pub(crate) const RADIUS: f32 = 7.0;
+    /// Padding round the row, and the gap between picture and words.
+    pub(crate) const PAD: f32 = 6.0;
+    pub(crate) const GAP: f32 = 12.0;
+    pub(crate) const ICON: f32 = 20.0;
+    /// How much lighter it goes under the pointer and when pressed, of 255.
+    pub(crate) const HOVER: f32 = 14.0;
+    pub(crate) const PRESS: f32 = 10.0;
+}
+
+/// A poster card: a poster with its title, and a second line, under it.
+pub(crate) mod poster {
+    /// Height to width of the poster itself (2:3, as Jellyfin's are).
+    pub(crate) const ASPECT: f32 = 1.5;
+    pub(crate) const RADIUS: f32 = 10.0;
+    /// The gap between the poster and the title, and the title's and the
+    /// second line's sizes.
+    pub(crate) const GAP: f32 = 6.0;
+    pub(crate) const TITLE: f32 = 13.0;
+    pub(crate) const SUBTITLE: f32 = 11.5;
+    /// The icon shown while there is no picture.
+    pub(crate) const ICON: f32 = 28.0;
+    /// How much lighter it goes under the pointer and when pressed, of 255.
+    pub(crate) const HOVER: f32 = 22.0;
+    pub(crate) const PRESS: f32 = 14.0;
+    /// A title too long for the card scrolls while the pointer is on it:
+    /// after this long (seconds), at this speed (points a second), with
+    /// this gap before it comes round again.
+    pub(crate) const SCROLL_DELAY: f64 = 0.5;
+    pub(crate) const SCROLL_SPEED: f64 = 34.0;
+    pub(crate) const SCROLL_GAP: f32 = 28.0;
+}
+
 pub(crate) mod dialog {
     pub(crate) const WIDTH: f32 = 400.0;
     pub(crate) const RADIUS: f32 = 26.0;
@@ -662,6 +821,12 @@ pub(crate) mod progress {
     pub(crate) const SPINNER_STROKE: f32 = 2.5;
     pub(crate) const SPINNER_SWEEP: f32 = 0.28;
     pub(crate) const SPIN_SECONDS: f32 = 0.9;
+    /// The sweeping bar (a wait of unknown length, in a line): its height,
+    /// how much of the track the moving part covers, and the seconds one
+    /// sweep takes.
+    pub(crate) const SWEEP_HEIGHT: f32 = 3.0;
+    pub(crate) const SWEEP_PART: f32 = 0.32;
+    pub(crate) const SWEEP_SECONDS: f32 = 1.1;
 }
 
 /// Badges. Ours.
@@ -686,12 +851,23 @@ pub(crate) mod badge {
 pub(crate) mod liquid {
     /// How far outside a control the pointer starts to matter, in points.
     pub(crate) const REACH: f32 = 56.0;
+    /// How far a held pill's pointer must move before the pill follows it:
+    /// less than that is a press, and the pill stays where it is.
+    pub(crate) const DRAG_START: f32 = 6.0;
 
     /// The least frost a floating panel has — a list, a popover, a dialog —
     /// however clear the glass setting: `0.0` would be the setting's own
     /// clear, `1.0` fully frosted. A panel carries text over other text, and
     /// frost is what keeps it readable while still looking like glass.
     pub(crate) const PANEL_FROST: f32 = 0.5;
+
+    /// The app's chrome — the tab bar, the search field and its results
+    /// (features/0013): words that have to read over any page, bright
+    /// artwork included. Frosted further than a panel, and darkened inside
+    /// its rim (of 255 parts black). The owner found the clear bar and
+    /// field hard to read (2026-11-25).
+    pub(crate) const BAR_FROST: f32 = 0.8;
+    pub(crate) const BAR_DIM: f32 = 0.32;
 
     /// Clear glass has no colour of its own, so it needs these to be seen
     /// at all on a dark page: a faint even lift, and a hairline of light

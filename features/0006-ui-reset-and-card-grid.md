@@ -393,6 +393,8 @@ and the expand spring `t`.
 
 ## Resume here 👈
 
+> **2026-11-25:** the embedded trailer preview (yt-dlp) described above was **removed** in [features/0013](0013-detail-page-and-quick-switcher.md); trailers now open in the browser from the detail page. The first-trailer HTTP 403 bug went with it.
+
 Both the resize-origin and wrong-cover-on-close bugs, plus the design-polish
 pass above, are implemented and `fmt`/`clippy -D warnings`/`test` all green
 (2026-11-24). **Not yet visually re-verified on screen** — do that next:

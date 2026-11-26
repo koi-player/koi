@@ -5,7 +5,7 @@ use eframe::egui;
 
 use super::{Demo, note};
 use crate::ui::components::{
-    Badge, Button, ButtonKind, Checkbox, IconButton, Progress, Radio, SearchField, Segmented,
+    Badge, Button, ButtonKind, Checkbox, Chip, IconButton, Progress, Radio, SearchField, Segmented,
     Slider, TextField, Toggle,
 };
 use crate::ui::label;
@@ -54,6 +54,98 @@ pub(super) fn button_live(ui: &mut egui::Ui, demo: &mut Demo) {
         state::enabled(ui, false, |ui| {
             let _ = ui.add(Button::new("Unavailable"));
         });
+    });
+    note(ui, demo);
+}
+
+pub(super) fn media_row_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    use crate::ui::components::MediaRow;
+    ui.allocate_ui(egui::vec2(420.0, 3.0 * MediaRow::height()), |ui| {
+        for (title, line) in [
+            ("Good News About Hell", "Severance · S1 · E1"),
+            ("Half Loop", "Severance · S1 · E2"),
+            ("In Perpetuity", "Severance · S1 · E3"),
+        ] {
+            if ui
+                .add(
+                    MediaRow::new(title, lucide::TV)
+                        .subtitle(line)
+                        .picture(None),
+                )
+                .clicked()
+            {
+                title.clone_into(&mut demo.last);
+            }
+        }
+    });
+    note(ui, demo);
+}
+
+pub(super) fn poster_card_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    use crate::ui::components::PosterCard;
+    layout::row_tall(ui, PosterCard::height(110.0), space::M, |ui| {
+        for (title, line, glyph) in [
+            ("Dune", "Film · 2021", lucide::FILM),
+            ("Severance", "Series · 2022", lucide::TV),
+            (
+                "The Lord of the Rings Collection",
+                "Collection",
+                lucide::LIBRARY,
+            ),
+        ] {
+            if ui
+                .add(PosterCard::new(title, glyph).subtitle(line))
+                .clicked()
+            {
+                title.clone_into(&mut demo.last);
+            }
+        }
+        // Loading: its picture's BlurHash (BlurHash's own sample) shows
+        // until the picture arrives.
+        let blur = sample_blur(ui);
+        if ui
+            .add(
+                PosterCard::new("Loading", lucide::FILM)
+                    .subtitle("BlurHash placeholder")
+                    .placeholder(blur),
+            )
+            .clicked()
+        {
+            "Loading".clone_into(&mut demo.last);
+        }
+    });
+    note(ui, demo);
+}
+
+/// `BlurHash`'s sample hash, decoded once and kept.
+fn sample_blur(ui: &egui::Ui) -> Option<egui::TextureId> {
+    let id = egui::Id::unique("gallery-sample-blur");
+    if let Some(texture) = ui.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(texture.id());
+    }
+    let image = crate::blurhash::decode("LEHV6nWB2yk8pyo0adR*.7kCMdnj")?;
+    let texture = ui
+        .ctx()
+        .load_texture("gallery:blur", image, egui::TextureOptions::LINEAR);
+    let shown = texture.id();
+    ui.data_mut(|d| d.insert_temp(id, texture));
+    Some(shown)
+}
+
+pub(super) fn avatar_button_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
+        if ui
+            .add(crate::ui::components::AvatarButton::new("Alex", "Account").size(Size::Large))
+            .clicked()
+        {
+            "Account (Alex)".clone_into(&mut demo.last);
+        }
+        if ui
+            .add(crate::ui::components::AvatarButton::new("sam", "Account"))
+            .clicked()
+        {
+            "Account (sam)".clone_into(&mut demo.last);
+        }
     });
     note(ui, demo);
 }
@@ -195,6 +287,7 @@ pub(super) fn step_dots_live(ui: &mut egui::Ui, demo: &mut Demo) {
 pub(super) fn progress_live(ui: &mut egui::Ui, demo: &mut Demo) {
     layout::row(ui, space::L, |ui| {
         let _ = ui.add(Progress::bar(demo.position, "Download").width(260.0));
+        let _ = ui.add(Progress::sweep("Searching").width(160.0));
         label::show(
             ui,
             format!("{:.0}%", demo.position * 100.0),
@@ -240,6 +333,35 @@ pub(super) fn badge_live(ui: &mut egui::Ui, _demo: &mut Demo) {
         let _ = ui.add(Badge::new("New").solid(color::ACCENT));
         let _ = ui.add(Badge::new("12").solid(color::DESTRUCTIVE));
     });
+}
+
+pub(super) fn chip_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row(ui, space::S, |ui| {
+        if ui
+            .add(Chip::new("Favourites", demo.favourite).icon(lucide::HEART))
+            .clicked()
+        {
+            demo.favourite = !demo.favourite;
+        }
+        let _ = ui.add(Chip::new("Genre", demo.genres.iter().any(|on| *on)).menu());
+    });
+    ui.add_space(space::S);
+    layout::row(ui, space::S, |ui| {
+        for (genre, on) in ["Drama", "Comedy", "Science Fiction", "Horror"]
+            .iter()
+            .zip(demo.genres.iter_mut())
+        {
+            if ui.add(Chip::new(genre, *on).plain()).clicked() {
+                *on = !*on;
+            }
+        }
+    });
+    label::show(
+        ui,
+        "Glass on the page; plain (the second row) where it sits on glass, as in the genre popover.",
+        text::caption(),
+        color::TEXT_SECONDARY,
+    );
 }
 
 pub(super) fn search_live(ui: &mut egui::Ui, demo: &mut Demo) {

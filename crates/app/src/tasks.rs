@@ -219,6 +219,99 @@ pub(crate) async fn load_home(client: Client, user_id: String) -> AppEvent {
     AppEvent::HomeData(data)
 }
 
+/// One item, for its detail page (features/0013). A failure — gone, no
+/// access, unreachable — is logged and comes back as `None`.
+pub(crate) async fn load_item(client: Client, user_id: String, item_id: String) -> AppEvent {
+    let item = match client.item(&user_id, &item_id).await {
+        Ok(item) => Some(Box::new(item)),
+        Err(error) => {
+            tracing::warn!(item_id, %error, "couldn't load an item for its page");
+            None
+        }
+    };
+    AppEvent::Item { id: item_id, item }
+}
+
+/// A search the quick switcher or the search page asked for (features/0013).
+/// One query per kind of result, side by side, so each row or section fills
+/// however many of another kind match. A failure is logged and answers with
+/// nothing found.
+pub(crate) async fn search(
+    client: Client,
+    user_id: String,
+    request: crate::shell::results::Request,
+) -> AppEvent {
+    use crate::shell::results::{Filter, Hit, Scope};
+    use crate::ui::tokens::{search_page, switcher};
+    let term = request.term.as_str();
+    let filter = request.refine.to_filter();
+    let ask = |types: &'static str, limit: u32| {
+        let (client, user_id, filter) = (&client, &user_id, &filter);
+        async move {
+            row(
+                "search",
+                client.search(user_id, term, types, limit, filter).await,
+            )
+        }
+    };
+    let found: Vec<Vec<BaseItemDto>> = match request.scope {
+        Scope::Quick => {
+            use crate::shell::switcher::QUERIES;
+            #[allow(clippy::cast_possible_truncation, reason = "a handful of columns")]
+            let each = switcher::COLUMNS as u32;
+            let (series, films, albums) = tokio::join!(
+                ask(QUERIES[0], each),
+                ask(QUERIES[1], each),
+                ask(QUERIES[2], each),
+            );
+            vec![series, films, albums]
+        }
+        Scope::Page(Filter::All) => {
+            let [series, films, albums, episodes, collections, songs] =
+                Filter::KINDS.map(|kind| kind.types().unwrap_or_default());
+            let each = search_page::EACH;
+            let (series, films, albums, episodes, collections, songs) = tokio::join!(
+                ask(series, each),
+                ask(films, each),
+                ask(albums, each),
+                ask(episodes, each),
+                ask(collections, each),
+                ask(songs, each),
+            );
+            vec![series, films, albums, episodes, collections, songs]
+        }
+        Scope::Page(filter) => match filter.types() {
+            Some(types) => vec![ask(types, search_page::LIMIT).await],
+            None => Vec::new(),
+        },
+    };
+    let hits = found.iter().flatten().filter_map(Hit::from_item).collect();
+    AppEvent::Search {
+        scope: request.scope,
+        attempt: request.attempt,
+        hits,
+    }
+}
+
+/// What the server has to filter `filter`'s kind by (genres, years), for
+/// the search page. A failure is logged and answers with nothing: the page
+/// then offers every decade and no genres.
+pub(crate) async fn search_options(
+    client: Client,
+    user_id: String,
+    filter: crate::shell::results::Filter,
+) -> AppEvent {
+    use crate::shell::refine::Options;
+    let options = match client.filter_options(&user_id, &filter.every_type()).await {
+        Ok(found) => Options::from_server(found),
+        Err(error) => {
+            tracing::warn!(%error, "couldn't load the search filters");
+            Options::default()
+        }
+    };
+    AppEvent::SearchOptions { filter, options }
+}
+
 /// Unwrap one home row, logging (but swallowing) a failure as an empty row.
 fn row(label: &str, result: api::Result<Vec<BaseItemDto>>) -> Vec<BaseItemDto> {
     result.unwrap_or_else(|error| {

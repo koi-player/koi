@@ -337,11 +337,24 @@ pub(crate) struct Readout {
     pub(crate) render_avg_ms: f32,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum OverlayMode {
+/// What the on-screen readout shows (F3 cycles it); remembered by the dev
+/// menu's settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum OverlayMode {
+    #[default]
     Graph,
     Text,
     Off,
+}
+
+/// Where the readout is and what it shows — what is remembered of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct OverlayLayout {
+    pub(crate) mode: OverlayMode,
+    /// Its top-right corner, once it has been dragged somewhere; the
+    /// window's top right otherwise.
+    pub(crate) at: Option<egui::Pos2>,
 }
 
 /// Lives on `JellyrsApp` for the whole run.
@@ -355,6 +368,7 @@ pub(crate) struct Perf {
     window: Window,
     readout: Readout,
     overlay: OverlayMode,
+    overlay_at: Option<egui::Pos2>,
 }
 
 impl Default for Perf {
@@ -369,6 +383,7 @@ impl Default for Perf {
             window: Window::default(),
             readout: Readout::default(),
             overlay: OverlayMode::Graph,
+            overlay_at: None,
         }
     }
 }
@@ -378,6 +393,19 @@ fn ms(d: Duration) -> f32 {
 }
 
 impl Perf {
+    /// What the readout shows and where.
+    pub(crate) fn overlay_layout(&self) -> OverlayLayout {
+        OverlayLayout {
+            mode: self.overlay,
+            at: self.overlay_at,
+        }
+    }
+
+    pub(crate) fn set_overlay_layout(&mut self, layout: OverlayLayout) {
+        self.overlay = layout.mode;
+        self.overlay_at = layout.at;
+    }
+
     /// Call first thing in `App::ui`. Closes the previous frame's record
     /// (its gap is only known now) and opens this one's.
     pub(crate) fn begin_frame(&mut self, ui: &egui::Ui) {
@@ -431,8 +459,11 @@ impl Perf {
     /// Call last thing in `App::ui`: draws the readout and notes how long
     /// the UI pass took.
     pub(crate) fn end_ui(&mut self, ctx: &egui::Context) {
-        if self.overlay != OverlayMode::Off && !crate::dev_chrome::hidden() {
-            overlay::show(ctx, self, self.overlay == OverlayMode::Graph);
+        if self.overlay != OverlayMode::Off
+            && !crate::dev_chrome::hidden()
+            && let Some(moved) = overlay::show(ctx, self, self.overlay == OverlayMode::Graph)
+        {
+            self.overlay_at = Some(moved);
         }
         // The readout shows the last finished half-second. Once the app goes
         // quiet nothing would redraw it, and it would sit there claiming the

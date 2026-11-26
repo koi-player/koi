@@ -17,13 +17,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod blurhash;
 mod config;
+mod detail;
 mod dev_art;
 mod dev_chrome;
 mod dev_gallery;
 mod dev_glass_panel;
+mod dev_loading;
+mod dev_menu;
 mod dev_perf;
 mod dev_scenario;
+mod external;
 mod images;
 mod library;
 mod media;
@@ -33,9 +38,9 @@ mod player;
 mod secrets;
 mod session;
 mod setup;
+mod shell;
 mod splash;
 mod tasks;
-mod trailer;
 mod ui;
 mod ui_test;
 mod ui_thread;
@@ -92,6 +97,8 @@ fn main() -> Result<()> {
     );
 
     let config = Config::load_or_init(&paths.config_file)?;
+    #[cfg(debug_assertions)]
+    let dev_settings = dev_menu::DevSettings::load(&paths.cache_dir.join(dev_menu::FILE));
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -103,14 +110,19 @@ fn main() -> Result<()> {
     // rest of the old shell (AGENTS.md §7, 2026-11-23) and will come back
     // once the new chrome is designed; until then the window needs a real
     // titlebar to be movable/closable at all.
+    // Starts maximized (the owner, 2026-11-26) — the whole screen with the
+    // taskbar and the title bar still there.
     let viewport = eframe::egui::ViewportBuilder::default().with_min_inner_size([480.0, 360.0]);
     #[cfg(debug_assertions)]
     let viewport = dev_window_overrides(viewport);
+    // A scenario sets its own window size instead.
     #[cfg(debug_assertions)]
     let viewport = match &scenario {
         Some(launch) => launch.viewport(viewport),
-        None => viewport,
+        None => viewport.with_maximized(true),
     };
+    #[cfg(not(debug_assertions))]
+    let viewport = viewport.with_maximized(true);
     let native_options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport,
@@ -127,21 +139,31 @@ fn main() -> Result<()> {
         },
         ..Default::default()
     };
+    let handle = runtime.handle().clone();
     let ran = eframe::run_native(
         "JellyRS",
         native_options,
         Box::new(move |cc| {
             Ok(Box::new(JellyrsApp::new(
                 cc,
-                runtime,
+                handle,
                 paths,
                 config,
                 #[cfg(debug_assertions)]
                 scenario,
+                #[cfg(debug_assertions)]
+                dev_settings,
             )))
         }),
     )
     .map_err(|e| anyhow::anyhow!("eframe failed: {e}"));
+
+    // The window is closed: end without waiting for background work. A
+    // plain drop of the runtime waits for every blocking task — a trailer's
+    // yt-dlp run, before that went, took seconds — and it happened on the UI thread
+    // as the window closed, which Windows reported as the app hanging
+    // (features/0012, docs/13 L-0021).
+    runtime.shutdown_background();
 
     // A scenario run ends with the scenario's verdict as the exit code, once
     // its results are on disk and the log has been flushed.

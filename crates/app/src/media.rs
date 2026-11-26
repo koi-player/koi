@@ -34,6 +34,8 @@ pub(crate) struct MediaCard {
     pub(crate) subtitle: String,
     /// The item's `Primary` image tag (cache-busting); `None` ⇒ no art.
     pub(crate) image_tag: Option<String>,
+    /// The `Primary` image's `BlurHash`: shown blurred until it loads.
+    pub(crate) blur: Option<String>,
     /// Preferred art aspect.
     pub(crate) shape: Shape,
     /// Played fraction `0.0..=1.0` (0 ⇒ no progress bar).
@@ -83,6 +85,7 @@ impl MediaCard {
             title,
             subtitle,
             image_tag: primary_tag(item),
+            blur: item.primary_blur_hash().map(str::to_owned),
             shape: Shape::Wide,
             progress: progress_of(item),
             overview: item.overview.clone().unwrap_or_default(),
@@ -103,6 +106,7 @@ impl MediaCard {
             title: item.name.clone().unwrap_or_default(),
             subtitle: year_str(item),
             image_tag: primary_tag(item),
+            blur: item.primary_blur_hash().map(str::to_owned),
             shape: Shape::Poster,
             progress: progress_of(item),
             overview: item.overview.clone().unwrap_or_default(),
@@ -123,6 +127,7 @@ impl MediaCard {
             title: item.name.clone().unwrap_or_default(),
             subtitle: String::new(),
             image_tag: primary_tag(item),
+            blur: item.primary_blur_hash().map(str::to_owned),
             shape: Shape::Poster,
             progress: 0.0,
             overview: String::new(),
@@ -183,6 +188,8 @@ pub(crate) struct HomeData {
     pub(crate) next_up: Vec<MediaCard>,
     pub(crate) latest: Vec<MediaCard>,
     pub(crate) libraries: Vec<MediaCard>,
+    /// The same libraries, as the shell's menu lists them (features/0012).
+    pub(crate) views: Vec<crate::shell::nav::Library>,
 }
 
 impl HomeData {
@@ -206,6 +213,7 @@ impl HomeData {
             next_up: next_up.iter().map(MediaCard::continue_watching).collect(),
             latest: latest.iter().map(MediaCard::poster).collect(),
             libraries: libraries.iter().map(MediaCard::library).collect(),
+            views: crate::shell::nav::Library::from_views(libraries),
         }
     }
 

@@ -93,6 +93,12 @@ pub(crate) fn keep_arrows(ui: &egui::Ui, id: Id, vertical: bool) {
 /// A hold on a control that is chosen from by holding and letting go — a
 /// segmented control, a tab bar. The choice is made where the pointer is
 /// when the control is let go, not while it is held.
+///
+/// The pill goes to the option that was pressed, lined up with it — so a
+/// press on the current one leaves it where it is, and a press on another
+/// moves it there. Once the pointer has moved [`liquid::DRAG_START`] it
+/// follows the pointer from there, by however far it has moved: it never
+/// jumps to centre itself under the pointer (the owner, 2026-11-26).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Hold {
     /// The pointer's horizontal position, for as long as the control is
@@ -101,6 +107,45 @@ pub(crate) struct Hold {
     /// Where the pointer was when the control was let go — on that one
     /// frame only.
     pub(crate) let_go_at: Option<f32>,
+    /// Where the press began; while held, and on the frame it is let go.
+    pub(crate) from: Option<f32>,
+    /// Whether the pointer has moved far enough to be a drag (once it has,
+    /// it stays one until let go).
+    pub(crate) dragged: bool,
+}
+
+impl Hold {
+    /// Where the pill's centre is while held: on the option pressed (whose
+    /// centre `centre_of` gives for a position), moved by however far the
+    /// pointer has been dragged.
+    pub(crate) fn pill_centre(&self, centre_of: impl Fn(f32) -> f32) -> Option<f32> {
+        let (at, from) = (self.at?, self.from?);
+        Some(self.moved(centre_of(from), at, from))
+    }
+
+    /// Where the choice is made on letting go: under the pill, as
+    /// [`Hold::pill_centre`] placed it.
+    pub(crate) fn chosen_at(&self, centre_of: impl Fn(f32) -> f32) -> Option<f32> {
+        let (at, from) = (self.let_go_at?, self.from?);
+        Some(self.moved(centre_of(from), at, from))
+    }
+
+    fn moved(&self, centre: f32, at: f32, from: f32) -> f32 {
+        if self.dragged {
+            centre + at - from
+        } else {
+            centre
+        }
+    }
+}
+
+/// What is kept between frames for a hold: where it began, and whether it
+/// has become a drag.
+#[derive(Clone, Copy)]
+struct Held {
+    at: f32,
+    from: f32,
+    dragged: bool,
 }
 
 /// Follows a hold on the control `id`. Call it every frame.
@@ -112,20 +157,36 @@ pub(crate) fn hold(ui: &egui::Ui, id: Id, response: &Response) -> Hold {
     } else {
         None
     };
-    let was = ui.data(|d| d.get_temp::<f32>(key));
+    let was = ui.data(|d| d.get_temp::<Held>(key));
     match (at, was) {
         (Some(x), _) => {
-            ui.data_mut(|d| d.insert_temp(key, x));
+            let from = was.map_or(x, |held| held.from);
+            let dragged =
+                was.is_some_and(|held| held.dragged) || (x - from).abs() >= liquid::DRAG_START;
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    key,
+                    Held {
+                        at: x,
+                        from,
+                        dragged,
+                    },
+                );
+            });
             Hold {
                 at,
                 let_go_at: None,
+                from: Some(from),
+                dragged,
             }
         }
-        (None, Some(x)) => {
-            ui.data_mut(|d| d.remove::<f32>(key));
+        (None, Some(held)) => {
+            ui.data_mut(|d| d.remove::<Held>(key));
             Hold {
                 at: None,
-                let_go_at: enabled.then_some(x),
+                let_go_at: enabled.then_some(held.at),
+                from: Some(held.from),
+                dragged: held.dragged,
             }
         }
         (None, None) => Hold::default(),

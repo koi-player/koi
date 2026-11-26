@@ -73,6 +73,30 @@ pub(super) fn select_live(ui: &mut egui::Ui, demo: &mut Demo) {
     );
 }
 
+/// What a right-click on a film offers.
+pub(in crate::dev_gallery) const ITEM_ACTIONS: [MenuItem<'static>; 5] = [
+    MenuItem::new("Play").icon(lucide::PLAY),
+    MenuItem::new("Details").icon(lucide::INFO),
+    MenuItem::Separator,
+    MenuItem::new("Mark as watched").icon(lucide::CIRCLE_CHECK),
+    MenuItem::new("Add to favourites").icon(lucide::HEART),
+];
+
+pub(super) fn context_menu_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    use crate::ui::components::{ContextMenu, PosterCard};
+    layout::row_tall(ui, PosterCard::height(110.0), space::M, |ui| {
+        let response = ui.add(PosterCard::new("Dune", lucide::FILM).subtitle("Film · 2021"));
+        if let Some(name) = ContextMenu::new(&ITEM_ACTIONS)
+            .show(ui, &response)
+            .and_then(|row| ITEM_ACTIONS.get(row))
+            .and_then(MenuItem::label)
+        {
+            name.clone_into(&mut demo.last);
+        }
+    });
+    note(ui, demo);
+}
+
 pub(super) fn menu_live(ui: &mut egui::Ui, demo: &mut Demo) {
     layout::row_tall(ui, Size::Medium.height(), space::M, |ui| {
         let more = Menu::with_items("More", &MORE).show(ui);
@@ -411,6 +435,7 @@ pub(super) fn surface_live(ui: &mut egui::Ui, _demo: &mut Demo) {
             Glass::Frosted => "surface-frosted",
             Glass::Clear => "surface-clear",
             Glass::Panel => "surface-panel",
+            Glass::Bar => "surface-bar",
         };
         Surface::new(glass).show(ui, name, rect, |ui| {
             label::show(ui, glass.label(), text::subheading(), color::TEXT);
@@ -423,6 +448,7 @@ pub(super) fn surface_live(ui: &mut egui::Ui, _demo: &mut Demo) {
                     Glass::Panel => {
                         "Follows the setting, never fully clear. Lists, popovers, dialogs."
                     }
+                    Glass::Bar => "Mostly frosted, darkened. The tab bar, search, results.",
                 },
                 text::caption(),
                 color::TEXT_SECONDARY,

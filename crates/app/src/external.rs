@@ -1,0 +1,72 @@
+//! Opening a link outside the app, in the user's own browser (features/0013:
+//! a trailer, since the in-app preview went with yt-dlp).
+//!
+//! No new dependency: Windows' `explorer.exe`, macOS's `open`, or
+//! `xdg-open` elsewhere, started off the UI thread (ADR-0006). The link
+//! comes from the server's metadata, so only a plain `http(s)` address is
+//! passed on — never a file, a program, or another scheme.
+
+use tokio::runtime::Handle;
+
+/// Whether `url` is a plain web address that is safe to hand to the
+/// system: `http://` or `https://`, with no spaces or control characters.
+fn is_web_address(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://"))
+        && url.len() > "https://".len()
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '"')
+}
+
+/// Opens `url` in the user's browser. Returns whether it was a web
+/// address and was handed on; the browser's own success isn't known.
+pub(crate) fn open_in_browser(runtime: &Handle, url: &str) -> bool {
+    if !is_web_address(url) {
+        tracing::warn!(url, "not a web address; not opening it");
+        return false;
+    }
+    let url = url.to_owned();
+    drop(runtime.spawn_blocking(move || {
+        crate::ui_thread::must_not_block("starting the browser");
+        let mut command = browser_command();
+        command.arg(&url);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt as _;
+            /// `CREATE_NO_WINDOW`: no console window for the launcher.
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        if let Err(error) = command.spawn() {
+            tracing::warn!(%error, "couldn't start the browser");
+        }
+    }));
+    true
+}
+
+fn browser_command() -> std::process::Command {
+    if cfg!(windows) {
+        std::process::Command::new("explorer.exe")
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_plain_web_addresses_are_opened() {
+        assert!(is_web_address("https://www.youtube.com/watch?v=abc"));
+        assert!(is_web_address("HTTP://example.com"));
+        assert!(!is_web_address("file:///C:/Windows/System32/calc.exe"));
+        assert!(!is_web_address("C:\\Windows\\System32\\calc.exe"));
+        assert!(!is_web_address("https://"));
+        assert!(!is_web_address("https://a.com\" --other"));
+        assert!(!is_web_address("https://a.com\nfoo"));
+    }
+}

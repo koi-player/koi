@@ -1,0 +1,515 @@
+//! The app shell (features/0012, 0013): the frame the browsable pages live
+//! in.
+//!
+//! - **The menu** — the tab bar that opens into a sidebar
+//!   ([`TabBar`]), built from the user's own libraries (`GET /UserViews`):
+//!   Home, then every library. The bar shows as many as fit; the sidebar
+//!   lists them all.
+//! - **Search** — a button at the top right that grows into the quick
+//!   switcher in the middle of the window ([`switcher`]).
+//! - **The account menu** — the user's avatar beside it ([`account`]):
+//!   settings, switching server or user, signing out.
+//! - **A back history** — an item's page, or the settings, opened on top
+//!   of a tab's page ([`nav::Route`]). Back is the page's button, Escape,
+//!   Alt+Left or the mouse's back button; choosing a tab clears it.
+//!
+//! The caller draws the page, in the area the shell leaves free, through
+//! [`Shell::show`]'s closure, and acts on the [`Action`] it returns.
+
+pub(crate) mod account;
+pub(crate) mod nav;
+pub(crate) mod refine;
+pub(crate) mod results;
+pub(crate) mod search_page;
+pub(crate) mod settings;
+pub(crate) mod switcher;
+
+use eframe::egui::{self, Align2, Key, Modifiers, PointerButton, UiBuilder, Vec2, pos2};
+
+use crate::config::SearchButton;
+use crate::splash::avatar::Avatar;
+use crate::ui::components::{IconButton, TabBar};
+use crate::ui::label;
+use crate::ui::tokens::{Size, color, space, tab_bar, text};
+use crate::widgets::icon;
+
+pub(crate) use nav::{Library, Page, Route};
+
+/// The menu's name, for accessibility and tests.
+pub(crate) const MENU_LABEL: &str = "Main";
+
+/// Leaving the signed-in account, as the account menu asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Leave {
+    SignOut,
+    /// "Switch server or user": while several accounts at once are parked,
+    /// that is signing out to sign in again.
+    SwitchUser,
+}
+
+/// A mark the user can put on an item, or take off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mark {
+    Watched,
+    Favourite,
+}
+
+/// What the shell asks the app to do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Action {
+    Leave(Leave),
+    /// Run this search and hand the answer to [`Shell::search_answer`].
+    Search(results::Request),
+    /// The search button's setting was changed: keep it.
+    SearchButton(SearchButton),
+    /// Ask the server what this kind can be filtered by, and hand the
+    /// answer to [`Shell::search_options`].
+    SearchOptions(results::Filter),
+    /// Play this item (from a result's right-click menu).
+    Play {
+        id: String,
+        title: String,
+    },
+    /// Put `mark` on the item `id` (`on`), or take it off — on the server.
+    Mark {
+        id: String,
+        mark: Mark,
+        on: bool,
+    },
+}
+
+/// The shell's state: where the user is, and what its controls are doing.
+#[derive(Debug, Default)]
+pub(crate) struct Shell {
+    /// The current place in the menu: 0 is Home, `n` is library `n - 1`.
+    place: usize,
+    sidebar: bool,
+    /// Pages gone to on top of the place's page, the last one showing.
+    stack: Vec<Route>,
+    /// Back and forward, through tabs and pages alike.
+    history: nav::History,
+    libraries: Vec<Library>,
+    switcher: switcher::Switcher,
+    /// The search page's state, kept while the app runs.
+    search_page: search_page::SearchPage,
+    avatar: Avatar,
+    /// Keys and the mouse's back button are left alone: a dialog of the
+    /// app's is open over the shell.
+    quiet: bool,
+    /// What the search button opens (the user's setting).
+    search_button: SearchButton,
+}
+
+impl Shell {
+    /// The libraries the menu lists, from the server. The current place
+    /// stays on its library if that is still there.
+    pub(crate) fn set_libraries(&mut self, libraries: Vec<Library>) {
+        self.place = nav::keep_place(&self.libraries, &libraries, self.place);
+        self.libraries = libraries;
+    }
+
+    /// The signed-in user's picture, on its way.
+    pub(crate) fn set_avatar(&mut self, avatar: Avatar) {
+        self.avatar = avatar;
+    }
+
+    /// Back to Home, everything closed and forgotten — on signing out.
+    pub(crate) fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    /// While a dialog of the app's is open, the shell leaves the keyboard
+    /// to it.
+    /// What the search button opens, from the config.
+    pub(crate) fn set_search_button(&mut self, choice: SearchButton) {
+        self.search_button = choice;
+    }
+
+    pub(crate) fn set_quiet(&mut self, quiet: bool) {
+        self.quiet = quiet;
+    }
+
+    /// Goes to `route`, on top of the page showing. Going again to the page
+    /// that is showing does nothing.
+    pub(crate) fn open(&mut self, route: Route) {
+        if self.stack.last() != Some(&route) {
+            self.history.left(self.here());
+            self.stack.push(route);
+        }
+    }
+
+    /// Back to where the user was before — a page, or another tab. Returns
+    /// whether there was anywhere.
+    pub(crate) fn back(&mut self) -> bool {
+        let to = self.history.back(self.here());
+        to.map(|to| self.go(to)).is_some()
+    }
+
+    /// Forward again, after going back. Returns whether there was anywhere.
+    pub(crate) fn forward(&mut self) -> bool {
+        let to = self.history.forward(self.here());
+        to.map(|to| self.go(to)).is_some()
+    }
+
+    fn here(&self) -> nav::Location {
+        nav::Location {
+            place: self.place,
+            stack: self.stack.clone(),
+        }
+    }
+
+    /// Shows `to` — a place that has since gone from the menu is Home.
+    fn go(&mut self, to: nav::Location) {
+        self.place = if to.place <= self.libraries.len() {
+            to.place
+        } else {
+            0
+        };
+        self.stack = to.stack;
+    }
+
+    /// The item whose page is showing, if one is.
+    pub(crate) fn item_showing(&self) -> Option<&str> {
+        match self.stack.last() {
+            Some(Route::Item { id, .. }) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// What the server has to filter `filter`'s kind by, for the search
+    /// page's filters.
+    pub(crate) fn search_options(&mut self, filter: results::Filter, options: refine::Options) {
+        self.search_page.set_options(filter, options);
+    }
+
+    /// The server's answer to a search the shell asked for — the switcher's
+    /// or the search page's, as `scope` says.
+    pub(crate) fn search_answer(
+        &mut self,
+        scope: results::Scope,
+        attempt: u32,
+        hits: Vec<results::Hit>,
+    ) {
+        match scope {
+            results::Scope::Quick => self.switcher.answer(attempt, hits),
+            results::Scope::Page(filter) => self.search_page.answer(filter, attempt, hits),
+        }
+    }
+
+    /// Goes to the search page, for `query` (or the words it had).
+    pub(crate) fn open_search(&mut self, query: Option<&str>) {
+        self.search_page.start(query);
+        self.open(Route::Search);
+    }
+
+    /// What a result asked for — from the switcher or the search page:
+    /// opened here, or passed on to the app.
+    fn acted(&mut self, chosen: results::Chosen, act: results::Act) -> Option<Action> {
+        let results::Chosen { id, title } = chosen;
+        match act {
+            results::Act::Open => {
+                self.open(Route::Item { id, title });
+                None
+            }
+            results::Act::Play => Some(Action::Play { id, title }),
+            results::Act::Watched(on) => Some(Action::Mark {
+                id,
+                mark: Mark::Watched,
+                on,
+            }),
+            results::Act::Favourite(on) => Some(Action::Mark {
+                id,
+                mark: Mark::Favourite,
+                on,
+            }),
+        }
+    }
+
+    /// What the search page asked for on this frame.
+    fn search_page_asked(&mut self, shown: search_page::Shown) -> Option<Action> {
+        if shown.back {
+            self.back();
+        }
+        if let Some(request) = shown.request {
+            return Some(Action::Search(request));
+        }
+        if let Some((chosen, act)) = shown.chosen
+            && let Some(action) = self.acted(chosen, act)
+        {
+            return Some(action);
+        }
+        // Asked on a frame with nothing else to ask.
+        let filter = shown.options?;
+        self.search_page.options_asked(filter);
+        Some(Action::SearchOptions(filter))
+    }
+
+    /// How much room the controls at the top right take: the search button
+    /// and the avatar. The bar keeps that clear at both ends.
+    fn controls_width() -> f32 {
+        2.0 * Size::Medium.height() + space::S
+    }
+
+    /// Back on Alt+Left or the mouse's back button, and on Escape (with
+    /// nothing being typed into) from a page opened on a tab's; forward on
+    /// Alt+Right or the mouse's forward button — when nothing else wants
+    /// those keys.
+    fn history_keys(&mut self, ui: &egui::Ui, menu_open: bool) {
+        if self.quiet || menu_open || self.switcher.is_open() {
+            return;
+        }
+        let typing = ui.ctx().memory(|m| m.focused().is_some());
+        let on_a_page = !self.stack.is_empty();
+        let (back, forward) = ui.input_mut(|i| {
+            (
+                i.pointer.button_pressed(PointerButton::Extra1)
+                    || i.consume_key(Modifiers::ALT, Key::ArrowLeft)
+                    || (on_a_page && !typing && i.consume_key(Modifiers::NONE, Key::Escape)),
+                i.pointer.button_pressed(PointerButton::Extra2)
+                    || i.consume_key(Modifiers::ALT, Key::ArrowRight),
+            )
+        });
+        if back {
+            self.back();
+        } else if forward {
+            self.forward();
+        }
+    }
+
+    /// Draws the shell over the whole of `ui`, and the page through `page`,
+    /// in the area it leaves free. `user_name` gives the avatar its initial
+    /// until the picture arrives.
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        user_name: &str,
+        images: &crate::images::ImageStore,
+        page: impl FnOnce(&mut egui::Ui, Page<'_>),
+    ) -> Option<Action> {
+        let area = ui.max_rect();
+        let ctx = ui.ctx().clone();
+        let picture = self.avatar.take_in(&ctx);
+        // Read before the page is drawn: a list it closes on Escape this
+        // frame has still taken that Escape.
+        let page_had_keys = self.search_page.holds_keys();
+        // Nothing goes under the row of controls at the top, sidebar open
+        // or not.
+        let top = area.top() + 2.0 * tab_bar::MARGIN + tab_bar::HEIGHT;
+
+        // Ctrl+Shift+F: the search page. Before the switcher looks for
+        // Ctrl+F, which would match it too.
+        if !self.quiet
+            && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::F))
+        {
+            self.switcher.close();
+            self.open_search(None);
+        }
+
+        let before = self.here();
+        let (can_back, can_forward) = (self.history.can_go_back(), self.history.can_go_forward());
+        let current = nav::page(&self.libraries, self.place, self.stack.last());
+        let entries = nav::entries(&self.libraries);
+        let search_page = &mut self.search_page;
+        let preference = self.search_button;
+        let mut page_shown = None;
+        let mut settings_shown = None;
+        let mut moved = None;
+        let changed = TabBar::new(&mut self.place, &mut self.sidebar, &entries, MENU_LABEL)
+            .reserve(Self::controls_width() + space::S)
+            .show(ui, area, |ui| {
+                let mut free = ui.max_rect();
+                let corner = pos2(free.left(), area.top());
+                free.min.y = free.min.y.max(top);
+                let mut child = ui.new_child(
+                    UiBuilder::new()
+                        .id_salt("shell-page")
+                        .max_rect(free.shrink2(Vec2::new(space::L, 0.0))),
+                );
+                // The search and settings pages are the shell's own; every
+                // other page is the app's.
+                match current {
+                    Page::Search => page_shown = Some(search_page.show(&mut child, images)),
+                    Page::Settings => settings_shown = Some(settings::show(&mut child, preference)),
+                    _ => page(&mut child, current),
+                }
+                // Back and forward at the top left — of the window, or of
+                // the page beside the open sidebar — on the bar's line.
+                // After the page, so a page's backdrop doesn't cover them.
+                moved = history_buttons(ui, corner, can_back, can_forward);
+            });
+        if changed {
+            // A tab chosen is a step in the history too.
+            self.history.left(before);
+            self.stack.clear();
+        }
+        if let Some(choice) = settings_shown.and_then(|shown| shown.search_button) {
+            self.search_button = choice;
+            return Some(Action::SearchButton(choice));
+        }
+
+        // The controls at the top right, centred on the bar's line.
+        let line = area.top() + tab_bar::MARGIN + tab_bar::HEIGHT * 0.5;
+        let right = pos2(area.right() - tab_bar::MARGIN, line);
+        let account = account::show(ui, right, user_name, picture);
+        let found = self.switcher.show(
+            ui,
+            account.rect.left_center() - Vec2::new(space::S, 0.0),
+            images,
+        );
+        self.history_keys(ui, account.open || page_had_keys);
+        match moved {
+            Some(Move::Back) => {
+                self.back();
+            }
+            Some(Move::Forward) => {
+                self.forward();
+            }
+            None => {}
+        }
+
+        if let Some(query) = found.see_all {
+            self.open_search(Some(&query));
+        }
+        if let Some(press) = found.pressed {
+            // What the setting says — or, right-clicked, the other.
+            let page =
+                (self.search_button == SearchButton::Page) != (press == switcher::Press::Other);
+            if page {
+                self.open_search(None);
+            } else {
+                self.switcher.open();
+            }
+        }
+        if let Some(request) = found.request {
+            return Some(Action::Search(request));
+        }
+        if let Some((chosen, act)) = found.chosen
+            && let Some(action) = self.acted(chosen, act)
+        {
+            return Some(action);
+        }
+        if let Some(action) = page_shown.and_then(|shown| self.search_page_asked(shown)) {
+            return Some(action);
+        }
+        match account.choice? {
+            account::Choice::Settings => {
+                self.open(Route::Settings);
+                None
+            }
+            account::Choice::SwitchUser => Some(Action::Leave(Leave::SwitchUser)),
+            account::Choice::SignOut => Some(Action::Leave(Leave::SignOut)),
+        }
+    }
+}
+
+/// The names of the ways back and forward.
+pub(crate) const BACK_LABEL: &str = "Back";
+pub(crate) const FORWARD_LABEL: &str = "Forward";
+
+/// A step through the history, from the bar's buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Move {
+    Back,
+    Forward,
+}
+
+/// The back and forward buttons, side by side from `corner` (the top left
+/// of the area beside the sidebar), centred on the bar's line; each greyed
+/// when there is nowhere to go. Bar glass, as the search button.
+fn history_buttons(
+    ui: &mut egui::Ui,
+    corner: egui::Pos2,
+    back: bool,
+    forward: bool,
+) -> Option<Move> {
+    let side = Size::Medium.height();
+    let line = corner.y + tab_bar::MARGIN + tab_bar::HEIGHT * 0.5;
+    let row = egui::Rect::from_min_size(
+        pos2(corner.x + tab_bar::MARGIN, line - side * 0.5),
+        Vec2::new(2.0 * side + space::S, side),
+    );
+    let mut buttons = ui.new_child(
+        UiBuilder::new()
+            .id_salt("shell-history")
+            .max_rect(row)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    buttons.spacing_mut().item_spacing.x = space::S;
+    let mut moved = None;
+    let button =
+        |glyph, label| IconButton::new(glyph, label).glass(crate::ui::material::Glass::Bar);
+    if buttons
+        .add_enabled(back, button(icon::lucide::CHEVRON_LEFT, BACK_LABEL))
+        .clicked()
+    {
+        moved = Some(Move::Back);
+    }
+    if buttons
+        .add_enabled(forward, button(icon::lucide::CHEVRON_RIGHT, FORWARD_LABEL))
+        .clicked()
+    {
+        moved = Some(Move::Forward);
+    }
+    moved
+}
+
+/// A page that has nothing on it yet: its icon, its name and a line under
+/// it, in the middle of `ui`. For the library and settings pages until
+/// they are built.
+pub(crate) fn placeholder(ui: &mut egui::Ui, glyph: char, title: &str, line: &str) {
+    let rect = ui.max_rect();
+    let middle = pos2(rect.center().x, rect.top() + rect.height() * 0.4);
+    let painter = ui.painter();
+    label::draw(
+        painter,
+        middle - Vec2::new(0.0, 44.0),
+        Align2::CENTER_CENTER,
+        &glyph.to_string(),
+        icon::font(40.0),
+        color::TEXT_SECONDARY,
+    );
+    label::draw(
+        painter,
+        middle,
+        Align2::CENTER_CENTER,
+        title,
+        text::title(),
+        color::TEXT,
+    );
+    label::draw(
+        painter,
+        middle + Vec2::new(0.0, 34.0),
+        Align2::CENTER_CENTER,
+        line,
+        text::body(),
+        color::TEXT_SECONDARY,
+    );
+}
+
+/// Libraries to show in the dev preview (no server): one of each common
+/// kind, enough to overflow the bar in a narrow window.
+#[cfg(debug_assertions)]
+pub(crate) fn preview_libraries() -> Vec<Library> {
+    use nav::Kind;
+    [
+        ("Films", Kind::Movies),
+        ("Shows", Kind::Shows),
+        ("Music", Kind::Music),
+        ("Anime", Kind::Shows),
+        ("Collections", Kind::Collections),
+        ("Concerts", Kind::MusicVideos),
+        ("Photos", Kind::Photos),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(n, (name, kind))| Library {
+        id: format!("preview-library-{n}"),
+        name: name.to_owned(),
+        kind,
+        image_tag: None,
+    })
+    .collect()
+}
+
+#[cfg(test)]
+mod tests;

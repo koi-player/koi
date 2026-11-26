@@ -1,0 +1,238 @@
+//! The dev menu (2026-11-26): **F1** in a dev build opens one window with
+//! every dev setting that used to have its own panel, and everything in it
+//! is remembered from one launch to the next (`dev-tools.toml` in the
+//! app's cache folder):
+//!
+//! - **Glass** — override the card grid's control glass, Clear ↔ Frosted
+//!   (`dev_glass_panel`).
+//! - **Art loading** — hold art (placeholders only), placeholders on/off,
+//!   slow fetch, reload art; counts of pictures loading, shown and failed
+//!   (`images::DevArt`). `JELLYRS_ART` wins for a run (`dev_loading`).
+//! - **Frame readout** (the F3 meter) — what it shows; and where it is,
+//!   which is set by dragging it.
+//!
+//! The menu's own open/closed state is remembered too. A scenario run
+//! (`--scenario`) starts from the defaults and saves nothing, so its
+//! screenshots don't depend on what a person last set. Drawn with egui's
+//! own widgets — a tool, not part of the app.
+
+#![cfg(debug_assertions)]
+
+use std::path::{Path, PathBuf};
+
+use eframe::egui;
+use serde::{Deserialize, Serialize};
+
+use crate::dev_perf::{OverlayLayout, OverlayMode, Perf};
+use crate::images::{DevArt, ImageStore};
+
+/// The settings file's name, in the app's cache folder.
+pub(crate) const FILE: &str = "dev-tools.toml";
+
+/// Everything the dev tools remember.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "unrelated switches, one per dev setting, as they are saved"
+)]
+pub(crate) struct DevSettings {
+    /// The menu is open.
+    open: bool,
+    glass_override: bool,
+    /// 0 is clear, 1 frosted.
+    frostedness: f32,
+    art_hold: bool,
+    art_no_placeholders: bool,
+    /// Seconds before each picture is fetched.
+    art_delay: f32,
+    readout: OverlayMode,
+    /// The readout's top-right corner, once dragged.
+    readout_at: Option<[f32; 2]>,
+}
+
+impl DevSettings {
+    /// Reads the settings at `path`; the defaults if there are none or they
+    /// can't be read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "runs in main(), before the window exists: there is no frame to hold up yet"
+    )]
+    pub(crate) fn load(path: &Path) -> Self {
+        match std::fs::read_to_string(path) {
+            Ok(text) => toml::from_str(&text).unwrap_or_else(|error| {
+                tracing::warn!(%error, "dev tools' settings couldn't be read; using the defaults");
+                Self::default()
+            }),
+            Err(_) => Self::default(),
+        }
+    }
+
+    fn art(&self) -> DevArt {
+        DevArt {
+            hold: self.art_hold,
+            delay: self.art_delay,
+            no_placeholders: self.art_no_placeholders,
+        }
+    }
+
+    fn set_art(&mut self, art: DevArt) {
+        self.art_hold = art.hold;
+        self.art_delay = art.delay;
+        self.art_no_placeholders = art.no_placeholders;
+    }
+
+    fn readout(&self) -> OverlayLayout {
+        OverlayLayout {
+            mode: self.readout,
+            at: self.readout_at.map(|[x, y]| egui::pos2(x, y)),
+        }
+    }
+
+    fn set_readout(&mut self, layout: OverlayLayout) {
+        self.readout = layout.mode;
+        self.readout_at = layout.at.map(|at| [at.x, at.y]);
+    }
+}
+
+/// The dev menu, and what it last saved.
+pub(crate) struct DevMenu {
+    settings: DevSettings,
+    saved: DevSettings,
+    /// Where to save; `None` saves nothing (a scenario run).
+    path: Option<PathBuf>,
+}
+
+impl DevMenu {
+    /// The menu with `remembered` settings (as loaded) and the cache folder
+    /// to save them in — or, with `None` (a scenario run), the defaults,
+    /// saving nothing. Puts them into effect: the glass override, the art
+    /// loading (unless `JELLYRS_ART` says otherwise), the readout.
+    pub(crate) fn new(
+        remembered: Option<(DevSettings, &Path)>,
+        images: &ImageStore,
+        perf: &mut Perf,
+    ) -> Self {
+        let (mut settings, path) = match remembered {
+            Some((settings, folder)) => (settings, Some(folder.join(FILE))),
+            None => (DevSettings::default(), None),
+        };
+        if let Some(art) = crate::dev_loading::from_env() {
+            settings.set_art(art);
+        }
+        images.set_dev(settings.art());
+        perf.set_overlay_layout(settings.readout());
+        apply_glass(&settings);
+        Self {
+            saved: settings.clone(),
+            settings,
+            path,
+        }
+    }
+
+    /// F1 opens and closes it; while open it is drawn. Notes the readout's
+    /// layout (F3, dragging). Returns the settings to save, when they have
+    /// changed and nothing is being dragged. Call once a frame.
+    pub(crate) fn show(
+        &mut self,
+        ctx: &egui::Context,
+        images: &ImageStore,
+        perf: &Perf,
+    ) -> Option<(PathBuf, String)> {
+        if ctx.input(|i| i.key_pressed(egui::Key::F1)) {
+            self.settings.open = !self.settings.open;
+        }
+        self.settings.set_readout(perf.overlay_layout());
+        if self.settings.open && !crate::dev_chrome::hidden() {
+            self.window(ctx, images);
+        }
+        let settled = !ctx.input(|i| i.pointer.any_down());
+        if !settled || self.settings == self.saved {
+            return None;
+        }
+        self.saved = self.settings.clone();
+        let path = self.path.clone()?;
+        match toml::to_string_pretty(&self.settings) {
+            Ok(text) => Some((path, text)),
+            Err(error) => {
+                tracing::warn!(%error, "dev tools' settings couldn't be written out");
+                None
+            }
+        }
+    }
+
+    fn window(&mut self, ctx: &egui::Context, images: &ImageStore) {
+        let settings = &mut self.settings;
+        let mut reload = false;
+        egui::Window::new("Dev (F1)")
+            .default_pos([16.0, 70.0])
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.heading("Glass");
+                ui.checkbox(&mut settings.glass_override, "Override control glass");
+                ui.add_enabled(
+                    settings.glass_override,
+                    egui::Slider::new(&mut settings.frostedness, 0.0..=1.0)
+                        .text("Clear ↔ Frosted")
+                        .show_value(false),
+                );
+
+                ui.separator();
+                ui.heading("Art loading");
+                ui.checkbox(&mut settings.art_hold, "Hold art (placeholders only)");
+                let mut placeholders = !settings.art_no_placeholders;
+                ui.checkbox(&mut placeholders, "Placeholders (BlurHash)");
+                settings.art_no_placeholders = !placeholders;
+                ui.add(
+                    egui::Slider::new(
+                        &mut settings.art_delay,
+                        0.0..=crate::dev_loading::MOST_DELAY,
+                    )
+                    .text("Slow fetch (s)")
+                    .step_by(0.25),
+                );
+                reload = ui.button("Reload art").clicked();
+                let counts = images.counts();
+                ui.label(format!(
+                    "{} loading · {} shown · {} failed · {} placeholders",
+                    counts.loading, counts.ready, counts.failed, counts.placeholders
+                ));
+
+                ui.separator();
+                ui.heading("Frame readout");
+                ui.horizontal(|ui| {
+                    for (mode, words) in [
+                        (OverlayMode::Graph, "Graph"),
+                        (OverlayMode::Text, "Text"),
+                        (OverlayMode::Off, "Off"),
+                    ] {
+                        ui.radio_value(&mut settings.readout, mode, words);
+                    }
+                });
+                ui.label("F3 cycles it; drag it to move it.");
+                if ui.button("Put it back in the corner").clicked() {
+                    settings.readout_at = None;
+                }
+            });
+        apply_glass(settings);
+        if images.dev() != settings.art() {
+            images.set_dev(settings.art());
+        }
+        if reload {
+            images.reload(ctx);
+        }
+        // Counts change as pictures arrive.
+        if images.counts().loading > 0 {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+    }
+
+    /// The readout as the menu wants it — after the menu changed it.
+    pub(crate) fn readout(&self) -> OverlayLayout {
+        self.settings.readout()
+    }
+}
+
+fn apply_glass(settings: &DevSettings) {
+    crate::dev_glass_panel::set_override(settings.glass_override.then_some(settings.frostedness));
+}
