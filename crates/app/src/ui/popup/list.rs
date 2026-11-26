@@ -59,6 +59,8 @@ struct State {
     /// Where the list is, measured from its anchor's corner — worked out
     /// once, when it opens, and kept until it has gone.
     offset: Option<Vec2>,
+    /// How far a list taller than it shows is scrolled.
+    scroll: f32,
 }
 
 fn state(ctx: &egui::Context, id: Id) -> State {
@@ -95,6 +97,7 @@ pub(crate) fn set_open(ctx: &egui::Context, id: Id, open: bool, highlight: Optio
             // Opening places it afresh; closing leaves it where it is
             // while it goes.
             offset: before.offset.filter(|_| !open),
+            scroll: before.scroll,
         },
     );
     ctx.request_repaint();
@@ -188,7 +191,10 @@ fn type_select(rows: Rows<'_>, highlight: Option<usize>, typed: char) -> Option<
 /// How a list's rows are laid out: how big it is, where each row starts,
 /// and how wide its columns are.
 struct Layout {
+    /// What shows: at most `menu::MOST_TALL` high and `MOST_WIDE` wide.
     size: Vec2,
+    /// How tall all the rows are; more than `size.y` and the list scrolls.
+    full: f32,
     /// The top of each item, measured from the list's top.
     tops: Vec<f32>,
     /// Width of the check-mark column and of the icon column (each with its
@@ -223,7 +229,11 @@ impl Layout {
         };
         let width = mark + icon + words + shortcut + 2.0 * (menu::PAD_X + menu::INSET);
         Self {
-            size: Vec2::new(width.max(min_width), y + menu::INSET),
+            size: Vec2::new(
+                width.max(min_width).min(menu::MOST_WIDE.max(min_width)),
+                (y + menu::INSET).min(menu::MOST_TALL),
+            ),
+            full: y + menu::INSET,
             tops,
             mark,
             icon,
@@ -255,7 +265,6 @@ fn rows(
 ) -> Option<usize> {
     let pointer_moved = ui.input(|i| i.pointer.delta() != Vec2::ZERO);
     let painter = ui.painter().clone();
-    let glyph = Size::Small.icon();
     let mut chosen = None;
     for (index, item) in list.rows.iter().enumerate() {
         let top = rect.top() + layout.tops.get(index).copied().unwrap_or_default();
@@ -275,6 +284,16 @@ fn rows(
         if row.enabled {
             // A row is pressed, never focused: the anchor keeps focus.
             let response = ui.interact(area, id.with(("popup-row", index)), Sense::CLICK);
+            // Named, as every control is: for a screen reader and the
+            // scenarios.
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::Role::MenuItem,
+                    true,
+                    list.checked == Some(index),
+                    row.label,
+                )
+            });
             if response.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 if pointer_moved {
@@ -300,34 +319,21 @@ fn rows(
             _ => color::TEXT,
         }
         .gamma_multiply(fade);
-        let mut x = area.left() + menu::PAD_X;
-        if list.checked == Some(index) {
-            label::draw(
-                &painter,
-                pos2(x, area.center().y),
-                Align2::LEFT_CENTER,
-                &lucide::CHECK.to_string(),
-                icon::font(glyph),
-                ink,
-            );
-        }
-        x += layout.mark;
-        if let Some(symbol) = row.icon {
-            label::draw(
-                &painter,
-                pos2(x, area.center().y),
-                Align2::LEFT_CENTER,
-                &symbol.to_string(),
-                icon::font(glyph),
-                ink,
-            );
-        }
-        x += layout.icon;
+        let x = marks(
+            &painter,
+            area,
+            layout,
+            list.checked == Some(index),
+            row.icon,
+            ink,
+        );
+        // Cut short with "…" in a list at its widest.
+        let room = area.right() - menu::PAD_X - x;
         label::draw(
             &painter,
             pos2(x, area.center().y),
             Align2::LEFT_CENTER,
-            row.label,
+            &label::fit(ui, row.label, font, room),
             font.clone(),
             ink,
         );
@@ -348,6 +354,92 @@ fn rows(
         }
     }
     chosen
+}
+
+/// Draws a row's check (when it is `checked`) and its icon in their
+/// columns at the left of `area`. Returns where its words start.
+fn marks(
+    painter: &egui::Painter,
+    area: Rect,
+    layout: &Layout,
+    checked: bool,
+    symbol: Option<char>,
+    ink: egui::Color32,
+) -> f32 {
+    let glyph = Size::Small.icon();
+    let mut x = area.left() + menu::PAD_X;
+    if checked {
+        label::draw(
+            painter,
+            pos2(x, area.center().y),
+            Align2::LEFT_CENTER,
+            &lucide::CHECK.to_string(),
+            icon::font(glyph),
+            ink,
+        );
+    }
+    x += layout.mark;
+    if let Some(symbol) = symbol {
+        label::draw(
+            painter,
+            pos2(x, area.center().y),
+            Align2::LEFT_CENTER,
+            &symbol.to_string(),
+            icon::font(glyph),
+            ink,
+        );
+    }
+    x + layout.icon
+}
+
+/// Scrolls an open list at `rect` that is too long to show whole: the wheel
+/// over it, and a row the keyboard moved to (from `keyed_from`) brought
+/// into view.
+fn scroll(
+    ctx: &egui::Context,
+    rect: Rect,
+    layout: &Layout,
+    keyed_from: Option<usize>,
+    now: &mut State,
+) {
+    let most_scroll = (layout.full - layout.size.y).max(0.0);
+    // The wheel over the list scrolls it, and nothing under it.
+    if ctx.pointer_hover_pos().is_some_and(|p| rect.contains(p)) {
+        let wheel = ctx.input_mut(|i| std::mem::take(&mut i.smooth_scroll_delta).y);
+        now.scroll -= wheel;
+    }
+    // A row the keyboard moves to is brought into view (only then:
+    // done every frame, it would undo the wheel).
+    if now.highlight != keyed_from
+        && let Some(row) = now.highlight
+    {
+        let top = layout.tops.get(row).copied().unwrap_or_default();
+        let bottom = top + menu::ROW;
+        if top - menu::INSET < now.scroll {
+            now.scroll = top - menu::INSET;
+        } else if bottom + menu::INSET > now.scroll + layout.size.y {
+            now.scroll = bottom + menu::INSET - layout.size.y;
+        }
+    }
+    now.scroll = now.scroll.clamp(0.0, most_scroll);
+}
+
+/// A thin bar at the right of the list at `rect` that says it scrolls, and
+/// how far (`scrolled`, 0..=1).
+fn scroll_bar(ui: &egui::Ui, rect: Rect, layout: &Layout, scrolled: f32, fade: f32) {
+    let track = rect.shrink(menu::RADIUS * 0.6);
+    let part = rect.height() / layout.full;
+    let tall = (track.height() * part).max(menu::ROW);
+    let top = track.top() + (track.height() - tall) * scrolled;
+    let bar = Rect::from_min_size(
+        pos2(rect.right() - menu::BAR_INSET - menu::BAR, top),
+        Vec2::new(menu::BAR, tall),
+    );
+    ui.painter().rect_filled(
+        bar,
+        menu::BAR * 0.5,
+        color::TEXT.gamma_multiply(menu::BAR_FILL * fade),
+    );
 }
 
 /// What the keyboard does to an open list on this frame. Returns the row
@@ -413,14 +505,27 @@ pub(crate) fn show_arriving(
     // Placed once, when it opens, and from then on carried with its anchor:
     // choosing a row does not move the list, and scrolling moves it with
     // the button it belongs to.
-    let offset = *now.offset.get_or_insert_with(|| {
+    let most_scroll = (layout.full - layout.size.y).max(0.0);
+    if now.offset.is_none() {
+        // Opening: a long list is scrolled to show its current choice in
+        // its middle, and placed with that choice over the control.
+        now.scroll = list
+            .checked
+            .map_or(0.0, |row| layout.row_centre(row) - layout.size.y * 0.5)
+            .clamp(0.0, most_scroll);
         let screen = ctx.content_rect();
         let placed = match list.checked {
-            Some(row) => place_over(anchor, layout.size, screen, layout.row_centre(row)),
+            Some(row) => place_over(
+                anchor,
+                layout.size,
+                screen,
+                layout.row_centre(row) - now.scroll,
+            ),
             None => place(anchor, layout.size, screen),
         };
-        placed.min - anchor.min
-    });
+        now.offset = Some(placed.min - anchor.min);
+    }
+    let offset = now.offset.unwrap_or_default();
     let rect = Rect::from_min_size(anchor.min + offset, layout.size);
 
     let mut chosen = None;
@@ -436,7 +541,11 @@ pub(crate) fn show_arriving(
                 },
             );
         });
+        let keyed_from = now.highlight;
         chosen = keys(&ctx, list, &mut now);
+        if most_scroll > 0.0 {
+            scroll(&ctx, rect, &layout, keyed_from, &mut now);
+        }
     }
 
     let fade = fade_of(presence);
@@ -452,8 +561,17 @@ pub(crate) fn show_arriving(
             let corner = grown_radius(anchor, menu::RADIUS, presence.progress);
             let _ = panel(ui, id.with("popup-glass"), body, corner, presence);
             ui.set_clip_rect(body);
-            if let Some(row) = rows(ui, id, rect, list, &layout, &font, fade, &mut now) {
+            // All the rows, moved up by the scroll; the panel shows a part.
+            let all = Rect::from_min_size(
+                rect.min - Vec2::new(0.0, now.scroll),
+                Vec2::new(rect.width(), layout.full),
+            );
+            if let Some(row) = rows(ui, id, all, list, &layout, &font, fade, &mut now) {
                 chosen = Some(row);
+            }
+            // Shown while the pointer is over the list, as every scroll bar.
+            if most_scroll > 0.0 && ctx.pointer_hover_pos().is_some_and(|p| rect.contains(p)) {
+                scroll_bar(ui, rect, &layout, now.scroll / most_scroll, fade);
             }
         });
 

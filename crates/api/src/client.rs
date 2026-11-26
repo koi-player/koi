@@ -327,6 +327,72 @@ impl Client {
         Ok(result.items)
     }
 
+    /// `GET /Shows/{series_id}/Seasons` — a series' seasons, in order, with
+    /// the user's own data (watched, unplayed counts).
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn seasons(&self, user_id: &str, series_id: &str) -> Result<Vec<BaseItemDto>> {
+        let path = format!("/Shows/{series_id}/Seasons");
+        let response = self
+            .request_with_query(Method::GET, &path, &[("userId", user_id)])
+            .send()
+            .await?;
+        let result: QueryResult = read_json(response).await?;
+        Ok(result.items)
+    }
+
+    /// `GET /Shows/{series_id}/Episodes` — every episode of a series, in
+    /// order, each with its season, synopsis, picture and the user's
+    /// progress. With `missing`, only the episodes the server knows of but
+    /// has no file for — among them those not aired yet (`PremiereDate` in
+    /// the future), which is what the detail card shows as upcoming. They
+    /// exist when the server's metadata source lists them.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn episodes(
+        &self,
+        user_id: &str,
+        series_id: &str,
+        missing: bool,
+    ) -> Result<Vec<BaseItemDto>> {
+        let path = format!("/Shows/{series_id}/Episodes");
+        let response = self
+            .request_with_query(
+                Method::GET,
+                &path,
+                &[
+                    ("userId", user_id),
+                    ("fields", "Overview"),
+                    ("enableImageTypes", "Primary,Thumb"),
+                    ("isMissing", if missing { "true" } else { "false" }),
+                ],
+            )
+            .send()
+            .await?;
+        let result: QueryResult = read_json(response).await?;
+        Ok(result.items)
+    }
+
+    /// `GET /Shows/NextUp?seriesId=` — the episode to watch next in one
+    /// series, if there is one.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn next_up_in(&self, user_id: &str, series_id: &str) -> Result<Option<BaseItemDto>> {
+        let response = self
+            .request_with_query(
+                Method::GET,
+                "/Shows/NextUp",
+                &[("userId", user_id), ("seriesId", series_id), ("limit", "1")],
+            )
+            .send()
+            .await?;
+        let result: QueryResult = read_json(response).await?;
+        Ok(result.items.into_iter().next())
+    }
+
     /// `GET /Items` — the user's actual movies, newest-added first, capped at
     /// `limit`. Uses the generic item query (`Recursive`, `IncludeItemTypes`,
     /// `SortBy=DateCreated`; docs/04 §4.3) rather than `/Items/Latest`: that
@@ -351,6 +417,71 @@ impl Client {
                     ("sortBy", "DateCreated"),
                     ("sortOrder", "Descending"),
                     ("fields", "Overview,Genres,OfficialRating,RemoteTrailers"),
+                ],
+            )
+            .send()
+            .await?;
+        let result: QueryResult = read_json(response).await?;
+        Ok(result.items)
+    }
+
+    /// `GET /Items/Latest?parentId=` — what was added to one library most
+    /// recently, newest first, at most `limit`. Episodes come grouped into
+    /// their series, as the server groups them.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn latest_in(
+        &self,
+        user_id: &str,
+        library_id: &str,
+        limit: u32,
+    ) -> Result<Vec<BaseItemDto>> {
+        let limit = limit.to_string();
+        let response = self
+            .request_with_query(
+                Method::GET,
+                "/Items/Latest",
+                &[
+                    ("userId", user_id),
+                    ("parentId", library_id),
+                    ("limit", limit.as_str()),
+                    ("fields", "Overview,Genres,OfficialRating,RemoteTrailers"),
+                ],
+            )
+            .send()
+            .await?;
+        read_json(response).await
+    }
+
+    /// `GET /Items` — the user's newest films by release date, released by
+    /// `today` (`YYYY-MM-DD`; a film announced for later is left out), with
+    /// a backdrop, at most `limit`: what Home features.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn newest_films(
+        &self,
+        user_id: &str,
+        today: &str,
+        limit: u32,
+    ) -> Result<Vec<BaseItemDto>> {
+        let limit = limit.to_string();
+        let response = self
+            .request_with_query(
+                Method::GET,
+                "/Items",
+                &[
+                    ("userId", user_id),
+                    ("limit", limit.as_str()),
+                    ("recursive", "true"),
+                    ("includeItemTypes", "Movie"),
+                    ("imageTypes", "Backdrop"),
+                    ("sortBy", "PremiereDate,SortName"),
+                    ("sortOrder", "Descending"),
+                    ("maxPremiereDate", today),
+                    ("fields", "Overview,Genres,OfficialRating,RemoteTrailers"),
+                    ("enableTotalRecordCount", "false"),
                 ],
             )
             .send()
@@ -531,6 +662,19 @@ impl Client {
         url.query_pairs_mut()
             .append_pair("static", "true")
             .append_pair("api_key", token);
+        url.into()
+    }
+
+    /// The URL of an external subtitle file — stream `index` of the file
+    /// `source_id` of item `item_id`, as `format` (`"srt"`, `"ass"`, `"vtt"`)
+    /// — for the player to fetch itself. Carries the token, as
+    /// [`Client::direct_stream_url`] does.
+    #[must_use]
+    pub fn subtitle_url(&self, item_id: &str, source_id: &str, index: i32, format: &str) -> String {
+        let path = format!("/Videos/{item_id}/{source_id}/Subtitles/{index}/0/Stream.{format}");
+        let mut url = endpoint_url(&self.base, &path);
+        let token = self.auth.token().map_or("", AccessToken::expose_secret);
+        url.query_pairs_mut().append_pair("api_key", token);
         url.into()
     }
 

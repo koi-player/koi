@@ -73,3 +73,25 @@ sanctioned use once that crate exists.
   shared program, per-panel capture textures keyed by a `&'static str`) still
   fits a dynamic screen (e.g. a scrollable list of many glass cards) or needs
   a proper handle/pool instead of the current `OnceLock<Mutex<...>>` globals.
+
+## Addendum — the profiler's GPU timer (2026-11-26)
+
+The same scope, on the same terms, covers `crates/app/src/dev_perf/gpu.rs`:
+OpenGL timestamp queries (`create_query`, `query_counter`, reading the
+answer once `QUERY_RESULT_AVAILABLE` says it is ready, `GL_TIMESTAMP`),
+made from `egui_glow` paint callbacks in egui's own render pass, to measure
+the graphics card's side of a frame (docs/13 L-0025). Debug builds only —
+`dev_perf` compiles to nothing in release — and each block carries a
+`// SAFETY:` comment. No query is waited on until it has finished: an
+answer that isn't ready is left for a later frame (ADR-0006).
+
+Precisely what it costs (corrected 2026-11-26, docs/13 L-0027): any `glGet*`
+is a synchronous call into the driver, ready or not. The timer issues its
+queries every frame but reads back only once every four frames — one
+`QUERY_RESULT_AVAILABLE` check on the newest frame at least three frames
+old, then the already-finished results of those frames — and reads
+`GL_TIMESTAMP` (to line the GPU's clock up with the processor's) once at
+start and then once every five seconds. Most frames read nothing back. It
+runs only where the context has timer queries (OpenGL ≥ 3.3 or
+`GL_ARB_timer_query`, not ES); elsewhere it measures nothing rather than
+call a function the driver never loaded.

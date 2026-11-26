@@ -1,8 +1,8 @@
 //! What is behind the splash's glass: a wall of poster cards, as a streaming
 //! app's library is — rows of them drifting slowly past, alternate rows the
 //! other way, and darker towards the window's edges so that the drop in the
-//! middle has the eye. (The owner's call, 2026-11-25: the coloured lights
-//! that were here before had nothing to do with what the app is.)
+//! middle has the eye. (The coloured lights that were here before had
+//! nothing to do with what the app is.)
 //!
 //! A card shows a poster from the user's library when the cache has one for
 //! it (`super::posters`), fading in as it arrives; otherwise it is a plain
@@ -98,7 +98,7 @@ fn scatter(card: Card, salt: u64) -> u64 {
 /// every other one has been shown — with more posters than fit across the
 /// window, none repeats in a row at all — and no two rows are alike. (It
 /// used to be one fixed stride through the posters for every row, and the
-/// same ones lined up row after row: the owner, 2026-11-25.) The same card
+/// same ones lined up row after row.) The same card
 /// always gets the same poster, so nothing changes as the wall drifts.
 pub(super) fn poster_for(card: Card, total: usize) -> usize {
     if total <= 1 {

@@ -1,7 +1,7 @@
 //! Glass loader: a small drop of clear liquid glass that keeps changing its
 //! outline and turning, while droplets bud off it, circle it and merge back
-//! in — the splash's drop, at any size (features/0011; the owner asked for
-//! the loader to be small and reusable, 2026-11-25).
+//! in — the splash's drop, at any size, so the same loader can be used
+//! small anywhere a wait is shown (features/0011).
 //!
 //! The outlines are the splash's: a circle, cookies, a pentagon, a rounded
 //! square, a sun, a rounded triangle — the shapes of Google's Material 3

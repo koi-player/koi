@@ -62,6 +62,25 @@ pub(crate) enum SearchButton {
     Page,
 }
 
+/// What a poster on Home opens (features/0014).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum ItemView {
+    /// The detail card it zooms into, over the page — Enlarge goes on to
+    /// the detail page.
+    #[default]
+    Card,
+    /// The detail page, straight away.
+    Page,
+}
+
+/// The user's choices the shell's settings page shows and changes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Prefs {
+    pub(crate) search_button: SearchButton,
+    pub(crate) item_view: ItemView,
+}
+
 /// Persisted, non-secret session metadata.
 ///
 /// Scalars are listed before `accounts` (an array-of-tables) so the serialized
@@ -92,6 +111,9 @@ pub(crate) struct Config {
     /// What the search button opens: the quick switcher (the default) or
     /// the search page. A right-click on it opens the other (features/0013).
     pub search_button: SearchButton,
+    /// What a poster on Home opens: its detail card (the default) or its
+    /// detail page.
+    pub item_view: ItemView,
 
     // --- legacy single-account fields (pre-multi-account) ---
     // Read once for migration into `accounts`, then dropped; never re-serialized.
@@ -104,6 +126,19 @@ pub(crate) struct Config {
 }
 
 impl Config {
+    /// The choices the settings page shows.
+    pub(crate) fn prefs(&self) -> Prefs {
+        Prefs {
+            search_button: self.search_button,
+            item_view: self.item_view,
+        }
+    }
+
+    pub(crate) fn set_prefs(&mut self, prefs: Prefs) {
+        self.search_button = prefs.search_button;
+        self.item_view = prefs.item_view;
+    }
+
     /// Load the config, creating it (and a fresh device id) if absent. A corrupt
     /// file is logged and replaced with defaults rather than aborting startup.
     #[expect(

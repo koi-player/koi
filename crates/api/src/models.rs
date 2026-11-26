@@ -187,6 +187,14 @@ pub struct BaseItemDto {
     pub item_type: Option<String>,
     /// For episodes: the parent series' name.
     pub series_name: Option<String>,
+    /// For episodes: the parent series' id.
+    pub series_id: Option<String>,
+    /// For an episode: its season's name ("Season 2", "Specials").
+    pub season_name: Option<String>,
+    /// For an episode: its season's id.
+    pub season_id: Option<String>,
+    /// For an episode or a season: its series' poster tag.
+    pub series_primary_image_tag: Option<String>,
     /// The release / production year.
     pub production_year: Option<i32>,
     /// For episodes: the episode number within its season.
@@ -213,6 +221,11 @@ pub struct BaseItemDto {
     /// The content rating (e.g. `"TV-MA"`, `"16"`), when requested via
     /// `fields=OfficialRating`.
     pub official_rating: Option<String>,
+    /// The audience score out of 10 — `IMDb`'s when the server takes its
+    /// metadata from `OMDb`, otherwise `TMDb`'s.
+    pub community_rating: Option<f32>,
+    /// The critics' score, 0 to 100 — Rotten Tomatoes', from `OMDb`.
+    pub critic_rating: Option<f32>,
     /// How many local trailer files Jellyfin has indexed for this item.
     /// Returned by default (no `fields=` needed) — unlike `remote_trailers`,
     /// this is just a count, not the trailer items themselves; fetch those
@@ -226,6 +239,112 @@ pub struct BaseItemDto {
     /// A `BlurHash` per image — a few dozen characters each that decode to a
     /// blurred likeness of it, shown while the real image loads.
     pub image_blur_hashes: Option<ImageBlurHashes>,
+    /// The item's files — one, usually — with their streams. Sent with a
+    /// single item (`GET /Items/{id}`), or when asked for via
+    /// `fields=MediaSources`.
+    #[serde(default)]
+    pub media_sources: Vec<MediaSourceInfo>,
+    /// Cast and crew — with a single item, or `fields=People`.
+    #[serde(default)]
+    pub people: Vec<BaseItemPerson>,
+    /// Chapters (scenes) — with a single item, or `fields=Chapters`.
+    #[serde(default)]
+    pub chapters: Vec<ChapterInfo>,
+    /// Studios — with a single item, or `fields=Studios`.
+    #[serde(default)]
+    pub studios: Vec<NameIdPair>,
+    /// When it first aired or came out, ISO 8601.
+    pub premiere_date: Option<String>,
+    /// For a series: `"Continuing"` or `"Ended"`.
+    pub status: Option<String>,
+    /// For a series: how many seasons and episodes the user can see.
+    pub child_count: Option<i32>,
+    /// A one-line tagline, when the metadata has one.
+    #[serde(default)]
+    pub taglines: Vec<String>,
+}
+
+/// A person on an item (`BaseItemPerson`): an actor and the part they
+/// play, or a director, writer…
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct BaseItemPerson {
+    pub name: Option<String>,
+    pub id: Option<String>,
+    /// The part played, for an actor.
+    pub role: Option<String>,
+    /// `"Actor"`, `"Director"`, `"Writer"`, `"Producer"`, `"GuestStar"`…
+    #[serde(rename = "Type")]
+    pub kind: Option<String>,
+    pub primary_image_tag: Option<String>,
+}
+
+/// A chapter of a video (`ChapterInfo`).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct ChapterInfo {
+    pub start_position_ticks: i64,
+    pub name: Option<String>,
+    /// Set when the server has extracted a still for it.
+    pub image_tag: Option<String>,
+}
+
+/// A name and an id (a studio, a genre item).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct NameIdPair {
+    pub name: Option<String>,
+    pub id: Option<String>,
+}
+
+/// One playable file of an item (`MediaSourceInfo`): its id and its
+/// streams, and the audio and subtitle streams the server would pick for
+/// this user (by their language preferences).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct MediaSourceInfo {
+    pub id: Option<String>,
+    #[serde(default)]
+    pub media_streams: Vec<MediaStreamDto>,
+    pub default_audio_stream_index: Option<i32>,
+    /// `-1` or absent: no subtitles.
+    pub default_subtitle_stream_index: Option<i32>,
+}
+
+/// One stream of a file (`MediaStream`): video, audio or subtitles.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct MediaStreamDto {
+    /// `"Video"`, `"Audio"`, `"Subtitle"`, … (JSON key `Type`).
+    #[serde(rename = "Type")]
+    pub kind: Option<String>,
+    /// The stream's index — in the file for an embedded stream; the server's
+    /// own numbering for an external subtitle file.
+    pub index: Option<i32>,
+    pub codec: Option<String>,
+    pub language: Option<String>,
+    /// The server's name for it, e.g. `"English - Dolby TrueHD 7.1 - Default"`.
+    pub display_title: Option<String>,
+    /// The name inside the file, e.g. `"Commentary"`.
+    pub title: Option<String>,
+    pub profile: Option<String>,
+    #[serde(default)]
+    pub is_default: bool,
+    #[serde(default)]
+    pub is_forced: bool,
+    /// A subtitle file beside the video rather than inside it.
+    #[serde(default)]
+    pub is_external: bool,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+    /// `"SDR"`, `"HDR10"`, `"HDR10Plus"`, `"DOVI"`, `"DOVIWithHDR10"`, `"HLG"`…
+    pub video_range_type: Option<String>,
+    pub channels: Option<i32>,
 }
 
 impl BaseItemDto {
@@ -233,11 +352,20 @@ impl BaseItemDto {
     /// sent one.
     pub fn primary_blur_hash(&self) -> Option<&str> {
         let tag = self.image_tags.as_ref()?.primary.as_deref()?;
-        self.image_blur_hashes
-            .as_ref()?
-            .primary
-            .get(tag)
-            .map(String::as_str)
+        self.blur_hash(ImageType::Primary, tag)
+    }
+
+    /// The `BlurHash` of the item's image of `kind` with `tag`, if the
+    /// server sent one.
+    pub fn blur_hash(&self, kind: ImageType, tag: &str) -> Option<&str> {
+        let hashes = self.image_blur_hashes.as_ref()?;
+        let by_tag = match kind {
+            ImageType::Primary => &hashes.primary,
+            ImageType::Backdrop => &hashes.backdrop,
+            ImageType::Thumb => &hashes.thumb,
+            ImageType::Logo | ImageType::Chapter(_) => return None,
+        };
+        by_tag.get(tag).map(String::as_str)
     }
 }
 
@@ -250,6 +378,8 @@ pub struct ImageBlurHashes {
     pub primary: std::collections::HashMap<String, String>,
     #[serde(default)]
     pub backdrop: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    pub thumb: std::collections::HashMap<String, String>,
 }
 
 /// One remote trailer entry (`BaseItemDto.RemoteTrailers`) — almost always a
@@ -306,16 +436,20 @@ pub enum ImageType {
     Thumb,
     /// Transparent title-treatment logo — not every item has one.
     Logo,
+    /// A still of chapter `n` (a scene), the server's own extract.
+    Chapter(u16),
 }
 
 impl ImageType {
-    /// The path segment Jellyfin expects (`Primary` / `Backdrop` / `Thumb` / `Logo`).
-    pub(crate) fn as_path(self) -> &'static str {
+    /// The path segment Jellyfin expects (`Primary`, `Backdrop`, `Thumb`, `Logo`,
+    /// `Chapter/{n}`).
+    pub(crate) fn as_path(self) -> std::borrow::Cow<'static, str> {
         match self {
-            ImageType::Primary => "Primary",
-            ImageType::Backdrop => "Backdrop",
-            ImageType::Thumb => "Thumb",
-            ImageType::Logo => "Logo",
+            ImageType::Primary => "Primary".into(),
+            ImageType::Backdrop => "Backdrop".into(),
+            ImageType::Thumb => "Thumb".into(),
+            ImageType::Logo => "Logo".into(),
+            ImageType::Chapter(n) => format!("Chapter/{n}").into(),
         }
     }
 }

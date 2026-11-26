@@ -533,6 +533,8 @@ pub(crate) fn draw_lines(
             }
             if response.clicked() {
                 drawn.chosen = Some((card.chosen.clone(), Act::Open));
+                // Where it is: a detail card grows from here.
+                set_origin(ui.ctx(), response.rect);
             }
             drawn.menu_open |= popup::is_open(ui.ctx(), response.id.with("context-menu"));
             let menu = menu_for(card.kind, card.watched, card.favourite);
@@ -596,6 +598,25 @@ pub(crate) fn lengths(lines: &[Line]) -> Vec<usize> {
 /// Result `index`, counting along the lines in order.
 pub(crate) fn nth(lines: &[Line], index: usize) -> Option<&Card> {
     lines.iter().flat_map(|line| &line.cards).nth(index)
+}
+
+fn origin_id() -> egui::Id {
+    egui::Id::unique("search-result-origin")
+}
+
+/// Remembers where the result just opened is on screen.
+fn set_origin(ctx: &egui::Context, rect: egui::Rect) {
+    ctx.data_mut(|d| d.insert_temp(origin_id(), rect));
+}
+
+/// Where the result last opened was on screen, once — `None` when it was
+/// opened from the keyboard.
+pub(crate) fn take_origin(ctx: &egui::Context) -> Option<egui::Rect> {
+    ctx.data_mut(|d| {
+        let rect = d.get_temp::<egui::Rect>(origin_id());
+        d.remove::<egui::Rect>(origin_id());
+        rect
+    })
 }
 
 #[cfg(test)]

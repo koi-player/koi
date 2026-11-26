@@ -15,8 +15,8 @@ pub(crate) mod preset;
 pub(crate) mod spring;
 
 pub(crate) use driver::{
-    Presence, animate, animate_from, animate_spring, elasticity, now, policy, presence, set,
-    settings, update_settings,
+    Presence, animate, animate_from, elasticity, now, policy, presence, set, settings,
+    update_settings,
 };
 // The rest of the entry points ADR-0008 lists. Their first callers are the
 // card zoom, when it moves off its own spring (features/0008 §5): `release`

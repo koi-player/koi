@@ -1,0 +1,34 @@
+# The detail card (features/0014) with the preview data: a
+# hero item zoomed open, then scrolled; a Continue watching item (resumable)
+# zoomed open.
+#
+#   cargo run -p jellyrs -- --scenario card
+#
+# Results: target/scenario-runs/card/ — read summary.txt first.
+
+description = "The detail card, open and scrolled"
+data = "preview"
+timeout_s = 60
+
+window.position = [-2400, 100]
+window.size = [1440, 900]
+
+expect.ui_thread_violations = 0
+expect.errors = 0
+
+steps = [
+  { do = "wait_for", condition = "home_loaded" },
+  { do = "wait", seconds = 1.0 },
+  { do = "click", label = "More info" },
+  { do = "wait", seconds = 1.2 },
+  { do = "screenshot", name = "open" },
+  { do = "scroll", delta = [0.0, -400.0] },
+  { do = "wait", seconds = 0.8 },
+  { do = "screenshot", name = "scrolled" },
+  { do = "scroll", delta = [0.0, -800.0] },
+  { do = "wait", seconds = 0.8 },
+  { do = "screenshot", name = "scrolled-more" },
+  { do = "click", label = "Close" },
+  { do = "wait", seconds = 1.0 },
+  { do = "screenshot", name = "closed" },
+]

@@ -1,7 +1,6 @@
 //! Step dots: a minimal stepper — a short row of dots that says how far
 //! along a flow is. The current step is a short bright capsule; the steps
-//! done are bright dots; the ones to come are dim (the owner asked for it,
-//! 2026-11-25). Apple's page control is the nearest relative: plain dots,
+//! done are bright dots; the ones to come are dim. Apple's page control is the nearest relative: plain dots,
 //! the current one picked out — and since iOS 17 a capsule for it.
 //!
 //! It is not glass, and not pressed: it only says where you are. Moving to

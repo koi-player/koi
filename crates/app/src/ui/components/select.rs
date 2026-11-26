@@ -19,6 +19,8 @@ use crate::widgets::icon::{self, lucide};
 
 /// Gap between the label and the chevrons.
 const CHEVRON_GAP: f32 = 8.0;
+/// The widest a select's words get.
+const SELECT_MOST_WIDE: f32 = 220.0;
 
 /// A drop-down over `options`, with `selected` the chosen index.
 /// `ui.add(Select::new(&mut track, &["English", "Dutch"], "Audio track"))`.
@@ -30,6 +32,9 @@ pub(crate) struct Select<'a> {
     options: &'a [&'a str],
     label: &'a str,
     size: Size,
+    /// Shorter names for the button, one per option (the list shows
+    /// `options` in full).
+    short: Option<&'a [&'a str]>,
 }
 
 impl<'a> Select<'a> {
@@ -39,28 +44,51 @@ impl<'a> Select<'a> {
             options,
             label,
             size: Size::default(),
+            short: None,
         }
+    }
+
+    /// Names the options shortly on the button — "English Atmos" — while
+    /// the list shows each in full. One per option, in the same order; any
+    /// other number is ignored.
+    pub(crate) fn short(mut self, short: &'a [&'a str]) -> Self {
+        self.short = Some(short).filter(|s| s.len() == self.options.len());
+        self
     }
 
     pub(crate) fn size(mut self, size: Size) -> Self {
         self.size = size;
         self
     }
+
+    /// How wide it will be — for a row that lays out what fits before it
+    /// adds it.
+    pub(crate) fn width(&self, ui: &egui::Ui) -> f32 {
+        self.words_width(ui) + CHEVRON_GAP + self.size.icon() + 2.0 * self.size.pad_x()
+    }
+
+    /// As wide as its widest option on the button, so it does not change
+    /// size with the choice — but never wider than `SELECT_MOST_WIDE`: a long
+    /// option is cut short on the button, and shown whole in the list.
+    fn words_width(&self, ui: &egui::Ui) -> f32 {
+        let font = text::control(self.size.text());
+        self.short
+            .unwrap_or(self.options)
+            .iter()
+            .map(|option| label::measure(ui, option, font.clone()).x)
+            .fold(0.0_f32, f32::max)
+            .min(SELECT_MOST_WIDE)
+    }
 }
 
 impl Widget for Select<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
         let font = text::control(self.size.text());
-        // As wide as its widest option, so it does not change size with
-        // the choice.
-        let widest = self
-            .options
-            .iter()
-            .map(|option| label::measure(ui, option, font.clone()).x)
-            .fold(0.0_f32, f32::max);
+        let on_button = self.short.unwrap_or(self.options);
+        let widest = self.words_width(ui);
         let chevron = self.size.icon();
         let height = self.size.height();
-        let width = widest + CHEVRON_GAP + chevron + 2.0 * self.size.pad_x();
+        let width = self.width(ui);
 
         let (rect, mut response) = state::pressable(ui, Vec2::new(width, height));
         let enabled = ui.is_enabled();
@@ -92,11 +120,7 @@ impl Widget for Select<'_> {
             popup::set_open(&ctx, id, !was_open, Some(*self.selected));
         }
 
-        let current = self
-            .options
-            .get(*self.selected)
-            .copied()
-            .unwrap_or_default();
+        let current = on_button.get(*self.selected).copied().unwrap_or_default();
         let name = self.label;
         response.widget_info(|| {
             WidgetInfo::labeled(Role::ComboBox, enabled, format!("{name}: {current}"))
@@ -112,8 +136,8 @@ impl Widget for Select<'_> {
                 painter,
                 egui::pos2(body.rect.left() + self.size.pad_x(), body.rect.center().y),
                 Align2::LEFT_CENTER,
-                current,
-                font,
+                &label::fit(ui, current, &font, widest),
+                font.clone(),
                 ink,
             );
             label::draw(
@@ -182,7 +206,7 @@ mod tests {
         assert!(changed && !open, "chosen, and the list has closed");
     }
 
-    /// Two things the owner saw. Choosing another option made the list
+    /// Two bugs this guards. Choosing another option made the list
     /// jump — it re-placed itself round the new choice while it was still
     /// closing. And scrolling the page left the list stuck to the edge of
     /// the window instead of going with its button.

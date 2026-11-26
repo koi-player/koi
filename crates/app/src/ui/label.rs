@@ -12,8 +12,31 @@ pub(crate) fn measure(ui: &egui::Ui, text: &str, font: FontId) -> Vec2 {
         .size()
 }
 
+/// `text` as it fits on one line `width` wide in `font`: whole, or cut short
+/// with "…" (for a control or a list row, never running text).
+#[must_use]
+pub(crate) fn fit(ui: &egui::Ui, text: &str, font: &FontId, width: f32) -> String {
+    if measure(ui, text, font.clone()).x <= width {
+        return text.to_owned();
+    }
+    // The longest start of it that fits with the "…": found by halving.
+    let ends: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+    let (mut fits, mut too_long) = (0, ends.len());
+    while too_long - fits > 1 {
+        let middle = fits.midpoint(too_long);
+        let tried = format!("{}…", text[..ends[middle]].trim_end());
+        if measure(ui, &tried, font.clone()).x <= width {
+            fits = middle;
+        } else {
+            too_long = middle;
+        }
+    }
+    let kept = ends.get(fits).map_or("", |&end| &text[..end]);
+    format!("{}…", kept.trim_end())
+}
+
 /// Draws one line of text, in one plain colour. Text on glass gets no
-/// outline or halo: it made everything busy (owner's feedback, 2026-11-23).
+/// outline or halo: it made everything busy.
 /// The glass behind a label is what keeps it readable.
 pub(crate) fn draw(
     painter: &Painter,

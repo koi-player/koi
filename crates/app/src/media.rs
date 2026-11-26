@@ -1,16 +1,6 @@
 //! View-model for the home screen — a UI-facing projection of `api::BaseItemDto`
 //! so the rendering code never touches the wire DTOs directly (docs/02 §2.5).
-//!
-//! The current card screen (`crate::library`) only renders `HomeData::latest`
-//! (and only its id/title/subtitle/overview) — the rest of this view-model
-//! (hero, resume, next up, libraries, shape, progress) is kept as-is from
-//! before the 2026-11-23 UI reset, ready for the Home screen rebuild that
-//! follows the card-interaction work.
-#![allow(
-    dead_code,
-    reason = "the full browse view-model; only partially consumed until \
-              Home is rebuilt on top of the new card screen"
-)]
+//! Drawn by `crate::home` (features/0014).
 
 use api::BaseItemDto;
 
@@ -32,10 +22,18 @@ pub(crate) struct MediaCard {
     pub(crate) title: String,
     /// Secondary line (year, or `S2 · E1` for episodes).
     pub(crate) subtitle: String,
-    /// The item's `Primary` image tag (cache-busting); `None` ⇒ no art.
+    /// Whose poster the card shows: the item's own, or — for an episode or
+    /// a season — its series'.
+    pub(crate) art_id: String,
+    /// That poster's tag (cache-busting); `None` ⇒ no art.
     pub(crate) image_tag: Option<String>,
     /// The `Primary` image's `BlurHash`: shown blurred until it loads.
     pub(crate) blur: Option<String>,
+    /// The landscape picture for a wide card: an episode's still, else the
+    /// item's thumb or backdrop, else its poster.
+    pub(crate) wide: Option<Art>,
+    /// For an episode, its series — so a series appears once in a row.
+    pub(crate) series_id: Option<String>,
     /// Preferred art aspect.
     pub(crate) shape: Shape,
     /// Played fraction `0.0..=1.0` (0 ⇒ no progress bar).
@@ -50,11 +48,14 @@ pub(crate) struct MediaCard {
     pub(crate) genres: Vec<String>,
     /// The content rating (e.g. `"TV-MA"`), empty when the server has none.
     pub(crate) official_rating: String,
+    /// The audience score out of 10 (IMDb's, with OMDb metadata), and the
+    /// critics' score out of 100 (Rotten Tomatoes'), when the server has them.
+    pub(crate) community_rating: Option<f32>,
+    pub(crate) critic_rating: Option<f32>,
     /// Runtime in whole minutes, when known.
     pub(crate) runtime_minutes: Option<u32>,
-    /// The transparent title-logo tag, if the item has one — fetched
-    /// on-demand only when a detail view opens (`crate::library`), never
-    /// prefetched for the whole grid.
+    /// The transparent title-logo tag, if the item has one — fetched when a
+    /// detail card or page opens, never prefetched for a whole row.
     pub(crate) logo_tag: Option<String>,
     /// The item's landscape backdrop tag, if it has one — the detail view's
     /// big background prefers this over the `Primary` poster: a poster is
@@ -77,21 +78,38 @@ pub(crate) struct MediaCard {
 }
 
 impl MediaCard {
-    /// A "Continue Watching" / "Next Up" tile — wide, with resume progress.
-    pub(crate) fn continue_watching(item: &BaseItemDto) -> Self {
-        let (title, subtitle) = title_and_subtitle(item);
+    /// A "Continue Watching" / "Next Up" tile — wide, with resume progress
+    /// and what is left ("23 min left"), or, for the next episode of a
+    /// series, "Next up".
+    pub(crate) fn continue_watching(item: &BaseItemDto, next_up: bool) -> Self {
+        let (title, mut subtitle) = title_and_subtitle(item);
+        let progress = progress_of(item);
+        if next_up {
+            subtitle = format!("Next up · {subtitle}");
+        } else if let Some(left) = time_left(item) {
+            subtitle = if subtitle.is_empty() {
+                left
+            } else {
+                format!("{subtitle} · {left}")
+            };
+        }
         Self {
             item_id: id_of(item),
             title,
             subtitle,
+            art_id: id_of(item),
             image_tag: primary_tag(item),
             blur: item.primary_blur_hash().map(str::to_owned),
+            wide: wide_art(item),
+            series_id: item.series_id.clone(),
             shape: Shape::Wide,
-            progress: progress_of(item),
+            progress,
             overview: item.overview.clone().unwrap_or_default(),
             year: item.production_year,
             genres: item.genres.clone(),
             official_rating: item.official_rating.clone().unwrap_or_default(),
+            community_rating: item.community_rating,
+            critic_rating: item.critic_rating,
             runtime_minutes: runtime_minutes_of(item),
             logo_tag: logo_tag(item),
             backdrop_tag: item.backdrop_image_tags.first().cloned(),
@@ -99,20 +117,64 @@ impl MediaCard {
         }
     }
 
-    /// A poster tile (movie / series) — portrait, with a year subtitle.
+    /// A poster tile — portrait, with a year under the name. An episode or
+    /// a season (what the server lists as newly added to a series library)
+    /// shows its series instead: the series' poster and name, with
+    /// "S1 · E3" or "Season 5" under it.
     pub(crate) fn poster(item: &BaseItemDto) -> Self {
+        let kind = item.item_type.as_deref();
+        let of_series = matches!(kind, Some("Episode" | "Season")) && item.series_name.is_some();
+        let (title, subtitle) = if of_series {
+            let under = if kind == Some("Season") {
+                item.name.clone().unwrap_or_else(|| {
+                    item.index_number
+                        .map_or_default(|season| format!("Season {season}"))
+                })
+            } else {
+                episode_subtitle(item)
+            };
+            (item.series_name.clone().unwrap_or_default(), under)
+        } else {
+            (item.name.clone().unwrap_or_default(), year_str(item))
+        };
+        // The series' poster, when it has one.
+        let series_poster = of_series
+            .then(|| {
+                item.series_id
+                    .clone()
+                    .zip(item.series_primary_image_tag.clone())
+            })
+            .flatten();
+        let (art_id, image_tag, blur) = match series_poster {
+            Some((series, tag)) => (
+                series,
+                Some(tag.clone()),
+                item.blur_hash(api::ImageType::Primary, &tag)
+                    .map(str::to_owned),
+            ),
+            None => (
+                id_of(item),
+                primary_tag(item),
+                item.primary_blur_hash().map(str::to_owned),
+            ),
+        };
         Self {
             item_id: id_of(item),
-            title: item.name.clone().unwrap_or_default(),
-            subtitle: year_str(item),
-            image_tag: primary_tag(item),
-            blur: item.primary_blur_hash().map(str::to_owned),
+            title,
+            subtitle,
+            art_id,
+            image_tag,
+            blur,
+            wide: wide_art(item),
+            series_id: item.series_id.clone(),
             shape: Shape::Poster,
             progress: progress_of(item),
             overview: item.overview.clone().unwrap_or_default(),
             year: item.production_year,
             genres: item.genres.clone(),
             official_rating: item.official_rating.clone().unwrap_or_default(),
+            community_rating: item.community_rating,
+            critic_rating: item.critic_rating,
             runtime_minutes: runtime_minutes_of(item),
             logo_tag: logo_tag(item),
             backdrop_tag: item.backdrop_image_tags.first().cloned(),
@@ -126,14 +188,19 @@ impl MediaCard {
             item_id: id_of(item),
             title: item.name.clone().unwrap_or_default(),
             subtitle: String::new(),
+            art_id: id_of(item),
             image_tag: primary_tag(item),
             blur: item.primary_blur_hash().map(str::to_owned),
+            wide: wide_art(item),
+            series_id: item.series_id.clone(),
             shape: Shape::Poster,
             progress: 0.0,
             overview: String::new(),
             year: None,
             genres: Vec::new(),
             official_rating: String::new(),
+            community_rating: None,
+            critic_rating: None,
             runtime_minutes: None,
             logo_tag: None,
             backdrop_tag: None,
@@ -150,81 +217,178 @@ fn trailer_urls(item: &BaseItemDto) -> Vec<String> {
         .collect()
 }
 
-/// The single large featured item at the top of the home screen.
+/// One picture of an item: which of its images, that image's tag, and its
+/// `BlurHash`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Art {
+    pub(crate) kind: api::ImageType,
+    pub(crate) tag: String,
+    pub(crate) blur: Option<String>,
+}
+
+/// A row of the home screen for one library: what was added to it lately.
 #[derive(Debug, Clone)]
-pub(crate) struct Hero {
-    pub(crate) item_id: String,
-    pub(crate) title: String,
-    pub(crate) subtitle: String,
-    /// Landscape backdrop tag, if the item has one (preferred for the hero).
-    pub(crate) backdrop_tag: Option<String>,
-    /// Fallback `Primary` tag when there's no backdrop.
-    pub(crate) primary_tag: Option<String>,
-    pub(crate) progress: f32,
-    /// Whether to label the action "Resume" (vs "Play").
-    pub(crate) resume: bool,
+pub(crate) struct Shelf {
+    pub(crate) library: crate::shell::nav::Library,
+    pub(crate) items: Vec<MediaCard>,
 }
 
-impl Hero {
-    fn from_item(item: &BaseItemDto, resume: bool) -> Self {
-        let (title, subtitle) = title_and_subtitle(item);
-        Self {
-            item_id: id_of(item),
-            title,
-            subtitle,
-            backdrop_tag: item.backdrop_image_tags.first().cloned(),
-            primary_tag: primary_tag(item),
-            progress: progress_of(item),
-            resume,
-        }
-    }
+/// What the server answered for the home screen, before it is shaped.
+#[derive(Debug, Default)]
+pub(crate) struct Loaded {
+    /// The newest films by release date, with a backdrop: the hero.
+    pub(crate) featured: Vec<BaseItemDto>,
+    pub(crate) resume: Vec<BaseItemDto>,
+    pub(crate) next_up: Vec<BaseItemDto>,
+    pub(crate) libraries: Vec<BaseItemDto>,
+    /// The latest of each library given a shelf, by library id.
+    pub(crate) shelves: Vec<(String, Vec<BaseItemDto>)>,
 }
 
-/// The assembled home screen: a hero plus the four content rows.
+/// The assembled home screen (features/0014): the hero's slides (the newest
+/// films by release date), Continue watching (with Next up folded in), and
+/// a shelf per library.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct HomeData {
-    pub(crate) hero: Option<Hero>,
-    pub(crate) resume: Vec<MediaCard>,
-    pub(crate) next_up: Vec<MediaCard>,
+    /// The hero's slides.
+    pub(crate) featured: Vec<MediaCard>,
+    /// What the user is part way through, then the next episode of each
+    /// series they follow — each series once.
+    pub(crate) continue_watching: Vec<MediaCard>,
+    pub(crate) shelves: Vec<Shelf>,
+    /// Every shelf's items in one list, for the splash's poster wall.
     pub(crate) latest: Vec<MediaCard>,
     pub(crate) libraries: Vec<MediaCard>,
     /// The same libraries, as the shell's menu lists them (features/0012).
     pub(crate) views: Vec<crate::shell::nav::Library>,
 }
 
+/// How many slides the hero has at most.
+pub(crate) const SLIDES: usize = 6;
+
 impl HomeData {
-    /// Project the raw browse results into the view-model. The hero is the first
-    /// resume item if any (so the user lands on "pick up where you left off"),
-    /// else the newest addition.
-    pub(crate) fn build(
-        resume: &[BaseItemDto],
-        next_up: &[BaseItemDto],
-        latest: &[BaseItemDto],
-        libraries: &[BaseItemDto],
-    ) -> Self {
-        let hero = if let Some(item) = resume.first() {
-            Some(Hero::from_item(item, true))
-        } else {
-            latest.first().map(|item| Hero::from_item(item, false))
-        };
+    /// Shapes what the server answered into the screen's rows.
+    pub(crate) fn build(loaded: &Loaded) -> Self {
+        let views = crate::shell::nav::Library::from_views(&loaded.libraries);
+
+        // The hero: the newest films, those with a backdrop to show.
+        let featured: Vec<MediaCard> = loaded
+            .featured
+            .iter()
+            .filter_map(|item| {
+                let tag = item.backdrop_image_tags.first()?.clone();
+                let mut card = MediaCard::poster(item);
+                card.wide = Some(Art {
+                    blur: item
+                        .blur_hash(api::ImageType::Backdrop, &tag)
+                        .map(str::to_owned),
+                    kind: api::ImageType::Backdrop,
+                    tag,
+                });
+                Some(card)
+            })
+            .take(SLIDES)
+            .collect();
+
+        // Continue watching, then Next up — a series only once.
+        let mut continue_watching: Vec<MediaCard> = loaded
+            .resume
+            .iter()
+            .map(|item| MediaCard::continue_watching(item, false))
+            .collect();
+        for item in &loaded.next_up {
+            let card = MediaCard::continue_watching(item, true);
+            let seen = continue_watching.iter().any(|other| {
+                other.item_id == card.item_id
+                    || (card.series_id.is_some() && other.series_id == card.series_id)
+            });
+            if !seen {
+                continue_watching.push(card);
+            }
+        }
+
+        let shelves: Vec<Shelf> = views
+            .iter()
+            .filter_map(|library| {
+                let (_, items) = loaded.shelves.iter().find(|(id, _)| *id == library.id)?;
+                let items: Vec<MediaCard> = items.iter().map(MediaCard::poster).collect();
+                (!items.is_empty()).then(|| Shelf {
+                    library: library.clone(),
+                    items,
+                })
+            })
+            .collect();
+        let latest = shelves
+            .iter()
+            .flat_map(|shelf| shelf.items.clone())
+            .collect();
+
         Self {
-            hero,
-            resume: resume.iter().map(MediaCard::continue_watching).collect(),
-            next_up: next_up.iter().map(MediaCard::continue_watching).collect(),
-            latest: latest.iter().map(MediaCard::poster).collect(),
-            libraries: libraries.iter().map(MediaCard::library).collect(),
-            views: crate::shell::nav::Library::from_views(libraries),
+            featured,
+            continue_watching,
+            shelves,
+            latest,
+            libraries: loaded.libraries.iter().map(MediaCard::library).collect(),
+            views,
         }
     }
 
     /// True when there's nothing to show (a fresh account, or every row failed).
     pub(crate) fn is_empty(&self) -> bool {
-        self.hero.is_none()
-            && self.resume.is_empty()
-            && self.next_up.is_empty()
-            && self.latest.is_empty()
+        self.featured.is_empty()
+            && self.continue_watching.is_empty()
+            && self.shelves.is_empty()
             && self.libraries.is_empty()
     }
+}
+
+/// Which libraries get a shelf on Home: those of films, series and music.
+pub(crate) fn has_shelf(kind: crate::shell::nav::Kind) -> bool {
+    use crate::shell::nav::Kind;
+    matches!(
+        kind,
+        Kind::Movies | Kind::Shows | Kind::Music | Kind::MusicVideos | Kind::HomeVideos
+    )
+}
+
+/// The landscape picture for a wide card (see [`MediaCard::wide`]).
+fn wide_art(item: &BaseItemDto) -> Option<Art> {
+    use api::ImageType;
+    let tags = item.image_tags.as_ref();
+    let episode = item.item_type.as_deref() == Some("Episode");
+    let pick = if episode {
+        tags.and_then(|tags| tags.primary.clone())
+            .map(|tag| (ImageType::Primary, tag))
+    } else {
+        tags.and_then(|tags| tags.thumb.clone())
+            .map(|tag| (ImageType::Thumb, tag))
+            .or_else(|| {
+                item.backdrop_image_tags
+                    .first()
+                    .map(|tag| (ImageType::Backdrop, tag.clone()))
+            })
+            .or_else(|| {
+                tags.and_then(|tags| tags.primary.clone())
+                    .map(|tag| (ImageType::Primary, tag))
+            })
+    };
+    pick.map(|(kind, tag)| Art {
+        blur: item.blur_hash(kind, &tag).map(str::to_owned),
+        kind,
+        tag,
+    })
+}
+
+/// "23 min left", "1h 52m left" — what is left of something part watched.
+fn time_left(item: &BaseItemDto) -> Option<String> {
+    let total = item.run_time_ticks?;
+    let at = item.user_data.as_ref()?.playback_position_ticks?;
+    let minutes = (total - at).max(0) / 10_000_000 / 60;
+    (at > 0).then(|| match (minutes / 60, minutes % 60) {
+        (0, minutes) => format!("{minutes} min left"),
+        (hours, 0) => format!("{hours}h left"),
+        (hours, minutes) => format!("{hours}h {minutes}m left"),
+    })
 }
 
 fn id_of(item: &BaseItemDto) -> String {
@@ -283,4 +447,13 @@ fn runtime_minutes_of(item: &BaseItemDto) -> Option<u32> {
 
 fn logo_tag(item: &BaseItemDto) -> Option<String> {
     item.image_tags.as_ref().and_then(|tags| tags.logo.clone())
+}
+
+/// `minutes` as "1h 42m", "1h" or "42m".
+pub(crate) fn format_runtime(minutes: u32) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m}m"),
+        (h, 0) => format!("{h}h"),
+        (h, m) => format!("{h}h {m}m"),
+    }
 }

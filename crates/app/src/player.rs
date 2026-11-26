@@ -1,5 +1,4 @@
-//! Minimal MVP video player (M2 pulled forward — explicit owner direction,
-//! features/0005). Deliberately minimal — no OSD, no subtitle/audio track
+//! Minimal MVP video player (M2 pulled forward, features/0005). Deliberately minimal — no OSD, no subtitle/audio track
 //! UI, no Jellyfin playback-progress reporting yet. See docs/05 for the real
 //! M2 player this is a first slice of, and features/0005's "Resume here" for
 //! exactly what's missing.
@@ -98,6 +97,8 @@ struct PlayerState {
     /// What the UI last asked for. mpv may not have caught up yet — see
     /// `control.rs` — but this is what the rest of the app should see.
     loaded_url: Option<String>,
+    /// The tracks asked for with it — a different choice is a new load.
+    loaded_pick: PlayOptions,
     paused: bool,
     /// The number of the current load/stop (`control.rs`'s "generation").
     generation: u64,
@@ -236,6 +237,7 @@ impl PlayerState {
             has_frame: false,
             last_render: Instant::now(),
             loaded_url: None,
+            loaded_pick: PlayOptions::default(),
             paused: false,
             generation: 0,
         })
@@ -431,6 +433,33 @@ fn with_player(gl: &glow::Context, ctx: &egui::Context, f: impl FnOnce(&mut Play
     }
 }
 
+/// How to play an item, in mpv's terms (features/0014: chosen on the
+/// detail card) — its tracks and where to start. mpv numbers each kind of
+/// track from 1 in the file's order, then the external files it was given
+/// after them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PlayOptions {
+    /// `"auto"`, or a track number.
+    pub(crate) audio: String,
+    /// `"auto"`, `"no"`, or a track number.
+    pub(crate) subtitle: String,
+    /// A subtitle file to load beside the video (an external subtitle).
+    pub(crate) subtitle_file: Option<String>,
+    /// Seconds in to start at; `None` from the beginning.
+    pub(crate) start: Option<String>,
+}
+
+impl Default for PlayOptions {
+    fn default() -> Self {
+        Self {
+            audio: "auto".to_owned(),
+            subtitle: "auto".to_owned(),
+            subtitle_file: None,
+            start: None,
+        }
+    }
+}
+
 /// Start loading `url` — a direct Jellyfin stream URL (see
 /// `api::Client::direct_stream_url`) — *without* playing it: always leaves
 /// the stream paused and muted, whether this is a detail-card preload or
@@ -441,23 +470,24 @@ fn with_player(gl: &glow::Context, ctx: &egui::Context, f: impl FnOnce(&mut Play
 ///
 /// This is what "preloading" actually is here: mpv begins demuxing/
 /// buffering the instant this is called — well before the user presses
-/// Play — rather than only starting that work on the click itself (owner,
-/// 2026-11-24: "preload the first chunk of the movie... so if people press
-/// play it is already ready").
-pub(crate) fn load(url: &str) {
+/// Play — rather than only starting that work on the click itself, so the
+/// film is already buffered and starts at once when Play is pressed.
+pub(crate) fn load(url: &str, pick: &PlayOptions) {
     let mut guard = lock_player();
     let Some(PlayerStateCell(state)) = guard.as_mut() else {
         return; // the player doesn't exist yet (no frame has been drawn).
     };
-    if state.loaded_url.as_deref() == Some(url) {
+    if state.loaded_url.as_deref() == Some(url) && state.loaded_pick == *pick {
         return;
     }
     state.generation = state.control.next_generation();
     state.control.send(Command::Load {
         generation: state.generation,
         url: url.to_owned(),
+        pick: pick.clone(),
     });
     state.loaded_url = Some(url.to_owned());
+    state.loaded_pick = pick.clone();
     state.paused = true;
     state.has_frame = false;
 }
@@ -500,8 +530,8 @@ pub(crate) fn commit_playback() {
 /// while the movie stayed loaded (just paused — confirmed live: a card
 /// left paused mid-movie for over a minute of wall-clock time never
 /// resumed or changed state on its own) — every detail card's embedded
-/// trailer preview was then silently fighting over that same stuck slot
-/// (owner, 2026-11-24: "fix the close button for a movie"). A no-op if
+/// trailer preview was then silently fighting over that same stuck slot,
+/// and the close button seemed to do nothing. A no-op if
 /// nothing is loaded.
 pub(crate) fn stop() {
     let mut guard = lock_player();
@@ -522,7 +552,7 @@ pub(crate) fn stop() {
 
 /// Debug-only: a standing mute that outlives `commit_playback`. Dev builds
 /// switch it on at startup (`JellyrsApp::new` says why: automated testing
-/// shouldn't make the owner's speakers play back real movie audio), and a
+/// shouldn't play real movie audio through the speakers), and a
 /// scenario's `mute` step can lift it. Remembered rather than re-applied every frame: while it is
 /// set, `commit_playback` starts playback muted instead of unmuting.
 #[cfg(debug_assertions)]

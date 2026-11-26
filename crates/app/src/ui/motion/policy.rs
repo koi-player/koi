@@ -71,7 +71,7 @@ const SYSTEM_ANIMATIONS_OFF: u8 = 0;
 static SYSTEM_ANIMATIONS: AtomicU8 = AtomicU8::new(SYSTEM_ANIMATIONS_ON);
 
 /// The policy the operating system's setting maps to: animations on → full,
-/// animations off → **off** (the owner's decision, features/0008 §6 answer 2).
+/// animations off → **off** (features/0008 §6 answer 2).
 /// Reduced is only ever chosen explicitly.
 #[must_use]
 pub(crate) fn system_policy() -> Policy {

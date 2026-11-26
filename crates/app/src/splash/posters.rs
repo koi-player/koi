@@ -1,7 +1,7 @@
 //! The splash's poster cache: a couple of dozen small posters from the
 //! user's own library, saved once the home screen has loaded and read back
 //! at the next start — so the wall behind the splash's glass is their
-//! library, and not grey cards. (The owner's idea, 2026-11-25.)
+//! library, and not grey cards.
 //!
 //! The splash is up *before* the app has signed in, so it can only ever
 //! show what an earlier run left behind: the very first start, and any
@@ -74,7 +74,11 @@ fn listing(chosen: &[(String, String)]) -> String {
 /// Saves posters for the next start, from the home screen that has just
 /// loaded. Does nothing if the cache already holds exactly these.
 pub(crate) fn save(runtime: &Handle, client: &Client, home: &HomeData, cache_dir: &Path) {
-    let cards = home.latest.iter().chain(&home.resume).chain(&home.next_up);
+    let cards = home
+        .latest
+        .iter()
+        .chain(&home.featured)
+        .chain(&home.continue_watching);
     let chosen =
         choose(cards.map(|card| (card.shape, card.item_id.as_str(), card.image_tag.as_deref())));
     if chosen.is_empty() {
@@ -166,8 +170,8 @@ type Pair = (ColorImage, ColorImage);
 const GREY_CONTRAST: f32 = 1.2;
 
 /// `picture` in grey, a little harder in contrast: the wall behind the
-/// splash is grey so that the colour seen through the glass stands out (the
-/// owner's call), and flat grey would give the glass nothing to bend.
+/// splash is grey so that the colour seen through the glass stands out,
+/// and flat grey would give the glass nothing to bend.
 #[must_use]
 fn greyed(picture: &ColorImage) -> ColorImage {
     let pixels = picture

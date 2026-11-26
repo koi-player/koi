@@ -85,6 +85,23 @@ pub(super) fn show(ctx: &egui::Context, perf: &Perf, with_graph: bool) -> Option
                         format!("late {late:>3} in 5s   worst {:>5.1} ms", ms(worst)),
                         if late == 0 { DIM } else { LATE },
                     );
+                    // The graphics card's side: its time on a frame, and the
+                    // frame's wait for it to start — high when something
+                    // else (a game) keeps the GPU busy.
+                    if let Some(gpu) = r.gpu {
+                        line(
+                            ui,
+                            format!(
+                                "gpu {:>4.1} ms (max {:>4.1})  wait {:>4.1} ms (max {:>4.1})",
+                                gpu.busy_avg, gpu.busy_max, gpu.wait_avg, gpu.wait_max
+                            ),
+                            if gpu.wait_avg + gpu.busy_avg > interval_ms {
+                                LATE
+                            } else {
+                                DIM
+                            },
+                        );
+                    }
                     if r.video_fps > 0.0 {
                         line(
                             ui,

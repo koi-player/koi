@@ -58,6 +58,10 @@ pub(crate) struct Detail {
     /// Whether Play can start it: films and episodes; not a series or a
     /// collection, which are lists of things to play.
     pub(crate) playable: bool,
+    /// Its audio and subtitle tracks and quality, when it has a file.
+    pub(crate) streams: Option<crate::tracks::Streams>,
+    /// Cast, scenes, where to resume.
+    pub(crate) about: crate::about::About,
 }
 
 impl Detail {
@@ -74,6 +78,8 @@ impl Detail {
             card: MediaCard::poster(item),
             kind,
             playable,
+            streams: crate::tracks::Streams::from_item(item),
+            about: crate::about::About::from_item(item),
         }
     }
 
@@ -83,7 +89,7 @@ impl Detail {
         let card = &self.card;
         let mut parts = vec![self.kind.to_owned()];
         parts.extend(card.year.map(|year| year.to_string()));
-        parts.extend(card.runtime_minutes.map(crate::library::format_runtime));
+        parts.extend(card.runtime_minutes.map(crate::media::format_runtime));
         if !card.official_rating.is_empty() {
             parts.push(card.official_rating.clone());
         }
@@ -316,7 +322,7 @@ fn scrim(painter: &egui::Painter, window: Rect) {
 
 /// Adds `rect` to `mesh`, its corners coloured top-left, top-right,
 /// bottom-right, bottom-left.
-fn gradient(mesh: &mut Mesh, rect: Rect, colors: [Color32; 4]) {
+pub(crate) fn gradient(mesh: &mut Mesh, rect: Rect, colors: [Color32; 4]) {
     let base = u32::try_from(mesh.vertices.len()).unwrap_or(0);
     let corners = [
         rect.left_top(),

@@ -1,0 +1,50 @@
+# Home with the built-in preview data (features/0014): the hero, Continue
+# watching, a shelf per library; the zoom into the detail card. No server
+# needed.
+#
+#   cargo run -p jellyrs -- --scenario home
+#
+# Results: target/scenario-runs/home/ — read summary.txt first.
+
+description = "Home with the preview data: hero, rows, the zoom in and back, Enlarge, scrolled under the bar"
+data = "preview"
+timeout_s = 60
+
+window.position = [-2400, 100]
+window.size = [1440, 900]
+
+expect.ui_thread_violations = 0
+expect.errors = 0
+
+steps = [
+  { do = "wait_for", condition = "home_loaded" },
+  { do = "wait", seconds = 2.0 },
+  { do = "screenshot", name = "home" },
+
+  # More info zooms the hero into its detail card, and Close sends it back
+  # into the hero. (A poster zooms the same way.)
+  { do = "segment", label = "zoom" },
+  { do = "click", label = "More info" },
+  { do = "wait", seconds = 1.0 },
+  { do = "screenshot", name = "zoom-open" },
+  { do = "click", label = "Close" },
+  { do = "wait", seconds = 0.12 },
+  { do = "screenshot", name = "zoom-closing" },
+  { do = "wait", seconds = 1.0 },
+  { do = "screenshot", name = "zoom-closed" },
+
+  # Enlarge grows it into the detail page.
+  { do = "click", label = "More info" },
+  { do = "wait", seconds = 1.0 },
+  { do = "click", label = "Enlarge" },
+  { do = "wait", seconds = 1.2 },
+  { do = "screenshot", name = "enlarged" },
+  { do = "click", label = "Back" },
+  { do = "wait", seconds = 0.5 },
+
+  # Scrolled: the rows go on under the bar.
+  { do = "segment", label = "scroll" },
+  { do = "scroll", delta = [0.0, -500.0] },
+  { do = "wait", seconds = 0.6 },
+  { do = "screenshot", name = "scrolled" },
+]

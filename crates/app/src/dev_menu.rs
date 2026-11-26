@@ -3,8 +3,8 @@
 //! is remembered from one launch to the next (`dev-tools.toml` in the
 //! app's cache folder):
 //!
-//! - **Glass** — override the card grid's control glass, Clear ↔ Frosted
-//!   (`dev_glass_panel`).
+//! - **Glass** — glass off: drawn flat, without the shader, to see what it
+//!   costs.
 //! - **Art loading** — hold art (placeholders only), placeholders on/off,
 //!   slow fetch, reload art; counts of pictures loading, shown and failed
 //!   (`images::DevArt`). `JELLYRS_ART` wins for a run (`dev_loading`).
@@ -39,9 +39,9 @@ pub(crate) const FILE: &str = "dev-tools.toml";
 pub(crate) struct DevSettings {
     /// The menu is open.
     open: bool,
-    glass_override: bool,
-    /// 0 is clear, 1 frosted.
-    frostedness: f32,
+    /// Glass drawn flat (plain translucent shapes, no shader) — for seeing
+    /// what the material costs.
+    glass_off: bool,
     art_hold: bool,
     art_no_placeholders: bool,
     /// Seconds before each picture is fetched.
@@ -122,7 +122,6 @@ impl DevMenu {
         }
         images.set_dev(settings.art());
         perf.set_overlay_layout(settings.readout());
-        apply_glass(&settings);
         Self {
             saved: settings.clone(),
             settings,
@@ -145,6 +144,16 @@ impl DevMenu {
         self.settings.set_readout(perf.overlay_layout());
         if self.settings.open && !crate::dev_chrome::hidden() {
             self.window(ctx, images);
+        }
+        // Glass off: drawn flat. Set only when it differs — setting it asks
+        // for a frame, and every frame would keep the app drawing.
+        let mode = if self.settings.glass_off {
+            crate::ui::material::Mode::Flat
+        } else {
+            crate::ui::material::Mode::Glass
+        };
+        if crate::ui::material::chosen_mode(ctx) != mode {
+            crate::ui::material::set_mode(ctx, mode);
         }
         let settled = !ctx.input(|i| i.pointer.any_down());
         if !settled || self.settings == self.saved {
@@ -169,13 +178,7 @@ impl DevMenu {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.heading("Glass");
-                ui.checkbox(&mut settings.glass_override, "Override control glass");
-                ui.add_enabled(
-                    settings.glass_override,
-                    egui::Slider::new(&mut settings.frostedness, 0.0..=1.0)
-                        .text("Clear ↔ Frosted")
-                        .show_value(false),
-                );
+                ui.checkbox(&mut settings.glass_off, "Glass off (flat, no shader)");
 
                 ui.separator();
                 ui.heading("Art loading");
@@ -214,7 +217,6 @@ impl DevMenu {
                     settings.readout_at = None;
                 }
             });
-        apply_glass(settings);
         if images.dev() != settings.art() {
             images.set_dev(settings.art());
         }
@@ -231,8 +233,4 @@ impl DevMenu {
     pub(crate) fn readout(&self) -> OverlayLayout {
         self.settings.readout()
     }
-}
-
-fn apply_glass(settings: &DevSettings) {
-    crate::dev_glass_panel::set_override(settings.glass_override.then_some(settings.frostedness));
 }

@@ -3,7 +3,7 @@
 //! These run on the tokio runtime and return their result as an [`AppEvent`].
 //! Async stays confined here; the egui code is synchronous (`docs/06 §6.4`).
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use api::{AccessToken, AuthContext, AuthenticationResult, BaseItemDto, Client, UserDto};
 
@@ -203,20 +203,65 @@ pub(crate) async fn restore(
 /// concurrently; a failed row degrades to empty rather than failing the page, so
 /// a partial outage still renders what it can.
 pub(crate) async fn load_home(client: Client, user_id: String) -> AppEvent {
-    let (resume, next_up, latest, libraries) = tokio::join!(
+    use crate::media::{Loaded, SLIDES};
+    let today = today_utc();
+    #[allow(clippy::cast_possible_truncation, reason = "a handful of slides")]
+    let slides = SLIDES as u32 * 2;
+    let (featured, resume, next_up, libraries) = tokio::join!(
+        client.newest_films(&user_id, &today, slides),
         client.resume_items(&user_id, 12),
         client.next_up(&user_id, 16),
-        client.latest_items(&user_id, 18),
         client.user_views(&user_id),
     );
-    let latest = row("recently added", latest);
-    let data = HomeData::build(
-        &row("continue watching", resume),
-        &row("next up", next_up),
-        &latest,
-        &row("libraries", libraries),
-    );
+    let libraries = row("libraries", libraries);
+
+    // A shelf for each library of films, series or music, side by side.
+    let mut shelves = tokio::task::JoinSet::new();
+    for library in crate::shell::nav::Library::from_views(&libraries) {
+        if crate::media::has_shelf(library.kind) {
+            let (client, user_id) = (client.clone(), user_id.clone());
+            shelves.spawn(async move {
+                let items = row("latest", client.latest_in(&user_id, &library.id, 20).await);
+                (library.id, items)
+            });
+        }
+    }
+    let shelves = shelves.join_all().await;
+
+    let data = HomeData::build(&Loaded {
+        featured: row("newest films", featured),
+        resume: row("continue watching", resume),
+        next_up: row("next up", next_up),
+        libraries,
+        shelves,
+    });
     AppEvent::HomeData(data)
+}
+
+/// Today's date in UTC, `YYYY-MM-DD` — the latest release date Home
+/// features.
+pub(crate) fn today_utc() -> String {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let days = i64::try_from(seconds / 86_400).unwrap_or(0);
+    // Days since 1970-01-01 to a calendar date (Howard Hinnant's
+    // `civil_from_days`).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 /// One item, for its detail page (features/0013). A failure — gone, no
@@ -230,6 +275,62 @@ pub(crate) async fn load_item(client: Client, user_id: String, item_id: String) 
         }
     };
     AppEvent::Item { id: item_id, item }
+}
+
+/// A series' seasons, episodes and next episode, for its detail card
+/// (features/0014) — three requests side by side. A failure is logged and
+/// comes back as `None`.
+pub(crate) async fn load_series(client: Client, user_id: String, series_id: String) -> AppEvent {
+    let (seasons, episodes, missing, next) = tokio::join!(
+        client.seasons(&user_id, &series_id),
+        client.episodes(&user_id, &series_id, false),
+        client.episodes(&user_id, &series_id, true),
+        client.next_up_in(&user_id, &series_id),
+    );
+    let series = match (seasons, episodes) {
+        (Ok(seasons), Ok(episodes)) => {
+            let next = next.ok().flatten();
+            // Missing episodes are extra: without them, the series is
+            // still shown.
+            let missing = missing.unwrap_or_else(|error| {
+                tracing::warn!(series_id, %error, "couldn't ask for a series' missing episodes");
+                Vec::new()
+            });
+            let today = today_utc();
+            let future = missing
+                .iter()
+                .filter(|e| {
+                    e.premiere_date.as_deref().and_then(|d| d.get(..10)) > Some(today.as_str())
+                })
+                .count();
+            // Why a show has (no) upcoming episodes: they come only from
+            // episodes the server knows of without a file.
+            tracing::info!(
+                series_id,
+                seasons = seasons.len(),
+                episodes = episodes.len(),
+                missing = missing.len(),
+                missing_undated = missing.iter().filter(|e| e.premiere_date.is_none()).count(),
+                upcoming = future,
+                "series loaded"
+            );
+            Some(Box::new(crate::series::Series::new(
+                &seasons,
+                &episodes,
+                &missing,
+                next.as_ref(),
+                &today,
+            )))
+        }
+        (Err(error), _) | (_, Err(error)) => {
+            tracing::warn!(series_id, %error, "couldn't load a series' episodes");
+            None
+        }
+    };
+    AppEvent::Series {
+        id: series_id,
+        series,
+    }
 }
 
 /// A search the quick switcher or the search page asked for (features/0013).

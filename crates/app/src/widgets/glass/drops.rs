@@ -21,7 +21,15 @@
 //! right behind them: [`capture_under`] remembers the picture at one point
 //! in the frame, and `reveal` shows that through the glass instead. The
 //! splash uses it to show the app through the drop while the splash's own
-//! dark is still all around it.
+//! dark is still all around it. That capture can't stand in for the
+//! drops' own: it is taken earlier in the frame, before what the glass
+//! should bend (the splash's grey wall, its words) is drawn.
+//!
+//! Cost (2026-11-26): the shader runs only over the part of the area the
+//! beads, their merging and their shadow can reach ([`bounds`]), works out
+//! each bead's distance once per pixel for both the shape and its
+//! thickness, and finds the slope with two more looks at the shape, not
+//! four — 24 bead distances for a pixel of glass instead of 56.
 //!
 //! Same mechanism, same scoped `unsafe`, as the parent module (ADR-0005).
 
@@ -100,7 +108,13 @@ in vec2 v_uv;
 out vec4 fragColor;
 uniform sampler2D u_scene;
 uniform sampler2D u_under;
+// The whole area's size in pixels: what the beads, the zoom and the
+// captures are measured in. Only the part of it the drops can reach is
+// drawn, so where a pixel is comes from the window, not from v_uv.
 uniform vec2 u_size;
+// The area's left edge and its top edge, in window pixels (GL's, from the
+// bottom).
+uniform vec2 u_frame;
 // Middle x, y and half width, half height.
 uniform vec4 u_drops[8];
 // Corner, then the cosine and sine of its turn.
@@ -141,6 +155,17 @@ float one(int i, vec2 p) {
     return d;
 }
 
+// The drops merged, from each one's distance.
+float merged(float ds[8]) {
+    float k = max(u_a.x, 0.001);
+    float d = 1e9;
+    for (int i = 0; i < 8; i++) {
+        if (i >= u_count) break;
+        d = smin(d, ds[i], k);
+    }
+    return d;
+}
+
 float field(vec2 p) {
     float k = max(u_a.x, 0.001);
     float d = 1e9;
@@ -151,19 +176,20 @@ float field(vec2 p) {
     return d;
 }
 
-// How thick the glass is around p: half the narrow side of the drop p is
-// in, passing smoothly from one drop's to the next's where two are joined.
-float thickness(vec2 p) {
+// How thick the glass is where each drop is ds away: half the narrow side
+// of the drop that is, passing smoothly from one drop's to the next's
+// where two are joined.
+float thickness(float ds[8]) {
     float nearest = 1e9;
     for (int i = 0; i < 8; i++) {
         if (i >= u_count) break;
-        nearest = min(nearest, one(i, p));
+        nearest = min(nearest, ds[i]);
     }
     float sum = 0.0;
     float weights = 0.0;
     for (int i = 0; i < 8; i++) {
         if (i >= u_count) break;
-        float w = exp(-(one(i, p) - nearest) / 8.0);
+        float w = exp(-(ds[i] - nearest) / 8.0);
         sum += w * min(u_drops[i].z, u_drops[i].w);
         weights += w;
     }
@@ -176,8 +202,15 @@ vec2 flipped(vec2 uv) {
 }
 
 void main() {
-    vec2 p = v_uv * u_size;
-    float d = field(p);
+    vec2 p = vec2(gl_FragCoord.x - u_frame.x, u_frame.y - gl_FragCoord.y);
+    // Each drop's distance once; the merged field and the thickness are
+    // both made from them.
+    float ds[8];
+    for (int i = 0; i < 8; i++) {
+        if (i >= u_count) break;
+        ds[i] = one(i, p);
+    }
+    float d = merged(ds);
     float strength = clamp(u_c.x, 0.0, 1.0);
     float opacity = clamp(u_c.w, 0.0, 1.0);
 
@@ -193,10 +226,11 @@ void main() {
         return;
     }
 
-    // Which way is out, from the shape's own slope.
-    vec2 g = vec2(
-        field(p + vec2(1.0, 0.0)) - field(p - vec2(1.0, 0.0)),
-        field(p + vec2(0.0, 1.0)) - field(p - vec2(0.0, 1.0)));
+    // Which way is out, from the shape's own slope: half a pixel to the
+    // right and half down from here (forward differences — two more looks
+    // at the field, not four; the normal sits a quarter of a pixel over,
+    // which halves the shift a whole-pixel step gave).
+    vec2 g = vec2(field(p + vec2(0.5, 0.0)) - d, field(p + vec2(0.0, 0.5)) - d);
     float steep = length(g);
     vec2 n = steep > 1e-5 ? g / steep : vec2(0.0);
 
@@ -205,7 +239,7 @@ void main() {
     // bending is gone before the middle is reached. (Without this a small
     // drop was still bending at its centre, where the way out turns
     // right round — and the centre showed as a mark.)
-    float bevel = max(min(u_a.y, thickness(p) * 0.86), 1.0);
+    float bevel = max(min(u_a.y, thickness(ds) * 0.86), 1.0);
     // 1 at the very edge, 0 once a bevel's width inside: how much the glass
     // is tilted here.
     float t = clamp(max(-d, 0.0) / bevel, 0.0, 1.0);
@@ -256,6 +290,7 @@ struct Program {
     scene: Option<glow::UniformLocation>,
     under: Option<glow::UniformLocation>,
     size: Option<glow::UniformLocation>,
+    frame: Option<glow::UniformLocation>,
     drops: Option<glow::UniformLocation>,
     turns: Option<glow::UniformLocation>,
     waves: Option<glow::UniformLocation>,
@@ -374,7 +409,16 @@ fn program(gl: &glow::Context, state: &mut State) -> Option<()> {
     // current GL context; the program is owned by `STATE`.
     let built = unsafe {
         gl::compile_shader(gl, glow::VERTEX_SHADER, GLASS_VERT, "vertex").and_then(|vs| {
-            let fs = gl::compile_shader(gl, glow::FRAGMENT_SHADER, FRAG, "fragment")?;
+            let fs = match gl::compile_shader(gl, glow::FRAGMENT_SHADER, FRAG, "fragment") {
+                Ok(fs) => fs,
+                Err(err) => {
+                    // Not left behind: a failure is remembered (`failed`),
+                    // and nothing else would ever delete it.
+                    gl.delete_shader(vs);
+                    return Err(err);
+                }
+            };
+            // Deletes both shaders, and the program if linking fails.
             let program = gl::link_program(gl, vs, fs)?;
             let at = |name: &str| gl.get_uniform_location(program, name);
             Ok(Program {
@@ -382,6 +426,7 @@ fn program(gl: &glow::Context, state: &mut State) -> Option<()> {
                 scene: at("u_scene"),
                 under: at("u_under"),
                 size: at("u_size"),
+                frame: at("u_frame"),
                 drops: at("u_drops"),
                 turns: at("u_turn"),
                 waves: at("u_waves"),
@@ -474,6 +519,45 @@ fn packed(beads: &[Bead; MAX], ppp: f32) -> Packed {
     packed
 }
 
+/// The parent's quad, made first if need be; `None` if it can't be.
+fn shared_quad(gl: &glow::Context) -> Option<glow::VertexArray> {
+    ensure_shared(gl).ok()?;
+    super::GL_SHARED.get().and_then(|cell| {
+        cell.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .ready()
+            .map(|shared| shared.vao)
+    })
+}
+
+/// The rows of the first `count` beads only: the shader reads no further.
+fn first(all: &[f32; MAX * 4], count: usize) -> &[f32] {
+    all.get(..count * 4).unwrap_or(all)
+}
+
+/// The part of `rect` the drops can draw on: each bead's reach — its
+/// halves' diagonal (it may be turned), its waves at their deepest, and how
+/// far the smooth merge pulls the edge out (a quarter of [`Look::reach`]) —
+/// plus the edge's soft pixel, and the shadow: as far again as its blur,
+/// moved down by the shader's own 0.35 of it. A few points more on top, so
+/// rounding to pixels never clips an edge. The shader runs only here.
+fn bounds(rect: Rect, beads: &[Bead], look: Look) -> Rect {
+    const SPARE: f32 = 4.0;
+    let merge = look.reach.max(0.0) / 4.0;
+    let blur = look.shadow_blur.max(0.0);
+    let reached = beads.iter().fold(Rect::NOTHING, |all, bead| {
+        let [(_, first), (_, second)] = bead.waves;
+        let own = bead.half.max(Vec2::ZERO).length() + first.abs() + second.abs() + merge;
+        let body = Rect::from_center_size(bead.centre, Vec2::splat(2.0 * (own + SPARE)));
+        let shadow = Rect::from_center_size(
+            bead.centre + Vec2::new(0.0, blur * 0.35),
+            Vec2::splat(2.0 * (own + blur + SPARE)),
+        );
+        all.union(body).union(shadow)
+    });
+    reached.intersect(rect)
+}
+
 /// Draws `beads` as glass inside `rect`. Their centres are in the same
 /// points as `rect`; anything of them outside it is not drawn. At most
 /// [`MAX`] are drawn.
@@ -482,28 +566,27 @@ pub(crate) fn drops(ui: &egui::Ui, rect: Rect, beads: &[Bead], look: Look) {
     if count == 0 || look.opacity <= 0.003 {
         return;
     }
+    let beads = beads.get(..count).unwrap_or(beads);
+    let drawn = bounds(rect, beads, look);
+    if !drawn.is_positive() {
+        return;
+    }
     let placed = placed(rect, beads);
     let cb = egui_glow::CallbackFn::new(move |info, painter| {
         #[cfg(debug_assertions)]
         let _timed = crate::dev_perf::scope("glass");
         let gl = painter.gl();
-        if ensure_shared(gl).is_err() {
-            return;
-        }
-        let Some(vao) = super::GL_SHARED.get().and_then(|cell| {
-            cell.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .as_ref()
-                .map(|shared| shared.vao)
-        }) else {
+        let Some(vao) = shared_quad(gl) else {
             return;
         };
         let mut state = state();
         if program(gl, &mut state).is_none() {
             return;
         }
-        let vp = info.viewport_in_pixels();
         let ppp = info.pixels_per_point;
+        // The callback covers only `drawn`; the beads, the zoom and the
+        // captures are all measured in the whole of `rect`, as before.
+        let vp = egui::epaint::ViewportInPixels::from_points(&rect, ppp, info.screen_size_px);
         let Ok(scene) = capture(gl, &mut state.scene, &vp) else {
             return;
         };
@@ -534,9 +617,19 @@ pub(crate) fn drops(ui: &egui::Ui, rect: Rect, beads: &[Bead], look: Look) {
                 vp.width_px.max(1) as f32,
                 vp.height_px.max(1) as f32,
             );
-            gl.uniform_4_f32_slice(program.drops.as_ref(), &packed.middles);
-            gl.uniform_4_f32_slice(program.turns.as_ref(), &packed.turns);
-            gl.uniform_4_f32_slice(program.waves.as_ref(), &packed.waves);
+            #[allow(
+                clippy::cast_precision_loss,
+                reason = "pixel offsets, far inside f32's exact range"
+            )]
+            gl.uniform_2_f32(
+                program.frame.as_ref(),
+                vp.left_px as f32,
+                (vp.from_bottom_px + vp.height_px) as f32,
+            );
+            // Only the beads there are; the shader reads no further.
+            gl.uniform_4_f32_slice(program.drops.as_ref(), first(&packed.middles, count));
+            gl.uniform_4_f32_slice(program.turns.as_ref(), first(&packed.turns, count));
+            gl.uniform_4_f32_slice(program.waves.as_ref(), first(&packed.waves, count));
             gl.uniform_1_i32(program.count.as_ref(), i32::try_from(count).unwrap_or(0));
             gl.uniform_4_f32(
                 program.a.as_ref(),
@@ -570,7 +663,7 @@ pub(crate) fn drops(ui: &egui::Ui, rect: Rect, beads: &[Bead], look: Look) {
         }
     });
     ui.painter().add(egui::PaintCallback {
-        rect,
+        rect: drawn,
         callback: Arc::new(cb),
     });
 }

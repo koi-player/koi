@@ -57,7 +57,7 @@ fn place_of(harness: &Harness<'_, Screen>, label: &str) -> egui::Rect {
     harness.get_by_label(label).rect()
 }
 
-/// The owner's rule (2026-11-25): an error or a wait appearing, changing
+/// An error or a wait appearing, changing
 /// or going moves nothing else on the screen — not the fields, not the
 /// buttons.
 #[test]
@@ -101,7 +101,7 @@ fn errors_and_waits_move_nothing() {
 }
 
 /// Moving on to the next step leaves the step dots where they are — only
-/// the current step changes (the owner saw them animate in again).
+/// the current step changes (they used to animate in again).
 #[test]
 fn the_step_dots_stay_put_from_step_to_step() {
     let mut harness = screen();

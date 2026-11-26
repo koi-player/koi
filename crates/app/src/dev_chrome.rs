@@ -1,5 +1,5 @@
 //! Whether the dev-only on-screen extras are drawn: the frame profiler's
-//! readout (`dev_perf`) and the glass tuning panel (`dev_glass_panel`).
+//! readout (`dev_perf`) and the dev menu (`dev_menu`).
 //! They are for a person at the keyboard; a screenshot that is going to be
 //! compared with a stored one, or shown as "what the app looks like", must
 //! not have them in it. Off in tests, and for a scenario that asks

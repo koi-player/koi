@@ -98,7 +98,7 @@ pub(crate) fn keep_arrows(ui: &egui::Ui, id: Id, vertical: bool) {
 /// press on the current one leaves it where it is, and a press on another
 /// moves it there. Once the pointer has moved [`liquid::DRAG_START`] it
 /// follows the pointer from there, by however far it has moved: it never
-/// jumps to centre itself under the pointer (the owner, 2026-11-26).
+/// jumps to centre itself under the pointer.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Hold {
     /// The pointer's horizontal position, for as long as the control is
@@ -704,7 +704,7 @@ mod press_tests {
         ctx
     }
 
-    /// The bug the owner found: holding the button and moving the pointer
+    /// The bug this guards: holding the button and moving the pointer
     /// switched the control's light off, because egui stopped calling it
     /// pressed.
     #[test]

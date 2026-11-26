@@ -4,8 +4,8 @@
 //! Over a wall of poster cards drifting slowly past, posters pop into the
 //! frames one at a time: the user's own library, from a cache an earlier
 //! run saved (`posters`) or, after signing in, straight from the server.
-//! In the middle, small and quiet (the owner's call, 2026-11-25, after a
-//! version with a large drop): a round glass badge — the user's avatar once
+//! In the middle, small and quiet (it replaced a version with a large
+//! drop): a round glass badge — the user's avatar once
 //! it is known — a title, the step under way in words, and under them a
 //! small glass loader (`ui::components::GlassLoader`).
 //!
@@ -51,8 +51,8 @@ use avatar::Avatar;
 use backdrop::Tone;
 use posters::{Posters, Wall};
 
-/// The app's name, as the splash shows it. Temporary — the owner asked for
-/// a working name on 2026-11-25. *Aurelia* is the moon jellyfish: a jelly
+/// The app's name, as the splash shows it. A temporary working name.
+/// *Aurelia* is the moon jellyfish: a jelly
 /// that is as good as clear glass.
 pub(crate) const NAME: &str = "Aurelia";
 
@@ -88,8 +88,8 @@ enum Phase {
     /// The drop covers the window; the app comes through it and the glass
     /// thins away (or, with nothing allowed to move, the splash fades),
     /// since this moment. Only once the drop has finished growing — the
-    /// growing and the fade are two steps, one after the other (the owner,
-    /// 2026-11-25).
+    /// growing and the fade are two steps, one after the other, so each
+    /// can be seen.
     Leaving { since: f64 },
     /// Gone: nothing is drawn and nothing is asked of the app.
     Done,
@@ -231,7 +231,7 @@ impl Splash {
     /// gone. Returns whether it brought it back: the caller fills and
     /// greets only a splash brought back, so it looks as the signed-in user
     /// sees it — greeting one being sent away restarted its avatar, which
-    /// flashed for a frame as it left (the owner saw it).
+    /// flashed for a frame as it left.
     #[cfg(debug_assertions)]
     pub(crate) fn toggle(&mut self) -> bool {
         if self.done() {
@@ -276,7 +276,7 @@ impl Splash {
         }
         // And the avatar: one on its way is waited for, and once here it
         // stays a moment before the splash ends — it used to arrive just as
-        // the ending began, popping in and straight out (the owner saw it).
+        // the ending began, popping in and straight out.
         let avatar = self.avatar.take_in(ctx);
         if avatar.is_some() && self.avatar_at.is_none() {
             self.avatar_at = Some(now);
@@ -337,7 +337,7 @@ impl Splash {
         // Its own layer above everything, drawn from its very first frame.
         // (An `egui::Area` is not: the first time one appears it is laid
         // out invisibly to learn its size, and for that frame whatever is
-        // under it shows through — the owner saw the library flash.)
+        // under it shows through, and the library flashed.)
         let mut ui = egui::Ui::new(
             ctx.clone(),
             id.with("area"),
@@ -492,8 +492,7 @@ impl Scene {
             (1.0, self.staying)
         };
         // The drop grows over the window on the clock, easing in and out
-        // over [`splash::OPEN`] — slow enough to watch (the owner asked,
-        // 2026-11-25).
+        // over [`splash::OPEN`] — slow enough to watch.
         let grown = self.opened.map_or(0.0, |since| since / splash::OPEN);
         let open = if self.moving { ease(grown) } else { 0.0 };
         let arrive = motion::presence(&ctx, id.with("arrive"), true, Preset::Bouncy);
@@ -858,7 +857,7 @@ mod tests {
         }
     }
 
-    /// The ending is two steps, one after the other (the owner saw them run
+    /// The ending is two steps, one after the other (they used to run
     /// together): the drop grows over the window for `OPEN`, and only then
     /// does it fade, for `FADE`.
     #[test]
@@ -990,8 +989,7 @@ mod tests {
     }
 
     /// An avatar arriving late is waited for, and shown for a moment
-    /// before the ending — it used to pop in and straight out again (the
-    /// owner saw it blip).
+    /// before the ending — it used to pop in and straight out again.
     #[test]
     fn a_late_avatar_is_shown_a_while_before_the_end() {
         let mut stage = Stage::new();

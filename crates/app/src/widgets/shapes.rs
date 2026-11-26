@@ -134,18 +134,6 @@ pub(crate) fn fill_continuous_rect_vertical_fade(
     painter.add(Shape::mesh(mesh));
 }
 
-/// Stroke a continuous-corner rect's outline (no fill) — the counterpart to
-/// [`fill_continuous_rect`] for a border drawn around art that's already
-/// painted with continuous corners (so the stroke actually hugs the fill's
-/// shape, rather than a circular stroke sitting slightly off a squircle fill).
-pub(crate) fn stroke_continuous_rect(painter: &Painter, rect: Rect, radius: f32, stroke: Stroke) {
-    let mut pts = continuous_rect_points(rect, radius);
-    if let Some(&first) = pts.first() {
-        pts.push(first); // close the loop
-    }
-    painter.add(Shape::line(pts, stroke));
-}
-
 /// Paint `texture` clipped to a continuous-corner rect — a textured
 /// counterpart to [`fill_continuous_rect`] for actual poster/backdrop art
 /// (not just the no-art placeholder fill). Built as a fan-triangulated mesh
@@ -179,27 +167,6 @@ pub(crate) fn paint_continuous_texture_tinted(
         texture,
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
         tint,
-    );
-}
-
-/// Like [`paint_continuous_texture`], but "cover"-cropped to `rect`'s aspect
-/// ratio (center-cropping the long axis) instead of stretching — for a
-/// full-bleed backdrop where distortion would be obvious. `texture_aspect`
-/// is the source image's own `width / height` (`TextureHandle::aspect_ratio`).
-pub(crate) fn paint_continuous_texture_cover(
-    painter: &Painter,
-    rect: Rect,
-    radius: f32,
-    texture: TextureId,
-    texture_aspect: f32,
-) {
-    paint_continuous_texture_cover_tinted(
-        painter,
-        rect,
-        radius,
-        texture,
-        texture_aspect,
-        Color32::WHITE,
     );
 }
 

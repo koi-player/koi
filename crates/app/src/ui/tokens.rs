@@ -136,7 +136,7 @@ pub(crate) mod family {
 
 /// Text styles. Sizes are ours; the weights follow Apple's habit of building
 /// hierarchy from weight rather than a second typeface. The face is Inter
-/// (the owner's choice, 2026-11-23), in four weights.
+/// (features/0008 Appendix C), in four weights.
 pub(crate) mod text {
     use super::{FontFamily, FontId, family};
     use std::sync::OnceLock;
@@ -183,6 +183,11 @@ pub(crate) mod text {
     #[must_use]
     pub(crate) fn title() -> FontId {
         font(28.0, family::BOLD)
+    }
+
+    /// A featured item's name on Home, when it has no logo.
+    pub(crate) fn display() -> FontId {
+        font(super::home::TITLE, family::BOLD)
     }
 
     /// A section heading.
@@ -255,6 +260,15 @@ pub(crate) mod menu {
     pub(crate) const GAP: f32 = 6.0;
     pub(crate) const MARGIN: f32 = 8.0;
     pub(crate) const RADIUS: f32 = 15.0;
+    /// The tallest and widest a list gets: a longer one scrolls (a film
+    /// with thirty subtitle tracks), a row too long is cut short.
+    pub(crate) const MOST_TALL: f32 = 372.0;
+    pub(crate) const MOST_WIDE: f32 = 420.0;
+    /// The scroll bar of a list that scrolls: its width, its room from the
+    /// edge, its fill.
+    pub(crate) const BAR: f32 = 4.0;
+    pub(crate) const BAR_INSET: f32 = 4.0;
+    pub(crate) const BAR_FILL: f32 = 0.35;
     /// The highlighted row's corner. Its fill is the accent colour, as on
     /// macOS.
     pub(crate) const HIGHLIGHT_RADIUS: f32 = 9.0;
@@ -315,6 +329,10 @@ pub(crate) mod tab_bar {
     /// The bar: its height, its distance from the window's edges (the
     /// sidebar keeps the same distance), and the room at its ends.
     pub(crate) const HEIGHT: f32 = 44.0;
+    /// The size of every control on the bar's line — back and forward,
+    /// search, the avatar: as tall as the bar, so the whole row is one
+    /// height.
+    pub(crate) const CONTROLS: super::Size = super::Size::Large;
     pub(crate) const MARGIN: f32 = 12.0;
     pub(crate) const PAD: f32 = 4.0;
     /// A tab: its height, the padding beside its content, its icon, the
@@ -336,8 +354,8 @@ pub(crate) mod splash {
     use super::Color32;
 
     /// The two paces of the drop (now the glass loader's): its turning and
-    /// changes of outline, and its droplets, which go slower (the owner set
-    /// both by hand, 2026-11-25).
+    /// changes of outline, and its droplets, which go slower (both set by
+    /// eye).
     pub(crate) const DROP_SPEED: f32 = 0.4;
     pub(crate) const DROPLETS_SPEED: f32 = 0.7;
 
@@ -365,15 +383,14 @@ pub(crate) mod splash {
     pub(crate) const POSTER_POP_FROM: f32 = 0.8;
     /// Posters are let onto the wall one at a time, at most this often, in
     /// seconds — so the wall is seen filling even when they all arrive at
-    /// once: 24 take under two seconds. (The owner tried 0.17 to watch it,
-    /// then asked for it back, 2026-11-25.) The splash doesn't open until
+    /// once: 24 take under two seconds. The splash doesn't open until
     /// the wall is full…
     pub(crate) const POP_EVERY: f64 = 0.07;
     /// …or until it has been up this long, in seconds, whatever has come.
     pub(crate) const FILL_MAX: f32 = 8.0;
 
     /// The loader under the splash's words: its drop's radius. (The splash
-    /// is small and quiet — the owner's call, 2026-11-25.)
+    /// is small and quiet.)
     pub(crate) const LOADER: f32 = 14.0;
     /// At the end, how long the loader's droplets take to go into its drop
     /// before it grows over the window, in seconds.
@@ -391,10 +408,9 @@ pub(crate) mod splash {
     pub(crate) const AVATAR_PX: u32 = 112;
     /// The cards when there is no poster for them — the first start, or
     /// after signing out: greys, a few shades apart, so that the wall has
-    /// edges for the glass to bend but no colour to compete with it (the
-    /// owner's call). The glass shows them grey too: it stays neutral until
-    /// the user's posters bring colour (the owner, 2026-11-25 — a tint here
-    /// made the loader look purple at the start).
+    /// edges for the glass to bend but no colour to compete with it. The
+    /// glass shows them grey too: it stays neutral until the user's posters
+    /// bring colour (a tint here made the loader look purple at the start).
     pub(crate) const POSTERS: [Color32; 8] = [
         Color32::from_gray(58),
         Color32::from_gray(92),
@@ -437,7 +453,7 @@ pub(crate) mod splash {
     /// A circle, a nine-sided cookie, a pentagon, a rounded square, a sun,
     /// a four-sided cookie, a six-sided one, a rounded triangle. No long
     /// shapes, and nothing with more waves than nine: the twelve-waved
-    /// burst was too busy (the owner's calls). The cookies, the pentagon
+    /// burst was too busy. The cookies, the pentagon
     /// and the sun are from Google's Material 3 loading indicator; the
     /// depths are ours, by eye.
     pub(crate) const SHAPES: [Shape; 8] = [
@@ -507,7 +523,7 @@ pub(crate) mod splash {
     pub(crate) const STEP_GAP: f32 = 0.42;
     pub(crate) const SETTLE: f32 = 0.1;
     /// How long the drop takes to grow over the window, in seconds; then the
-    /// glass fades (the owner set it, 2026-11-25).
+    /// glass fades. Set by eye: slow enough to watch the drop grow.
     pub(crate) const OPEN: f32 = 0.75;
     /// Then, the drop grown, how long the app takes to come through it as
     /// the glass thins away, in seconds — after the growing, not during it.
@@ -529,12 +545,11 @@ pub(crate) mod setup {
     pub(crate) const COLUMN: f32 = 340.0;
     pub(crate) const COLUMN_HEIGHT: f32 = 460.0;
     /// How long something has to be under way before the screen says so,
-    /// in seconds — so a quick answer doesn't flash a status (the owner's
-    /// loading-states rule, 2026-11-25).
+    /// in seconds — so a quick answer doesn't flash a status.
     pub(crate) const STATUS_DELAY: f64 = 0.25;
     /// How many lines of text the status slot holds — an error or what is
     /// being waited for. The slot is always this tall, so nothing moves
-    /// when it fills (the owner's rule, 2026-11-25); a longer error ends in
+    /// when it fills; a longer error ends in
     /// "…".
     pub(crate) const STATUS_ROWS: usize = 2;
     /// How far a step's content rises as it comes in, in points.
@@ -614,6 +629,116 @@ pub(crate) mod tooltip {
     pub(crate) const RADIUS: f32 = 9.0;
 }
 
+/// The home screen (features/0014). Ours.
+pub(crate) mod home {
+    /// The hero's height: this part of the window, kept between these.
+    pub(crate) const HERO_PART: f32 = 0.75;
+    pub(crate) const HERO_MIN: f32 = 420.0;
+    pub(crate) const HERO_MAX: f32 = 1400.0;
+    /// How long a slide shows before the next, in seconds.
+    pub(crate) const SLIDE_SECONDS: f64 = 8.0;
+    /// The hero's words: how wide at most, how far from the hero's foot,
+    /// and the gaps between them.
+    pub(crate) const TEXT_WIDTH: f32 = 520.0;
+    pub(crate) const TEXT_BOTTOM: f32 = 56.0;
+    pub(crate) const TEXT_GAP: f32 = 12.0;
+    /// A slide's title logo fits in this box; a title without one is this
+    /// big.
+    pub(crate) const LOGO_WIDTH: f32 = 420.0;
+    pub(crate) const LOGO_HEIGHT: f32 = 120.0;
+    pub(crate) const TITLE: f32 = 44.0;
+    /// How dark the scrim over the backdrop gets, at the window's left edge.
+    pub(crate) const SCRIM: f32 = 0.8;
+    /// Where down the backdrop it starts fading out, as a part of its
+    /// height; it is gone at the hero's foot.
+    pub(crate) const FADE_FROM: f32 = 0.55;
+    /// The slide dots: size, the current one's length, the gap, and how far
+    /// from the hero's foot.
+    pub(crate) const DOT: f32 = 6.0;
+    pub(crate) const DOT_CURRENT: f32 = 32.0;
+    pub(crate) const DOT_GAP: f32 = 6.0;
+    pub(crate) const DOTS_BOTTOM: f32 = 22.0;
+    /// The rows: a poster's width, a wide card's, the gap between cards,
+    /// between rows, under a row's heading, and how far a row's arrow
+    /// scrolls (a part of the row's width).
+    pub(crate) const POSTER_WIDTH: f32 = 150.0;
+    pub(crate) const WIDE_WIDTH: f32 = 300.0;
+    pub(crate) const CARD_GAP: f32 = 16.0;
+    pub(crate) const ROW_GAP: f32 = 32.0;
+    pub(crate) const HEADING: f32 = 36.0;
+    pub(crate) const PAGE: f32 = 0.8;
+    /// On a Continue watching card under the pointer: the play mark's size,
+    /// and how far the info button sits from the picture's corner.
+    pub(crate) const PLAY_BADGE: f32 = 56.0;
+    pub(crate) const BADGE_INSET: f32 = 8.0;
+    /// Room under the last row.
+    pub(crate) const BOTTOM: f32 = 48.0;
+    /// The detail card a card zooms into — the same as the old card grid's
+    /// (features/0006): this part of the window wide and tall,
+    /// kept between these; its middle this far down; its corners; how dark
+    /// the page goes behind it; the padding inside it; and how far open it
+    /// is before its words show.
+    /// Its width, then its height: a part of the window, and the least and
+    /// the most.
+    pub(crate) const ZOOM_SIZE: ((f32, f32, f32), (f32, f32, f32)) =
+        ((0.6, 400.0, 880.0), (0.8, 460.0, 900.0));
+    /// The detail card's one spacing scale (features/0014): between
+    /// sections; under a section's heading; between the title and the line
+    /// of facts, and between that and the buttons; between the facts in
+    /// that line; between the things in a row (faces, scenes).
+    pub(crate) const CARD_SECTION: f32 = 28.0;
+    pub(crate) const CARD_HEADING: f32 = 12.0;
+    pub(crate) const CARD_BLOCK: f32 = 14.0;
+    pub(crate) const CARD_META: f32 = 14.0;
+    pub(crate) const CARD_ITEM: f32 = 12.0;
+    /// A face in the cast: its circle, and the room it and its two lines get.
+    pub(crate) const FACE: f32 = 72.0;
+    pub(crate) const FACE_ROOM: f32 = 96.0;
+    /// Room under a row that scrolls sideways (cast, scenes), for its bar.
+    pub(crate) const ROW_BAR_ROOM: f32 = 14.0;
+    /// How visible an episode not aired yet is, of 1.
+    pub(crate) const UPCOMING: f32 = 0.5;
+    /// An episode's still, wide.
+    pub(crate) const EPISODE_STILL: f32 = 176.0;
+    /// A scene's still, wide.
+    pub(crate) const SCENE: f32 = 200.0;
+    /// A crew or detail line's label column.
+    pub(crate) const DETAIL_LABEL: f32 = 96.0;
+    /// The ratings' marks, this tall.
+    pub(crate) const RATING_MARK: f32 = 18.0;
+    /// Cinema: how far the card is scrolled before the page under its words
+    /// is fully dark, as a part of its height; and how dark, of 1.
+    pub(crate) const SCRIM_RISE: f32 = 0.35;
+    pub(crate) const SCRIM_MOST: f32 = 0.94;
+    /// Cinema: how much of what is under the fold shows at rest (the start
+    /// of the synopsis, saying there is more), and the fade it goes into at
+    /// the card's foot.
+    pub(crate) const CARD_PEEK: f32 = 72.0;
+    pub(crate) const CARD_FADE: f32 = 64.0;
+    pub(crate) const ZOOM_CENTRE: f32 = 0.51;
+    pub(crate) const ZOOM_RADIUS: f32 = 16.0;
+    pub(crate) const ZOOM_DIM: f32 = 0.66;
+    pub(crate) const ZOOM_PAD: f32 = 32.0;
+    pub(crate) const ZOOM_REVEAL_FROM: f32 = 0.55;
+    /// A card grown out of the hero is see-through until it is this far
+    /// open, so it melts out of (and back into) the hero's own picture.
+    pub(crate) const ZOOM_HERO_FADE: f32 = 0.7;
+    /// Where down the card its fade starts, and its colour.
+    pub(crate) const ZOOM_FADE_FROM: f32 = 0.35;
+    pub(crate) const ZOOM_FADE: (u8, u8, u8) = (24, 23, 22);
+    /// The ratings before the facts: Rotten Tomatoes' score from which it
+    /// is fresh; the gap after each rating; the room round a site's mark.
+    pub(crate) const FRESH_FROM: f32 = 60.0;
+    pub(crate) const RATING_GAP: f32 = 12.0;
+    pub(crate) const MARK_PAD: f32 = 4.0;
+    /// The pictures asked for, in pixels wide.
+    pub(crate) const ZOOM_BACKDROP_PX: u32 = 1280;
+    pub(crate) const POSTER_PX: u32 = 320;
+    pub(crate) const WIDE_PX: u32 = 600;
+    pub(crate) const BACKDROP_PX: u32 = 1920;
+    pub(crate) const LOGO_PX: u32 = 800;
+}
+
 /// Pictures from the server, and what shows while they load.
 pub(crate) mod art {
     /// How many `BlurHash` placeholders are decoded in one frame at most —
@@ -649,7 +774,7 @@ pub(crate) mod switcher {
     pub(crate) const TOP: f32 = 0.10;
     /// The results' corners, the padding round them, and the gap between
     /// the field and the results (two pieces of glass, never one on the
-    /// other — the owner's rule, 2026-11-25).
+    /// other).
     pub(crate) const RADIUS: f32 = 26.0;
     pub(crate) const PAD: f32 = 16.0;
     pub(crate) const GAP: f32 = 10.0;
@@ -751,9 +876,16 @@ pub(crate) mod media_row {
 
 /// A poster card: a poster with its title, and a second line, under it.
 pub(crate) mod poster {
-    /// Height to width of the poster itself (2:3, as Jellyfin's are).
+    /// Height to width of the poster itself (2:3, as Jellyfin's are), and of
+    /// a wide still (16:9).
     pub(crate) const ASPECT: f32 = 1.5;
+    pub(crate) const WIDE_ASPECT: f32 = 9.0 / 16.0;
     pub(crate) const RADIUS: f32 = 10.0;
+    /// The watched bar along a picture's foot: how thick, how far in from
+    /// the edges, and its track's darkness (of 255).
+    pub(crate) const PROGRESS: f32 = 4.0;
+    pub(crate) const PROGRESS_INSET: f32 = 8.0;
+    pub(crate) const PROGRESS_TRACK: f32 = 150.0;
     /// The gap between the poster and the title, and the title's and the
     /// second line's sizes.
     pub(crate) const GAP: f32 = 6.0;
@@ -864,8 +996,8 @@ pub(crate) mod liquid {
     /// The app's chrome — the tab bar, the search field and its results
     /// (features/0013): words that have to read over any page, bright
     /// artwork included. Frosted further than a panel, and darkened inside
-    /// its rim (of 255 parts black). The owner found the clear bar and
-    /// field hard to read (2026-11-25).
+    /// its rim (of 255 parts black), because a clear bar and field were
+    /// hard to read.
     pub(crate) const BAR_FROST: f32 = 0.8;
     pub(crate) const BAR_DIM: f32 = 0.32;
 
@@ -909,7 +1041,8 @@ pub(crate) mod liquid {
     /// (Apple: a pressed glass control scales and bounces).
     pub(crate) const PRESS_GROW: f32 = 3.0;
     /// The furthest a pressed control leans after a pointer dragged off it.
-    /// (Hovering moves nothing — owner's feedback, 2026-11-23.)
+    /// (Hovering moves nothing, so a control never slides away from the
+    /// pointer about to click it.)
     pub(crate) const LEAN_PRESS: f32 = 4.0;
     /// The most a pressed control stretches toward a pointer dragged off it.
     pub(crate) const STRETCH: f32 = 0.06;
@@ -951,4 +1084,17 @@ pub(crate) mod liquid {
     pub(crate) const DISABLED: f32 = 0.4;
     /// Width of the keyboard-focus ring, drawn on the control's own border.
     pub(crate) const FOCUS_RING_WIDTH: f32 = 2.0;
+}
+
+/// A page's scroll bar (`layout::scroll_bar`): hidden until the pointer is
+/// over what scrolls. Its width under the pointer
+/// (thinner at rest), and how strong its handle is at rest, while
+/// scrolling, and under the pointer, of 1.
+pub(crate) mod scroll {
+    pub(crate) const BAR: f32 = 8.0;
+    pub(crate) const DORMANT: f32 = 0.0;
+    pub(crate) const ACTIVE: f32 = 0.55;
+    pub(crate) const HELD: f32 = 0.9;
+    /// How long a bar takes to fade in or out, seconds.
+    pub(crate) const FADE: f32 = 0.25;
 }

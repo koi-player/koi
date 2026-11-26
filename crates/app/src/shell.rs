@@ -26,11 +26,11 @@ pub(crate) mod switcher;
 
 use eframe::egui::{self, Align2, Key, Modifiers, PointerButton, UiBuilder, Vec2, pos2};
 
-use crate::config::SearchButton;
+use crate::config::{Prefs, SearchButton};
 use crate::splash::avatar::Avatar;
 use crate::ui::components::{IconButton, TabBar};
 use crate::ui::label;
-use crate::ui::tokens::{Size, color, space, tab_bar, text};
+use crate::ui::tokens::{color, space, tab_bar, text};
 use crate::widgets::icon;
 
 pub(crate) use nav::{Library, Page, Route};
@@ -60,11 +60,17 @@ pub(crate) enum Action {
     Leave(Leave),
     /// Run this search and hand the answer to [`Shell::search_answer`].
     Search(results::Request),
-    /// The search button's setting was changed: keep it.
-    SearchButton(SearchButton),
+    /// The settings were changed: keep them.
+    Prefs(Prefs),
     /// Ask the server what this kind can be filtered by, and hand the
     /// answer to [`Shell::search_options`].
     SearchOptions(results::Filter),
+    /// Open this item's detail card, over the page (a search result, with
+    /// the setting at the card).
+    OpenCard {
+        id: String,
+        title: String,
+    },
     /// Play this item (from a result's right-click menu).
     Play {
         id: String,
@@ -96,8 +102,9 @@ pub(crate) struct Shell {
     /// Keys and the mouse's back button are left alone: a dialog of the
     /// app's is open over the shell.
     quiet: bool,
-    /// What the search button opens (the user's setting).
-    search_button: SearchButton,
+    /// The user's choices: what the search button opens, and the rest the
+    /// settings page shows.
+    prefs: Prefs,
 }
 
 impl Shell {
@@ -120,9 +127,9 @@ impl Shell {
 
     /// While a dialog of the app's is open, the shell leaves the keyboard
     /// to it.
-    /// What the search button opens, from the config.
-    pub(crate) fn set_search_button(&mut self, choice: SearchButton) {
-        self.search_button = choice;
+    /// The user's choices, from the config.
+    pub(crate) fn set_prefs(&mut self, prefs: Prefs) {
+        self.prefs = prefs;
     }
 
     pub(crate) fn set_quiet(&mut self, quiet: bool) {
@@ -135,6 +142,22 @@ impl Shell {
         if self.stack.last() != Some(&route) {
             self.history.left(self.here());
             self.stack.push(route);
+        }
+    }
+
+    /// Goes to the library `id`'s page — a step in the history, as choosing
+    /// its tab is.
+    pub(crate) fn go_to_library(&mut self, id: &str) {
+        let Some(index) = self.libraries.iter().position(|library| library.id == id) else {
+            return;
+        };
+        let to = nav::Location {
+            place: index + 1,
+            stack: Vec::new(),
+        };
+        if to != self.here() {
+            self.history.left(self.here());
+            self.go(to);
         }
     }
 
@@ -207,6 +230,11 @@ impl Shell {
     fn acted(&mut self, chosen: results::Chosen, act: results::Act) -> Option<Action> {
         let results::Chosen { id, title } = chosen;
         match act {
+            // As the setting says: the detail card over the page, or the
+            // item's own page.
+            results::Act::Open if self.prefs.item_view == crate::config::ItemView::Card => {
+                Some(Action::OpenCard { id, title })
+            }
             results::Act::Open => {
                 self.open(Route::Item { id, title });
                 None
@@ -247,7 +275,7 @@ impl Shell {
     /// How much room the controls at the top right take: the search button
     /// and the avatar. The bar keeps that clear at both ends.
     fn controls_width() -> f32 {
-        2.0 * Size::Medium.height() + space::S
+        2.0 * tab_bar::CONTROLS.height() + space::S
     }
 
     /// Back on Alt+Left or the mouse's back button, and on Escape (with
@@ -255,7 +283,12 @@ impl Shell {
     /// Alt+Right or the mouse's forward button — when nothing else wants
     /// those keys.
     fn history_keys(&mut self, ui: &egui::Ui, menu_open: bool) {
-        if self.quiet || menu_open || self.switcher.is_open() {
+        // A detail card open over the page takes its own Escape.
+        if self.quiet
+            || menu_open
+            || self.switcher.is_open()
+            || crate::home::zoom::showing(ui.ctx())
+        {
             return;
         }
         let typing = ui.ctx().memory(|m| m.focused().is_some());
@@ -310,12 +343,15 @@ impl Shell {
         let current = nav::page(&self.libraries, self.place, self.stack.last());
         let entries = nav::entries(&self.libraries);
         let search_page = &mut self.search_page;
-        let preference = self.search_button;
+        let preference = self.prefs;
         let mut page_shown = None;
         let mut settings_shown = None;
         let mut moved = None;
+        let mut again = false;
         let changed = TabBar::new(&mut self.place, &mut self.sidebar, &entries, MENU_LABEL)
             .reserve(Self::controls_width() + space::S)
+            .reselected(&mut again)
+            .away(!self.stack.is_empty())
             .show(ui, area, |ui| {
                 let mut free = ui.max_rect();
                 let corner = pos2(free.left(), area.top());
@@ -337,14 +373,16 @@ impl Shell {
                 // After the page, so a page's backdrop doesn't cover them.
                 moved = history_buttons(ui, corner, can_back, can_forward);
             });
-        if changed {
-            // A tab chosen is a step in the history too.
+        // A tab chosen is a step in the history too — and so is the current
+        // tab chosen again from a page shown over its own (an item's, the
+        // settings): back to the tab's page.
+        if changed || (again && !self.stack.is_empty()) {
             self.history.left(before);
             self.stack.clear();
         }
-        if let Some(choice) = settings_shown.and_then(|shown| shown.search_button) {
-            self.search_button = choice;
-            return Some(Action::SearchButton(choice));
+        if let Some(prefs) = settings_shown.and_then(|shown| shown.prefs) {
+            self.prefs = prefs;
+            return Some(Action::Prefs(prefs));
         }
 
         // The controls at the top right, centred on the bar's line.
@@ -372,8 +410,8 @@ impl Shell {
         }
         if let Some(press) = found.pressed {
             // What the setting says — or, right-clicked, the other.
-            let page =
-                (self.search_button == SearchButton::Page) != (press == switcher::Press::Other);
+            let page = (self.prefs.search_button == SearchButton::Page)
+                != (press == switcher::Press::Other);
             if page {
                 self.open_search(None);
             } else {
@@ -422,7 +460,7 @@ fn history_buttons(
     back: bool,
     forward: bool,
 ) -> Option<Move> {
-    let side = Size::Medium.height();
+    let side = tab_bar::CONTROLS.height();
     let line = corner.y + tab_bar::MARGIN + tab_bar::HEIGHT * 0.5;
     let row = egui::Rect::from_min_size(
         pos2(corner.x + tab_bar::MARGIN, line - side * 0.5),
@@ -436,8 +474,11 @@ fn history_buttons(
     );
     buttons.spacing_mut().item_spacing.x = space::S;
     let mut moved = None;
-    let button =
-        |glyph, label| IconButton::new(glyph, label).glass(crate::ui::material::Glass::Bar);
+    let button = |glyph, label| {
+        IconButton::new(glyph, label)
+            .size(tab_bar::CONTROLS)
+            .glass(crate::ui::material::Glass::Bar)
+    };
     if buttons
         .add_enabled(back, button(icon::lucide::CHEVRON_LEFT, BACK_LABEL))
         .clicked()

@@ -4,8 +4,8 @@
 //! The UI typeface is registered under the family names in
 //! [`tokens::family`](crate::ui::tokens::family), *alongside* egui's
 //! defaults: screens that have not moved onto the foundation yet keep their
-//! current look. The face is Inter — the owner's choice after comparing the
-//! candidates (features/0008 Appendix C).
+//! current look. The face is Inter, chosen after comparing the candidates
+//! (features/0008 Appendix C).
 //!
 //! Three things can be chosen separately, which is what the gallery's
 //! typography page does: the typeface behind all text ([`use_as_ui`]), the
@@ -175,8 +175,7 @@ pub(crate) fn bundled() -> Typeface {
 }
 
 /// The weight control labels are drawn in unless [`use_for_controls`] says
-/// otherwise: regular — the owner's choice (2026-11-24), and what macOS
-/// itself uses on buttons.
+/// otherwise: regular — what macOS itself uses on buttons.
 pub(crate) const CONTROL_WEIGHT: Weight = Weight::Regular;
 
 /// Everything this module has installed. Kept in egui's memory; cheap to
@@ -299,8 +298,8 @@ pub(crate) fn install(ctx: &egui::Context) {
 }
 
 /// The typeface control labels are drawn in where this PC has it: Windows'
-/// own Segoe UI — the owner's choice for buttons (2026-11-24), with Inter
-/// for everything else. It is read from the system's font folder; it is
+/// own Segoe UI for buttons, so they read like the system's own, with
+/// Inter for everything else. It is read from the system's font folder; it is
 /// Microsoft's and may not be shipped with the app.
 pub(crate) const SYSTEM_CONTROL_FACE: &str = "Segoe UI";
 

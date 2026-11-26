@@ -52,6 +52,7 @@
 
 #![cfg(debug_assertions)]
 
+mod gpu;
 mod overlay;
 pub(crate) mod report;
 
@@ -205,6 +206,10 @@ pub(crate) struct Frame {
     /// [`texture_registered`]), in bytes.
     pub(crate) texture_bytes: u64,
     pub(crate) slices: Vec<Slice>,
+    /// The GPU's side (see `gpu`), once it has answered: how long it took
+    /// over the frame, and how long the frame waited for it to start.
+    pub(crate) gpu: Option<Duration>,
+    pub(crate) gpu_wait: Option<Duration>,
 }
 
 impl Frame {
@@ -325,6 +330,12 @@ struct Window {
     render_max: Duration,
     video_frames_at_start: u64,
     jank_logged: u32,
+    /// The GPU's side of the frames measured in this window (see `gpu`).
+    gpu_frames: u32,
+    gpu_total: Duration,
+    gpu_max: Duration,
+    wait_total: Duration,
+    wait_max: Duration,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -335,6 +346,20 @@ pub(crate) struct Readout {
     pub(crate) active_share: f32,
     pub(crate) video_fps: f32,
     pub(crate) render_avg_ms: f32,
+    /// The GPU's side of a frame, averaged and at its worst: how long it
+    /// took over one, and how long one waited for it to start (`gpu`).
+    /// `None` when nothing was measured (idle, or no timer queries).
+    pub(crate) gpu: Option<GpuReadout>,
+}
+
+/// The GPU readout, all in milliseconds: how long a frame kept it busy and
+/// how long a frame waited for it to start, averaged and at worst.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct GpuReadout {
+    pub(crate) busy_avg: f32,
+    pub(crate) busy_max: f32,
+    pub(crate) wait_avg: f32,
+    pub(crate) wait_max: f32,
 }
 
 /// What the on-screen readout shows (F3 cycles it); remembered by the dev
@@ -448,12 +473,43 @@ impl Perf {
         }
         self.log_window_if_due(now);
 
+        // The GPU's answers for frames gone by (they come a frame or two
+        // late).
+        self.take_gpu();
+
         // First thing added to the frame, so it is the first thing painted:
-        // see `paint_started`. One point in the corner; it draws nothing.
+        // see `paint_started`, and the GPU's start stamp (`gpu`). One point
+        // in the corner; it draws nothing.
+        let seq = self.next_seq;
         ui.painter().add(egui::PaintCallback {
             rect: egui::Rect::from_min_size(ctx.content_rect().min, egui::vec2(1.0, 1.0)),
-            callback: std::sync::Arc::new(egui_glow::CallbackFn::new(|_, _| paint_started())),
+            callback: std::sync::Arc::new(egui_glow::CallbackFn::new(move |_, painter| {
+                paint_started();
+                gpu::frame_started(painter.gl(), seq);
+            })),
         });
+    }
+
+    /// Notes the GPU's side of the frames it has answered for: on each
+    /// frame in the history, and in the current window's totals.
+    fn take_gpu(&mut self) {
+        for measured in gpu::take() {
+            if let Some(frame) = self
+                .history
+                .iter_mut()
+                .rev()
+                .find(|f| f.seq == measured.seq)
+            {
+                frame.gpu = Some(measured.gpu);
+                frame.gpu_wait = Some(measured.wait);
+            }
+            let window = &mut self.window;
+            window.gpu_frames += 1;
+            window.gpu_total += measured.gpu;
+            window.gpu_max = window.gpu_max.max(measured.gpu);
+            window.wait_total += measured.wait;
+            window.wait_max = window.wait_max.max(measured.wait);
+        }
     }
 
     /// Call last thing in `App::ui`: draws the readout and notes how long
@@ -476,6 +532,18 @@ impl Perf {
             open.ui = open.began.elapsed();
             open.asked_for_next = ctx.has_requested_repaint();
         }
+        // Last thing painted, on the topmost layer: the GPU's end stamp.
+        let seq = self.next_seq;
+        ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Debug,
+            egui::Id::unique("dev_perf_gpu_end"),
+        ))
+        .add(egui::PaintCallback {
+            rect: egui::Rect::from_min_size(ctx.content_rect().min, egui::vec2(1.0, 1.0)),
+            callback: std::sync::Arc::new(egui_glow::CallbackFn::new(move |_, painter| {
+                gpu::frame_ended(painter.gl(), seq);
+            })),
+        });
         UI_ENDED.set(Some(Instant::now()));
         IN_UI.set(false);
     }
@@ -531,6 +599,8 @@ impl Perf {
             late,
             texture_bytes,
             slices,
+            gpu: None,
+            gpu_wait: None,
         });
         self.next_seq += 1;
     }
@@ -569,7 +639,14 @@ impl Perf {
             } else {
                 ms(w.render_total) / w.render_calls as f32
             },
+            gpu: (w.gpu_frames > 0).then(|| GpuReadout {
+                busy_avg: ms(w.gpu_total) / w.gpu_frames as f32,
+                busy_max: ms(w.gpu_max),
+                wait_avg: ms(w.wait_total) / w.gpu_frames as f32,
+                wait_max: ms(w.wait_max),
+            }),
         };
+        let gpu = readout.gpu.unwrap_or_default();
         tracing::info!(
             app_fps = readout.fps,
             active_fps = readout.active_fps,
@@ -579,6 +656,10 @@ impl Perf {
             render_calls = w.render_calls,
             render_ms_avg = readout.render_avg_ms,
             render_ms_max = ms(w.render_max),
+            gpu_ms_avg = gpu.busy_avg,
+            gpu_ms_max = gpu.busy_max,
+            gpu_wait_ms_avg = gpu.wait_avg,
+            gpu_wait_ms_max = gpu.wait_max,
             "fps"
         );
         self.readout = readout;

@@ -35,8 +35,11 @@ pub(crate) struct PosterCard<'a> {
     placeholder: Option<TextureId>,
     width: f32,
     selected: bool,
-    /// The picture's height to its width: a poster's 2:3, or 1 for a cover.
+    /// The picture's height to its width: a poster's 2:3, 1 for a cover,
+    /// 9:16 for a wide still.
     aspect: f32,
+    /// How much has been watched, 0 to 1: a bar along the picture's foot.
+    progress: f32,
 }
 
 impl<'a> PosterCard<'a> {
@@ -52,6 +55,7 @@ impl<'a> PosterCard<'a> {
             width: 110.0,
             selected: false,
             aspect: poster::ASPECT,
+            progress: 0.0,
         }
     }
 
@@ -59,6 +63,23 @@ impl<'a> PosterCard<'a> {
     pub(crate) fn square(mut self) -> Self {
         self.aspect = 1.0;
         self
+    }
+
+    /// A wide (16:9) picture — an episode's still, a film's backdrop.
+    pub(crate) fn wide(mut self) -> Self {
+        self.aspect = poster::WIDE_ASPECT;
+        self
+    }
+
+    /// How much of it has been watched, 0 to 1; nothing shows at 0.
+    pub(crate) fn progress(mut self, progress: f32) -> Self {
+        self.progress = progress.clamp(0.0, 1.0);
+        self
+    }
+
+    /// How tall a [wide](Self::wide) card `width` wide is.
+    pub(crate) fn wide_height(width: f32) -> f32 {
+        Self::tall(width, poster::WIDE_ASPECT)
     }
 
     pub(crate) fn subtitle(mut self, subtitle: &'a str) -> Self {
@@ -169,7 +190,14 @@ fn scrolled(seconds: f64, width: f32) -> f32 {
 
 /// The title in `line`: all of it if it fits; cut short with "…" if not —
 /// unless the card is `hovered`, when it scrolls round instead.
-fn title_line(ui: &egui::Ui, id: egui::Id, hovered: bool, title: &str, line: Rect, ink: Color32) {
+pub(crate) fn title_line(
+    ui: &egui::Ui,
+    id: egui::Id,
+    hovered: bool,
+    title: &str,
+    line: Rect,
+    ink: Color32,
+) {
     let painter = ui.painter();
     let font = text::poster_title();
     let full = painter.layout_no_wrap(title.to_owned(), font.clone(), Color32::PLACEHOLDER);
@@ -233,6 +261,27 @@ impl Widget for PosterCard<'_> {
                     pixels.x / pixels.y.max(1.0),
                     Color32::WHITE.gamma_multiply(opacity * shown),
                 );
+            }
+            if self.progress > 0.0 {
+                let track = Rect::from_min_max(
+                    pos2(
+                        art.left() + poster::PROGRESS_INSET,
+                        art.bottom() - poster::PROGRESS_INSET - poster::PROGRESS,
+                    ),
+                    pos2(
+                        art.right() - poster::PROGRESS_INSET,
+                        art.bottom() - poster::PROGRESS_INSET,
+                    ),
+                );
+                let round = poster::PROGRESS * 0.5;
+                painter.rect_filled(
+                    track,
+                    round,
+                    Color32::from_black_alpha(material::to_u8(poster::PROGRESS_TRACK * opacity)),
+                );
+                let mut done = track;
+                done.set_right(track.left() + track.width() * self.progress);
+                painter.rect_filled(done, round, color::ACCENT.gamma_multiply(opacity));
             }
             let lift = poster::HOVER * ix.hover + poster::PRESS * ix.press.clamp(0.0, 1.0);
             if lift > 0.5 {

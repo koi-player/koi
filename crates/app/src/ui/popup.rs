@@ -159,7 +159,7 @@ mod tests {
     use super::*;
     use eframe::egui::vec2;
 
-    /// The owner found the half-second menu slow. What pops up is nearly
+    /// A half-second menu felt slow. What pops up is nearly
     /// there in a tenth of a second, and gone a fifth of a second after it
     /// is dismissed.
     #[test]

@@ -42,7 +42,7 @@ pub(crate) struct ConnectedView {
     #[allow(dead_code, reason = "see field doc comment")]
     pub account: Account,
     /// The item currently loaded in the player, if any — when set, the
-    /// screen renders the player view instead of the card grid
+    /// screen renders the player view instead of the signed-in pages
     /// (features/0005).
     pub playing: Option<NowPlaying>,
 }
@@ -81,6 +81,11 @@ pub(crate) enum AppEvent {
     /// normal). Carries the assembled view-model.
     HomeData(crate::media::HomeData),
     /// An item for its detail page, or `None` if it couldn't be had.
+    /// A series' seasons and episodes for its detail card, or `None`.
+    Series {
+        id: String,
+        series: Option<Box<crate::series::Series>>,
+    },
     Item {
         id: String,
         item: Option<Box<api::BaseItemDto>>,
@@ -112,8 +117,8 @@ pub(crate) enum UiAction {
     SearchOptions(crate::shell::results::Filter),
     /// Open this link in the user's browser.
     OpenLink(String),
-    /// Keep the search button's new setting in the config.
-    SearchButton(crate::config::SearchButton),
+    /// Keep the settings, changed, in the config.
+    Prefs(crate::config::Prefs),
     /// Put a mark on an item, or take it off, on the server.
     Mark {
         id: String,

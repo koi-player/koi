@@ -16,6 +16,7 @@
 // Don't pop a console window alongside the GUI on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod about;
 mod app;
 mod blurhash;
 mod config;
@@ -23,24 +24,24 @@ mod detail;
 mod dev_art;
 mod dev_chrome;
 mod dev_gallery;
-mod dev_glass_panel;
 mod dev_loading;
 mod dev_menu;
 mod dev_perf;
 mod dev_scenario;
 mod external;
+mod home;
 mod images;
-mod library;
 mod media;
-mod motion;
 mod persist;
 mod player;
 mod secrets;
+mod series;
 mod session;
 mod setup;
 mod shell;
 mod splash;
 mod tasks;
+mod tracks;
 mod ui;
 mod ui_test;
 mod ui_thread;
@@ -110,8 +111,8 @@ fn main() -> Result<()> {
     // rest of the old shell (AGENTS.md §7, 2026-11-23) and will come back
     // once the new chrome is designed; until then the window needs a real
     // titlebar to be movable/closable at all.
-    // Starts maximized (the owner, 2026-11-26) — the whole screen with the
-    // taskbar and the title bar still there.
+    // Starts maximized — the whole screen with the taskbar and the title
+    // bar still there.
     let viewport = eframe::egui::ViewportBuilder::default().with_min_inner_size([480.0, 360.0]);
     #[cfg(debug_assertions)]
     let viewport = dev_window_overrides(viewport);
@@ -129,9 +130,9 @@ fn main() -> Result<()> {
         // Explicit (this is also eframe's own default): swap is paced to
         // the monitor's own vblank, so the UI naturally tracks the real
         // refresh rate rather than running uncapped or free-running. Made
-        // explicit here because the owner's next ask is exactly "the app
-        // should always be at refresh rate" — this is the actual mechanism
-        // that provides that, *given* nothing upstream of the swap (like a
+        // explicit here because the app should always run at the display's
+        // refresh rate, and this is the actual mechanism that provides
+        // that, *given* nothing upstream of the swap (like a
         // slow mpv render/decode call) is itself the bottleneck instead.
         glow_options: egui_glow::GlowConfiguration {
             vsync: true,
@@ -181,7 +182,7 @@ fn main() -> Result<()> {
 }
 
 /// Debug-only launch overrides for automated testing, so a test driver can
-/// start the app without it taking OS focus from whatever the owner is doing
+/// start the app without it taking OS focus from whatever the user is doing
 /// (the standing "never steal focus" rule). Both are opt-in via environment
 /// variables; unset, the window opens exactly as it always has. A scenario
 /// (`--scenario`) needs neither: it never activates its window, and says in

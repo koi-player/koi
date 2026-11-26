@@ -45,7 +45,7 @@ const STEPS: usize = 2;
 
 /// Where the step dots go: centred just above the column's top — with the
 /// form, in its dim pool, where they are seen (at the window's bottom they
-/// were lost: the owner, 2026-11-25). The column is the same on every
+/// were lost). The column is the same on every
 /// step, so they stay put.
 #[must_use]
 fn dots_place(column_x: f32, top: f32) -> Rect {
@@ -126,7 +126,7 @@ pub(crate) fn show(ui: &mut egui::Ui, setup: &mut Setup) -> Option<Command> {
     };
     // Above the column, and under an id of their own, the same on every
     // step: moving on slides the capsule along instead of drawing a new
-    // row of dots (the owner saw them animate in again).
+    // row of dots that animates in again.
     ui.push_id("setup-dots", |ui| {
         let _ = ui.put(
             dots_place(column.center().x, column.top()),
@@ -423,8 +423,8 @@ fn status_of(setup: &Setup, id: Id) -> Status<'_> {
 
 /// The status slot: always the same size — two lines of text, the
 /// column's width — whatever it shows, so nothing on the screen moves when
-/// an error or a wait appears, changes or goes (the owner's rule,
-/// 2026-11-25). A problem longer than two lines ends in "…"; a wait shows
+/// an error or a wait appears, changes or goes — a field or button that
+/// jumped would be clicked in the wrong place. A problem longer than two lines ends in "…"; a wait shows
 /// only once it has lasted [`tokens::STATUS_DELAY`].
 fn status_slot(ui: &mut egui::Ui, status: Status<'_>) {
     let (rect, response) = ui.allocate_exact_size(

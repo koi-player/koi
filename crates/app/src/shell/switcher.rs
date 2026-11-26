@@ -1,8 +1,7 @@
 //! The quick switcher (features/0013): the search button at the top of the
 //! window grows into a search field near the top of the middle of it, and
 //! under the field — a separate piece of glass, never glass on glass — the
-//! results in **rows: Series, Films, Music** (the owner's call,
-//! 2026-11-25), each a row of posters — square covers for music, which is
+//! results in **rows: Series, Films, Music**, each a row of posters — square covers for music, which is
 //! albums only. Only
 //! those: the quick switcher is for jumping to the main things; episodes,
 //! collections, songs and filters belong to the full search page, and the
@@ -14,7 +13,7 @@
 //! results already there stay until the new ones arrive. It **remembers the
 //! last search**: opened again, it shows the same words and results.
 //!
-//! The keyboard (the owner's layout, 2026-11-26): from the field, Down or
+//! The keyboard: from the field, Down or
 //! Tab goes into the results; there, Left and Right move along a row, Down
 //! and Up go to the row below and above (Up from the top row, back to the
 //! field), and Tab and Shift+Tab go through them in order. Typing always
@@ -245,7 +244,7 @@ impl Switcher {
         self.keys_to_open(ui);
         let ctx = ui.ctx().clone();
         let id = ui.scope_id().with("shell-switcher");
-        let side = Size::Medium.height();
+        let side = crate::ui::tokens::tab_bar::CONTROLS.height();
         let button = Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
         // One quick spring each way, with a short bounce at each end: the
         // field swells past its size and settles; back, the button swells
@@ -278,7 +277,11 @@ impl Switcher {
             // The shell decides what a press opens (the user's setting); a
             // right-click opens the other.
             let mut child = ui.new_child(UiBuilder::new().id_salt(id).max_rect(button));
-            let response = child.add(IconButton::new(lucide::SEARCH, LABEL).glass(Glass::Bar));
+            let response = child.add(
+                IconButton::new(lucide::SEARCH, LABEL)
+                    .size(crate::ui::tokens::tab_bar::CONTROLS)
+                    .glass(Glass::Bar),
+            );
             let pressed = if response.secondary_clicked() {
                 Some(Press::Other)
             } else if response.clicked() {
@@ -631,7 +634,10 @@ fn travel(
         button.center().lerp(at_field, t),
         Align2::CENTER_CENTER,
         &lucide::SEARCH.to_string(),
-        icon::font(lerp(Size::Medium.icon() + 2.0..=Size::Large.icon(), t)),
+        icon::font(lerp(
+            crate::ui::tokens::tab_bar::CONTROLS.icon() + 2.0..=Size::Large.icon(),
+            t,
+        )),
         color::TEXT.gamma_multiply(opacity),
     );
 }

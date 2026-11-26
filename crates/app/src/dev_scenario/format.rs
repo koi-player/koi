@@ -134,9 +134,14 @@ pub(crate) enum Step {
         #[serde(default = "default_click_s")]
         timeout_s: f32,
     },
-    /// Turn the mouse wheel over the middle of the window. A positive `y`
+    /// Turn the mouse wheel over the middle of the window (or over `at`). A positive `y`
     /// moves the content down (scrolls towards the top).
-    Scroll { delta: [f32; 2] },
+    Scroll {
+        delta: [f32; 2],
+        /// Where the pointer is, in points; the middle of the window if left out.
+        #[serde(default)]
+        at: Option<[f32; 2]>,
+    },
     /// Resize the window (inner size, points) and wait for it to happen.
     Resize { size: [f32; 2] },
     /// Resize continuously between two sizes for `seconds`.
@@ -296,7 +301,11 @@ impl Step {
             Self::Wait { seconds } => format!("{name} {seconds}s"),
             Self::Segment { label } | Self::Click { label, .. } => format!("{name} {label:?}"),
             Self::OpenCard { title, .. } => format!("{name} {title:?}"),
-            Self::Scroll { delta } => format!("{name} {delta:?}"),
+            Self::Scroll { delta, at: None } => format!("{name} {delta:?}"),
+            Self::Scroll {
+                delta,
+                at: Some(at),
+            } => format!("{name} {delta:?} at {at:?}"),
             Self::Resize { size } => format!("{name} {}x{}", size[0], size[1]),
             Self::ResizeSweep {
                 seconds, from, to, ..

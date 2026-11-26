@@ -1,8 +1,7 @@
 //! The signed-in user's avatar, for the splash's badge (features/0011):
 //! read from a small cache in the app's cache folder, or fetched from the
 //! server and saved there — so the next start greets the user with it
-//! straight away, before the session is even restored (the owner asked for
-//! it, 2026-11-25). Then handed to egui as a texture. Empty for a user who
+//! straight away, before the session is even restored. Then handed to egui as a texture. Empty for a user who
 //! has none.
 //!
 //! The cache holds one picture, named by the user and the avatar's tag, so

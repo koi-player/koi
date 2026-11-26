@@ -222,7 +222,7 @@ mod tests {
         assert!(on, "a drag that ends where it began changes nothing");
     }
 
-    /// The owner's rule: the knob travels along the track and nowhere
+    /// The knob travels along the track and nowhere
     /// else, however far above or below the pointer is pulled.
     #[test]
     fn a_held_knob_never_leaves_the_line_of_the_track() {

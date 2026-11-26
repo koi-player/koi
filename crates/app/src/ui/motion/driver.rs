@@ -11,7 +11,6 @@ use eframe::egui::{self, Id};
 
 use super::policy::{self, Appear, Follow, Policy, Setting};
 use super::preset::{Preset, Timing};
-use super::spring::Spring;
 
 /// Targets closer than this are the same target.
 const SAME: f32 = 1e-6;
@@ -325,33 +324,6 @@ pub(crate) fn animate_from(
     let clock = tick(ctx);
     let follow = policy::follow(timing_for(preset, &clock), clock.policy);
     drive(ctx, &clock, id, initial, target, follow)
-}
-
-/// A value that follows a target on a spring the caller brings itself — for
-/// the screens that predate the presets and still carry their own constants
-/// (see `crate::motion`). New code names a [`Preset`] instead.
-///
-/// A spring with the `expand` preset's constants *is* the card zoom, so it
-/// is treated as that preset and the zoom A/B switch applies to it. Any
-/// other spring counts as movement: it jumps under the reduced and off
-/// policies.
-pub(crate) fn animate_spring(ctx: &egui::Context, id: Id, target: f32, spring: Spring) -> f32 {
-    let clock = tick(ctx);
-    let is_expand = matches!(
-        Preset::Expand.timing(),
-        Timing::Spring(expand)
-            if (expand.omega - spring.omega).abs() < 1e-3
-                && (expand.zeta - spring.zeta).abs() < 1e-3
-    );
-    let follow = if is_expand {
-        policy::follow(timing_for(Preset::Expand, &clock), clock.policy)
-    } else {
-        match clock.policy {
-            Policy::Full => Follow::Animate(Timing::Spring(spring)),
-            Policy::Reduced | Policy::Off => Follow::Jump,
-        }
-    };
-    drive(ctx, &clock, id, target, target, follow)
 }
 
 /// Something that appears and disappears: a card opening, a menu, a dialog,

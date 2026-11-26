@@ -8,11 +8,12 @@
 //! // `state` is whatever the screen needs; the test reads it back afterwards.
 //! let mut harness = ui_test::harness([900.0, 600.0], state, |ui, s| my_screen(ui, s));
 //! harness.get_by_role_and_label(Role::Button, "Play").click();
-//! ui_test::run_until(&mut harness, "the play request", |h| h.state().play_requested);
+//! harness.run_steps(10);
+//! assert!(harness.state().play_requested);
 //! ui_test::snapshot(&mut harness, "my_screen_playing");
 //! ```
 //!
-//! `crate::library::tests` is the worked example.
+//! `crate::shell::tests` is a worked example.
 //!
 //! **Finding widgets.** Through egui's accessibility tree (`egui_kittest`
 //! wraps it), so a widget is findable exactly when it says what it is: stock
@@ -33,7 +34,7 @@
 //! **Time.** A test's clock only moves when the harness steps
 //! ([`STEP_DT`] per step), so animations are deterministic. A screen that
 //! animates forever (anything calling `request_repaint` every frame) never
-//! "settles": step it with [`run_until`] or `Harness::run_steps`, not
+//! "settles": step it with `Harness::run_steps`, not
 //! `Harness::run`.
 
 #![cfg(test)]
@@ -99,25 +100,6 @@ pub(crate) fn harness<'a, S>(
             },
             state,
         )
-}
-
-/// Steps the harness until `done` says so, and fails the test — naming
-/// `what` was being waited for — if that takes more than ten simulated
-/// seconds.
-#[track_caller]
-pub(crate) fn run_until<S>(
-    harness: &mut Harness<'_, S>,
-    what: &str,
-    mut done: impl FnMut(&Harness<'_, S>) -> bool,
-) {
-    const MAX_STEPS: usize = 600;
-    for _ in 0..MAX_STEPS {
-        if done(harness) {
-            return;
-        }
-        harness.step();
-    }
-    panic!("gave up waiting for {what} after {MAX_STEPS} steps");
 }
 
 /// Steps the harness through `seconds` of simulated time — for letting

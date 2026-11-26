@@ -149,6 +149,12 @@ pub(crate) fn set_mode(ctx: &egui::Context, mode: Mode) {
     update(ctx, |s| s.mode = mode);
 }
 
+/// The mode chosen with [`set_mode`], whatever the shader managed.
+#[must_use]
+pub(crate) fn chosen_mode(ctx: &egui::Context) -> Mode {
+    settings(ctx).mode
+}
+
 /// How glass is being drawn: the chosen mode, or flat if the shader failed
 /// to initialise on this machine.
 #[must_use]
@@ -556,7 +562,7 @@ pub(crate) fn knob_fill(
 /// lens while it is held — a slider's thumb, a toggle's knob, a segmented
 /// control's pill. This is Apple's rule for glass among content: only the
 /// moving part, and only during interaction. The lens is clear whatever the
-/// app's glass setting says: Apple's is, and the owner chose to keep it so.
+/// app's glass setting says, as Apple's is.
 ///
 /// `rect` is the knob as its caller sized it for this frame (grown,
 /// stretched); `lifted` is how far it has turned to glass, `0.0..=1.0`.
@@ -651,8 +657,8 @@ mod tests {
 
     #[test]
     fn hovering_moves_nothing_wherever_the_pointer_is() {
-        // The owner's rule: under the pointer the glass changes its light,
-        // never its place.
+        // Under the pointer the glass changes its light, never its place,
+        // so a control never slides away from the pointer about to click it.
         for pointer in [
             vec2(0.0, 0.0),
             vec2(50.0, 10.0),

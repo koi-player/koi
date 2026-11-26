@@ -64,6 +64,11 @@ pub(crate) struct TabBar<'a> {
     entries: &'a [SidebarEntry<'a>],
     label: &'a str,
     reserve: f32,
+    /// Set when the current place is chosen again — to leave a page shown
+    /// on top of it (see [`TabBar::reselected`]).
+    reselected: Option<&'a mut bool>,
+    /// A page is shown over the current place's own (see [`TabBar::away`]).
+    away: bool,
 }
 
 /// The name of the button at the bar's end when not every place fits.
@@ -142,7 +147,18 @@ impl<'a> TabBar<'a> {
             entries,
             label,
             reserve: 0.0,
+            reselected: None,
+            away: false,
         }
+    }
+
+    /// With `away`, the page shown isn't the current place's own (an item's
+    /// page, the settings): no tab reads as chosen — the pill fades out,
+    /// the sidebar marks no row — though the place is still remembered, and
+    /// choosing it again goes back to it.
+    pub(crate) fn away(mut self, away: bool) -> Self {
+        self.away = away;
+        self
     }
 
     /// Keeps `width` clear at both ends of the window, for the page's own
@@ -150,6 +166,20 @@ impl<'a> TabBar<'a> {
     pub(crate) fn reserve(mut self, width: f32) -> Self {
         self.reserve = width.max(0.0);
         self
+    }
+
+    /// Sets `again` when the current place is chosen again (a click on its
+    /// tab or its row) — the choice doesn't change, but a page shown over
+    /// the place's own (an item's, the settings) should go.
+    pub(crate) fn reselected(mut self, again: &'a mut bool) -> Self {
+        self.reselected = Some(again);
+        self
+    }
+
+    fn chosen_again(&mut self) {
+        if let Some(again) = self.reselected.as_deref_mut() {
+            *again = true;
+        }
     }
 
     /// The places, without the headings.
@@ -311,10 +341,19 @@ impl<'a> TabBar<'a> {
         let id = id.with("tabs");
         let response = ui.interact(rect, id, Sense::click_and_drag());
         let enabled = ui.is_enabled();
+        // How much the pill is shown: none while away — unless the bar is
+        // held, when it comes up under the pointer as usual.
+        let present = motion::animate(
+            ui.ctx(),
+            id.with("tabs-present"),
+            if self.away { 0.0 } else { 1.0 },
+            Preset::Fade,
+        );
         let tabs = Tabs {
             strip: Strip::new(rect, &widths),
             places: &places,
             font,
+            present,
         };
         // Counted along the bar from here on: the bar may not show every
         // place, but it always shows the current one.
@@ -342,6 +381,9 @@ impl<'a> TabBar<'a> {
         if changed && let Some(&place) = shown.get(selected) {
             *self.selected = place;
         }
+        if !changed && hold.let_go_at.is_some() {
+            self.chosen_again();
+        }
         let chosen = places.get(selected).map_or("", |&(_, words)| words);
         let name = self.label;
         response.widget_info(|| {
@@ -361,6 +403,7 @@ impl<'a> TabBar<'a> {
     /// whether the choice changed.
     fn side_rows(&mut self, ui: &mut egui::Ui, id: egui::Id) -> bool {
         let mut changed = false;
+        let mut again = false;
         egui::ScrollArea::vertical()
             .id_salt(id.with("rows"))
             .auto_shrink([false, false])
@@ -371,15 +414,22 @@ impl<'a> TabBar<'a> {
                         SidebarEntry::Header(words) => sidebar::header(ui, words, place > 0),
                         SidebarEntry::Item { icon, label } => {
                             let current = place == *self.selected;
-                            if sidebar::row(ui, icon, label, current) && !current {
-                                *self.selected = place;
-                                changed = true;
+                            if sidebar::row(ui, icon, label, current && !self.away) {
+                                if current {
+                                    again = true;
+                                } else {
+                                    *self.selected = place;
+                                    changed = true;
+                                }
                             }
                             place += 1;
                         }
                     }
                 }
             });
+        if again {
+            self.chosen_again();
+        }
         changed
     }
 }
@@ -528,6 +578,8 @@ struct Tabs<'a> {
     strip: Strip,
     places: &'a [(char, &'a str)],
     font: &'a FontId,
+    /// How much the current tab reads as chosen, 0–1 ([`TabBar::away`]).
+    present: f32,
 }
 
 impl Tabs<'_> {
@@ -589,10 +641,12 @@ fn paint_tabs(
     let pill = strip.slot(slot).scale_from_center(grow);
     let pill_radius = pill.height() * 0.5;
 
+    // Away, the pill is gone — but a press brings it up as usual.
+    let present = tabs.present.max(lifted);
     let painter = ui.painter().clone();
     if let Some(pointer) = ix.pointer.filter(|_| ix.hover > 0.01 && lifted < 0.01) {
         let index = strip.tab_at(strip.rect.center().x + pointer.x);
-        if index != selected {
+        if index != selected || present < 0.5 {
             painter.rect_filled(
                 strip.slot(as_slot(index)),
                 pill_radius,
@@ -621,10 +675,16 @@ fn paint_tabs(
             .map(|p| p - (pill.center() - strip.rect.center())),
         ..*ix
     };
-    material::knob_fill(&painter, pill, pill_radius, lifted, PILL, &pill_ix);
+    if present > 0.001 {
+        let mut faded = painter.clone();
+        faded.multiply_opacity(present);
+        material::knob_fill(&faded, pill, pill_radius, lifted, PILL, &pill_ix);
+    }
     tabs.draw(
         &painter.with_clip_rect(pill),
-        color::TEXT.gamma_multiply(opacity),
+        color::TEXT_SECONDARY
+            .lerp_to_gamma(color::TEXT, present)
+            .gamma_multiply(opacity),
     );
 
     // The lens: clear glass over all of that while the bar is held.

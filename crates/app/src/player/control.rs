@@ -46,6 +46,7 @@ pub(super) enum Command {
     Load {
         generation: u64,
         url: String,
+        pick: super::PlayOptions,
     },
     /// Start the loaded item playing, muted or not.
     Play {
@@ -161,7 +162,11 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
         let name = command.name();
         let started = Instant::now();
         let result = match command {
-            Command::Load { generation, url } => load(mpv, shared, generation, &url),
+            Command::Load {
+                generation,
+                url,
+                pick,
+            } => load(mpv, shared, generation, &url, &pick),
             Command::Play { mute, .. } => mpv
                 .set_property("mute", mute)
                 .and_then(|()| mpv.set_property("pause", false)),
@@ -183,13 +188,28 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
     }
 }
 
-fn load(mpv: &Mpv, shared: &Shared, generation: u64, url: &str) -> libmpv2::Result<()> {
+fn load(
+    mpv: &Mpv,
+    shared: &Shared,
+    generation: u64,
+    url: &str,
+    pick: &super::PlayOptions,
+) -> libmpv2::Result<()> {
     // Recorded before the load is issued, so the events thread can never see
     // this stream's first frame without knowing which load it belongs to.
     *shared
         .issued
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((generation, url.to_owned()));
+    // The tracks, as options for the file about to load: set on every load,
+    // so one item's choice never carries over to the next.
+    mpv.set_property("aid", pick.audio.as_str())?;
+    mpv.set_property("sid", pick.subtitle.as_str())?;
+    mpv.set_property("start", pick.start.as_deref().unwrap_or("none"))?;
+    mpv.command("change-list", &["sub-files", "clr", ""])?;
+    if let Some(file) = &pick.subtitle_file {
+        mpv.command("change-list", &["sub-files", "append", file])?;
+    }
     mpv.command("loadfile", &[url])?;
     // Always start paused + muted: a load alone must never make noise or
     // start playing, whether it is a silent preload or the first half of an
@@ -262,6 +282,7 @@ mod tests {
         let superseded_load = Command::Load {
             generation: 4,
             url: String::new(),
+            pick: crate::player::PlayOptions::default(),
         };
         assert!(superseded_load.is_stale(5));
         // Not tied to a load: always applied.

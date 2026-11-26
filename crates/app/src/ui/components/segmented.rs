@@ -11,7 +11,7 @@
 //! settles on the nearest segment and shrinks back to the pill.
 //!
 //! The track is the app's standard glass, so it follows the glass setting
-//! (the owner's choice — Apple's own track is a plain fill). The lens is
+//! (a departure from Apple, whose own track is a plain fill). The lens is
 //! always clear.
 //!
 //! A segment is a word, or — with [`Segmented::icons`] — an icon with the
@@ -463,10 +463,10 @@ mod tests {
         assert_eq!(chosen, 2);
     }
 
-    /// The owner's rule: holding the control and moving over the options
+    /// Holding the control and moving over the options
     /// changes nothing yet; the choice is made by letting go.
     #[test]
-    /// The owner: pressing the current option off its centre shifted the
+    /// Pressing the current option off its centre used to shift the
     /// pill under the pointer. A press swells it in place; a drag moves it
     /// from where it was grabbed, without a jump.
     fn pressing_the_current_option_leaves_the_pill_where_it_is() {

@@ -26,7 +26,7 @@ steps = [
   { do = "screenshot", name = "grid" },
 
   { do = "segment", label = "open" },
-  { do = "open_card", title = "Glasswing 3" },
+  { do = "open_card", title = "More info" },
   { do = "wait_for", condition = "card_open" },
   { do = "wait_for", condition = "widget", label = "Play" },
   { do = "screenshot", name = "card-open" },

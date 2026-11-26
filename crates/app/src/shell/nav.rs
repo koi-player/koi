@@ -132,7 +132,7 @@ const HISTORY: usize = 100;
 /// The way back and the way forward, as a browser keeps them: going
 /// somewhere new puts where the user was on the way back and forgets the
 /// way forward; going back puts it on the way forward. Every move counts —
-/// a tab chosen, a page opened (owner, 2026-11-26).
+/// a tab chosen, a page opened.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct History {
     back: Vec<Location>,

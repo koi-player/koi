@@ -34,6 +34,16 @@ const GUIDE: &[(&str, &str)] = &[
         "Time inside App::ui (building the interface). egui's tessellation/painting and the buffer swap happen after it.",
     ),
     (
+        "gpu_ms",
+        "The graphics card's time on the frame: from its first drawing reaching the GPU to its last (OpenGL timestamp queries). \
+         Includes anything else's GPU work that cut in while it ran.",
+    ),
+    (
+        "gpu_wait_ms",
+        "How long the frame waited, after the app handed it over, for the GPU to start on it: queued behind other programs' \
+         work. High with a game running; near zero otherwise.",
+    ),
+    (
         "slices",
         "Named UI-thread time recorded with dev_perf::scope/add during the frame, e.g. mpv_render (mpv's render call), \
          ui_screen (the current screen's layout and logic), mpv_init (creating the player, once, at startup), mpv_update (mpv's per-frame housekeeping call), \
@@ -119,6 +129,9 @@ struct Stats {
     on_time_percent: f32,
     active_gap_ms: Percentiles,
     ui_ms: Percentiles,
+    /// The GPU's side of the frames it answered for (`gpu`).
+    gpu_ms: Percentiles,
+    gpu_wait_ms: Percentiles,
     slices: Vec<SliceStats>,
 }
 
@@ -149,6 +162,12 @@ struct FrameOut<'a> {
     gap_ms: f32,
     ui_ms: f32,
     work_ms: f32,
+    /// The GPU's time on the frame, and the frame's wait for it to start,
+    /// once it has answered (see `dev_perf::gpu`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gpu_ms: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gpu_wait_ms: Option<f32>,
     active: bool,
     late: bool,
     texture_kb: u64,
@@ -227,6 +246,8 @@ fn stats<'a>(frames: impl Iterator<Item = &'a Frame> + Clone) -> Stats {
             100.0 * (active.len() - late) as f32 / active.len() as f32
         },
         active_gap_ms: percentiles(active.iter().map(|f| ms(f.gap)).collect()),
+        gpu_ms: percentiles(frames.clone().filter_map(|f| f.gpu.map(ms)).collect()),
+        gpu_wait_ms: percentiles(frames.clone().filter_map(|f| f.gpu_wait.map(ms)).collect()),
         ui_ms: percentiles(frames.map(|f| ms(f.ui)).collect()),
         slices: by_name
             .iter()
@@ -250,6 +271,8 @@ fn frame_out<'a>(frame: &Frame, segment: Option<&'a str>) -> FrameOut<'a> {
         gap_ms: ms(frame.gap),
         ui_ms: ms(frame.ui),
         work_ms: ms(frame.work),
+        gpu_ms: frame.gpu.map(ms),
+        gpu_wait_ms: frame.gpu_wait.map(ms),
         active: frame.active,
         late: frame.late,
         texture_kb: frame.texture_bytes / 1024,
@@ -488,6 +511,8 @@ mod tests {
                 max: Duration::from_millis(2),
                 calls: 1,
             }],
+            gpu: None,
+            gpu_wait: None,
         }
     }
 

@@ -160,6 +160,26 @@ pub(crate) fn section<R>(
     stack(ui, space::M, add)
 }
 
+/// Scroll bars in `ui` that show while the pointer is over what scrolls —
+/// hidden otherwise, thin and
+/// light, brighter on the bar itself — so a page reads as scrollable when
+/// the pointer is on it (without them, a page didn't look like it could
+/// scroll). egui's own fade out while idle.
+pub(crate) fn scroll_bar(ui: &mut egui::Ui) {
+    use super::tokens::scroll;
+    let mut style = egui::style::ScrollStyle::thin();
+    style.bar_width = scroll::BAR;
+    style.floating_width = scroll::BAR * 0.6;
+    style.foreground_color = true;
+    style.dormant_background_opacity = 0.0;
+    style.active_background_opacity = 0.0;
+    style.interact_background_opacity = 0.1;
+    style.dormant_handle_opacity = scroll::DORMANT;
+    style.active_handle_opacity = scroll::ACTIVE;
+    style.interact_handle_opacity = scroll::HELD;
+    ui.spacing_mut().scroll = style;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

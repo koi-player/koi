@@ -7,14 +7,11 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use eframe::egui;
 
-use api::{AccessToken, AuthContext, ImageType};
+use api::{AccessToken, AuthContext};
 
 use crate::config::{self, Account, AppPaths, Config};
 use crate::detail;
-#[cfg(debug_assertions)]
-use crate::dev_art;
-use crate::images::{ImageKey, ImageStore};
-use crate::library::{self, POSTER_REQ_W};
+use crate::images::ImageStore;
 use crate::media::HomeData;
 use crate::secrets;
 use crate::session::{AppEvent, ConnectedView, NowPlaying, Screen, Sink, UiAction};
@@ -40,6 +37,10 @@ pub(crate) fn prepare_context(ctx: &egui::Context) {
     // were dropped wholesale (AGENTS.md §7, 2026-11-23); a real design pass
     // comes once the card interaction is settled.
     ctx.set_visuals(egui::Visuals::dark());
+    // egui's own few animations — the scroll bars fading in and out — at
+    // a pace that reads as a fade, not a blink (egui's default is 1/12 s).
+    // Everything of ours goes through `ui::motion`.
+    ctx.all_styles_mut(|style| style.animation_time = crate::ui::tokens::scroll::FADE);
     crate::ui::fonts::install(ctx);
     crate::ui::fonts::use_system_for_controls(ctx);
 }
@@ -109,15 +110,18 @@ pub(crate) struct JellyrsApp {
     asking: bool,
     /// Items fetched for their detail pages, by id (features/0013).
     details: std::collections::HashMap<String, crate::detail::State>,
+    /// Series' seasons and episodes, by series id, for their detail cards;
+    /// `None` while loading or when they could not be had.
+    series: std::collections::HashMap<String, Option<crate::series::Series>>,
+    /// A search result to open as a detail card once its item is here: its
+    /// id, title, and where it was on screen.
+    pending_card: Option<(String, String, egui::Rect)>,
     /// The Quick Connect request being waited on, if any — aborted when the
     /// user leaves that step (features/0011).
     quick_connect: Option<tokio::task::JoinHandle<()>>,
-    /// The card grid's expand/collapse state (features/0003 follow-up: the
-    /// "make our cards perfect" pass).
-    library: library::LibraryState,
     /// Debug-only frame profiler — per-frame history, late-frame detection,
     /// the on-screen readout and the JSON report (see `dev_perf`'s module
-    /// doc). Shown on every screen, not just the library's.
+    /// doc). Shown on every screen.
     #[cfg(debug_assertions)]
     perf: crate::dev_perf::Perf,
     /// Whether the home screen's items have arrived (or, in preview mode,
@@ -169,8 +173,7 @@ impl JellyrsApp {
         let (events_tx, events_rx) = std::sync::mpsc::channel();
         // Dev builds start muted and stay so until a scenario's `mute` step
         // says otherwise: they are run over and over while testing, and
-        // nobody wants a film's soundtrack each time (owner, 2026-11-24:
-        // "can u keep the app muted so i dont hear it"). Remembered by the
+        // nobody wants a film's soundtrack each time. Remembered by the
         // player and honoured when playback starts.
         #[cfg(debug_assertions)]
         crate::player::force_mute(true);
@@ -219,8 +222,9 @@ impl JellyrsApp {
             leaving: None,
             asking: false,
             details: std::collections::HashMap::new(),
+            series: std::collections::HashMap::new(),
+            pending_card: None,
             quick_connect: None,
-            library: library::LibraryState::new(),
             #[cfg(debug_assertions)]
             perf,
             #[cfg(debug_assertions)]
@@ -243,31 +247,70 @@ impl JellyrsApp {
             return app;
         }
 
-        app.migrate_legacy_account();
-        // A saved session: the splash greets its user straight away, with
-        // their cached avatar, while the session is being restored.
-        if let Some(account) = app.config.active_account().cloned()
-            && !app.splash.done()
+        app.start_session(&cc.egui_ctx);
+        app
+    }
+
+    /// Starts `item_id` in the fullscreen player.
+    fn play(&mut self, item_id: String, title: String) {
+        if let Some(client) = &self.client {
+            let url = client.direct_stream_url(&item_id);
+            // The tracks chosen on the detail card, or the server's
+            // pick (features/0014); mpv's own if the item isn't here.
+            let found = match self.details.get(&item_id) {
+                Some(detail::State::Ready(found)) => Some(found),
+                _ => None,
+            };
+            let mut pick = found.and_then(|found| found.streams.as_ref()).map_or_else(
+                Default::default,
+                |streams| {
+                    let choice = streams.chosen(&self.egui_ctx, &item_id);
+                    streams.pick(choice, |source, index, format| {
+                        client.subtitle_url(&item_id, source, index, format)
+                    })
+                },
+            );
+            // Where to start: a scene or Start over asked for, or
+            // where it was left off (features/0014).
+            let start = crate::about::take_start(&self.egui_ctx, &item_id)
+                .or_else(|| found.and_then(|found| found.about.resume));
+            pick.start = start.filter(|s| *s > 0.0).map(|s| format!("{s:.3}"));
+            crate::player::load(&url, &pick);
+            crate::player::commit_playback();
+        } else {
+            tracing::warn!("play requested with no active client; ignoring");
+        }
+        if let Screen::Connected(view) = &mut self.screen {
+            view.playing = Some(NowPlaying { item_id, title });
+        }
+    }
+
+    /// Restores the saved session — its user greeted by the splash straight
+    /// away, with their cached avatar, while it is being restored — or, with
+    /// none on record, starts the first-launch setup.
+    fn start_session(&mut self, ctx: &egui::Context) {
+        self.migrate_legacy_account();
+        if let Some(account) = self.config.active_account().cloned()
+            && !self.splash.done()
         {
             let avatar = Avatar::load(
-                &app.runtime,
-                &app.paths.cache_dir,
+                &self.runtime,
+                &self.paths.cache_dir,
                 None,
                 &account.user_id,
                 account.avatar_tag.as_deref(),
-                &cc.egui_ctx,
+                ctx,
             );
-            app.splash
+            self.splash
                 .greet(greeting(&account.user_name, false), avatar);
         }
-        if let Some(account) = app.config.active_account() {
+        if let Some(account) = self.config.active_account() {
             let server = account.server_url.clone();
             let id = account.id.clone();
-            app.spawn(tasks::restore(server, id, app.base_auth()));
+            self.spawn(tasks::restore(server, id, self.base_auth()));
         } else {
-            app.screen = Screen::Setup(Box::new(Setup::new()));
+            self.screen = Screen::Setup(Box::new(Setup::new()));
         }
-        app
     }
 
     /// Dev-only: populate `screen`/`home`/`images` with a handful of
@@ -290,55 +333,8 @@ impl JellyrsApp {
             playing: None,
         });
 
-        let hues = [210.0, 320.0, 140.0, 40.0, 10.0, 280.0, 180.0];
-        self.home = HomeData {
-            hero: None,
-            resume: vec![],
-            next_up: vec![],
-            latest: (1..=7)
-                .map(|n| crate::media::MediaCard {
-                    item_id: format!("dev-latest-{n}"),
-                    title: format!("Glasswing {n}"),
-                    subtitle: "2026".to_owned(),
-                    image_tag: Some("preview".to_owned()),
-                    // BlurHash's own sample hashes: what a real server's
-                    // placeholders look like, without one.
-                    blur: [
-                        "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
-                        "LGF5]+Yk^6#M@-5c,1J5@[or[Q6.",
-                        "L6PZfSi_.AyE_3t7t7R**0o#DgR4",
-                        "LKO2:N%2Tw=w]~RBVZRi};RPxuwH",
-                    ]
-                    .get(n % 4)
-                    .map(|hash| (*hash).to_owned()),
-                    shape: crate::media::Shape::Poster,
-                    progress: 0.0,
-                    overview: "A generated placeholder item for previewing the card grid \
-                               without a live server."
-                        .to_owned(),
-                    year: Some(2026),
-                    genres: vec!["Drama".to_owned(), "Sci-Fi".to_owned()],
-                    official_rating: "TV-14".to_owned(),
-                    runtime_minutes: Some(48),
-                    logo_tag: None,
-                    backdrop_tag: None,
-                    trailer_urls: Vec::new(),
-                })
-                .collect(),
-            libraries: vec![],
-            views: crate::shell::preview_libraries(),
-        };
+        self.home = crate::home::preview::data(ctx, &self.images);
         self.shell.set_libraries(self.home.views.clone());
-
-        for (n, hue) in (1..=7u32).zip(hues.iter().cycle()) {
-            let item_id = format!("dev-latest-{n}");
-            let image = dev_art::gradient_poster(240, 360, *hue);
-            self.images.insert_ready(
-                ctx,
-                ImageKey::new(item_id, ImageType::Primary, POSTER_REQ_W),
-                image,
-            );
-        }
     }
 
     /// One-time migration of a pre-multi-account session into the accounts list,
@@ -459,8 +455,8 @@ impl JellyrsApp {
         self.home_loading = false;
         self.shell.reset();
         self.details.clear();
-        // Signed out on purpose: a clean setup, server field included (the
-        // owner's call, 2026-11-25).
+        // Signed out on purpose: a clean setup, server field included, so
+        // nothing of the last account is left on screen.
         self.screen = Screen::Setup(Box::new(Setup::signed_out()));
     }
 
@@ -494,6 +490,9 @@ impl JellyrsApp {
             }
             AppEvent::HomeData(data) => self.on_home_data(data),
             AppEvent::Item { id, item } => self.on_item(id, item),
+            AppEvent::Series { id, series } => {
+                self.series.insert(id, series.map(|s| *s));
+            }
             AppEvent::Search {
                 scope,
                 attempt,
@@ -611,7 +610,7 @@ impl JellyrsApp {
             Ok(client) => {
                 // The account menu's picture: the splash's cached avatar,
                 // or fetched (features/0012).
-                self.shell.set_search_button(self.config.search_button);
+                self.shell.set_prefs(self.config.prefs());
                 self.shell.set_avatar(Avatar::load(
                     &self.runtime,
                     &self.paths.cache_dir,
@@ -646,11 +645,11 @@ impl JellyrsApp {
                 Screen::Setup(_) => "the setup screen (is there a saved session to restore?)",
                 Screen::Connecting => "the connecting spinner",
                 Screen::Connected(_) if player_open => "the fullscreen player",
-                Screen::Connected(_) => "the card grid",
+                Screen::Connected(_) => "Home",
             },
             home_loaded: connected && self.home_arrived,
-            card_open: self.library.detail_open(),
-            card_closed: self.library.detail_closed(),
+            card_open: crate::home::zoom::is_open(&self.egui_ctx),
+            card_closed: !crate::home::zoom::showing(&self.egui_ctx),
             player_open,
             picture_on_screen: crate::player::video_ready(),
             images_loading: self.images.loading(),
@@ -744,9 +743,7 @@ fn greeting(name: &str, just_signed_in: bool) -> String {
     }
 }
 
-/// Kick off background art loads for the freshly-loaded `latest` row — the
-/// only row the card screen renders right now (`crate::library`). The width
-/// here **must** match the lookup key in `library::texture_for`.
+/// Kick off background art loads for the home screen just loaded.
 fn prefetch_home(
     images: &ImageStore,
     ctx: &egui::Context,
@@ -754,17 +751,8 @@ fn prefetch_home(
     client: &api::Client,
     data: &HomeData,
 ) {
-    for card in &data.latest {
-        if card.item_id.is_empty() {
-            continue;
-        }
-        images.prefetch(
-            ctx,
-            runtime,
-            client,
-            ImageKey::new(&card.item_id, ImageType::Primary, POSTER_REQ_W),
-            card.image_tag.clone(),
-        );
+    for (key, tag) in crate::home::wanted(data) {
+        images.prefetch(ctx, runtime, client, key, tag);
     }
 }
 
@@ -800,23 +788,20 @@ impl JellyrsApp {
 }
 
 impl JellyrsApp {
-    /// The signed-in pages, in the shell (features/0012, 0013): Home is the
-    /// card grid; an item has its detail page; a library and the settings
-    /// are placeholders for now.
+    /// The signed-in pages, in the shell (features/0012–0014): Home; an
+    /// item's detail page; a library is a placeholder for now.
     fn signed_in_screen(&mut self, ui: &mut egui::Ui, user_name: &str) -> UiAction {
-        let network = self.client.as_ref().map(|client| library::NetworkContext {
-            client,
-            runtime: &self.runtime,
-        });
         let mut action = UiAction::None;
-        let (state, home, images, details) =
-            (&mut self.library, &self.home, &self.images, &self.details);
+        let mut from_home = None;
+        let (home, images, details, series) =
+            (&self.home, &self.images, &self.details, &self.series);
+        let zoom = self.config.item_view == crate::config::ItemView::Card;
         self.shell.set_quiet(self.asking);
         let asked = self
             .shell
             .show(ui, user_name, images, |ui, page| match page {
                 shell::Page::Home => {
-                    action = library::screen(ui, state, home, images, network.as_ref());
+                    from_home = crate::home::show(ui, home, images, zoom);
                 }
                 shell::Page::Library(library) => shell::placeholder(
                     ui,
@@ -836,15 +821,55 @@ impl JellyrsApp {
                 // The shell draws the search and settings pages itself.
                 shell::Page::Search | shell::Page::Settings => {}
             });
+        // The detail card, over whatever page it was opened on.
+        let overlay = crate::home::zoom_overlay(&self.egui_ctx, images, details, series);
+        let from_home = overlay.or(from_home);
+        match from_home {
+            Some(crate::home::Action::Open { id, title }) => {
+                self.shell.open(shell::Route::Item { id, title });
+            }
+            Some(crate::home::Action::Play { id, title }) => action = UiAction::Play(id, title),
+            Some(crate::home::Action::Library(id)) => self.shell.go_to_library(&id),
+            Some(crate::home::Action::Fetch(wanted)) => {
+                if let Some(client) = &self.client {
+                    for (key, tag) in wanted {
+                        self.images
+                            .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
+                    }
+                }
+            }
+            None => {}
+        }
+        // Pictures a screen asked for while it was drawn (the detail card's
+        // episodes, say).
+        let wanted = crate::images::ImageStore::take_wanted(&self.egui_ctx);
+        if let Some(client) = &self.client {
+            for (key, tag) in wanted {
+                self.images
+                    .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
+            }
+        }
+        if let Some(shell::Action::OpenCard { id, title }) = &asked {
+            // From where the result was (the middle of the window, opened
+            // from the keyboard), once the item is here.
+            let origin = crate::shell::results::take_origin(&self.egui_ctx).unwrap_or_else(|| {
+                egui::Rect::from_center_size(
+                    self.egui_ctx.content_rect().center(),
+                    egui::vec2(160.0, 240.0),
+                )
+            });
+            self.pending_card = Some((id.clone(), title.clone(), origin));
+        }
+        self.open_pending_card();
         self.load_item_showing();
         match asked {
+            Some(shell::Action::OpenCard { .. }) | None => action,
             Some(shell::Action::Leave(leave)) => UiAction::Leave(leave),
             Some(shell::Action::Search(request)) => UiAction::Search(request),
             Some(shell::Action::Play { id, title }) => UiAction::Play(id, title),
             Some(shell::Action::Mark { id, mark, on }) => UiAction::Mark { id, mark, on },
-            Some(shell::Action::SearchButton(choice)) => UiAction::SearchButton(choice),
+            Some(shell::Action::Prefs(prefs)) => UiAction::Prefs(prefs),
             Some(shell::Action::SearchOptions(filter)) => UiAction::SearchOptions(filter),
-            None => action,
         }
     }
 
@@ -910,10 +935,33 @@ impl JellyrsApp {
 
     /// Fetches the item whose page is showing, the first time it shows.
     fn load_item_showing(&mut self) {
-        let Some(id) = self.shell.item_showing().map(str::to_owned) else {
+        // The page's item — or the detail card's on Home, for its tracks
+        // and quality (features/0014).
+        let Some(id) = self
+            .shell
+            .item_showing()
+            .map(str::to_owned)
+            .or_else(|| crate::home::zoom::item(&self.egui_ctx))
+        else {
             return;
         };
-        if self.details.contains_key(&id) {
+        if let Some(state) = self.details.get(&id) {
+            // A series: its seasons and episodes too, once.
+            let is_series = matches!(state, detail::State::Ready(found) if found.about.series);
+            if is_series && !self.series.contains_key(&id) {
+                self.load_series(id);
+            }
+            return;
+        }
+        // The dev preview's made-up items have a made-up full item too.
+        #[cfg(debug_assertions)]
+        if self.client.is_none()
+            && id.starts_with("dev-")
+            && let Some(item) = crate::home::preview::item(&id)
+        {
+            let found = detail::Detail::from_item(&item);
+            self.details
+                .insert(id, detail::State::Ready(Box::new(found)));
             return;
         }
         let (Some(client), Some(account)) = (&self.client, self.config.active_account()) else {
@@ -924,6 +972,59 @@ impl JellyrsApp {
         self.spawn(task);
     }
 
+    /// A search result asked to open as a detail card: once its item is
+    /// here, the card zooms open from the result; if it can't be had, its
+    /// page opens instead (which says so).
+    fn open_pending_card(&mut self) {
+        let Some((id, title, origin)) = self.pending_card.clone() else {
+            return;
+        };
+        match self.details.get(&id) {
+            Some(detail::State::Ready(found)) => {
+                let wanted = crate::home::open_card(&self.egui_ctx, &found.card, origin);
+                if let Some(client) = &self.client {
+                    for (key, tag) in wanted {
+                        self.images
+                            .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
+                    }
+                }
+                self.pending_card = None;
+            }
+            Some(detail::State::Failed) => {
+                self.shell.open(shell::Route::Item { id, title });
+                self.pending_card = None;
+            }
+            Some(detail::State::Loading) => {}
+            None => {
+                let (Some(client), Some(account)) = (&self.client, self.config.active_account())
+                else {
+                    self.pending_card = None;
+                    return;
+                };
+                let task = tasks::load_item(client.clone(), account.user_id.clone(), id.clone());
+                self.details.insert(id, detail::State::Loading);
+                self.spawn(task);
+            }
+        }
+    }
+
+    /// Fetches series `id`'s seasons and episodes (features/0014).
+    fn load_series(&mut self, id: String) {
+        // The dev preview's made-up series has made-up episodes.
+        #[cfg(debug_assertions)]
+        if self.client.is_none() {
+            let made_up = crate::home::preview::series(&id);
+            self.series.insert(id, made_up);
+            return;
+        }
+        let (Some(client), Some(account)) = (&self.client, self.config.active_account()) else {
+            return;
+        };
+        let task = tasks::load_series(client.clone(), account.user_id.clone(), id.clone());
+        self.series.insert(id, None);
+        self.spawn(task);
+    }
+
     /// An item for its page has arrived (or failed): keep it, and fetch
     /// the pictures the page shows.
     fn on_item(&mut self, id: String, item: Option<Box<api::BaseItemDto>>) {
@@ -931,7 +1032,8 @@ impl JellyrsApp {
             Some(item) => {
                 let found = detail::Detail::from_item(&item);
                 if let Some(client) = &self.client {
-                    for (key, tag) in found.images() {
+                    let about = found.about.images(&found.card.item_id);
+                    for (key, tag) in found.images().into_iter().chain(about) {
                         self.images
                             .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
                     }
@@ -1019,8 +1121,8 @@ impl eframe::App for JellyrsApp {
                 }
             }
             UiAction::Mark { id, mark, on } => self.mark(id, mark, on),
-            UiAction::SearchButton(choice) => {
-                self.config.search_button = choice;
+            UiAction::Prefs(prefs) => {
+                self.config.set_prefs(prefs);
                 self.persist
                     .save_config(&self.config, &self.paths.config_file);
             }
@@ -1031,24 +1133,13 @@ impl eframe::App for JellyrsApp {
                 self.leaving = Some(Leave(leave));
                 self.asking = true;
             }
-            UiAction::Play(item_id, title) => {
-                if let Some(client) = &self.client {
-                    let url = client.direct_stream_url(&item_id);
-                    crate::player::load(&url);
-                    crate::player::commit_playback();
-                } else {
-                    tracing::warn!("play requested with no active client; ignoring");
-                }
-                if let Screen::Connected(view) = &mut self.screen {
-                    view.playing = Some(NowPlaying { item_id, title });
-                }
-            }
+            UiAction::Play(item_id, title) => self.play(item_id, title),
             UiAction::StopPlaying => {
                 // Closing the fullscreen player previously just switched the
                 // screen away while leaving the movie loaded (and possibly
-                // still playing) in the shared player underneath — the
-                // "close button doesn't work" the owner reported, and
-                // confirmed live via the diagnostic logs (a movie sitting
+                // still playing) in the shared player underneath, so the
+                // close button seemed to do nothing — confirmed live via
+                // the diagnostic logs (a movie sitting
                 // loaded-but-paused for over a minute with nothing changing
                 // it). `stop` actually frees the player's one loaded slot.
                 crate::player::stop();
@@ -1121,7 +1212,7 @@ fn player_view(ui: &mut egui::Ui, view: &mut ConnectedView) -> UiAction {
             ui.add_space(12.0);
             let close = ui.button("✕ Close");
             // Its own name, not the button's text: "Close" alone is the
-            // detail card's control (`library::CLOSE_LABEL`).
+            // detail card's control (`home::zoom::CLOSE`).
             close.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, CLOSE_PLAYER_LABEL)
             });

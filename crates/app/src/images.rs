@@ -51,7 +51,7 @@ pub(crate) enum ImageSource {
 
 /// What image to load, and at what (server-side) max width — the cache key. `id`
 /// is an item id for [`ImageSource::Item`] or a user id for [`ImageSource::User`].
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct ImageKey {
     pub(crate) source: ImageSource,
     pub(crate) id: String,
@@ -260,6 +260,29 @@ impl ImageStore {
         }
     }
 
+    /// Asks for pictures from the middle of drawing a screen, where there is
+    /// no client to fetch them with: they are queued in `ctx`, and the app
+    /// fetches them once the frame's UI is done ([`take_wanted`]). Asking
+    /// again for one already loaded or loading costs nothing.
+    pub(crate) fn want(
+        ctx: &Context,
+        wanted: impl IntoIterator<Item = (ImageKey, Option<String>)>,
+    ) {
+        ctx.data_mut(|d| {
+            d.get_temp_mut_or_default::<Vec<(ImageKey, Option<String>)>>(wanted_id())
+                .extend(wanted);
+        });
+    }
+
+    /// The pictures [`want`](Self::want)ed this frame, taken.
+    pub(crate) fn take_wanted(ctx: &Context) -> Vec<(ImageKey, Option<String>)> {
+        ctx.data_mut(|d| {
+            std::mem::take(
+                d.get_temp_mut_or_default::<Vec<(ImageKey, Option<String>)>>(wanted_id()),
+            )
+        })
+    }
+
     /// Ensure `key` is being (or has been) loaded. The first call for a key spawns
     /// the fetch → decode task on `runtime`; later calls are no-ops.
     /// `tag` is the item's cache-busting image tag (from its `ImageTags`).
@@ -434,6 +457,10 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<ColorImage> {
     let (width, height) = rgba.dimensions();
     let size = [usize::try_from(width).ok()?, usize::try_from(height).ok()?];
     Some(ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
+}
+
+fn wanted_id() -> eframe::egui::Id {
+    eframe::egui::Id::unique("images-wanted")
 }
 
 #[cfg(test)]

@@ -7,7 +7,6 @@ use eframe::egui::{self, Key, Rect, TextureId, UiBuilder, Vec2};
 
 use crate::ui::components::{AvatarButton, MenuItem};
 use crate::ui::popup::{self, List, Rows};
-use crate::ui::tokens::Size;
 use crate::widgets::icon::lucide;
 
 /// The avatar button's name.
@@ -61,12 +60,13 @@ pub(crate) fn show(
     name: &str,
     picture: Option<(TextureId, Vec2)>,
 ) -> Shown {
-    let side = Size::Medium.height();
+    let side = crate::ui::tokens::tab_bar::CONTROLS.height();
     let rect = Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
     let mut child = ui.new_child(UiBuilder::new().id_salt("shell-account").max_rect(rect));
     let response = child.add(
         AvatarButton::new(name, LABEL)
             .picture(picture)
+            .size(crate::ui::tokens::tab_bar::CONTROLS)
             .glass(crate::ui::material::Glass::Bar),
     );
     let id = response.id;

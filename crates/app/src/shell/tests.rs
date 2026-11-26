@@ -23,8 +23,8 @@ struct State {
 }
 
 /// The shell over the dev preview's libraries, its pages drawn as the app
-/// draws them (Home as a plain placeholder: the card grid has its own
-/// tests).
+/// draws them (Home as a plain placeholder: Home has scenarios of its
+/// own).
 fn shell<'a>(window: [f32; 2]) -> egui_kittest::Harness<'a, State> {
     let mut shell = Shell::default();
     shell.set_libraries(preview_libraries());
@@ -40,7 +40,7 @@ fn shell<'a>(window: [f32; 2]) -> egui_kittest::Harness<'a, State> {
         let mut page_asked = None;
         let (details, images) = (&s.details, &s.images);
         let asked = s.shell.show(ui, "alex", images, |ui, page| match page {
-            Page::Home => placeholder(ui, icon::lucide::HOUSE, "Home", "The card grid goes here."),
+            Page::Home => placeholder(ui, icon::lucide::HOUSE, "Home", "Home goes here."),
             Page::Library(library) => {
                 placeholder(ui, library.kind.icon(), &library.name, "A library.");
             }
@@ -371,6 +371,9 @@ fn the_switcher_lists_series_films_and_music_and_opens_them() {
         "Tab moved through the results, not the keyboard off the field"
     );
     press(&mut harness, Key::ArrowDown, none);
+    // With items set to open as their page (the default, a detail card, is
+    // the app's to draw — the shell only asks for it).
+    harness.state_mut().shell.prefs.item_view = crate::config::ItemView::Page;
     harness.key_press(Key::Enter);
     ui_test::settle(&mut harness, 1.0);
     assert!(!harness.state().shell.switcher.is_open());
@@ -646,14 +649,17 @@ fn the_setting_swaps_what_the_search_button_opens() {
     harness.step();
     assert_eq!(
         harness.state().asked,
-        Some(Action::SearchButton(SearchButton::Page))
+        Some(Action::Prefs(crate::config::Prefs {
+            search_button: SearchButton::Page,
+            ..crate::config::Prefs::default()
+        }))
     );
 
     // The app keeps it, and tells the shell.
-    harness
-        .state_mut()
-        .shell
-        .set_search_button(SearchButton::Page);
+    harness.state_mut().shell.set_prefs(crate::config::Prefs {
+        search_button: SearchButton::Page,
+        ..crate::config::Prefs::default()
+    });
     harness
         .get_by_role_and_label(Role::Button, BACK_LABEL)
         .click();

@@ -5,8 +5,8 @@
 //! tiers.
 //!
 //! A widget is in the tree when it has said what it is: stock egui widgets
-//! do, a custom-painted one must call `Response::widget_info` (see
-//! `library::control_glass`).
+//! do, a custom-painted one must call `Response::widget_info` (as
+//! `PosterCard` does).
 //!
 //! Building the tree costs egui a little every frame, so it is switched on
 //! only while a step is looking for a widget ([`Widgets::watch`]) and off

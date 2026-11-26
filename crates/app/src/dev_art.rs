@@ -1,8 +1,7 @@
 //! Placeholder poster art: a generated diagonal-gradient "poster" between two
 //! saturated hues plus a soft vignette, for any item whose real artwork
-//! hasn't loaded (yet, or at all) — used so the card grid and the expand
-//! transition have real varied-color content to animate against (continuous
-//! corners, the glass material) instead of flat gray rects.
+//! hasn't loaded (yet, or at all) — so the dev preview's Home has varied colour
+//! to show against the glass and the card transitions, not flat grey.
 //!
 //! `hue` is in degrees (0..360); the second hue is offset +40°.
 //!
@@ -37,18 +36,6 @@ fn hsv_to_rgb(hue: f32, s: f32, v: f32) -> (u8, u8, u8) {
         ((g + m) * 255.0).round() as u8,
         ((b + m) * 255.0).round() as u8,
     )
-}
-
-/// A deterministic hue (0..360) from any string key — so the same item always
-/// gets the same placeholder color across frames/sessions.
-#[must_use]
-pub(crate) fn hue_from_key(key: &str) -> f32 {
-    let mut hash: u32 = 2_166_136_261;
-    for byte in key.bytes() {
-        hash ^= u32::from(byte);
-        hash = hash.wrapping_mul(16_777_619);
-    }
-    (hash % 360) as f32
 }
 
 /// Generate a `w`×`h` placeholder poster image for `hue`.

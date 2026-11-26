@@ -1,0 +1,49 @@
+# The series detail card (features/0014) with the preview data: the
+# hero's second slide (a show) zoomed open, scrolled to its episodes, the
+# season list opened, then scrolled to the end.
+#
+#   cargo run -p jellyrs -- --scenario series
+#
+# Results: target/scenario-runs/series/ — read summary.txt first.
+
+description = "A show's detail card: open, its episodes, the season list, the end"
+data = "preview"
+timeout_s = 60
+
+window.position = [-2400, 100]
+window.size = [1440, 900]
+
+expect.ui_thread_violations = 0
+expect.errors = 0
+
+steps = [
+  { do = "wait_for", condition = "home_loaded" },
+  { do = "wait", seconds = 1.0 },
+  { do = "click", label = "Slide 2" },
+  { do = "wait", seconds = 1.2 },
+  { do = "click", label = "More info" },
+  { do = "wait", seconds = 1.2 },
+  { do = "screenshot", name = "open" },
+  { do = "scroll", delta = [0.0, -500.0] },
+  { do = "wait", seconds = 0.8 },
+  { do = "scroll", delta = [0.0, -500.0] },
+  { do = "wait", seconds = 0.8 },
+  { do = "screenshot", name = "episodes" },
+  { do = "click", label = "Season: Season 2" },
+  { do = "wait", seconds = 0.6 },
+  { do = "screenshot", name = "season-list" },
+  { do = "click", label = "Season 3" },
+  { do = "wait", seconds = 0.4 },
+  { do = "scroll", delta = [0.0, -1100.0] },
+  { do = "wait", seconds = 0.5 },
+  { do = "scroll", delta = [0.0, -1100.0] },
+  { do = "wait", seconds = 0.8 },
+  { do = "screenshot", name = "season-3" },
+  { do = "scroll", delta = [0.0, -3000.0] },
+  { do = "wait", seconds = 0.6 },
+  { do = "scroll", delta = [0.0, -3000.0] },
+  { do = "wait", seconds = 0.6 },
+  { do = "scroll", delta = [0.0, -3000.0] },
+  { do = "wait", seconds = 1.0 },
+  { do = "screenshot", name = "bottom" },
+]

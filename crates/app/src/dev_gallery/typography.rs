@@ -3,7 +3,7 @@
 //!
 //! Three things can be switched, each on its own: the typeface of all text,
 //! the typeface and weight of the labels on controls (buttons, segmented
-//! controls — the owner found Inter Semibold "messy" there), and how glyphs
+//! controls — Inter Semibold looked messy there), and how glyphs
 //! are fitted to the pixel grid.
 //!
 //! The candidates are not part of the app. Inter is bundled; the others are

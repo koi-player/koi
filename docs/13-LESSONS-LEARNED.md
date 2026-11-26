@@ -33,6 +33,38 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0027 — The profiler's GPU timer made the driver round-trips it was there to measure
+
+- **Date:** 2026-11-26 · **Type:** performance / measurement · **Severity:** medium (it perturbed the numbers L-0025 was read from)
+- **What happened:** a review of `dev_perf/gpu.rs` found up to four synchronous driver calls a frame: `glGetInteger64v(GL_TIMESTAMP)` every frame, plus `QUERY_RESULT_AVAILABLE` and two `QUERY_RESULT` reads per answered frame — the same class of stall as L-0020's `glGetError`, in the tool used to measure it (37–120 ms of GPU wait beside a game).
+- **Root cause:** "never waits on a query that isn't ready" was taken to mean "costs nothing". Any `glGet*` is a round-trip to the driver (and on a threaded driver, a sync with its thread), ready or not.
+- **Fix:** the processor's clock stamps the frame's hand-over; the GPU clock is lined up with it by one `GL_TIMESTAMP` read at start and then every 5 s. Answers are read once every 4 frames, for frames at least 3 frames old: one availability check, then results that are already in. Most frames read nothing. The timer also turns itself off where timer queries don't exist (GL < 3.3 without `ARB_timer_query`, or ES) instead of calling an unloaded function, which panics in `glow`. Also from the same review: the glass shader's setup (`widgets/glass.rs`, `glass/drops.rs`) no longer retries every frame after a failure and deletes what it made on the way to one.
+- **Guard:** the module doc of `dev_perf/gpu.rs` and ADR-0005's addendum say exactly which reads happen and how often. The rule: **in per-frame GL code, a `glGet*` is a stall even when it can't block — count them; read back in batches, rarely, and never to learn something the processor's clock can tell you.**
+
+### L-0026 — Taking out a needless repaint took a needed one with it: the detail card stopped animating closed
+
+- **Date:** 2026-11-26 · **Type:** UI / frame scheduling · **Severity:** medium (the owner: "closing doesn't animate back to the poster")
+- **What happened:** after L-0025's fix, Close, Play and Enlarge on the detail card did nothing visible until the mouse moved.
+- **Root cause:** the card asked for a frame every frame; L-0025 removed that, reasoning that its springs ask for their own frames while they move. True — but a button press changes the springs' *target* after they have been read for this frame, so they don't learn of it until the next frame, and nothing asked for one.
+- **Fix:** the card asks for one frame when where it is going changes (open/close/onward), and none while it rests (`home::zoom::show`).
+- **Guard:** the rule beside L-0025's: **a state change that an animation reads on the next frame must ask for that frame.** Removing a blanket `request_repaint()` means finding every change it was covering.
+
+### L-0025 — Home redrew the whole window non-stop, and lagged beside a game
+
+- **Date:** 2026-11-26 · **Type:** performance · **Severity:** high (the owner: "it's laggy when running Outlast Trials")
+- **What happened:** with a heavy game running, frames came every ~16 ms instead of the display's 6.8 ms. The app's own work was ~1 ms a frame (p90 1.5 ms): it was waiting on a graphics card the game was keeping busy.
+- **Root cause (ours):** the hero's progress dot called `request_repaint()` every frame, so Home redrew the whole window — glass included — at full refresh rate all the time, even in the background behind the game: competing with it for the GPU, and making every one of our frames queue. An open detail card did the same. Before these, the app went quiet when nothing moved.
+- **Fix:** the hero's clock — and the dot's redraws, at the display's rate while the window is in use (a 20 Hz cap looked stepped, the owner asked for it as smooth as the glass) — stops while the window isn't focused; the detail card asks for no frames of its own (its springs ask while they move).
+- **Guard:** the rule, for any animation or clock: **ask for the next frame only while something visibly changes, and no faster than it changes; `request_repaint()` every frame is for real motion, never for a slow progress or a resting state; stop when the window isn't in use.** The profiler's readout shows "idle" when the app is quiet: Home at rest should read idle.
+
+### L-0024 — Home's rows jumped about: arrows that show on hover took room in the page's layout
+
+- **Date:** 2026-11-26 · **Type:** UI layout · **Severity:** high (the owner: "the rows jump all over the place")
+- **What happened:** moving the pointer over Home made the rows below shift up and down.
+- **Root cause:** the arrows at a row's ends (and the hero's) show only while the pointer is on it, and were placed with `Ui::put` — which, besides placing the widget, takes its rect in the parent's layout. In a page laid out top to bottom, that pushed everything under it down while the arrows showed; the pointer then sat on something else, the arrows went, and the page moved back.
+- **Fix:** an overlay goes in a child `Ui` of its own (`ui.new_child(UiBuilder::new().max_rect(place))`), which takes no room in its parent (`home::shelf::arrow`).
+- **Guard:** the comment at that function. The rule: **`Ui::put` only for something that is always there; anything that comes and goes over other content goes in a child Ui.** The other `put` calls (setup screen, genre chips) were checked: always shown.
+
 ### L-0023 — Escape closed the genre popover and went back a page: "is something open?" was asked after the popover had already closed
 
 - **Date:** 2026-11-26 · **Type:** UI input order · **Severity:** low (caught by a headless test before anyone saw it)

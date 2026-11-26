@@ -5,7 +5,7 @@
 # whitelist brand / scheme / header *names* that are not code identifiers, so the
 # lint stops flagging them. Extend this list as new such names recur.
 # `..` keeps clippy's built-in default identifier list.
-doc-valid-idents = ["JellyRS", "MediaBrowser", "DeviceId", ".."]
+doc-valid-idents = ["JellyRS", "MediaBrowser", "DeviceId", "IMDb", "OMDb", ".."]
 
 # The UI-thread rule, made mechanical (ADR-0006, docs/06 §6.4): **the UI thread
 # never waits on anything.** These are the standard-library calls that wait.

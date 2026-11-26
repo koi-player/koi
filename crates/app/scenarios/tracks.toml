@@ -1,0 +1,33 @@
+# The detail card's track drop-downs with dozens of tracks (features/0014),
+# preview data: the hero's third slide has 14 audio and 32 subtitle tracks
+# with long names. Both lists open and must stay on screen and scroll.
+#
+#   cargo run -p jellyrs -- --scenario tracks
+#
+# Results: target/scenario-runs/tracks/ — read summary.txt first.
+
+description = "Long audio and subtitle lists: they stay on screen and scroll"
+data = "preview"
+timeout_s = 60
+
+window.position = [-2400, 100]
+window.size = [1100, 900]
+
+expect.ui_thread_violations = 0
+expect.errors = 0
+
+steps = [
+  { do = "wait_for", condition = "home_loaded" },
+  { do = "wait", seconds = 1.0 },
+  { do = "click", label = "Slide 3" },
+  { do = "wait", seconds = 1.2 },
+  { do = "click", label = "More info" },
+  { do = "wait", seconds = 1.2 },
+  { do = "screenshot", name = "open" },
+  { do = "click", label = "Subtitles: Off" },
+  { do = "wait", seconds = 0.6 },
+  { do = "screenshot", name = "subtitles" },
+  { do = "scroll", delta = [0.0, -400.0], at = [700.0, 700.0] },
+  { do = "wait", seconds = 0.6 },
+  { do = "screenshot", name = "subtitles-scrolled" },
+]

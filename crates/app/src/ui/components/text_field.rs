@@ -1,8 +1,8 @@
 //! Text field: one line of typed input on a liquid body.
 //!
 //! Apple's own text fields are not glass — only search fields that sit in a
-//! bar are. A glass field is **this project's choice** (the owner asked for
-//! liquid inputs); it is meant for a field floating over artwork, such as
+//! bar are. A glass field is **this project's choice**, so inputs match the
+//! liquid look of the rest of the app; it is meant for a field floating over artwork, such as
 //! the login screen over a backdrop, not for a field inside a glass sheet.
 //!
 //! **The line of text never moves.** The field gives its text a line box of
@@ -328,8 +328,8 @@ impl Widget for TextField<'_> {
         let width = self.width.min(ui.available_width()).max(height * 2.0);
         // The body is pressed, never focused: the keyboard belongs to the
         // editable line inside. (A focusable body was a stop of its own for
-        // Tab, where typing did nothing — the owner pressed Tab from one
-        // field to the next and got stuck on the second's glass.)
+        // Tab, where typing did nothing — Tab from one field to the next
+        // got stuck on the second's glass.)
         let (rect, body_response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::CLICK);
         let id = body_response.id;
         let edit_id = id.with("edit");
@@ -478,7 +478,7 @@ mod tests {
         stage.ctx.memory(egui::Memory::focused)
     }
 
-    /// The owner pressed Tab in the username field and nothing happened:
+    /// Tab in the username field used to do nothing:
     /// the keyboard has to go to the next field's text, not stop on its
     /// glass.
     #[test]
@@ -495,8 +495,8 @@ mod tests {
         assert_eq!(focused(&stage), Some(second), "Tab reaches the next field");
     }
 
-    /// The owner clicked a field near its edge, off the text, and the
-    /// field didn't take the keyboard.
+    /// A click near a field's edge, off the text, used to leave the field
+    /// without the keyboard.
     #[test]
     fn a_click_anywhere_on_the_field_puts_the_keyboard_in_it() {
         for edge in [
@@ -538,7 +538,7 @@ mod tests {
         assert_eq!(focused(&stage), Some(id));
     }
 
-    /// The owner saw the line shift on typing `!`. Whatever is in the field
+    /// The line used to shift on typing `!`. Whatever is in the field
     /// — nothing, punctuation, descenders, accents, a character that has to
     /// come from a fallback font — the editable line is in the same place
     /// and is the same height.

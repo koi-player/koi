@@ -260,10 +260,18 @@ impl Runner {
             Step::Click { label, timeout_s } => self.click(label, *timeout_s, waited, ctx),
             Step::OpenCard { title, timeout_s } => self.click(title, *timeout_s, waited, ctx),
             Step::PressPlay { timeout_s } => {
-                self.click(crate::library::PLAY_LABEL, *timeout_s, waited, ctx)
+                // The detail card's button: Resume for an item already
+                // started, Play otherwise.
+                let (_, on_screen) = self.widgets.frame();
+                let name = if widgets::find(&on_screen, "Resume", true).is_some() {
+                    "Resume"
+                } else {
+                    "Play"
+                };
+                self.click(name, *timeout_s, waited, ctx)
             }
             Step::CloseCard { timeout_s } => {
-                self.click(crate::library::CLOSE_LABEL, *timeout_s, waited, ctx)
+                self.click(crate::home::zoom::CLOSE, *timeout_s, waited, ctx)
             }
             Step::ClosePlayer { timeout_s } => {
                 self.click(crate::app::CLOSE_PLAYER_LABEL, *timeout_s, waited, ctx)
@@ -271,11 +279,13 @@ impl Runner {
             Step::TogglePause { timeout_s } => {
                 self.click(crate::app::VIDEO_LABEL, *timeout_s, waited, ctx)
             }
-            Step::Scroll { delta } => {
+            Step::Scroll { delta, at } => {
                 if !self.memory.sent {
                     self.memory.sent = true;
-                    self.input
-                        .scroll(ctx.content_rect().center(), egui::Vec2::from(*delta));
+                    self.input.scroll(
+                        at.map_or_else(|| ctx.content_rect().center(), egui::Pos2::from),
+                        egui::Vec2::from(*delta),
+                    );
                     Poll::Pending(None)
                 } else if self.input.is_idle() {
                     Poll::Done

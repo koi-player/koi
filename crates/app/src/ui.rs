@@ -34,6 +34,7 @@ pub(crate) mod fonts;
 pub(crate) mod grid_keys;
 pub(crate) mod label;
 pub(crate) mod layout;
+pub(crate) mod marks;
 pub(crate) mod material;
 pub(crate) mod motion;
 pub(crate) mod popup;

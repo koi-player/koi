@@ -16,10 +16,8 @@
 //! along the way (the outer-band profile, the specular-gradient singularity)
 //! are logged in docs/13 (L-0005, L-0006) so they aren't rediscovered.
 //!
-//! Used by the UI foundation's material (`ui::material`, features/0008) and,
-//! through its older entry points, by the one screen not yet moved onto the
-//! foundation (`library.rs`). Step 5 of features/0008 moves this file under
-//! `ui/material/`.
+//! Used by the UI foundation's material (`ui::material`, features/0008).
+//! Step 5 of features/0008 moves this file under `ui/material/`.
 #![cfg_attr(
     not(debug_assertions),
     allow(
@@ -32,7 +30,6 @@
 
 pub(crate) mod drops;
 
-use crate::motion;
 use eframe::egui;
 use egui::{Id, Rect, Vec2};
 use glow::HasContext as _;
@@ -122,6 +119,9 @@ enum GlassError {
     ProgramLink { log: String },
     #[error("failed to allocate GL object: {0}")]
     Alloc(String),
+    /// Setting up failed on an earlier frame; it is not tried again.
+    #[error("glass GL setup failed earlier")]
+    FailedBefore,
 }
 
 const GLASS_FRAG: &str = r"
@@ -393,7 +393,25 @@ struct Captures {
 const CAPTURE_KEPT: Duration = Duration::from_secs(10);
 const SWEEP_EVERY: Duration = Duration::from_secs(2);
 
-static GL_SHARED: OnceLock<Mutex<Option<SharedGl>>> = OnceLock::new();
+/// Whether the shared program and quad have been made yet — or could not
+/// be. A failure is remembered: trying again would fail again, every
+/// frame, compiling the shaders each time.
+enum Shared {
+    Uninit,
+    Ready(SharedGl),
+    Failed,
+}
+
+impl Shared {
+    fn ready(&self) -> Option<&SharedGl> {
+        match self {
+            Self::Ready(shared) => Some(shared),
+            Self::Uninit | Self::Failed => None,
+        }
+    }
+}
+
+static GL_SHARED: OnceLock<Mutex<Shared>> = OnceLock::new();
 static GL_TEXTURES: OnceLock<Mutex<Captures>> = OnceLock::new();
 
 /// Names one glass panel's capture texture. A fixed panel can use a string
@@ -424,22 +442,61 @@ static INIT_FAILED_LOGGED: OnceLock<()> = OnceLock::new();
 
 #[allow(unsafe_code, reason = "see the `gl` module's justification above")]
 fn ensure_shared(gl: &glow::Context) -> Result<(), GlassError> {
-    let cell = GL_SHARED.get_or_init(|| Mutex::new(None));
+    let cell = GL_SHARED.get_or_init(|| Mutex::new(Shared::Uninit));
     let mut guard = cell
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if guard.is_some() {
-        return Ok(());
+    match *guard {
+        Shared::Ready(_) => return Ok(()),
+        Shared::Failed => return Err(GlassError::FailedBefore),
+        Shared::Uninit => {}
     }
 
     // SAFETY: called with a live, current GL context from inside egui_glow's
     // PaintCallback; all handles created here are owned by `SharedGl` and
     // never used outside a later callback invocation on the same context.
-    let shared = unsafe {
-        let vs = gl::compile_shader(gl, glow::VERTEX_SHADER, GLASS_VERT, "vertex")?;
-        let fs = gl::compile_shader(gl, glow::FRAGMENT_SHADER, GLASS_FRAG, "fragment")?;
-        let program = gl::link_program(gl, vs, fs)?;
+    // On every error path, what was already made is deleted again.
+    let built = unsafe {
+        (|| {
+            let vs = gl::compile_shader(gl, glow::VERTEX_SHADER, GLASS_VERT, "vertex")?;
+            let fs = match gl::compile_shader(gl, glow::FRAGMENT_SHADER, GLASS_FRAG, "fragment") {
+                Ok(fs) => fs,
+                Err(err) => {
+                    gl.delete_shader(vs);
+                    return Err(err);
+                }
+            };
+            // Deletes both shaders, and the program if linking fails.
+            let program = gl::link_program(gl, vs, fs)?;
+            let vao = match gl.create_vertex_array() {
+                Ok(vao) => vao,
+                Err(e) => {
+                    gl.delete_program(program);
+                    return Err(GlassError::Alloc(format!("vertex array: {e}")));
+                }
+            };
+            let vbo = match gl.create_buffer() {
+                Ok(vbo) => vbo,
+                Err(e) => {
+                    gl.delete_vertex_array(vao);
+                    gl.delete_program(program);
+                    return Err(GlassError::Alloc(format!("vertex buffer: {e}")));
+                }
+            };
+            Ok((program, vao, vbo))
+        })()
+    };
+    let (program, vao, vbo) = match built {
+        Ok(made) => made,
+        Err(err) => {
+            *guard = Shared::Failed;
+            return Err(err);
+        }
+    };
 
+    // SAFETY: as above; `program`, `vao` and `vbo` were just made on this
+    // context and are handed to `SharedGl` below.
+    let shared = unsafe {
         #[rustfmt::skip]
         let verts: [f32; 16] = [
             -1.0,  1.0, 0.0, 0.0,
@@ -447,12 +504,6 @@ fn ensure_shared(gl: &glow::Context) -> Result<(), GlassError> {
             -1.0, -1.0, 0.0, 1.0,
              1.0, -1.0, 1.0, 1.0,
         ];
-        let vao = gl
-            .create_vertex_array()
-            .map_err(|e| GlassError::Alloc(format!("vertex array: {e}")))?;
-        let vbo = gl
-            .create_buffer()
-            .map_err(|e| GlassError::Alloc(format!("vertex buffer: {e}")))?;
         gl.bind_vertex_array(Some(vao));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
         gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes_of(&verts), glow::STATIC_DRAW);
@@ -471,7 +522,7 @@ fn ensure_shared(gl: &glow::Context) -> Result<(), GlassError> {
         }
     };
 
-    *guard = Some(shared);
+    *guard = Shared::Ready(shared);
     Ok(())
 }
 
@@ -720,50 +771,6 @@ pub(crate) fn clear_style() -> GlassStyle {
     }
 }
 
-/// A small-control variant: real Liquid Glass controls (buttons, chips) read
-/// as near-transparent, not frosted — their legibility comes from the
-/// specular rim + a crisp edge, not from blur/tint/darkening. [`regular_style`]
-/// was tried for controls first and kept reading as "still super frosted"
-/// (owner feedback, 2026-11-23) — this is deliberately much closer to
-/// [`clear_style`] than to Regular, just with a touch more face-color
-/// presence than Clear for contrast over bright backgrounds.
-#[must_use]
-pub(crate) fn control_style() -> GlassStyle {
-    GlassStyle {
-        inner_refraction_px: 18.0,
-        outer_refraction_px: 12.0,
-        outer_bevel_width: 9.0,
-        dispersion: 0.0,
-        // A touch more visibly frosted than before — owner, 2026-11-24:
-        // with label color no longer adapting to the backdrop (see
-        // `legible_glyph`), the material itself needs to read as more
-        // definitely *present*, not just a crisp edge.
-        blur_lod: 0.8,
-        face_white: 1.03,
-        face_black: 0.06,
-        face_sat: 1.0,
-        max_luma: 0.85,
-        light_dir: (-0.35, -0.5),
-        spec_power: 7.0,
-        spec_intensity: 0.2,
-        bleed_amount: 0.0,
-        bleed_lod: 7.5,
-        clamp_highlight: 1.25,
-        tint: (0.6, 0.7, 1.0, 0.05),
-        shape_offset: NO_INTERACTION.0,
-        pointer: NO_INTERACTION.1,
-        glow: NO_INTERACTION.2,
-        glow_radius: NO_INTERACTION.3,
-        flood: NO_INTERACTION.4,
-        rim_glow: 0.0,
-        opacity: 1.0,
-        bevel_scale: 1.0,
-        magnify: 1.0,
-        shadow: 0.0,
-        shadow_blur: 0.0,
-    }
-}
-
 /// Interpolate between [`clear_style`] (`t = 0.0`) and [`regular_style`]
 /// (`t = 1.0`) — a user-facing "how frosted does the glass look" control
 /// (the Settings page's slider), not a third Apple-named material: Apple's
@@ -816,75 +823,12 @@ pub(crate) fn style_from_intensity(t: f32) -> GlassStyle {
 const MATERIALIZE_OMEGA: f32 = 12.566_37; // 2π / 0.5
 const MATERIALIZE_ZETA: f32 = 0.7; // 1 - 0.3
 
-/// Hover smoothing time constant. Apple's HIG documents that Liquid Glass
-/// has a pointer "highlight effect" but does not publish its exact timing;
-/// 0.12s is tuned by feel to read as "waking up", not a sourced number.
-const HOVER_TAU: f32 = 0.12;
-/// How much hover boosts lensing depth / specular — tuned by feel (no
-/// Apple-published number), same caveat as `PRESS_SCALE`/`HOVER_TAU`.
-const HOVER_REFRACTION_BOOST: f32 = 0.22;
-const HOVER_SPEC_BOOST: f32 = 0.4;
-
 /// A panel's resting shape: a rounded box defined by its SDF half-size and
 /// corner radius (animate both across frames for a shape morph).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct GlassShape {
     pub(crate) half: Vec2,
     pub(crate) radius: f32,
-}
-
-/// This frame's hover/press/materialize-in state for one panel, from
-/// [`step_interaction`].
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct GlassInteraction {
-    pub(crate) hover: f32,
-    pub(crate) materialize: f32,
-}
-
-/// Advances one panel's hover/press/materialize-in animation state for this
-/// frame. State lives in `ctx`'s own memory keyed by `id` — the same
-/// convention `motion::spring` already uses — so there's no separate
-/// bookkeeping struct to carry around per panel.
-///
-/// `response` is the panel's interaction `Response` when it should answer the
-/// pointer hovering over it; pass `None` for pure chrome (a panel that
-/// should still materialize in, but never hover, like a navbar).
-pub(crate) fn step_interaction(
-    ctx: &egui::Context,
-    id: Id,
-    response: Option<&egui::Response>,
-) -> GlassInteraction {
-    let hovered = response.is_some_and(egui::Response::hovered);
-    let hover_target = if hovered { 1.0 } else { 0.0 };
-    let hover = motion::smooth_approach(ctx, id.with("glass_hover"), hover_target, HOVER_TAU);
-    // Materialize-in springs from 0 toward 1 once on first appearance and
-    // simply stays there.
-    let materialize = motion::spring_with(
-        ctx,
-        id.with("glass_materialize"),
-        1.0,
-        MATERIALIZE_OMEGA,
-        MATERIALIZE_ZETA,
-    );
-
-    GlassInteraction { hover, materialize }
-}
-
-/// Scales a style's lensing strength by materialize-in progress and hover —
-/// WITHOUT touching the shader: Apple describes materialize-in as "gradually
-/// modulating the light bending and lensing" (not a fade), so driving it
-/// through these same refraction/spec/bleed terms is the direct translation.
-#[must_use]
-pub(crate) fn apply_dynamic(style: GlassStyle, interaction: GlassInteraction) -> GlassStyle {
-    let m = interaction.materialize.clamp(0.0, 1.15); // the spring can slightly overshoot 1.0 — let it
-    let hover_boost = 1.0 + interaction.hover * HOVER_REFRACTION_BOOST;
-    GlassStyle {
-        inner_refraction_px: style.inner_refraction_px * m * hover_boost,
-        outer_refraction_px: style.outer_refraction_px * m * hover_boost,
-        spec_intensity: style.spec_intensity * m * (1.0 + interaction.hover * HOVER_SPEC_BOOST),
-        bleed_amount: style.bleed_amount * m,
-        ..style
-    }
 }
 
 /// Every number the shader needs for one panel, in the order its `u_p`
@@ -962,7 +906,7 @@ fn shader_params(
 /// egui clamps a paint callback's viewport to the window. A panel that is
 /// wholly on screen has its centre in the middle of that viewport; one
 /// that hangs off an edge does not, and drawing it as if it did put the
-/// glass in the wrong place (the owner's screenshot, 2026-11-24). The
+/// glass in the wrong place. The
 /// rounding matches egui's own, so the two agree to the pixel.
 #[must_use]
 #[allow(
@@ -1082,7 +1026,7 @@ pub(crate) fn glass_panel(
             let shared_guard = shared_cell
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let Some(shared) = shared_guard.as_ref() else {
+            let Some(shared) = shared_guard.ready() else {
                 return;
             };
 
@@ -1128,8 +1072,7 @@ const _: () = assert!(MATERIALIZE_OMEGA > 0.0);
 mod tests {
     use super::*;
 
-    /// The owner's screenshot: a glass button hanging off the edge of the
-    /// window was drawn as if the part still on screen were the whole of
+    /// A glass button hanging off the edge of the window used to be drawn as if the part still on screen were the whole of
     /// it.
     #[test]
     fn a_panel_hanging_off_the_window_keeps_its_centre_where_it_is() {
@@ -1183,38 +1126,5 @@ mod tests {
             &[0.5, 1.08, 0.3, 18.0],
             "opacity, magnify, shadow"
         );
-    }
-
-    #[test]
-    fn materialize_in_scales_lensing_from_zero() {
-        let style = clear_style();
-        let at_rest = GlassInteraction {
-            hover: 0.0,
-            materialize: 0.0,
-        };
-        let dynamic = apply_dynamic(style, at_rest);
-        assert!(
-            dynamic.inner_refraction_px.abs() < f32::EPSILON,
-            "fully dematerialized ⇒ no lensing"
-        );
-        assert!(
-            dynamic.spec_intensity.abs() < f32::EPSILON,
-            "fully dematerialized ⇒ no specular"
-        );
-    }
-
-    #[test]
-    fn materialized_hover_boosts_lensing_above_base_style() {
-        let style = clear_style();
-        let settled_hovered = GlassInteraction {
-            hover: 1.0,
-            materialize: 1.0,
-        };
-        let dynamic = apply_dynamic(style, settled_hovered);
-        assert!(
-            dynamic.inner_refraction_px > style.inner_refraction_px,
-            "hover should deepen lensing, not flatten it"
-        );
-        assert!(dynamic.spec_intensity > style.spec_intensity);
     }
 }

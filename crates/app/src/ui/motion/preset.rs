@@ -34,22 +34,21 @@ pub(crate) enum Preset {
     Wobble,
     /// Something small popping up over the page: a menu, a popover, a
     /// dialog. Ours — Apple publishes no timing for these, and its `.snappy`
-    /// (half a second) felt slow on them (owner's feedback, 2026-11-24).
+    /// (half a second) felt slow on them.
     /// It is for arriving only: what pops up leaves on [`Self::FadeQuick`],
     /// because something dismissed should be gone at once.
     Pop,
     /// A menu opening where the pointer is — a right-click menu. Quicker
     /// than [`Self::Pop`]: it grows from a point, under the hand that asked
-    /// for it, and `pop` felt slow there (owner's feedback, 2026-11-25).
+    /// for it, and `pop` felt slow there.
     /// Ours. It leaves on [`Self::FadeQuick`], as `pop` does.
     PopQuick,
     /// A control changing into another and back — the search button growing
     /// into its field: quick, with one short bounce at each end. Ours:
-    /// `bouncy` (half a second) was too slow there and bounced too long
-    /// (owner's feedback, 2026-11-26).
+    /// `bouncy` (half a second) was too slow there and bounced too long.
     Morph,
     /// Card → detail → fullscreen. Ours: exactly the zoom the app shipped
-    /// with (`2π / 0.42`, damping ratio `0.9`), which the owner approved.
+    /// with (`2π / 0.42`, damping ratio `0.9`).
     Expand,
     /// Content cross-fades, and what large movements become under the
     /// reduced policy. Curve Apple's (`UnitCurve.easeInOut`); 0.30s ours.
@@ -315,7 +314,7 @@ mod tests {
 
     #[test]
     fn the_card_zoom_keeps_the_numbers_it_shipped_with() {
-        // library.rs: EXPAND_OMEGA = 2π / 0.42 = 14.95997, EXPAND_ZETA = 0.9.
+        // The old card grid's EXPAND_OMEGA = 2π / 0.42 = 14.95997, EXPAND_ZETA = 0.9.
         let Timing::Spring(spring) = Preset::Expand.timing() else {
             panic!("expand must be a spring");
         };
