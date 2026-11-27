@@ -188,7 +188,7 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
 1. **Ready only when it's true.** After a Seek command, send `Ready` only once mpv's `playback-restart` for *that* seek has come (numbered, like loads already are), with the position read at that moment. Never tie it to play/pause state changes. This was the owner's bug in JMP.
 2. **Every wait recovers on its own.**
    - A seek that hasn't finished in 10 s: send `Ready` with the real position anyway, and let the server correct us.
-   - A group in Waiting for longer than 35 s: ask for the group state (`GET /SyncPlay/{id}`) and follow it. On 10.11, which has no server timeout, `SetIgnoreWait` for ourselves.
+   - A group in Waiting for longer than 10 s: the status says so and offers "Continue without them". That is simply our Play: `Unpause` in a waiting group starts without whoever isn't ready. *(Changed while building, 2026-11-27: no automatic Unpause. It would wrongly start a group that meant to stay paused. On v12 the server's own 30 s timeout does it properly; on 10.11 the user has the button.)*
    - No status is ever a frozen frame (see UI).
 3. **Scheduled commands run at server time,** using the measured clock offset.
    - **Late Unpause:** play at once and jump to `PositionTicks + (serverNow − When)`.
@@ -266,9 +266,22 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
   - [x] `app::server_events` task: starts with the signed-in client (sign-in and restore), keep-alive every 20 s and on `ForceKeepAlive`, reconnect 1/2/5/10 s, stops when dropped (sign-out, failed client). A refused token stops it.
   - [x] `UserDataChanged` and `LibraryChanged` reload Home 2 s later, folded together; so does reconnecting after a drop. A server restart is logged only; no notice on screen yet.
   - [x] docs/03 (dependency) and docs/04 §4.8 (the socket, corrected: no `api_key` on v12).
-- [ ] **2. SyncPlay core, no UI.**
-  - [ ] `api::syncplay` requests and DTOs, and `/GetUtcTime`.
-  - [ ] `together/clock.rs` and `together/machine.rs`, with the timeline tests above.
+- [x] **2. SyncPlay core, no UI** (2026-11-27). Built and tested; not wired to anything yet.
+  - [x] `api::syncplay`: every request in "The protocol", `GET /GetUtcTime`, and `Command`, `GroupUpdate` and `Report` typed. The socket now hands out typed SyncPlay messages. `api::time` reads and writes the server's timestamps to the millisecond, with no date library.
+  - [x] `together/clock.rs`: NTP-style offset and ping, from the lowest-delay of the last 8 samples. Five samples a second apart, then one every 30 s.
+  - [x] `together/machine.rs` (+ `machine/commands.rs`, `machine/timing.rs`): the pure state machine. `step(now, input) → [player commands, server requests]`, `next_deadline()`, and `status()` for the UI.
+  - [x] Timeline tests (`machine/tests.rs`, 9):
+    - a jump while playing (Ready only after the seek lands, with where it landed);
+    - a seek that never lands;
+    - an on-time and a late Unpause;
+    - repeated and stale commands;
+    - joining mid-film;
+    - drift by speed and by a jump;
+    - our own jumps (shown at once, folded, not redone);
+    - a stall against a blip;
+    - reconnect and a long wait.
+    
+    One of them caught a real bug while building: after a scheduled Pause, the machine still thought the player was playing, and "corrected" 15 s of drift that wasn't there.
 - [ ] **3. Player hooks:** numbered seeks with "finished at X", mpv pause state, group mode for `Act`, speed-based drift correction.
 - [ ] **4. UI:** start, members, status line, join list, leave; permission handling.
 - [ ] **5. Testing setup and measurement:** `KOI_DATA_DIR`, two-client runs, the targets below, a mixed group with the web client.
@@ -309,9 +322,19 @@ Not built. Proven by the measurements above, and by the owner and friends using 
 
 Verified live on 2026-11-27 (see the checklist).
 
-**Next: phase 2**, the SyncPlay core:
-- `api::syncplay` (the requests and DTOs in "The protocol" above);
-- the SyncPlay half of `ServerMessage`, typed;
-- `together/clock.rs` and `together/machine.rs`, with timeline tests.
+**Phase 2 is built** (2026-11-27). The SyncPlay requests, the clock and the group machine exist and are tested, but nothing drives them yet.
 
+**Next: phase 3**, the owner task and the player hooks:
+- a `together` task on the runtime that owns the `Machine` and the `Clock`:
+  - it samples `/GetUtcTime`, sends `Ping`, and turns local time into server time;
+  - it gets SyncPlay messages from `server_events` (today they are only logged);
+  - it carries out `Output`s: player commands, and requests with retry;
+  - it ticks at `next_deadline()`;
+- the player:
+  - numbered seeks with "seek N finished at X" (from `PlaybackRestart`);
+  - a load-finished report for the machine's `Load`;
+  - position samples about 4 times a second;
+  - `paused-for-cache` as `Stalled`;
+  - speed;
+- `app.rs`: in a group, `Act::Pause` / `Act::Seek` / play go to the task instead of to mpv.
 `server_events` hands SyncPlay messages to nobody yet; they are logged at debug level.

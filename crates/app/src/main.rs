@@ -46,6 +46,7 @@ mod setup;
 mod shell;
 mod splash;
 mod tasks;
+mod together;
 mod tracks;
 mod trickplay;
 mod ui;
