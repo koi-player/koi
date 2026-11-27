@@ -142,6 +142,8 @@ pub(crate) struct JellyrsApp {
     dev_menu: crate::dev_menu::DevMenu,
     /// What the window shows while the app starts (`splash`).
     splash: crate::splash::Splash,
+    /// "Watching …" on the user's Discord profile (features/0015).
+    presence: crate::discord::Presence,
 }
 
 impl JellyrsApp {
@@ -169,6 +171,16 @@ impl JellyrsApp {
             crate::splash::Splash::skipped()
         } else {
             crate::splash::Splash::new(&runtime, &paths.cache_dir, &cc.egui_ctx)
+        };
+        // Not for a scenario run: it would tell the user's friends they are
+        // watching whatever the test opened.
+        #[cfg(debug_assertions)]
+        let testing = scenario.is_some();
+        #[cfg(not(debug_assertions))]
+        let testing = false;
+        let presence = match config.discord.client_id() {
+            Some(id) if !testing => crate::discord::Presence::start(&runtime, id),
+            _ => crate::discord::Presence::off(),
         };
         let (events_tx, events_rx) = std::sync::mpsc::channel();
         // Dev builds start muted and stay so until a scenario's `mute` step
@@ -236,6 +248,7 @@ impl JellyrsApp {
             #[cfg(debug_assertions)]
             dev_menu,
             splash,
+            presence,
         };
         // Dev-only: show the card screen with made-up items, bypassing
         // login/restore entirely, so the UI can be worked on and tested
@@ -249,6 +262,32 @@ impl JellyrsApp {
 
         app.start_session(&cc.egui_ctx);
         app
+    }
+
+    /// What Discord should show the user watching: the item in the player,
+    /// if it is open (features/0015).
+    fn watching(&self) -> Option<crate::discord::Watching> {
+        use crate::discord::{Clock, Watching};
+        let Screen::Connected(view) = &self.screen else {
+            return None;
+        };
+        let playing = view.playing.as_ref()?;
+        let (title, subtitle) = match self.details.get(&playing.item_id) {
+            Some(detail::State::Ready(found)) => {
+                (found.card.title.clone(), found.card.subtitle.clone())
+            }
+            _ => (playing.title.clone(), String::new()),
+        };
+        let clock = match crate::player::timeline() {
+            Some(timeline) if timeline.paused => Clock::Paused,
+            Some(timeline) => Clock::playing(timeline.at, timeline.position, timeline.duration),
+            None => Clock::Unknown,
+        };
+        Some(Watching {
+            title,
+            subtitle,
+            clock,
+        })
     }
 
     /// Starts `item_id` in the fullscreen player.
@@ -1149,6 +1188,7 @@ impl eframe::App for JellyrsApp {
             }
             UiAction::None => {}
         }
+        self.presence.set(self.watching());
 
         if matches!(self.screen, Screen::Connected(_)) {
             self.ask_leave(ui);

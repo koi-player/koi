@@ -28,6 +28,7 @@ mod dev_loading;
 mod dev_menu;
 mod dev_perf;
 mod dev_scenario;
+mod discord;
 mod external;
 mod home;
 mod images;

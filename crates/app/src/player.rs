@@ -569,6 +569,27 @@ pub(crate) fn force_mute(mute: bool) {
     }
 }
 
+/// Where the loaded item was when it last started, paused, resumed or
+/// jumped — `None` before mpv has said. Never asks mpv (see the module doc);
+/// it reads what mpv's own threads recorded.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Timeline {
+    /// Seconds in.
+    pub(crate) position: f64,
+    /// The item's length in seconds, if known.
+    pub(crate) duration: Option<f64>,
+    pub(crate) paused: bool,
+    /// When this was sampled.
+    pub(crate) at: std::time::SystemTime,
+}
+
+pub(crate) fn timeline() -> Option<Timeline> {
+    let guard = lock_player();
+    let PlayerStateCell(state) = guard.as_ref()?;
+    state.loaded_url.as_ref()?;
+    state.control.timeline(state.generation)
+}
+
 /// Toggle play/pause on the currently loaded item, if any.
 pub(crate) fn toggle_pause() {
     let mut guard = lock_player();

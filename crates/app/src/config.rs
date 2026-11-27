@@ -114,6 +114,8 @@ pub(crate) struct Config {
     /// What a poster on Home opens: its detail card (the default) or its
     /// detail page.
     pub item_view: ItemView,
+    /// Discord Rich Presence (features/0015).
+    pub discord: Discord,
 
     // --- legacy single-account fields (pre-multi-account) ---
     // Read once for migration into `accounts`, then dropped; never re-serialized.
@@ -123,6 +125,48 @@ pub(crate) struct Config {
     user_id: Option<String>,
     #[serde(skip_serializing)]
     user_name: Option<String>,
+}
+
+/// Discord Rich Presence: "Watching *Dune*" on the user's Discord profile
+/// while the player is open (features/0015).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub(crate) struct Discord {
+    /// On unless switched off.
+    pub enabled: bool,
+    /// The Discord application to show as (its "Application ID" in
+    /// Discord's developer portal); empty for the built-in one.
+    /// `JELLYRS_DISCORD_CLIENT_ID` overrides it for one run.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub client_id: String,
+}
+
+impl Default for Discord {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            client_id: String::new(),
+        }
+    }
+}
+
+/// JellyRS's own Discord application — empty until it is registered in
+/// Discord's developer portal (features/0015 "Resume here"). Its name is
+/// what Discord shows: "Watching JellyRS".
+const DISCORD_CLIENT_ID: &str = "";
+
+impl Discord {
+    /// The application to show as, if presence is on and there is one.
+    pub(crate) fn client_id(&self) -> Option<String> {
+        if !self.enabled {
+            return None;
+        }
+        std::env::var("JELLYRS_DISCORD_CLIENT_ID")
+            .ok()
+            .or_else(|| Some(self.client_id.clone()))
+            .filter(|id| !id.trim().is_empty())
+            .or_else(|| Some(DISCORD_CLIENT_ID.to_owned()).filter(|id| !id.is_empty()))
+    }
 }
 
 impl Config {

@@ -106,6 +106,9 @@ struct Shared {
     /// The load most recently handed to mpv: its generation and URL, so an
     /// event can be matched to it. Never held across a call into mpv.
     issued: Mutex<Option<(u64, String)>>,
+    /// Where playback was last seen, and for which generation: sampled
+    /// whenever it starts, pauses, resumes or jumps (`sample`).
+    timeline: Mutex<Option<(u64, super::Timeline)>>,
 }
 
 /// The UI thread's handle on the two threads.
@@ -122,6 +125,7 @@ impl Control {
             requested: AtomicU64::new(0),
             ready: AtomicU64::new(0),
             issued: Mutex::new(None),
+            timeline: Mutex::new(None),
         });
         let (tx, rx) = mpsc::channel();
         let for_commands = Arc::clone(&shared);
@@ -146,6 +150,13 @@ impl Control {
         self.shared.ready.load(Ordering::SeqCst) == generation
     }
 
+    /// Where `generation` was last seen playing, if it has been.
+    pub(super) fn timeline(&self, generation: u64) -> Option<super::Timeline> {
+        lock(&self.shared.timeline)
+            .filter(|(sampled, _)| *sampled == generation)
+            .map(|(_, timeline)| timeline)
+    }
+
     pub(super) fn send(&self, command: Command) {
         // The receiving thread only ends with the process.
         if self.tx.send(command).is_err() {
@@ -160,6 +171,7 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
             continue;
         }
         let name = command.name();
+        let generation = command.generation();
         let started = Instant::now();
         let result = match command {
             Command::Load {
@@ -176,6 +188,10 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
         };
         if let Err(error) = result {
             tracing::error!(%error, command = name, "player: mpv refused a command");
+        } else if let Some(generation) = generation
+            && matches!(name, "play" | "pause")
+        {
+            sample(mpv, shared, generation);
         }
         let elapsed = started.elapsed();
         if elapsed > SLOW_COMMAND {
@@ -218,6 +234,25 @@ fn load(
     mpv.set_property("mute", true)
 }
 
+/// Records where `generation` is now — for Discord's "time left"
+/// (features/0015), and later for reporting progress to the server.
+fn sample(mpv: &Mpv, shared: &Shared, generation: u64) {
+    let Ok(position) = mpv.get_property::<f64>("time-pos") else {
+        return; // nothing loaded (yet)
+    };
+    let timeline = super::Timeline {
+        position,
+        duration: mpv.get_property::<f64>("duration").ok(),
+        paused: mpv.get_property::<bool>("pause").unwrap_or(true),
+        at: std::time::SystemTime::now(),
+    };
+    *lock(&shared.timeline) = Some((generation, timeline));
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
     let mut hwdec_logged = false;
     loop {
@@ -236,6 +271,7 @@ fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
                 if let Some((generation, url)) = issued
                     && url == playing
                 {
+                    sample(mpv, shared, generation);
                     shared.ready.store(generation, Ordering::SeqCst);
                     ctx.request_repaint();
                 }
