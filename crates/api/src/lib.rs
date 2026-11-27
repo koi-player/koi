@@ -21,6 +21,8 @@ mod models;
 pub mod releases;
 mod server_url;
 pub mod socket;
+pub mod syncplay;
+pub mod time;
 
 pub use auth::{AccessToken, AuthContext};
 pub use client::{Client, connect};

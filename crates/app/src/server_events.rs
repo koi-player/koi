@@ -144,8 +144,12 @@ fn handle(message: ServerMessage, sink: &Sink) {
         }
         ServerMessage::ServerGoingAway => Event::ServerGoingAway,
         // Watch together (features/0010, phase 2) takes these over.
-        ServerMessage::SyncPlayCommand(data) | ServerMessage::SyncPlayGroupUpdate(data) => {
-            tracing::debug!(%data, "server: SyncPlay message (not handled yet)");
+        ServerMessage::SyncPlayCommand(command) => {
+            tracing::debug!(?command, "server: SyncPlay command (not handled yet)");
+            return;
+        }
+        ServerMessage::SyncPlayGroupUpdate(update) => {
+            tracing::debug!(?update, "server: SyncPlay group update (not handled yet)");
             return;
         }
         ServerMessage::UserChanged { deleted } => {

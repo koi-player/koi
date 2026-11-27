@@ -93,7 +93,7 @@ impl Client {
 
     /// Start a request to `path` (must start with `/`) with the `Authorization`
     /// header attached. Every request routes through here (`docs/04 §4.1`).
-    fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
+    pub(crate) fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
         self.request_with_query(method, path, &[])
     }
 
@@ -831,6 +831,16 @@ async fn read_json<T: serde::de::DeserializeOwned>(response: reqwest::Response) 
 
 /// Map a non-success HTTP status to a typed error, distinguishing 401 so the app
 /// can prompt for re-authentication (`docs/06 §6.3`).
+/// The response if it succeeded, else its status as an [`Error`].
+pub(crate) fn check(response: reqwest::Response) -> Result<reqwest::Response> {
+    let status = response.status();
+    if status.is_success() {
+        Ok(response)
+    } else {
+        Err(status_to_error(status))
+    }
+}
+
 fn status_to_error(status: StatusCode) -> Error {
     if status == StatusCode::UNAUTHORIZED {
         Error::Unauthorized

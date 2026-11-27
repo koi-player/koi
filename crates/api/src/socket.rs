@@ -43,10 +43,10 @@ pub enum ServerMessage {
     /// Items were added, changed or removed.
     LibraryChanged(LibraryChanged),
     /// A SyncPlay group command (pause, unpause, seek, stop at a server
-    /// time). Typed with the rest of SyncPlay.
-    SyncPlayCommand(Value),
+    /// time).
+    SyncPlayCommand(crate::syncplay::Command),
     /// A SyncPlay group update (joined, left, members, state, queue).
-    SyncPlayGroupUpdate(Value),
+    SyncPlayGroupUpdate(crate::syncplay::GroupUpdate),
     /// The server is restarting or shutting down; the socket will drop.
     ServerGoingAway,
     /// The signed-in user was changed or deleted on the server.
@@ -112,8 +112,14 @@ pub fn parse(text: &str) -> Option<ServerMessage> {
         "LibraryChanged" => {
             ServerMessage::LibraryChanged(serde_json::from_value(data).unwrap_or_default())
         }
-        "SyncPlayCommand" => ServerMessage::SyncPlayCommand(data),
-        "SyncPlayGroupUpdate" => ServerMessage::SyncPlayGroupUpdate(data),
+        "SyncPlayCommand" => match crate::syncplay::Command::parse(data) {
+            Some(command) => ServerMessage::SyncPlayCommand(command),
+            None => ServerMessage::Other("SyncPlayCommand (unreadable)".to_owned()),
+        },
+        "SyncPlayGroupUpdate" => match crate::syncplay::GroupUpdate::parse(&data) {
+            Some(update) => ServerMessage::SyncPlayGroupUpdate(update),
+            None => ServerMessage::Other("SyncPlayGroupUpdate (unreadable)".to_owned()),
+        },
         "ServerRestarting" | "ServerShuttingDown" => ServerMessage::ServerGoingAway,
         "UserUpdated" => ServerMessage::UserChanged { deleted: false },
         "UserDeleted" => ServerMessage::UserChanged { deleted: true },
