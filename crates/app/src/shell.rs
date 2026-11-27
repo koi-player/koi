@@ -58,6 +58,8 @@ pub(crate) enum Action {
     Leave(Leave),
     /// Open the accounts dialog (features/0021).
     Accounts,
+    /// Open the watch-together dialog (features/0010).
+    Together,
     /// Open another Koi window, as another account (dev builds).
     NewWindow,
     /// Run this search and hand the answer to [`Shell::search_answer`].
@@ -449,6 +451,7 @@ impl Shell {
                 None
             }
             account::Choice::Accounts => Some(Action::Accounts),
+            account::Choice::Together => Some(Action::Together),
             account::Choice::NewWindow => Some(Action::NewWindow),
             account::Choice::SignOut => Some(Action::Leave(Leave::SignOut)),
         }

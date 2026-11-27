@@ -558,9 +558,9 @@ fn the_detail_page_plays_opens_the_trailer_and_goes_back() {
     assert_eq!(page_name(&harness), nav::HOME);
 }
 
-/// Settings' place among the account menu's choices: after Accounts… and
-/// a dev build's New window (features/0021).
-const SETTINGS_ROW: usize = 2;
+/// Settings' place among the account menu's choices: after Accounts…,
+/// Watch together… and a dev build's New window (features/0021).
+const SETTINGS_ROW: usize = 3;
 
 /// Opens the account menu from the keyboard and chooses its `row`th row
 /// (counting only rows, not the separator).
@@ -585,7 +585,8 @@ fn the_account_menu_opens_settings_and_asks_to_sign_out_or_switch() {
     let mut harness = shell(WINDOW);
     harness.step();
 
-    // Accounts…, New window (a dev build's), Settings, Sign out.
+    // Accounts…, Watch together…, New window (a dev build's), Settings,
+    // Sign out.
     choose_from_account_menu(&mut harness, SETTINGS_ROW);
     assert_eq!(page_name(&harness), "Settings");
     harness
@@ -599,9 +600,12 @@ fn the_account_menu_opens_settings_and_asks_to_sign_out_or_switch() {
     assert_eq!(harness.state().asked, Some(Action::Accounts));
 
     choose_from_account_menu(&mut harness, 1);
+    assert_eq!(harness.state().asked, Some(Action::Together));
+
+    choose_from_account_menu(&mut harness, 2);
     assert_eq!(harness.state().asked, Some(Action::NewWindow));
 
-    choose_from_account_menu(&mut harness, 3);
+    choose_from_account_menu(&mut harness, 4);
     assert_eq!(harness.state().asked, Some(Action::Leave(Leave::SignOut)));
 }
 

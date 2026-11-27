@@ -8,20 +8,23 @@
 //!
 //! A sample taken over a slow round trip is less exact, so the offset comes
 //! from the lowest-delay sample of the last [`KEEP`]. Pure: the caller
-//! takes the samples and passes the times in.
+//! takes the samples (`server_events.rs`, a few a second apart at first,
+//! then every 30 s) and passes the times in.
 
 use std::collections::VecDeque;
-use std::time::Duration;
 
 use api::syncplay::ServerTime;
 use api::time::UnixMs;
 
 /// How many recent samples are kept.
 const KEEP: usize = 8;
-/// Samples taken quickly at the start, before settling.
-const STARTUP_SAMPLES: usize = 5;
-const STARTUP_INTERVAL: Duration = Duration::from_secs(1);
-const SETTLED_INTERVAL: Duration = Duration::from_secs(30);
+
+/// The local time, in Unix milliseconds.
+pub(crate) fn now_ms() -> UnixMs {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Sample {
@@ -34,7 +37,6 @@ struct Sample {
 #[derive(Debug, Default)]
 pub(crate) struct Clock {
     samples: VecDeque<Sample>,
-    taken: usize,
 }
 
 impl Clock {
@@ -46,7 +48,6 @@ impl Clock {
             self.samples.pop_front();
         }
         self.samples.push_back(Sample { offset, delay });
-        self.taken += 1;
     }
 
     fn best(&self) -> Option<Sample> {
@@ -72,19 +73,6 @@ impl Clock {
         local + self.offset().unwrap_or(0)
     }
 
-    /// The local time at server time `server`.
-    pub(crate) fn to_local(&self, server: UnixMs) -> UnixMs {
-        server - self.offset().unwrap_or(0)
-    }
-
-    /// How long until the next sample should be taken.
-    pub(crate) fn next_sample_in(&self) -> Duration {
-        if self.taken < STARTUP_SAMPLES {
-            STARTUP_INTERVAL
-        } else {
-            SETTLED_INTERVAL
-        }
-    }
 }
 
 #[cfg(test)]
@@ -116,20 +104,5 @@ mod tests {
         assert_eq!(clock.offset(), Some(1_000));
         assert_eq!(clock.ping(), Some(20));
         assert_eq!(clock.to_server(5), 1_005);
-        assert_eq!(clock.to_local(1_005), 5);
-    }
-
-    #[test]
-    fn samples_come_quickly_at_first_then_settle() {
-        let mut clock = Clock::default();
-        let trip = ServerTime {
-            received: 0,
-            sent: 0,
-        };
-        for _ in 0..STARTUP_SAMPLES {
-            assert_eq!(clock.next_sample_in(), STARTUP_INTERVAL);
-            clock.add(0, 0, trip);
-        }
-        assert_eq!(clock.next_sample_in(), SETTLED_INTERVAL);
     }
 }

@@ -4,13 +4,11 @@
 //! - [`machine`] — the group as a pure state machine: what to do about each
 //!   message, player event and user action, and when.
 //!
-//! Phase 3 adds the owner task that feeds the machine and carries out its
-//! orders, and the player hooks it needs.
-
-#![allow(
-    dead_code,
-    reason = "phase 2 of features/0010: wired to the player and the UI in phases 3 and 4"
-)]
+//! - [`driver`] — runs the machine for the app, on the UI thread: what
+//!   the player did, and when the machine next needs a look.
+//!
+//! The app's side — carrying out the machine's orders — is `app/group.rs`.
 
 pub(crate) mod clock;
+pub(crate) mod driver;
 pub(crate) mod machine;

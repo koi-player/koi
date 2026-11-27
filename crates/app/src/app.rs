@@ -23,6 +23,8 @@ use crate::splash::posters::Posters;
 use crate::tasks;
 use crate::ui::components::{ButtonKind, Dialog};
 
+mod group;
+
 pub(crate) const CLIENT_NAME: &str = "Koi";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -161,6 +163,16 @@ pub(crate) struct KoiApp {
     updater: crate::update::Updater,
     /// The accounts dialog (features/0021).
     accounts_dialog: crate::accounts_dialog::AccountsDialog,
+    /// Watch together (features/0010): the group machine, the server's
+    /// groups for the dialog, and whether that dialog is open.
+    together: crate::together::driver::Together,
+    groups: Vec<api::syncplay::GroupInfo>,
+    together_open: bool,
+    /// The next item started stays paused, unmuted: the group starts it.
+    hold_paused: bool,
+    /// The live connection dropped: a group must be rejoined when it is
+    /// back (v12 ends the session with it).
+    server_lost: bool,
     /// A message from the server's dashboard, showing: its title, its
     /// text, and when it goes by itself.
     message: Option<(String, String, Option<std::time::Instant>)>,
@@ -282,6 +294,11 @@ impl KoiApp {
             server_events: None,
             refresh_home_at: None,
             accounts_dialog: crate::accounts_dialog::AccountsDialog::default(),
+            together: crate::together::driver::Together::default(),
+            groups: Vec::new(),
+            together_open: false,
+            hold_paused: false,
+            server_lost: false,
             message: None,
             message_open: false,
             updater,
@@ -359,6 +376,16 @@ impl KoiApp {
     /// series' card has none of them yet, and started at its beginning with
     /// no subtitles when it didn't wait for them.
     fn play(&mut self, item_id: String, title: String) {
+        // In a group, it plays for the whole group: the server's queue
+        // update loads it everywhere, here too (features/0010).
+        if self.group_play(&item_id) {
+            return;
+        }
+        self.play_here(item_id, title);
+    }
+
+    /// Plays `item_id` in this window's player, whatever the group.
+    fn play_here(&mut self, item_id: String, title: String) {
         if let Screen::Connected(view) = &mut self.screen {
             view.playing = Some(NowPlaying {
                 item_id: item_id.clone(),
@@ -424,7 +451,12 @@ impl KoiApp {
                 .or_else(|| found.and_then(|found| found.about.resume));
             pick.start = start.filter(|s| *s > 0.0).map(|s| format!("{s:.3}"));
             crate::player::load(&url, &pick);
-            crate::player::commit_playback();
+            if std::mem::take(&mut self.hold_paused) {
+                // A group's item: heard, but paused until the group starts.
+                crate::player::unmute_paused();
+            } else {
+                crate::player::commit_playback();
+            }
             // The volume it was last left at.
             crate::player::set_volume(self.config.volume.unwrap_or(100.0));
             tracing::info!(
@@ -540,6 +572,9 @@ impl KoiApp {
     /// Does what was done with the player's controls.
     fn player_act(&mut self, act: crate::player_screen::Act) {
         use crate::player_screen::Act;
+        if self.group_act(&act) {
+            return;
+        }
         match act {
             Act::Close => {
                 self.waiting_to_play = None;
@@ -801,6 +836,9 @@ impl KoiApp {
         self.shell.reset();
         self.details.clear();
         self.series.clear();
+        // The group was this session's; the new one isn't in it.
+        self.together = crate::together::driver::Together::default();
+        self.groups.clear();
     }
 
     /// Signs in as the active account with its saved token, as at start-up
@@ -936,6 +974,7 @@ impl KoiApp {
             }
             AppEvent::Server(event) => self.on_server_event(event),
             AppEvent::Accounts(accounts) => self.config.accounts = accounts,
+            AppEvent::Groups(groups) => self.groups = groups,
         }
     }
 
@@ -971,8 +1010,14 @@ impl KoiApp {
                     self.refresh_home_at
                         .get_or_insert_with(|| std::time::Instant::now() + GATHER);
                 }
+                if std::mem::take(&mut self.server_lost) {
+                    self.group_step(crate::together::machine::Input::Reconnected);
+                }
             }
-            Event::Disconnected => {}
+            Event::Disconnected => self.server_lost = true,
+            event @ (Event::SyncPlayCommand(_) | Event::SyncPlayUpdate(_) | Event::Clock { .. }) => {
+                self.group_event(event);
+            }
             Event::ServerGoingAway => {
                 tracing::info!("server: restarting or shutting down; will reconnect");
             }
@@ -1216,6 +1261,8 @@ impl KoiApp {
         let playing = view.playing.is_some();
         self.ask_leave(ui);
         self.accounts(ui);
+        self.together_dialog(ui);
+        self.group_status(ui);
         self.server_message(ui);
         if !playing {
             self.updater.show(ui);
@@ -1453,7 +1500,8 @@ impl KoiApp {
         let (home, images, details, series) =
             (&self.home, &self.images, &self.details, &self.series);
         let zoom = self.config.item_view == crate::config::ItemView::Card;
-        self.shell.set_quiet(self.asking || self.accounts_dialog.open);
+        self.shell
+            .set_quiet(self.asking || self.accounts_dialog.open || self.together_open);
         let asked = self
             .shell
             .show(ui, user_name, images, |ui, page| match page {
@@ -1514,6 +1562,7 @@ impl KoiApp {
             Some(shell::Action::OpenCard { .. }) | None => action,
             Some(shell::Action::Leave(leave)) => UiAction::Leave(leave),
             Some(shell::Action::Accounts) => UiAction::OpenAccounts,
+            Some(shell::Action::Together) => UiAction::OpenTogether,
             Some(shell::Action::NewWindow) => UiAction::NewWindow,
             Some(shell::Action::Search(request)) => UiAction::Search(request),
             Some(shell::Action::Play { id, title }) => UiAction::Play(id, title),
@@ -1744,6 +1793,7 @@ impl eframe::App for KoiApp {
         self.images.upload_ready(ui.ctx());
 
         self.drain_events(ui.ctx());
+        self.group_frame(ui.ctx());
 
         #[cfg(debug_assertions)]
         if self.scenario.is_some() {
@@ -1819,6 +1869,10 @@ impl eframe::App for KoiApp {
                 self.asking = true;
             }
             UiAction::OpenAccounts => self.open_accounts(),
+            UiAction::OpenTogether => {
+                self.together_open = true;
+                self.group_ask(group::Ask::List);
+            }
             UiAction::NewWindow => self.new_window(),
             UiAction::Play(item_id, title) => self.play(item_id, title),
             UiAction::Player(acts) => {

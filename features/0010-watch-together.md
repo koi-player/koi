@@ -287,7 +287,20 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
     - reconnect and a long wait.
     
     One of them caught a real bug while building: after a scheduled Pause, the machine still thought the player was playing, and "corrected" 15 s of drift that wasn't there.
-- [ ] **3. Player hooks:** numbered seeks with "finished at X", mpv pause state, group mode for `Act`, speed-based drift correction.
+- [x] **3. Wired up** (2026-11-28), with a plain dialog to test it. Not yet tried live.
+  - **Driven from the UI thread** (`together/driver.rs`, `app/group.rs`), not a task of its own. *Changed while building:* the machine is pure and takes microseconds, the player is already driven from there without waiting, and network requests still go to the runtime. A task would have added two channels and nothing else.
+  - **Player:**
+    - numbered seeks that report when they land (`player::seek` returns the number; `seek_landed`, from mpv's `playback-restart`);
+    - `set_paused`;
+    - a group's item loads unmuted but paused (`hold_paused`, `unmute_paused`);
+    - the first frame (`video_ready`) is reported as the machine's `Loaded`;
+    - `paused-for-cache` is reported as `Stalled`;
+    - the position goes to the machine every frame.
+  - **The live connection** passes SyncPlay commands and updates to the app, and samples the server's clock: five times a second apart, then every 30 s. Each sample sends `Ping` while in a group.
+  - **Group mode:** in a group, the player's pause and jumps go to the machine (`group_act`), and Play anywhere sets the group's queue (`group_play`, `SetNewQueue`). The server's queue update then loads the item everywhere. Requests are tried twice.
+  - **A plain "Watch together…" dialog** in the account menu: start a group (`<user>'s group`), join one of the server's, or see who's in yours and leave.
+  - **A status line over the player:** "Getting ready…", "Waiting for everyone…", "Starting…", "Paused", "Jumped to 1:02:10", "Sam joined".
+  - **A reconnect rejoins the group.**
 - [ ] **4. UI:** start, members, status line, join list, leave; permission handling.
 - [ ] **5. Testing setup and measurement:** `KOI_DATA_DIR`, two-client runs, the targets below, a mixed group with the web client.
 - [ ] **6. Next episode in a group** (the group queue, `NextItem`).
@@ -323,23 +336,9 @@ Not built. Proven by the measurements above, and by the owner and friends using 
 
 ## Resume here 👈
 
-**Phase 1 is built** on `claude/watch-together`: the live connection opens after sign-in or restore, and Home reloads when the server says something changed. Tests and Clippy are green.
+**Phase 3 is wired up** (2026-11-28). To try it, with two windows (features/0021, a dev or `perf` build):
+1. Martijn, account menu → **Watch together…** → **Start a group**.
+2. Window 2 as TestUser → **Watch together…** → **Join**.
+3. Either one plays a film: both should load it, get ready, and start together. Pause, play and jumps from either should follow in both.
 
-Verified live on 2026-11-27 (see the checklist).
-
-**Phase 2 is built** (2026-11-27). The SyncPlay requests, the clock and the group machine exist and are tested, but nothing drives them yet.
-
-**Next: phase 3**, the owner task and the player hooks:
-- a `together` task on the runtime that owns the `Machine` and the `Clock`:
-  - it samples `/GetUtcTime`, sends `Ping`, and turns local time into server time;
-  - it gets SyncPlay messages from `server_events` (today they are only logged);
-  - it carries out `Output`s: player commands, and requests with retry;
-  - it ticks at `next_deadline()`;
-- the player:
-  - numbered seeks with "seek N finished at X" (from `PlaybackRestart`);
-  - a load-finished report for the machine's `Load`;
-  - position samples about 4 times a second;
-  - `paused-for-cache` as `Stalled`;
-  - speed;
-- `app.rs`: in a group, `Act::Pause` / `Act::Seek` / play go to the task instead of to mpv.
-`server_events` hands SyncPlay messages to nobody yet; they are logged at debug level.
+The log (`together:` lines) shows every command and group update. Next: try it live and measure; then phase 4, the proper nav-bar entry and statuses.

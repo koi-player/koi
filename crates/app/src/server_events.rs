@@ -43,6 +43,17 @@ pub(crate) enum Event {
     LibraryChanged,
     /// The server is restarting or shutting down.
     ServerGoingAway,
+    /// A watch-together group command (features/0010).
+    SyncPlayCommand(api::syncplay::Command),
+    /// A watch-together group update.
+    SyncPlayUpdate(api::syncplay::GroupUpdate),
+    /// One round trip to the server's clock: local times (Unix ms) before
+    /// and after, and the server's.
+    Clock {
+        sent: i64,
+        received: i64,
+        server: api::syncplay::ServerTime,
+    },
     /// A message sent from the server's dashboard, to show.
     Message {
         header: String,
@@ -50,6 +61,12 @@ pub(crate) enum Event {
         timeout_ms: Option<u64>,
     },
 }
+
+/// The clock against the server's (features/0010): a few samples a
+/// second apart at first, then one now and then.
+const CLOCK_STARTUP: u32 = 5;
+const CLOCK_STARTUP_EVERY: Duration = Duration::from_secs(1);
+const CLOCK_EVERY: Duration = Duration::from_secs(30);
 
 /// What the server's dashboard may ask of Koi (`GeneralCommand` names).
 const COMMANDS: [&str; 1] = ["DisplayMessage"];
@@ -93,7 +110,7 @@ async fn run(client: api::Client, sink: Sink) {
                 failures = 0;
                 last_error.clear();
                 sink.send(AppEvent::Server(Event::Connected));
-                let ended = session(sender, receiver, &sink).await;
+                let ended = session(&client, sender, receiver, &sink).await;
                 match ended {
                     Ok(()) => tracing::info!("server: the server closed the live connection"),
                     Err(error) => tracing::warn!(%error, "server: live connection lost"),
@@ -120,15 +137,25 @@ async fn run(client: api::Client, sink: Sink) {
 
 /// One open connection, until it ends: `Ok` when the server closed it.
 async fn session(
+    client: &api::Client,
     mut sender: SocketSender,
     mut receiver: SocketReceiver,
     sink: &Sink,
 ) -> api::Result<()> {
     let mut keep_alive = tokio::time::interval(KEEP_ALIVE);
     keep_alive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut samples = 0u32;
+    let clock = tokio::time::sleep(Duration::ZERO);
+    tokio::pin!(clock);
     loop {
         tokio::select! {
             _ = keep_alive.tick() => sender.send(ClientMessage::KeepAlive).await?,
+            () = &mut clock => {
+                sample_clock(client, sink).await;
+                samples += 1;
+                let next = if samples < CLOCK_STARTUP { CLOCK_STARTUP_EVERY } else { CLOCK_EVERY };
+                clock.as_mut().reset(tokio::time::Instant::now() + next);
+            }
             message = receiver.next() => match message {
                 None => return Ok(()),
                 Some(Err(error)) => return Err(error),
@@ -139,6 +166,22 @@ async fn session(
                 Some(Ok(message)) => handle(message, sink),
             },
         }
+    }
+}
+
+/// One round trip to `GET /GetUtcTime`, for the group's clock.
+async fn sample_clock(client: &api::Client, sink: &Sink) {
+    let sent = crate::together::clock::now_ms();
+    match client.server_time().await {
+        Ok(server) => {
+            let received = crate::together::clock::now_ms();
+            sink.send(AppEvent::Server(Event::Clock {
+                sent,
+                received,
+                server,
+            }));
+        }
+        Err(error) => tracing::debug!(%error, "server: no clock sample"),
     }
 }
 
@@ -172,12 +215,12 @@ fn handle(message: ServerMessage, sink: &Sink) {
         },
         // Watch together (features/0010, phase 2) takes these over.
         ServerMessage::SyncPlayCommand(command) => {
-            tracing::debug!(?command, "server: SyncPlay command (not handled yet)");
-            return;
+            tracing::info!(?command.kind, when = command.when, position = ?command.position_ms, "together: command");
+            Event::SyncPlayCommand(command)
         }
         ServerMessage::SyncPlayGroupUpdate(update) => {
-            tracing::debug!(?update, "server: SyncPlay group update (not handled yet)");
-            return;
+            tracing::info!(?update, "together: group update");
+            Event::SyncPlayUpdate(update)
         }
         ServerMessage::UserChanged { deleted } => {
             tracing::info!(deleted, "server: the signed-in user was changed");
