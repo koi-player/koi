@@ -298,7 +298,7 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
     - the position goes to the machine every frame.
   - **The live connection** passes SyncPlay commands and updates to the app, and samples the server's clock: five times a second apart, then every 30 s. Each sample sends `Ping` while in a group.
   - **Group mode:** in a group, the player's pause and jumps go to the machine (`group_act`), and Play anywhere sets the group's queue (`group_play`, `SetNewQueue`). The server's queue update then loads the item everywhere. Requests are tried twice.
-  - **A plain "Watch together…" dialog** in the account menu: start a group (`<user>'s group`), join one of the server's, or see who's in yours and leave.
+  - **A Watch together button in the bar, beside search** (owner, 2026-11-28), lit while in a group. It opens a plain dialog: start a group (`<user>'s group`), join one of the server's, or see who's in yours and leave.
   - **A status line over the player:** "Getting ready…", "Waiting for everyone…", "Starting…", "Paused", "Jumped to 1:02:10", "Sam joined".
   - **A reconnect rejoins the group.**
 - [ ] **4. UI:** start, members, status line, join list, leave; permission handling.
@@ -337,8 +337,8 @@ Not built. Proven by the measurements above, and by the owner and friends using 
 ## Resume here 👈
 
 **Phase 3 is wired up** (2026-11-28). To try it, with two windows (features/0021, a dev or `perf` build):
-1. Martijn, account menu → **Watch together…** → **Start a group**.
-2. Window 2 as TestUser → **Watch together…** → **Join**.
+1. Martijn: the **Watch together** button (beside search) → **Start a group**.
+2. Window 2 as TestUser: **Watch together** → **Join**.
 3. Either one plays a film: both should load it, get ready, and start together. Pause, play and jumps from either should follow in both.
 
 The log (`together:` lines) shows every command and group update. Next: try it live and measure; then phase 4, the proper nav-bar entry and statuses.

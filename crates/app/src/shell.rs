@@ -109,6 +109,8 @@ pub(crate) struct Shell {
     /// The user's choices: what the search button opens, and the rest the
     /// settings page shows.
     prefs: Prefs,
+    /// In a watch-together group: the bar's button is lit (features/0010).
+    in_group: bool,
 }
 
 impl Shell {
@@ -283,10 +285,17 @@ impl Shell {
         Some(Action::SearchOptions(filter))
     }
 
-    /// How much room the controls at the top right take: the search button
-    /// and the avatar. The bar keeps that clear at both ends.
+    /// How much room the controls at the top right take: Watch together,
+    /// the search button and the avatar. The bar keeps that clear at both
+    /// ends.
     fn controls_width() -> f32 {
-        2.0 * tab_bar::CONTROLS.height() + space::S
+        3.0 * tab_bar::CONTROLS.height() + 2.0 * space::S
+    }
+
+    /// Whether this session is in a watch-together group: the bar's button
+    /// shows it (features/0010).
+    pub(crate) fn set_in_group(&mut self, in_group: bool) {
+        self.in_group = in_group;
     }
 
     /// Back on Alt+Left or the mouse's back button, and on Escape (with
@@ -400,11 +409,13 @@ impl Shell {
         let line = area.top() + tab_bar::MARGIN + tab_bar::HEIGHT * 0.5;
         let right = pos2(area.right() - tab_bar::MARGIN, line);
         let account = account::show(ui, right, user_name, picture);
-        let found = self.switcher.show(
+        let search_right = account.rect.left_center() - Vec2::new(space::S, 0.0);
+        let together = together_button(
             ui,
-            account.rect.left_center() - Vec2::new(space::S, 0.0),
-            images,
+            search_right - Vec2::new(tab_bar::CONTROLS.height() + space::S, 0.0),
+            self.in_group,
         );
+        let found = self.switcher.show(ui, search_right, images);
         self.history_keys(ui, account.open || page_had_keys);
         match moved {
             Some(Move::Back) => {
@@ -440,6 +451,9 @@ impl Shell {
         if let Some(action) = page_shown.and_then(|shown| self.search_page_asked(shown)) {
             return Some(action);
         }
+        if together {
+            return Some(Action::Together);
+        }
         self.account_action(account.choice?)
     }
 
@@ -451,11 +465,29 @@ impl Shell {
                 None
             }
             account::Choice::Accounts => Some(Action::Accounts),
-            account::Choice::Together => Some(Action::Together),
             account::Choice::NewWindow => Some(Action::NewWindow),
             account::Choice::SignOut => Some(Action::Leave(Leave::SignOut)),
         }
     }
+}
+
+/// The Watch together button's name (features/0010).
+pub(crate) const TOGETHER_LABEL: &str = "Watch together";
+
+/// The Watch together button, beside search, its right edge at `right`;
+/// lit while in a group. Whether it was pressed.
+fn together_button(ui: &mut egui::Ui, right: egui::Pos2, in_group: bool) -> bool {
+    let side = tab_bar::CONTROLS.height();
+    let rect = egui::Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt("shell-together").max_rect(rect));
+    child
+        .add(
+            crate::ui::components::IconButton::new(crate::widgets::icon::lucide::USERS, TOGETHER_LABEL)
+                .size(tab_bar::CONTROLS)
+                .glass(crate::ui::material::Glass::Bar)
+                .selected(in_group),
+        )
+        .clicked()
 }
 
 /// The names of the ways back and forward.

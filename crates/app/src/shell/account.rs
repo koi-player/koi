@@ -17,8 +17,6 @@ pub(crate) const LABEL: &str = "Account";
 pub(crate) enum Choice {
     /// The accounts dialog: switch, add, sign out (features/0021).
     Accounts,
-    /// Watch together: start, join or leave a group (features/0010).
-    Together,
     /// Another Koi window — a dev build's, for testing with two users.
     NewWindow,
     Settings,
@@ -31,10 +29,6 @@ fn rows() -> Vec<(MenuItem<'static>, Option<Choice>)> {
         (
             MenuItem::new("Accounts…").icon(lucide::CIRCLE_USER),
             Some(Choice::Accounts),
-        ),
-        (
-            MenuItem::new("Watch together…").icon(lucide::USERS),
-            Some(Choice::Together),
         ),
     ];
     if cfg!(debug_assertions) {
@@ -130,7 +124,6 @@ mod tests {
             choices,
             [
                 Some(Choice::Accounts),
-                Some(Choice::Together),
                 Some(Choice::NewWindow),
                 None,
                 Some(Choice::Settings),

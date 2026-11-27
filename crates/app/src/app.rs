@@ -1502,6 +1502,7 @@ impl KoiApp {
         let zoom = self.config.item_view == crate::config::ItemView::Card;
         self.shell
             .set_quiet(self.asking || self.accounts_dialog.open || self.together_open);
+        self.shell.set_in_group(self.together.in_group());
         let asked = self
             .shell
             .show(ui, user_name, images, |ui, page| match page {
