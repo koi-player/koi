@@ -1,79 +1,225 @@
-# Koi
+<p align="center">
+  <img src="crates/app/assets/brand/wordmark-1280.png" alt="Koi" width="520">
+</p>
 
-A **native Rust desktop client for [Jellyfin](https://jellyfin.org/)**, using **MPV** (via `libmpv`) for video playback.
-
-> ### 🛠️ A vibe-coded experiment — high quality, but low expectations
->
-> Koi is a personal playground: an experiment in **how far "vibe coding" can go** — how much of a real, non-trivial application can be designed and built primarily by an AI assistant, with **minimal hands-on intervention from me as a programmer**.
->
-> **Quality is still the bar.** Vibe-coded does **not** mean sloppy. The architecture, [Rust guidelines](docs/06-RUST-GUIDELINES.md), and [testing standards](docs/12-TESTING.md) here are real and taken seriously, and decisions are made on their technical merits. The aim is genuinely good, idiomatic, well-tested code.
->
-> **But it's an experiment, not a product — so don't *expect*:**
-> - **Production-readiness** — it's not hardened for serious/critical use.
-> - **A bug-free experience** — bugs are expected; there's no guarantee against them.
-> - **Support** — issues, questions, and help requests may go unanswered.
-> - **New features on request** — the scope is whatever the experiment explores; requests may never be added.
->
-> In short: **good code, no promises.** If you want a battle-tested Jellyfin desktop client, use [Jellyfin Media Player](https://github.com/jellyfin/jellyfin-media-player) / the official [jellyfin-desktop](https://github.com/jellyfin/jellyfin-desktop). If you want to watch an AI build one to a high standard — welcome. 🎈
-
-> **Status: Planning / pre-code.** This repository currently contains design and planning documentation only. No application code has been written yet. These documents are the agreed blueprint we build against.
+<p align="center">
+  <strong>A fast, native desktop client for <a href="https://jellyfin.org/">Jellyfin</a>.</strong><br>
+  Written in Rust, plays everything through <a href="https://mpv.io/">mpv</a>, dressed in Liquid Glass.
+</p>
 
 ---
 
-## What this is
+## What is Koi?
 
-Koi is a from-scratch, native desktop client — *not* an Electron app, *not* an embedded web view. The UI is drawn in Rust; the video is decoded and rendered by MPV, the same engine the official Jellyfin Media Player uses under the hood. The goal is a fast, lightweight, "plays anything" client that direct-plays media without forcing the server to transcode.
+Koi is a desktop app for watching your Jellyfin library. It is not a web page
+in a window: the interface is drawn by the app itself (Rust and
+[egui](https://github.com/emilk/egui)), and video is decoded and shown by
+**mpv**, the same engine behind many of the best media players. The aim is an
+app that opens instantly, stays smooth, and direct-plays your files without
+making the server transcode them.
 
-**Target platforms:** Windows, macOS, Linux (in that order of initial test priority for the author; all three are first-class goals).
+The look is Apple's *Liquid Glass*, rebuilt from scratch: real refracting,
+frosted glass for the bars, menus and panels, with springy, interruptible
+motion throughout.
 
-**Server compatibility target:** Jellyfin **10.11.x** (the attached OpenAPI spec is `10.11.11`). Older servers are out of scope for v1.
+### What it can do today
 
-## Headline technology choices
+- **Sign in** to a Jellyfin server with your username and password. Your
+  session is kept in the system's credential store, so you stay signed in.
+- **Home:** a featured row, *Continue watching*, and your libraries in a tab
+  bar that opens into a sidebar.
+- **Search** with a quick switcher, and filters for year, genre, watched,
+  favourites and sort order.
+- **Detail pages** for films, shows, seasons and episodes, with the trailer a
+  click away.
+- **Playback** in mpv, direct from the server:
+  - the best audio and subtitle tracks are chosen for you, and you can switch them;
+  - **Skip intro / Skip credits** when the server has media segments (for example from the Intro Skipper plugin);
+  - an in-player **episode list** with seasons and how much of each you've watched;
+  - **Next episode** at the end.
+- A **Glass** setting, from clear to frosted. Windows' transparency and
+  high-contrast settings are followed too.
 
-A core goal is to **minimize dependencies** — each crate must earn its place.
+### Status
 
-| Concern | Choice | Notes |
-| --- | --- | --- |
-| Language | Rust (2024 edition) | Native, no GC |
-| GUI | **egui / eframe** with the **glow (OpenGL)** backend | Only mature pure-Rust toolkit that pairs cleanly with the MPV OpenGL render API |
-| Video | **MPV** via **`libmpv2`** + render API | `libmpv2` is the actively-maintained binding; `libmpv-rs` is abandoned |
-| HTTP | **`reqwest`** (async, rustls) | Mature client; the egui-proven stack (Rerun uses it) |
-| Concurrency | **Tokio runtime** (feature-trimmed) + channel→`request_repaint()` bridge | Gives real cancellation + the async WebSocket ecosystem; cost is negligible vs egui+mpv. See [ADR-0002](docs/decisions/0002-async-runtime.md) |
-| API models | Hand-written, serde-typed (seeded from the spec) | Full OpenAPI codegen is known to break on Jellyfin's spec |
-| Auth | **Username + password** → user access token in the `Authorization: MediaBrowser …` header | **Not** `X-Emby-Authorization` (breaks on 10.11.x); **not** admin API keys |
+Koi is **early and in active development**. It is built and tested on
+**Windows 10/11 (x64)**. macOS and Linux are goals, but untested so far.
+Expect rough edges and missing features.
 
-The GUI, video, networking, and auth choices are **decided** (with rationale + fallbacks recorded). See [Considerations & Decisions](docs/10-CONSIDERATIONS-AND-DECISIONS.md) for what's still open, and [Tech Stack](docs/03-TECH-STACK.md) for the full required-vs-optional breakdown.
-
-## Documentation index
-
-Read in order if you're new to the project:
-
-| # | Document | Purpose |
-| --- | --- | --- |
-| 01 | [Vision & Scope](docs/01-VISION-AND-SCOPE.md) | What we're building and (importantly) what we're *not* |
-| 02 | [Architecture](docs/02-ARCHITECTURE.md) | Crate layout, module boundaries, threading & data-flow model |
-| 03 | [Tech Stack](docs/03-TECH-STACK.md) | Every dependency, its version, and *why* it was chosen |
-| 04 | [Jellyfin API](docs/04-JELLYFIN-API.md) | Auth, the endpoints we use, DeviceProfile & playback reporting (grounded in the 10.11.11 spec) |
-| 05 | [MPV Integration](docs/05-MPV-INTEGRATION.md) | How video actually gets on screen and stays in sync with the server |
-| 06 | [Rust Guidelines](docs/06-RUST-GUIDELINES.md) | Coding standards, error handling, concurrency rules |
-| 07 | [Roadmap](docs/07-ROADMAP.md) | Phased milestones M0 → M5, simple first |
-| 08 | [Features](docs/08-FEATURES.md) | The full feature catalogue, prioritised and mapped to phases |
-| 09 | [Project Rules](docs/09-PROJECT-RULES.md) | Git/commit/PR conventions, CI, Definition of Done, versioning |
-| 10 | [Considerations & Decisions](docs/10-CONSIDERATIONS-AND-DECISIONS.md) | Open questions, risks, licensing, and the things to think about |
-| 11 | [Code Organization](docs/11-CODE-ORGANIZATION.md) | Module/file splitting, visibility, crate layout for scalability |
-| 12 | [Testing](docs/12-TESTING.md) | Right-sized unit/integration testing strategy; headless UI tests and scenarios |
-| 13 | [Lessons Learned](docs/13-LESSONS-LEARNED.md) | Log of mistakes & course-corrections, fixed retroactively so they don't recur |
-| 14 | [Dev Environment](docs/14-DEV-ENVIRONMENT.md) | Prerequisites, the RustRover editor + MCP build integration, standard commands; testing, driving and measuring the app with `cargo` alone |
-| 15 | [Design System](docs/15-DESIGN-SYSTEM.md) | The brand/visual system and its egui translation (source of truth in [`design/`](design/)) |
-| 16 | [Review 2026-11-25](docs/16-REVIEW-2026-11-25.md) | Critical code review, architecture answers (unsafe, OpenGL, mpv, size, cross-platform) and product direction from one session |
-| 17 | [Liquid Glass research 2026-11-26](docs/17-LIQUID-GLASS-RESEARCH-2026-11-26.md) | The glass material checked against Apple's and against the optics, what it costs per frame (measured), and how to make it cheaper |
-
-**For contributors & AI agents:** [AGENTS.md](AGENTS.md) is the session-handoff guide (read it first), and [`features/`](features/) holds per-feature working docs so any session can pick up where the last left off. There is also an [Architecture Decision Records](docs/decisions/) folder, with a [template](docs/decisions/0000-template.md), [ADR-0001](docs/decisions/0001-record-architecture-decisions.md) (why we keep ADRs), [ADR-0002](docs/decisions/0002-async-runtime.md) (Tokio + reqwest), [ADR-0003](docs/decisions/0003-windows-toolchain.md) (Windows = MinGW, no Visual Studio), and [ADR-0006](docs/decisions/0006-ui-thread-never-waits.md) (the UI thread never waits — the threading rule and how it is enforced).
-
-## Guiding principle
-
-> **Start simple, then build out.** The first milestone is a "walking skeleton" that logs in and proves the session persists. Every milestone after that ships something demonstrably usable. We do not build infrastructure for features we have not reached yet.
+> **An experiment in AI-built software.** Koi is mostly designed and written
+> by an AI assistant, to see how far that can go on a real, non-trivial app.
+> The bar is still high: real architecture, [coding guidelines](docs/06-RUST-GUIDELINES.md)
+> and [tests](docs/12-TESTING.md). But it is a personal project, not a
+> product. There is no support, no promise of fixes, and feature requests may
+> never happen. For a battle-tested client, use the official
+> [Jellyfin Desktop](https://github.com/jellyfin/jellyfin-desktop).
 
 ---
 
-*Last updated: 2026-06-15. The Jellyfin OpenAPI spec used as ground truth is `jellyfin-openapi-stable.json` (v10.11.11).*
+## Getting started
+
+You'll need:
+
+- a **Jellyfin 10.11** server and an account on it;
+- **Windows 10 or 11, 64-bit**;
+- about 2 GB of disk space for the build.
+
+There are no ready-made downloads yet, so for now you build Koi yourself. It
+takes four steps and no Visual Studio.
+
+### 1. Install Rust (the GNU toolchain)
+
+Install Rust with [rustup](https://rustup.rs/). Then point it at the GNU
+toolchain, which Koi uses instead of Microsoft's build tools:
+
+```powershell
+rustup set default-host x86_64-pc-windows-gnu
+rustup default stable-x86_64-pc-windows-gnu
+```
+
+The exact Rust version is pinned in `rust-toolchain.toml`. rustup downloads
+it on your first build.
+
+### 2. Install a C toolchain (WinLibs)
+
+A few parts of the build need GCC: crypto, linking mpv, and the app icon.
+
+1. Download **WinLibs**, GCC for Windows, from [winlibs.com](https://winlibs.com/).
+   Choose the **UCRT, x86_64** release zip.
+2. Unzip it, for example to `%LOCALAPPDATA%\Programs\winlibs`.
+3. Add its `mingw64\bin` folder to your `PATH`.
+4. Check that it's found in a new terminal:
+
+```powershell
+gcc --version
+```
+
+### 3. Get libmpv
+
+Koi plays video through **libmpv**, which isn't included in this repository.
+
+1. Download a 64-bit **development** build of mpv for Windows, such as
+   `mpv-dev-x86_64-….7z` from
+   [shinchiro's mpv-winbuild](https://github.com/shinchiro/mpv-winbuild-cmake/releases).
+2. Extract it with [7-Zip](https://www.7-zip.org/).
+3. Put these files in a `vendor\mpv\` folder at the root of this repository:
+   - `libmpv-2.dll`
+   - `libmpv.dll.a`
+   - a copy of `libmpv.dll.a` named `libmpv.a`
+
+If you keep mpv somewhere else, set `KOI_MPV_DIR` to that folder instead. The
+build copies `libmpv-2.dll` next to `koi.exe` by itself.
+
+### 4. Build and run
+
+```powershell
+git clone https://github.com/koi-player/koi.git koi
+cd koi
+cargo run --release -p koi
+```
+
+The first build takes a few minutes. When Koi opens, enter your server's
+address (for example `http://192.168.1.10:8096`), your username and your
+password.
+
+To run it again later without building, start `target\release\koi.exe`. Keep
+`libmpv-2.dll` next to it.
+
+### If something goes wrong
+
+- **``linker `link.exe` not found``:** rustup is still using the Microsoft
+  toolchain. Run both commands from step 1 again.
+- **`cannot find -lmpv`:** the files from step 3 aren't in `vendor\mpv\`.
+- **The app starts but video won't play:** `libmpv-2.dll` isn't next to
+  `koi.exe`.
+- **`cannot find -lshlwapi`, or other link errors from an IDE:** another GCC
+  is being picked up first. Pin WinLibs in a `.cargo\config.toml` (see
+  [docs/14 §14.1](docs/14-DEV-ENVIRONMENT.md#141-prerequisites)).
+
+---
+
+## For developers
+
+| Task | Command |
+| --- | --- |
+| Run a development build | `cargo run -p koi` |
+| Run the tests | `cargo test` |
+| Format and lint | `cargo fmt --all` and `cargo clippy --all-targets -- -D warnings` |
+| Drive the real app from a script file | `cargo run -p koi -- --scenario smoke` (no server needed) |
+| Measure performance | `cargo run -p koi --profile perf -- --scenario perf-standard` |
+
+A development build has extra tools:
+
+| Key | Tool |
+| --- | --- |
+| **F1** | Developer menu: glass, artwork loading, the frame readout |
+| **F2** | Component and motion gallery |
+| **F3** | Frame profiler |
+| **F4** | Show the splash screen |
+
+Set `KOI_SPLASH=off` to skip the splash. [docs/14](docs/14-DEV-ENVIRONMENT.md)
+has the whole environment, and [AGENTS.md](AGENTS.md) is the starting point
+for contributors and AI agents.
+
+### How it's built
+
+| Part | Choice |
+| --- | --- |
+| Language | Rust, 2024 edition |
+| Interface | [egui](https://github.com/emilk/egui) / eframe on OpenGL (glow) |
+| Video | mpv through [`libmpv2`](https://crates.io/crates/libmpv2) and its render API |
+| Network | `reqwest` (rustls) on a small Tokio runtime; the interface thread never waits |
+| Server API | Hand-written, typed models for Jellyfin 10.11 |
+| Glass | Our own shader: one shared backdrop, refraction, blur and colour fringes |
+
+The code is two crates: `crates/api` is the Jellyfin client, and
+`crates/app` is everything else. Design decisions are recorded as
+[ADRs](docs/decisions/).
+
+### Documentation
+
+| Doc | About |
+| --- | --- |
+| [01 Vision & Scope](docs/01-VISION-AND-SCOPE.md) | What Koi is, and what it isn't |
+| [02 Architecture](docs/02-ARCHITECTURE.md) | Crates, threads and how data flows |
+| [03 Tech Stack](docs/03-TECH-STACK.md) | Every dependency and why |
+| [04 Jellyfin API](docs/04-JELLYFIN-API.md) | Sign-in, endpoints and playback reporting |
+| [05 MPV Integration](docs/05-MPV-INTEGRATION.md) | How video gets on screen |
+| [06 Rust Guidelines](docs/06-RUST-GUIDELINES.md) | Coding standards |
+| [07 Roadmap](docs/07-ROADMAP.md) | Milestones |
+| [08 Features](docs/08-FEATURES.md) | The full feature list |
+| [09 Project Rules](docs/09-PROJECT-RULES.md) | Commits, CI, Definition of Done |
+| [12 Testing](docs/12-TESTING.md) | Unit tests, headless UI tests and scenarios |
+| [13 Lessons Learned](docs/13-LESSONS-LEARNED.md) | Mistakes made, and the guards against them |
+| [14 Dev Environment](docs/14-DEV-ENVIRONMENT.md) | Setup, commands, profiling |
+| [17 Liquid Glass research](docs/17-LIQUID-GLASS-RESEARCH-2026-11-26.md) | The glass material, measured |
+| [`features/`](features/STATUS.md) | What's done, in progress and next |
+
+---
+
+## The logo
+
+<img src="crates/app/assets/brand/icon-128.png" alt="Koi app icon" width="64" align="right">
+
+**KOI** spells out a projector:
+
+- the **K** throws the light;
+- the **O** is a lens of Koi's own clear glass, with a play button on it;
+- the **I** is the screen the beam lands on.
+
+The app draws the logo itself, so even the lens bends what's behind it.
+`crates/app/assets/brand/` has the icons (16–1024 px), `koi.ico`, the wordmark and the
+[brand sheet](crates/app/assets/brand/brand-sheet.png), which lists the colours,
+spacing and usage. The letters are set in Nunito.
+
+## Credits
+
+- [Jellyfin](https://jellyfin.org/), the free media server Koi talks to.
+- [mpv](https://mpv.io/), which plays everything.
+- [egui](https://github.com/emilk/egui), the interface toolkit.
+- Fonts: [Inter](https://rsms.me/inter/) and [Nunito](https://fonts.google.com/specimen/Nunito)
+  (SIL Open Font License), [JetBrains Mono](https://www.jetbrains.com/lp/mono/),
+  and [Lucide](https://lucide.dev/) icons.
+
+Koi isn't affiliated with the Jellyfin project. No licence has been chosen
+for Koi's own code yet.
