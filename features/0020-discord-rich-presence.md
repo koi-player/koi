@@ -70,7 +70,9 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 - [x] Koi application registered by the owner (ID `1575144366723309588`, in `DISCORD_CLIENT_ID`). Icon asset `koi`: owner to confirm it is uploaded.
 - [x] The poster as the picture (`[discord] posters`, on by default; only for an `https` server), the app icon as the small badge. `api::Client::public_image_url` builds the URL without the token.
 - [x] Invite test switch (`KOI_DISCORD_INVITE_TEST=1`, `discord/invite_test.rs`): a dummy party and secret, subscribing to join, join-request and invite events, auto-accepting Ask to Join, logging all of it; launch protocol registered under `HKCU`. `KOI_DISCORD_PIPE=N` picks Discord's socket N (a second Discord on the same PC).
-- [ ] Run the invite test (see "Invite test").
+- [x] Invite test, sending side: **works** as Playing with a public party (see "Invite test results").
+- [ ] Invite test, receiving side: a friend's Koi receiving `ACTIVITY_JOIN` with the secret (round trip).
+- [ ] Decide: Playing whenever joinable (invites), or Watching without invites (owner).
 - [ ] Verify live with Discord running: shows, counts down, Paused, clears on close and on quit.
 - [ ] Settings page switch (when Settings exists).
 - [ ] Joining, after 0010's groups exist (design above).
@@ -79,6 +81,7 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 
 - 2026-11-27 — IPC, not the Social SDK: no FFI or binary dependency, and it covers presence fully. The SDK stays the fallback for joining.
 - 2026-11-27 — Posters (owner asked for them): the server's own image URL, without the token. This sends the server's address to Discord; Discord shows viewers its own proxied copy. `posters = false` turns it off.
+- 2026-11-27 — Invites need type Playing (test above). Watching (the owner's choice) gets none. Open: show Playing while in a watch-together group, Watching otherwise.
 - 2026-11-27 — The join secret is **not** wired to anything yet (owner): it will carry the native SyncPlay group (0010), not an item and position. Only the invite test exists, to find out whether invites work over IPC at all.
 - 2026-11-27 — The clock is sent as wall-clock start and end times, so Discord counts by itself; we send only on play, pause, or a jump.
 
@@ -94,6 +97,21 @@ Needs two Discord accounts. Either two PCs, or one PC with Discord and Discord C
 4. Read the log (`%LOCALAPPDATA%\Koi\Koi\cache\logs\koi.log`, lines with `discord invite test`):
    - `JOIN received … round_trip=true` on the friend's side means joining over IPC works end to end.
    - An `ERROR` answer to `SUBSCRIBE` or `SEND_ACTIVITY_JOIN_INVITE` means IPC doesn't allow it, and the Social SDK is the way.
+
+## Invite test results (2026-11-27)
+
+| Try | Discord's flags | + menu invite | Notes |
+| --- | --- | --- | --- |
+| Watching, party `[1,4]`, secret, no privacy | 3 (instance, join) | no | Banner "Koi supports game invites" shown |
+| Playing, the same | 3 | no | |
+| Watching + `party.privacy: 1` + `supported_platforms: ["desktop"]` | 195 (+ friends, + voice channel) | no | |
+| **Playing + privacy 1 + desktop** | 195 | **yes** | Friend's card said "joined" |
+
+What this shows:
+- Discord offers invites only for a **Playing** activity, and only with a **public party** (`privacy: 1`) and the desktop platform. Watching never offered one.
+- This all works over the local IPC: no Social SDK, no OAuth, and an unverified application.
+- **Not seen yet:** the friend's Koi receiving `ACTIVITY_JOIN`. On the first run no Koi was running on the friend's side, so nothing on this PC received the join. Next run: the friend runs Koi with `KOI_DISCORD_INVITE_TEST=1` and presses Join, then checks their log for `JOIN received … round_trip=true`. Also try it with Koi closed: Discord should start Koi through `discord-<id>://`, but a Koi started that way has the test off, so it won't subscribe. The real version must subscribe always, not only in the test.
+- Other details: the poster is pixelated in Discord even at 1024px. The server sends it sharp; Discord fits a tall image into a square. Jellyfin can only squash an image to a square (`width`+`height`), not crop it.
 
 ## Verification
 
