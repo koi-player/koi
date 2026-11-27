@@ -33,6 +33,23 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0029 — The app froze on its first frame: egui was asked something from inside a write to its own memory
+
+- **Date:** 2026-11-27 · **Type:** deadlock · **Severity:** high (the shell never drew; caught by a scenario before the owner saw it)
+- **What happened:** `shell/account.rs` remembered how much of the account menu was showing with `ui.data_mut(|d| d.insert_temp(key, popup::shown(&ctx, id)))`. `popup::shown` reads egui's memory (`ctx.data`, through the motion driver). The read ran while `data_mut` held the memory for writing, on the same thread: it waits for ever. egui's debug build says "Failed to acquire RwLock read after 10s. Deadlock?"; a release build just hangs.
+- **Fix:** ask first, write after — `let shown = popup::shown(&ctx, id); ui.data_mut(|d| d.insert_temp(key, shown));`.
+- **Guard:** **inside a closure given to `ctx.data`, `data_mut`, `input`, `memory` or `memory_mut`, call nothing that takes the context** — no `ctx.…`, no `ui.…`, and no helper of ours that might (motion, popup, material all do). Work out every value before the closure; the closure only stores or reads plain values. Looked for in everything features/0016 touched; one instance.
+
+### L-0028 — Glass was slow where nobody was looking: not the shader, the 79 pictures it took
+
+- **Date:** 2026-11-27 · **Type:** performance / method · **Severity:** medium (frosted glass could not hold the display's rate on a strong graphics card once a screen had many controls)
+- **What happened:** the owner asked for the shader's maths to be optimised. It was — one distance evaluation in place of five, one texture read in place of two — and the frame rate did not move. The measurement taken before any of that had already said why: the shader was 0.3 ms of a 7 ms frame. Each panel copied its piece of the frame into a texture of its own and built blur levels from it, about 45 µs each *per call*, whatever the size: the graphics card being made to stop and hand over, 79 times a frame.
+- **Fix:** one picture of the frame shared by every panel that has nothing drawn under it since the picture was taken ([ADR-0010](decisions/0010-shared-glass-backdrop.md)): 79 copies became 4, 7 ms became 1.
+- **Two things that went wrong on the way, both worth knowing:**
+  - *The first version shared nothing when the glass was frosted.* A panel was given a new picture if anything had been drawn within reach of its blur — and a row of buttons 8 points apart is within reach of each other's. 79 panels, 64 groups. What has to match the screen is the glass's own area; what a blur's far edge reads may be a group old.
+  - *The physically right blur made the app worse.* Averaging colours as light keeps bright things bright, so the page's text showed through frosted panels more. Right for a photograph; wrong for a surface whose job is to hide what is behind it.
+- **Guard:** **measure where the time goes before optimising, and split the cost by switching parts off** (docs/17 §17.6 did it with a temporary switch; `JELLYRS_DEV_VSYNC=off` and `JELLYRS_GLASS_MODE=flat` are now permanent). A frame rate held at the display's cannot show an improvement — take the limit off to compare. And for anything drawn many times a frame, count the *calls that read back or switch target* first: they cost per call, not per pixel.
+
 ### L-0027 — The profiler's GPU timer made the driver round-trips it was there to measure
 
 - **Date:** 2026-11-26 · **Type:** performance / measurement · **Severity:** medium (it perturbed the numbers L-0025 was read from)

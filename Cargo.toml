@@ -92,6 +92,11 @@ windows-sys = { version = "0.61.2", features = [
     # One query: SPI_GETCLIENTAREAANIMATION, the OS "animations on/off"
     # setting the motion policy follows by default (ADR-0008).
     "Win32_UI_WindowsAndMessaging",
+    # Two more queries, for the glass (ADR-0010): whether a contrast theme
+    # is on (SPI_GETHIGHCONTRAST's struct lives here), and Windows'
+    # "Transparency effects" switch, which is a registry value.
+    "Win32_UI_Accessibility",
+    "Win32_System_Registry",
 ] }
 
 # --- dev-only ---

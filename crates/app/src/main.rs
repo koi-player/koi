@@ -135,7 +135,7 @@ fn main() -> Result<()> {
         // that, *given* nothing upstream of the swap (like a
         // slow mpv render/decode call) is itself the bottleneck instead.
         glow_options: egui_glow::GlowConfiguration {
-            vsync: true,
+            vsync: vsync(),
             ..Default::default()
         },
         ..Default::default()
@@ -210,6 +210,23 @@ fn dev_window_overrides(
         viewport = viewport.with_position([x, y]);
     }
     viewport
+}
+
+/// Whether frames are paced to the display. Always, in a release build. A
+/// dev-tools build started with `JELLYRS_DEV_VSYNC=off` draws as fast as it
+/// can instead — a benchmark's way of seeing how much room a frame has
+/// left, which a frame rate held at the display's cannot show (docs/14
+/// §14.7). Never for judging smoothness: unpaced frames tear and the
+/// profiler's "late" means nothing then.
+fn vsync() -> bool {
+    #[cfg(debug_assertions)]
+    let paced = !std::env::var("JELLYRS_DEV_VSYNC").is_ok_and(|v| {
+        let v = v.trim();
+        v.eq_ignore_ascii_case("off") || v == "0"
+    });
+    #[cfg(not(debug_assertions))]
+    let paced = true;
+    paced
 }
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");

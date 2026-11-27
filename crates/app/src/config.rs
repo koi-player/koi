@@ -79,6 +79,8 @@ pub(crate) enum ItemView {
 pub(crate) struct Prefs {
     pub(crate) search_button: SearchButton,
     pub(crate) item_view: ItemView,
+    /// How frosted the glass is, of 100: `0` clear, `100` frosted.
+    pub(crate) glass: u8,
 }
 
 /// Persisted, non-secret session metadata.
@@ -104,6 +106,10 @@ pub(crate) struct Config {
     /// established preference (features/0003's "Regular read as frosted/
     /// horrible on these surfaces").
     pub glass_intensity: f32,
+    /// `true` stops the glass following the operating system: by default
+    /// it is frosted when the system's transparency effects are off, and
+    /// flat when a contrast theme is on (`ui::material::system`).
+    pub glass_ignores_system: bool,
     /// How much the app animates: `"system"` (follow the operating system's
     /// animation setting — the default), `"full"`, `"reduced"` or `"off"`
     /// (ADR-0008). `JELLYRS_MOTION` overrides it for one run.
@@ -131,12 +137,14 @@ impl Config {
         Prefs {
             search_button: self.search_button,
             item_view: self.item_view,
+            glass: crate::ui::material::to_u8(self.glass_intensity.clamp(0.0, 1.0) * 100.0),
         }
     }
 
     pub(crate) fn set_prefs(&mut self, prefs: Prefs) {
         self.search_button = prefs.search_button;
         self.item_view = prefs.item_view;
+        self.glass_intensity = f32::from(prefs.glass.min(100)) / 100.0;
     }
 
     /// Load the config, creating it (and a fresh device id) if absent. A corrupt

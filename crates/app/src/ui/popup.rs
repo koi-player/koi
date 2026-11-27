@@ -20,7 +20,7 @@
 mod item;
 mod list;
 
-use eframe::egui::{self, Color32, Id, Rect, Vec2, pos2};
+use eframe::egui::{self, Id, Rect, Vec2, pos2};
 
 use super::material::{self, Body, Glass, Liquid};
 use super::motion::{self, Preset};
@@ -30,7 +30,7 @@ use super::tokens::menu;
 pub(crate) use item::{Item, Rows};
 #[cfg(test)]
 pub(crate) use list::offset_of;
-pub(crate) use list::{List, is_open, keep_arrows, set_open, show, show_arriving};
+pub(crate) use list::{List, is_open, keep_arrows, set_open, show, show_arriving, shown};
 
 /// The body of anything that floats over the page with text on it — a
 /// drop-down list, a popover, a tooltip, a dialog. `presence` is how far it
@@ -42,45 +42,66 @@ pub(crate) fn panel(
     radius: f32,
     presence: motion::Presence,
 ) -> Body {
-    let body = Liquid::new(Glass::Panel)
+    // A clear panel darkens what is behind it a little, so its text stays
+    // readable; none of that is left by the time the setting is frosted.
+    // The glass does it itself, under the light on it — nothing is laid
+    // over the panel, so nothing has to match its corners.
+    let clear = 1.0 - material::glassiness(ui.ctx());
+    Liquid::new(Glass::Panel)
         .radius(radius)
         .appear(presence.progress)
         .opacity(presence.opacity)
         .shadow(menu::SHADOW)
-        .paint(ui, id, rect, &Interaction::rest());
-    let clear = 1.0 - material::glassiness(ui.ctx());
-    let dim = menu::CLEAR_DIM * clear * fade_of(presence);
-    if dim > 0.0 {
-        // Inside the rim, so the hairline of light on the edge stays.
-        ui.painter().rect_filled(
-            body.rect.shrink(1.0),
-            (body.radius - 1.0).max(0.0),
-            Color32::from_black_alpha(material::to_u8(255.0 * dim)),
-        );
-    }
-    body
+        .dim(menu::CLEAR_DIM * clear)
+        .paint(ui, id, rect, &Interaction::rest())
 }
 
 /// How a floating panel comes and goes: it pops up quickly, and leaves
-/// quicker still — something dismissed should be gone at once. Every list,
-/// popover and dialog asks here, so they all move alike.
+/// quicker still. Every popover and dialog asks here, so they all move
+/// alike. (A list that opens from a button moves differently: see
+/// [`morph`].)
 #[must_use]
 pub(crate) fn presence(ctx: &egui::Context, id: Id, open: bool) -> motion::Presence {
-    arrival(ctx, id, open, Preset::Pop)
+    arrival(ctx, id, open, Preset::Pop, Preset::FadeQuick)
 }
 
-/// Like [`presence`], arriving on `arrive` — [`Preset::PopQuick`] for a
-/// menu that opens at the pointer.
+/// How a list comes out of its button and goes back into it: the button
+/// itself opens into the list, and the list closes back into the button,
+/// on the same spring both ways — Apple's own for this, in iOS 26
+/// ("buttons fluidly morph into menus"). The curve is Apple's published
+/// `.snappy`; nothing shorter is published for menus.
 #[must_use]
-pub(crate) fn arrival(ctx: &egui::Context, id: Id, open: bool, arrive: Preset) -> motion::Presence {
-    let preset = if open { arrive } else { Preset::FadeQuick };
-    motion::presence(ctx, id, open, preset)
+pub(crate) fn morph(ctx: &egui::Context, id: Id, open: bool) -> motion::Presence {
+    arrival(ctx, id, open, Preset::Snappy, Preset::Snappy)
 }
 
-/// How visible what is on a panel is, for its presence.
+/// Like [`presence`], arriving on `arrive` and leaving on `leave`. Leaving
+/// is arriving run backwards — the panel goes back into what it came out
+/// of — at its own pace.
+#[must_use]
+pub(crate) fn arrival(
+    ctx: &egui::Context,
+    id: Id,
+    open: bool,
+    arrive: Preset,
+    leave: Preset,
+) -> motion::Presence {
+    motion::presence(ctx, id, open, if open { arrive } else { leave })
+}
+
+/// `value` as a part of the way from `from` to `to`, eased at both ends.
+#[must_use]
+pub(crate) fn ramp(value: f32, from: f32, to: f32) -> f32 {
+    let t = ((value - from) / (to - from).max(1e-6)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// How visible what is on a panel is, for its presence: there in full by
+/// the time the panel is half grown, so that what the growing panel
+/// uncovers is already itself and not still fading up.
 #[must_use]
 pub(crate) fn fade_of(presence: motion::Presence) -> f32 {
-    presence.opacity * presence.progress.clamp(0.0, 1.0)
+    presence.opacity * ramp(presence.progress, 0.0, 0.5)
 }
 
 /// Where a panel `size` big goes for an anchor at `anchor` on a screen
@@ -101,6 +122,33 @@ fn place(anchor: Rect, size: Vec2, screen: Rect) -> Rect {
         .min(screen.right() - menu::MARGIN - size.x)
         .max(screen.left() + menu::MARGIN);
     Rect::from_min_size(pos2(left, top), size)
+}
+
+/// Where a list `size` big goes that opens out of its button: over the
+/// button, with the button's corner for its own — its top left, or, with
+/// no room to the right or below, whichever corner there is room from.
+/// Kept inside the screen.
+#[must_use]
+fn place_from(anchor: Rect, size: Vec2, screen: Rect) -> Rect {
+    let left = if anchor.left() + size.x <= screen.right() - menu::MARGIN {
+        anchor.left()
+    } else {
+        anchor.right() - size.x
+    };
+    let top = if anchor.top() + size.y <= screen.bottom() - menu::MARGIN {
+        anchor.top()
+    } else {
+        anchor.bottom() - size.y
+    };
+    Rect::from_min_size(
+        pos2(
+            left.min(screen.right() - menu::MARGIN - size.x)
+                .max(screen.left() + menu::MARGIN),
+            top.min(screen.bottom() - menu::MARGIN - size.y)
+                .max(screen.top() + menu::MARGIN),
+        ),
+        size,
+    )
 }
 
 /// Where a list `size` big goes so that the point `row_centre` down from
@@ -136,6 +184,29 @@ pub(crate) fn place_centred(anchor: Rect, size: Vec2, screen: Rect) -> Rect {
 pub(crate) fn grown(anchor: Rect, full: Rect, progress: f32) -> Rect {
     let t = progress.clamp(0.0, 1.0);
     Rect::from_min_max(anchor.min.lerp(full.min, t), anchor.max.lerp(full.max, t))
+}
+
+/// The panel part-way through unrolling from the edge of it that is next
+/// to its anchor — for a panel that opens *beside* what opened it (a menu
+/// under its button, a popover), where [`grown`] would carry it across the
+/// button on its way. It starts as a line as wide as the anchor, on the
+/// panel's near edge, and grows away from the anchor and out to its width.
+#[must_use]
+pub(crate) fn unrolled(anchor: Rect, full: Rect, progress: f32) -> Rect {
+    let t = progress.clamp(0.0, 1.0);
+    let lerp = |a: f32, b: f32| a + (b - a) * t;
+    let width = anchor.width().min(full.width());
+    let start = anchor.left().min(full.right() - width).max(full.left());
+    let (left, right) = (lerp(start, full.left()), lerp(start + width, full.right()));
+    let height = full.height() * t;
+    if full.center().y >= anchor.center().y {
+        Rect::from_min_max(pos2(left, full.top()), pos2(right, full.top() + height))
+    } else {
+        Rect::from_min_max(
+            pos2(left, full.bottom() - height),
+            pos2(right, full.bottom()),
+        )
+    }
 }
 
 /// The corner radius to go with [`grown`]: the anchor's capsule at 0, the
@@ -177,6 +248,7 @@ mod tests {
             stage.frame(vec![], |ui| presence(ui.ctx(), id, true));
         }
         // Dismissed: not a trace left a fifth of a second later.
+        // (A list from a button goes back into it on `morph`, slower.)
         let mut leaving = arriving;
         for _ in 0..12 {
             leaving = stage.frame(vec![], |ui| presence(ui.ctx(), id, false));
@@ -230,6 +302,22 @@ mod tests {
     fn a_panel_grows_from_its_button_to_its_own_shape() {
         let anchor = Rect::from_min_size(pos2(100.0, 100.0), vec2(120.0, 36.0));
         let full = Rect::from_min_size(pos2(100.0, 142.0), vec2(180.0, 122.0));
+        // A panel beside its anchor never lies across it on the way.
+        let below = Rect::from_min_size(pos2(100.0, 142.0), vec2(220.0, 180.0));
+        for step in 0..=10_u8 {
+            let at = unrolled(anchor, below, f32::from(step) / 10.0);
+            assert!(!at.intersects(anchor), "{at:?}");
+            assert!(below.contains_rect(at));
+        }
+        assert_eq!(unrolled(anchor, below, 1.0), below);
+        // A list out of its button lies over the button, from its corner.
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+        let over = place_from(anchor, vec2(200.0, 160.0), screen);
+        assert_eq!(over.min, anchor.min);
+        // No room to the right: from the button's right edge instead.
+        let far = Rect::from_min_size(pos2(740.0, 100.0), vec2(40.0, 36.0));
+        let over = place_from(far, vec2(200.0, 160.0), screen);
+        assert!((over.right() - far.right()).abs() < 1e-3 && over.contains_rect(far));
         assert_eq!(grown(anchor, full, 0.0), anchor);
         assert_eq!(grown(anchor, full, 1.0), full);
         assert_eq!(

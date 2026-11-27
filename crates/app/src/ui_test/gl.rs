@@ -249,8 +249,12 @@ fn render(
     unsafe {
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
     }
+    // The glass draws into a texture of its own part of the way through,
+    // and has to know what to come back to: not the window, here.
+    crate::widgets::glass::painting_into(Some(framebuffer));
     painter.clear(size_px, CLEAR_COLOR.to_normalized_gamma_f32());
     painter.paint_primitives(size_px, pixels_per_point, primitives);
+    crate::widgets::glass::painting_into(None);
     let frame = painter.read_screen_rgba(size_px);
     // SAFETY: as above; leaves the context as it was found.
     #[allow(unsafe_code, reason = "test-only GL: see the module doc")]

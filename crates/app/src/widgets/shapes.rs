@@ -31,6 +31,81 @@ const POINTS_PER_CORNER: usize = 10;
 /// nothing).
 fn continuous_rect_points(rect: Rect, radius: f32) -> Vec<Pos2> {
     let r = radius.max(0.0).min(rect.width().min(rect.height()) / 2.0);
+    corner_rect_points(rect, r, EXPONENT)
+}
+
+/// A continuous corner as glass has it (features/0016): where it starts
+/// along the edge, and how it curves.
+///
+/// A plain rounded corner is a straight edge that turns into a circle all
+/// at once. A continuous one starts turning earlier and more gently: its
+/// curve takes up `1 + smoothing` times the radius of each edge, and is a
+/// superellipse whose power is chosen so that it passes through the same
+/// point on the diagonal as the circle would — the corner is as round as
+/// its radius says, only softer where it meets the edges. `smoothing` of
+/// `0.6` is close to Apple's own corners (Figma's measurement of them).
+///
+/// There is only so much edge: on a shape whose shorter half-side is
+/// `least_half` the curve never takes more than that. So a capsule, whose
+/// radius already is its half-height, stays the circle it is, and a bar
+/// growing into a panel goes from one to the other without a jump.
+///
+/// Returns the curve's extent along each edge, and its power (`2.0` is a
+/// circle).
+#[must_use]
+pub(crate) fn corner(radius: f32, smoothing: f32, least_half: f32) -> (f32, f32) {
+    let radius = radius.max(0.0).min(least_half.max(0.0));
+    if radius < 0.5 || smoothing <= 0.0 {
+        return (radius, 2.0);
+    }
+    let extent = (radius * (1.0 + smoothing.min(1.0))).min(least_half);
+    if extent <= radius * 1.001 {
+        return (radius, 2.0);
+    }
+    // The circle's point on the diagonal is `radius * (1 - 1/sqrt 2)` in
+    // from each edge; the superellipse's is `extent * (1 - 2^(-1/power))`.
+    let inset = (1.0 - std::f32::consts::FRAC_1_SQRT_2) * radius / extent;
+    let power = -std::f32::consts::LN_2 / (1.0 - inset).ln();
+    (extent, power)
+}
+
+/// The outline of `rect` with corners of `radius`, smoothed as [`corner`]
+/// says — the shape the glass shader draws, for what has to follow a
+/// piece of glass's edge exactly.
+fn smooth_rect_points(rect: Rect, radius: f32, smoothing: f32) -> Vec<Pos2> {
+    let least_half = rect.width().min(rect.height()) / 2.0;
+    let (extent, power) = corner(radius, smoothing, least_half);
+    corner_rect_points(rect, extent, power)
+}
+
+/// Fills `rect` with corners as glass has them.
+pub(crate) fn fill_smooth_rect(
+    painter: &Painter,
+    rect: Rect,
+    radius: f32,
+    smoothing: f32,
+    fill: Color32,
+) {
+    let pts = smooth_rect_points(rect, radius, smoothing);
+    painter.add(Shape::convex_polygon(pts, fill, Stroke::NONE));
+}
+
+/// Draws a line along the edge of `rect`, with corners as glass has them.
+/// The line is centred on the edge.
+pub(crate) fn stroke_smooth_rect(
+    painter: &Painter,
+    rect: Rect,
+    radius: f32,
+    smoothing: f32,
+    stroke: Stroke,
+) {
+    let pts = smooth_rect_points(rect, radius, smoothing);
+    painter.add(Shape::closed_line(pts, stroke));
+}
+
+/// The outline of `rect` with corners that take up `r` of each edge and
+/// curve as a superellipse of power `exponent`.
+fn corner_rect_points(rect: Rect, r: f32, exponent: f32) -> Vec<Pos2> {
     if r < 0.5 {
         return vec![
             rect.left_top(),
@@ -41,7 +116,7 @@ fn continuous_rect_points(rect: Rect, radius: f32) -> Vec<Pos2> {
     }
 
     let base = |t: f32| -> (f32, f32) {
-        let e = 2.0 / EXPONENT;
+        let e = 2.0 / exponent;
         (t.cos().abs().powf(e) * r, t.sin().abs().powf(e) * r)
     };
     #[allow(
@@ -246,4 +321,32 @@ fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
         lerp_u8(a.b(), b.b()),
         lerp_u8(a.a(), b.a()),
     )
+}
+
+#[cfg(test)]
+mod corner_tests {
+    use super::corner;
+
+    /// A continuous corner is as round as its radius says — it passes
+    /// through the circle's own point on the diagonal — and starts earlier
+    /// along the edge. With no edge to start on (a capsule) it is the
+    /// circle, so a bar growing into a panel changes shape without a jump.
+    #[test]
+    fn a_continuous_corner_is_as_round_as_a_circle_and_starts_earlier() {
+        let (extent, power) = corner(20.0, 0.6, 200.0);
+        assert!((extent - 32.0).abs() < 1e-4);
+        let on_diagonal = extent * (1.0 - 0.5_f32.powf(1.0 / power));
+        let circle = 20.0 * (1.0 - std::f32::consts::FRAC_1_SQRT_2);
+        assert!(
+            (on_diagonal - circle).abs() < 1e-3,
+            "{on_diagonal} vs {circle}"
+        );
+
+        // A capsule, and no smoothing at all: a plain circle.
+        assert_eq!(corner(18.0, 0.6, 18.0), (18.0, 2.0));
+        assert_eq!(corner(20.0, 0.0, 200.0), (20.0, 2.0));
+        // In between, it takes what edge there is.
+        let (extent, power) = corner(18.0, 0.6, 22.0);
+        assert!((extent - 22.0).abs() < 1e-4 && power > 2.0 && power < 3.0);
+    }
 }

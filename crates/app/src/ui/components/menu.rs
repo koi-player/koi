@@ -95,6 +95,7 @@ impl<'a> Menu<'a> {
         let list = List {
             rows: self.rows,
             checked: None,
+            lead: None,
         };
         let chosen = popup::show(ui, id, rect, &list);
         let arrow = enabled
@@ -112,7 +113,10 @@ impl<'a> Menu<'a> {
             let body = Liquid::new(Glass::Standard).paint(ui, id, rect, &ix);
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
-            let ink = color::TEXT.gamma_multiply(ix.opacity());
+            // The button opens into its list: its own words go as the
+            // list takes its place, and come back as it closes.
+            let uncovered = 1.0 - popup::ramp(popup::shown(&ctx, id), 0.0, 0.3);
+            let ink = color::TEXT.gamma_multiply(ix.opacity() * uncovered);
             label::draw(
                 painter,
                 egui::pos2(body.rect.left() + self.size.pad_x(), body.rect.center().y),
@@ -127,7 +131,7 @@ impl<'a> Menu<'a> {
                 Align2::RIGHT_CENTER,
                 &lucide::CHEVRON_DOWN.to_string(),
                 icon::font(chevron),
-                color::TEXT_SECONDARY.gamma_multiply(ix.opacity()),
+                color::TEXT_SECONDARY.gamma_multiply(ix.opacity() * uncovered),
             );
         }
 
@@ -185,5 +189,55 @@ mod tests {
         show(&mut stage, vec![button(away, true)]);
         let (_, _, open, chosen) = show(&mut stage, vec![button(away, false)]);
         assert!(!open && chosen.is_none());
+    }
+
+    /// The list comes out of its button and lies over it, so its first row
+    /// ends up under the pointer that opened it. A second click there — a
+    /// double click, or the click that means "close it again" — closes the
+    /// list and presses nothing; once the pointer has moved, a click on a
+    /// row is for the row.
+    #[test]
+    fn a_second_click_where_it_was_opened_closes_it_and_presses_no_row() {
+        let mut stage = Stage::new();
+        let show = |stage: &mut Stage, events: Vec<egui::Event>| {
+            stage.frame(events, |ui| {
+                let shown = Menu::new("More", &ITEMS).show(ui);
+                let open = popup::is_open(ui.ctx(), shown.response.id);
+                (shown.response.rect, open, shown.chosen)
+            })
+        };
+        let (rect, ..) = show(&mut stage, vec![]);
+        let at = rect.center();
+        let open_it = |stage: &mut Stage| {
+            show(stage, vec![moved(at)]);
+            show(stage, vec![button(at, true)]);
+            show(stage, vec![button(at, false)]);
+            // Until it is all the way open.
+            for _ in 0..60 {
+                show(stage, vec![]);
+            }
+        };
+        open_it(&mut stage);
+        let (_, open, _) = show(&mut stage, vec![]);
+        assert!(open);
+        show(&mut stage, vec![button(at, true)]);
+        let (_, _, pressed) = show(&mut stage, vec![button(at, false)]);
+        let (_, open, later) = show(&mut stage, vec![]);
+        assert!(!open, "the second click closed it");
+        assert_eq!((pressed, later), (None, None), "and pressed no row");
+
+        // Moved onto a row and clicked: that row.
+        for _ in 0..60 {
+            show(&mut stage, vec![]);
+        }
+        open_it(&mut stage);
+        let row = at + egui::vec2(6.0, crate::ui::tokens::menu::ROW);
+        show(&mut stage, vec![moved(row)]);
+        show(&mut stage, vec![button(row, true)]);
+        let (_, _, pressed) = show(&mut stage, vec![button(row, false)]);
+        assert!(
+            pressed.is_some(),
+            "a click after moving presses the row under it"
+        );
     }
 }

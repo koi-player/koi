@@ -35,9 +35,12 @@ pub(super) fn show(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
         * shown.reveal;
     if dark > 0.0 {
         let (r, g, b) = tokens::ZOOM_FADE;
+        // Over the card as it is now, corners and all: the clip that
+        // uncovers the words is square-cornered, and this would show past
+        // the card's round ones.
         shapes::fill_continuous_rect(
             ui.painter(),
-            rect,
+            shown.clip,
             tokens::ZOOM_RADIUS,
             egui::Color32::from_rgba_unmultiplied(
                 r,

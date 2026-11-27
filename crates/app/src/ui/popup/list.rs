@@ -21,13 +21,16 @@
 //! [`Select`]: crate::ui::components::Select
 
 use eframe::egui::{
-    self, Align2, Area, Event, EventFilter, FontId, Id, Key, Order, Rect, Sense, Stroke, Vec2, pos2,
+    self, Align2, Area, Color32, Event, EventFilter, FontId, Id, Key, Order, Pos2, Rect, Sense,
+    Stroke, Vec2, pos2,
 };
 
 use super::item::{Item, Rows};
-use super::{fade_of, grown, grown_radius, out_of_sight, panel, place, place_over};
+use super::{
+    fade_of, grown, grown_radius, out_of_sight, panel, place, place_from, place_over, ramp,
+};
 use crate::ui::label;
-use crate::ui::motion::Preset;
+use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::{Size, color, menu, text};
 use crate::widgets::icon::{self, lucide};
 
@@ -38,6 +41,11 @@ pub(crate) struct List<'a> {
     /// The row shown with a check mark — the current choice of a select.
     /// `None` for a menu of actions, which has no check column at all.
     pub(crate) checked: Option<usize>,
+    /// How far in from its left edge the control's own words start — for a
+    /// list that opens over its control (a select): the current choice's
+    /// words are put exactly over the control's, so the control seems to
+    /// open rather than be covered by something beside it.
+    pub(crate) lead: Option<f32>,
 }
 
 impl<'a> List<'a> {
@@ -46,6 +54,7 @@ impl<'a> List<'a> {
         Self {
             rows,
             checked: None,
+            lead: None,
         }
     }
 }
@@ -61,7 +70,16 @@ struct State {
     offset: Option<Vec2>,
     /// How far a list taller than it shows is scrolled.
     scroll: f32,
+    /// Where the pointer was when a click opened the list, until it moves
+    /// away: a list out of its button lies over the button, and a second
+    /// click in the same place — a double click, or the click that means
+    /// "close it again" — must not press whatever row has come under it.
+    origin: Option<Pos2>,
 }
+
+/// How far the pointer has to move from where it opened a list before a
+/// click on a row counts as meant for the row.
+const STILL: f32 = 4.0;
 
 fn state(ctx: &egui::Context, id: Id) -> State {
     ctx.data(|d| d.get_temp::<State>(id.with("popup")))
@@ -77,6 +95,14 @@ fn set_state(ctx: &egui::Context, id: Id, state: State) {
 #[cfg(test)]
 pub(crate) fn offset_of(ctx: &egui::Context, id: Id) -> Option<Vec2> {
     state(ctx, id).offset
+}
+
+/// How much of the list of the control `id` is there, `0.0` none to
+/// `1.0` all of it — for a control whose list opens over it, to hide its
+/// own words as the list takes their place.
+#[must_use]
+pub(crate) fn shown(ctx: &egui::Context, id: Id) -> f32 {
+    motion::current(ctx, id.with("popup-presence")).map_or(0.0, |(at, _)| at.clamp(0.0, 1.0))
 }
 
 /// Whether the list of the anchor `id` is open.
@@ -98,6 +124,11 @@ pub(crate) fn set_open(ctx: &egui::Context, id: Id, open: bool, highlight: Optio
             // while it goes.
             offset: before.offset.filter(|_| !open),
             scroll: before.scroll,
+            origin: if open && ctx.input(|i| i.pointer.any_click()) {
+                ctx.pointer_latest_pos()
+            } else {
+                None
+            },
         },
     );
     ctx.request_repaint();
@@ -301,22 +332,30 @@ fn rows(
                 }
             }
             if response.clicked() {
-                chosen = Some(index);
+                if now.origin.is_some() {
+                    // The pointer has not moved since it opened the list:
+                    // this click is for the button the list came out of.
+                    now.open = false;
+                } else {
+                    chosen = Some(index);
+                }
             }
         }
         let highlighted = row.enabled && now.highlight == Some(index);
         if highlighted {
+            // A soft lift under the pointer; a row that destroys something
+            // lifts in its own colour.
             let fill = if row.destructive {
-                color::DESTRUCTIVE
+                color::DESTRUCTIVE.gamma_multiply(1.6 * menu::HIGHLIGHT)
             } else {
-                color::ACCENT
+                Color32::WHITE.gamma_multiply(menu::HIGHLIGHT)
             };
             painter.rect_filled(area, menu::HIGHLIGHT_RADIUS, fill.gamma_multiply(fade));
         }
-        let ink = match (row.enabled, highlighted, row.destructive) {
-            (false, ..) => color::TEXT_TERTIARY,
-            (true, false, true) => color::DESTRUCTIVE,
-            _ => color::TEXT,
+        let ink = match (row.enabled, row.destructive) {
+            (false, _) => color::TEXT_TERTIARY,
+            (true, true) => color::DESTRUCTIVE,
+            (true, false) => color::TEXT,
         }
         .gamma_multiply(fade);
         let x = marks(
@@ -339,7 +378,7 @@ fn rows(
         );
         if let Some(shortcut) = row.shortcut {
             let quiet = if highlighted {
-                color::TEXT
+                color::TEXT_SECONDARY
             } else {
                 color::TEXT_TERTIARY
             };
@@ -472,11 +511,12 @@ fn keys(ctx: &egui::Context, list: &List<'_>, now: &mut State) -> Option<usize> 
 /// or closing, and handles its keys and clicks. Returns the row chosen on
 /// this frame; the list has then been closed.
 pub(crate) fn show(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Option<usize> {
-    show_arriving(ui, id, anchor, list, Preset::Pop)
+    show_as(ui, id, anchor, list, None)
 }
 
-/// Like [`show`], arriving on `arrive` — [`Preset::PopQuick`] for a list
-/// that opens at the pointer (a right-click menu).
+/// Like [`show`], for a list that opens at the pointer and not out of a
+/// button (a right-click menu): it grows from that point, arriving on
+/// `arrive` — [`Preset::PopQuick`].
 pub(crate) fn show_arriving(
     ui: &egui::Ui,
     id: Id,
@@ -484,24 +524,30 @@ pub(crate) fn show_arriving(
     list: &List<'_>,
     arrive: Preset,
 ) -> Option<usize> {
-    let ctx = ui.ctx().clone();
-    let mut now = state(&ctx, id);
-    let before = now;
-    // Scrolled out of sight with its list open: the list goes too, rather
-    // than hang in the air or stick to the edge of the window.
-    if now.open && out_of_sight(anchor, ui.clip_rect()) {
-        now.open = false;
-    }
-    let presence = super::arrival(&ctx, id.with("popup-presence"), now.open, arrive);
-    if !presence.visible {
-        if now != before {
-            set_state(&ctx, id, now);
-        }
-        return None;
-    }
+    show_as(ui, id, anchor, list, Some(arrive))
+}
 
-    let font = text::body();
-    let layout = Layout::of(ui, list, &font, anchor.width());
+/// Lays the list out and, when it is opening, decides where it goes and
+/// how far it is scrolled — once: from then on it is carried with its
+/// anchor. Returns the layout and how far the list can scroll.
+fn place_once(
+    ui: &egui::Ui,
+    anchor: Rect,
+    list: &List<'_>,
+    font: &FontId,
+    at_pointer: bool,
+    now: &mut State,
+) -> (Layout, f32) {
+    // A list over its control is moved left until its words are over the
+    // control's, and made that much wider so it still covers the control.
+    let gutter = list.lead.map_or(0.0, |lead| {
+        let column = list
+            .checked
+            .map_or(0.0, |_| Size::Small.icon() + menu::MARK_GAP);
+        (menu::INSET + menu::PAD_X + column - lead).max(0.0)
+    });
+    let layout = Layout::of(ui, list, font, anchor.width() + gutter);
+    let over = anchor.translate(Vec2::new(-gutter, 0.0));
     // Placed once, when it opens, and from then on carried with its anchor:
     // choosing a row does not move the list, and scrolling moves it with
     // the button it belongs to.
@@ -513,18 +559,67 @@ pub(crate) fn show_arriving(
             .checked
             .map_or(0.0, |row| layout.row_centre(row) - layout.size.y * 0.5)
             .clamp(0.0, most_scroll);
-        let screen = ctx.content_rect();
+        let screen = ui.ctx().content_rect();
         let placed = match list.checked {
             Some(row) => place_over(
-                anchor,
+                over,
                 layout.size,
                 screen,
                 layout.row_centre(row) - now.scroll,
             ),
+            // Out of its button: over it, from its corner. At the
+            // pointer: beside the point.
+            None if !at_pointer => place_from(anchor, layout.size, screen),
             None => place(anchor, layout.size, screen),
         };
         now.offset = Some(placed.min - anchor.min);
     }
+    (layout, most_scroll)
+}
+
+/// A list out of the button at `anchor` (`at_pointer` none), or one that
+/// pops up at the point `anchor`.
+fn show_as(
+    ui: &egui::Ui,
+    id: Id,
+    anchor: Rect,
+    list: &List<'_>,
+    at_pointer: Option<Preset>,
+) -> Option<usize> {
+    let ctx = ui.ctx().clone();
+    let mut now = state(&ctx, id);
+    let before = now;
+    // Scrolled out of sight with its list open: the list goes too, rather
+    // than hang in the air or stick to the edge of the window.
+    if now.open && out_of_sight(anchor, ui.clip_rect()) {
+        now.open = false;
+    }
+    // The pointer has moved on from where it opened the list: from now on
+    // a click on a row is for the row.
+    if let (Some(from), Some(at)) = (now.origin, ctx.pointer_latest_pos())
+        && from.distance(at) > STILL
+    {
+        now.origin = None;
+    }
+    let presence = match at_pointer {
+        None => super::morph(&ctx, id.with("popup-presence"), now.open),
+        Some(arrive) => super::arrival(
+            &ctx,
+            id.with("popup-presence"),
+            now.open,
+            arrive,
+            Preset::FadeQuick,
+        ),
+    };
+    if !presence.visible {
+        if now != before {
+            set_state(&ctx, id, now);
+        }
+        return None;
+    }
+
+    let font = text::body();
+    let (layout, most_scroll) = place_once(ui, anchor, list, &font, at_pointer.is_some(), &mut now);
     let offset = now.offset.unwrap_or_default();
     let rect = Rect::from_min_size(anchor.min + offset, layout.size);
 
@@ -548,18 +643,38 @@ pub(crate) fn show_arriving(
         }
     }
 
-    let fade = fade_of(presence);
+    // The rows are not there while the button is still turning into the
+    // list, and are the first thing to go when it turns back: the panel
+    // changes shape with nothing on it to be cut off by its edge.
+    let grown_to = presence.progress.clamp(0.0, 1.0);
+    let rows_in = if now.open {
+        ramp(grown_to, 0.3, 0.8)
+    } else {
+        ramp(grown_to, 0.75, 1.0)
+    };
+    let fade = if at_pointer.is_some() {
+        fade_of(presence)
+    } else {
+        presence.opacity * rows_in
+    };
     let area = Area::new(id.with("popup-area"))
         .order(Order::Foreground)
         .fixed_pos(rect.min)
         .interactable(now.open)
         .show(&ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(rect.size(), Sense::hover());
-            // The panel grows out of the control that opened it; the rows
-            // are where they will end up, and come into view as it grows.
+            // The panel grows out of the control that opened it — the
+            // control's own shape at first — and the rows are where they
+            // will end up, uncovered as it grows.
             let body = grown(anchor, rect, presence.progress);
             let corner = grown_radius(anchor, menu::RADIUS, presence.progress);
-            let _ = panel(ui, id.with("popup-glass"), body, corner, presence);
+            // At the button's own size it is the button: it takes the
+            // button's place over the first moment rather than all at once.
+            let glass = motion::Presence {
+                opacity: presence.opacity * ramp(grown_to, 0.0, 0.12),
+                ..presence
+            };
+            let _ = panel(ui, id.with("popup-glass"), body, corner, glass);
             ui.set_clip_rect(body);
             // All the rows, moved up by the scroll; the panel shows a part.
             let all = Rect::from_min_size(

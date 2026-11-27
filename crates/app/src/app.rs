@@ -157,6 +157,7 @@ impl JellyrsApp {
     ) -> Self {
         prepare_context(&cc.egui_ctx);
         start_motion(&cc.egui_ctx, config.motion);
+        crate::ui::material::system::refresh(!config.glass_ignores_system);
         crate::ui::material::set_glassiness(&cc.egui_ctx, glassiness(config.glass_intensity));
         // A scenario starts without the splash unless `JELLYRS_SPLASH` asks
         // for it: it would cover the first seconds of every screenshot and

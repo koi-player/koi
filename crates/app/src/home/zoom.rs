@@ -262,7 +262,13 @@ pub(super) fn show(
                     streams: found.and_then(|found| found.streams.as_ref()),
                     about: found.map(|found| &found.about),
                     series: series.get(about_id(&zoom.card)).and_then(Option::as_ref),
-                    rect: card_rect,
+                    // Laid out at the open card's size, whatever size the
+                    // card is now, and carried with the card by its
+                    // middle: its words and buttons move as one piece with
+                    // it and are cut off at its edges. They never reflow
+                    // or shift about among themselves as the card grows.
+                    rect: Rect::from_center_size(card_rect.center(), target(window).size()),
+                    clip: card_rect,
                     session: zoom.session,
                     reveal,
                     images,
@@ -442,7 +448,11 @@ struct Shown<'a> {
     /// The episode or season the card was opened from, when it shows its
     /// series: its season is the one open.
     focus: Option<&'a str>,
+    /// What the card's words and buttons are laid out in: a rectangle
+    /// the size of the open card, centred on the card as it is now.
     rect: Rect,
+    /// Where the card is on this frame: all of it that shows.
+    clip: Rect,
     /// How far its words have faded in.
     reveal: f32,
     images: &'a ImageStore,
@@ -453,6 +463,10 @@ struct Shown<'a> {
 fn content(ui: &mut egui::Ui, shown: &Shown<'_>) -> Option<Pressed> {
     let rect = shown.rect;
     let pad = pad(rect);
+    // Everything on the card is seen only where the card is.
+    let mut within = ui.new_child(UiBuilder::new().id_salt("home-zoom-content").max_rect(rect));
+    within.set_clip_rect(shown.clip.intersect(ui.clip_rect()));
+    let ui = &mut within;
     // The card first: Close and Enlarge float over whatever it draws.
     let mut pressed = cinema::show(ui, shown).then_some(Pressed::Play);
 

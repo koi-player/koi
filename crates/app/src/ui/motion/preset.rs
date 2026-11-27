@@ -32,11 +32,13 @@ pub(crate) enum Preset {
     /// its momentum and stretches") but gives no numbers; `duration 0.32,
     /// bounce 0.5` was matched by eye to Apple's adoption-guide video.
     Wobble,
-    /// Something small popping up over the page: a menu, a popover, a
-    /// dialog. Ours — Apple publishes no timing for these, and its `.snappy`
-    /// (half a second) felt slow on them.
+    /// Something small popping up over the page: a popover, a dialog. Ours
+    /// — Apple publishes no timing for these, and its `.snappy` (half a
+    /// second) felt slow on them.
     /// It is for arriving only: what pops up leaves on [`Self::FadeQuick`],
-    /// because something dismissed should be gone at once.
+    /// because something dismissed should be gone at once. (A list that
+    /// comes out of a button is not this: it is the button changing shape,
+    /// and moves on [`Self::Snappy`] both ways — `ui::popup::morph`.)
     Pop,
     /// A menu opening where the pointer is — a right-click menu. Quicker
     /// than [`Self::Pop`]: it grows from a point, under the hand that asked

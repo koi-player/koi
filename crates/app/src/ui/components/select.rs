@@ -103,6 +103,7 @@ impl Widget for Select<'_> {
         let list = List {
             rows: Rows::Words(self.options),
             checked: Some(*self.selected),
+            lead: Some(self.size.pad_x()),
         };
         if let Some(chosen) = popup::show(ui, id, rect, &list)
             && chosen != *self.selected
@@ -131,7 +132,13 @@ impl Widget for Select<'_> {
             let body = Liquid::new(Glass::Standard).paint(ui, id, rect, &ix);
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
-            let ink = color::TEXT.gamma_multiply(ix.opacity());
+            // The list opens over the control, with the current choice's
+            // words exactly over these: they go as it arrives, or the two
+            // would show through each other.
+            // (Gone by the time the list is a third of the way there, so
+            // the two are never both half-seen.)
+            let uncovered = 1.0 - popup::ramp(popup::shown(&ctx, id), 0.0, 0.3);
+            let ink = color::TEXT.gamma_multiply(ix.opacity() * uncovered);
             label::draw(
                 painter,
                 egui::pos2(body.rect.left() + self.size.pad_x(), body.rect.center().y),
@@ -146,7 +153,7 @@ impl Widget for Select<'_> {
                 Align2::RIGHT_CENTER,
                 &lucide::CHEVRONS_UP_DOWN.to_string(),
                 icon::font(chevron),
-                color::TEXT_SECONDARY.gamma_multiply(ix.opacity()),
+                color::TEXT_SECONDARY.gamma_multiply(ix.opacity() * uncovered),
             );
         }
 

@@ -98,7 +98,7 @@ impl Popover {
                 .show(&ctx, |ui| {
                     let (rect, _) = ui.allocate_exact_size(rect.size(), Sense::hover());
                     // It grows out of its control, as Apple's does.
-                    let body = popup::grown(anchor.rect, rect, presence.progress);
+                    let body = popup::unrolled(anchor.rect, rect, presence.progress);
                     let corner =
                         popup::grown_radius(anchor.rect, popover::RADIUS, presence.progress);
                     let _ = popup::panel(ui, id.with("popover-glass"), body, corner, presence);
