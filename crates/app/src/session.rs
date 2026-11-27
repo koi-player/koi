@@ -86,6 +86,11 @@ pub(crate) enum AppEvent {
         id: String,
         item: Option<Box<api::BaseItemDto>>,
     },
+    /// What of item `id` can be skipped (features/0017).
+    Segments {
+        id: String,
+        segments: Vec<crate::segments::Segment>,
+    },
     /// The answer to the quick switcher's search number `attempt`.
     Search {
         scope: crate::shell::results::Scope,

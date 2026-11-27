@@ -267,12 +267,13 @@ fn watchdog(shared: &Shared) {
         if deadline == 0 || unix_ms(SystemTime::now()) < deadline {
             continue;
         }
+        let stacks = save_stacks(&shared.out_dir);
         let summary = format!(
             "{SUMMARY_HEADING}: HUNG (exit code {EXIT_HUNG})\n\n\
              The app stopped producing frames: the step marked `...` below was still running \
              {}s after its own time limit, so the watchdog ended the process. The UI thread \
              was most likely blocked (ADR-0006) or the app deadlocked. The last lines of \
-             {LOG_FILE} in this directory say what it was doing.\n\n{}",
+             {LOG_FILE} in this directory say what it was doing. {stacks}\n\n{}",
             HUNG_GRACE.as_secs(),
             shared.progress(),
         );
@@ -281,6 +282,43 @@ fn watchdog(shared: &Shared) {
         std::process::exit(EXIT_HUNG);
     }
 }
+
+/// Where a hung app's threads were stuck: `gdb` (MinGW's, on `PATH` with
+/// the toolchain — docs/14) attaches to this process and writes every
+/// thread's stack to [`STACKS_FILE`]. Returns a sentence for the summary.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "runs on the scenario-watchdog thread, after the UI thread has stopped"
+)]
+fn save_stacks(dir: &Path) -> String {
+    let mut command = std::process::Command::new("gdb");
+    command.args([
+        "-batch",
+        "-p",
+        &std::process::id().to_string(),
+        "-ex",
+        "set pagination off",
+        "-ex",
+        "thread apply all bt 40",
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        /// `CREATE_NO_WINDOW`: no console window for the debugger.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    match command.output() {
+        Ok(out) if out.status.success() || !out.stdout.is_empty() => {
+            let _ = std::fs::write(dir.join(STACKS_FILE), [out.stdout, out.stderr].concat());
+            format!("Every thread's stack when it was ended is in {STACKS_FILE}.")
+        }
+        Ok(_) | Err(_) => format!("(No {STACKS_FILE}: gdb could not be run.)"),
+    }
+}
+
+/// Where the watchdog writes a hung app's thread stacks.
+const STACKS_FILE: &str = "stacks.txt";
 
 impl Finisher {
     /// Call once the event loop has returned (so the app, and with it the

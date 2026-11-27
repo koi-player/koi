@@ -18,6 +18,13 @@ pub(crate) mod color {
     pub(crate) const TEXT_SECONDARY: Color32 = Color32::from_gray(178);
     /// Tertiary text (hints, captions, disabled labels).
     pub(crate) const TEXT_TERTIARY: Color32 = Color32::from_gray(120);
+    /// Secondary text on glass over a picture: white let through, not a
+    /// grey — it takes on the colour behind the glass instead of turning
+    /// muddy on it (Apple's vibrant labels).
+    pub(crate) const ON_GLASS_SECONDARY: Color32 =
+        Color32::from_rgba_premultiplied(196, 196, 196, 196);
+    /// A track or an empty picture on glass over a picture.
+    pub(crate) const ON_GLASS_TRACK: Color32 = Color32::from_rgba_premultiplied(56, 56, 56, 56);
     /// Text on a prominent (solid white) control.
     pub(crate) const TEXT_ON_PROMINENT: Color32 = Color32::from_rgb(18, 18, 20);
 
@@ -635,6 +642,8 @@ pub(crate) mod tooltip {
 
 /// The home screen (features/0014). Ours.
 pub(crate) mod home {
+    use eframe::egui::Vec2;
+
     /// The hero's height: this part of the window, kept between these.
     pub(crate) const HERO_PART: f32 = 0.75;
     pub(crate) const HERO_MIN: f32 = 420.0;
@@ -704,6 +713,14 @@ pub(crate) mod home {
     pub(crate) const UPCOMING: f32 = 0.5;
     /// An episode's still, wide.
     pub(crate) const EPISODE_STILL: f32 = 176.0;
+    /// How far an episode row's highlight (hover, playing) reaches past the
+    /// row, and the room between rows: both highlights' reach and a clear
+    /// gap, so a lit row never touches the next — or the heading above it.
+    pub(crate) const EPISODE_LIT: Vec2 = Vec2::new(16.0, 8.0);
+    pub(crate) const EPISODE_GAP: f32 = 2.0 * EPISODE_LIT.y + 12.0;
+    /// In the player's episode list: the still, and the synopsis's lines.
+    pub(crate) const EPISODE_STILL_COMPACT: f32 = 128.0;
+    pub(crate) const EPISODE_LINES_COMPACT: usize = 2;
     /// A scene's still, wide.
     pub(crate) const SCENE: f32 = 200.0;
     /// A crew or detail line's label column.

@@ -1,0 +1,20 @@
+# The episode list over a real, colourful episode (features/0017). Start it
+# with JELLYRS_DEV_PLAY=<an episode's id>.
+description = "The episode list over a playing episode"
+timeout_s = 90
+
+window.position = [-2400, 100]
+window.size = [1440, 900]
+
+steps = [
+  { do = "wait_for", condition = "picture_on_screen", timeout_s = 40 },
+  { do = "wait", seconds = 2.0 },
+  { do = "click", label = "Episodes" },
+  { do = "wait", seconds = 1.0 },
+  { do = "screenshot", name = "episodes" },
+  { do = "click", label = "Season 7" },
+  { do = "wait", seconds = 0.08 },
+  { do = "screenshot", name = "sliding" },
+  { do = "wait", seconds = 0.8 },
+  { do = "screenshot", name = "seasons" },
+]

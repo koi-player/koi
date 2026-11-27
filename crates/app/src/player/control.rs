@@ -157,7 +157,7 @@ pub(crate) struct Playback {
 
 /// The properties the events thread follows, with the number mpv reports
 /// each by.
-const WATCHED: [(&str, libmpv2::Format); 7] = [
+const WATCHED: [(&str, libmpv2::Format); 8] = [
     ("time-pos", libmpv2::Format::Double),
     ("duration", libmpv2::Format::Double),
     ("demuxer-cache-duration", libmpv2::Format::Double),
@@ -165,6 +165,8 @@ const WATCHED: [(&str, libmpv2::Format); 7] = [
     ("mute", libmpv2::Format::Flag),
     ("speed", libmpv2::Format::Double),
     ("paused-for-cache", libmpv2::Format::Flag),
+    // With `keep-open`, the end of a file is this, not an end-file event.
+    ("eof-reached", libmpv2::Format::Flag),
 ];
 
 /// The UI thread's handle on the two threads.
@@ -369,6 +371,7 @@ fn note(playback: &mut Playback, name: &str, change: &PropertyData<'_>) {
         "speed" => playback.speed = number.unwrap_or(playback.speed),
         "mute" => playback.muted = flag.unwrap_or(playback.muted),
         "paused-for-cache" => playback.waiting = flag.unwrap_or(false),
+        "eof-reached" => playback.ended = flag.unwrap_or(false),
         _ => {}
     }
 }

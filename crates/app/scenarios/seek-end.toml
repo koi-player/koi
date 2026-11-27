@@ -1,0 +1,22 @@
+﻿# Investigation: jump near the end of an item on the real server. Start it
+# with JELLYRS_DEV_PLAY=<item id>.
+description = "Seek to two minutes before the end"
+timeout_s = 90
+
+window.position = [-2400, 100]
+window.size = [1440, 900]
+
+steps = [
+  { do = "wait_for", condition = "picture_on_screen", timeout_s = 40 },
+  { do = "wait", seconds = 2.0 },
+  { do = "screenshot", name = "playing" },
+  { do = "seek", before_end = 120.0 },
+  { do = "wait", seconds = 4.0 },
+  { do = "screenshot", name = "after-seek" },
+  { do = "seek", before_end = 60.0, exact = true },
+  { do = "wait", seconds = 3.0 },
+  { do = "screenshot", name = "after-second-seek" },
+  { do = "seek", before_end = 900.0, exact = true },
+  { do = "wait", seconds = 3.0 },
+  { do = "screenshot", name = "back-again" },
+]

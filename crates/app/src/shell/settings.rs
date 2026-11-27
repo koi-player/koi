@@ -7,6 +7,7 @@
 use eframe::egui::{self, Align2, Rect, UiBuilder, Vec2};
 
 use crate::config::{ItemView, Prefs, SearchButton};
+use crate::segments::SkipMode;
 use crate::ui::components::{ListRow, Segmented, Slider};
 use crate::ui::label;
 use crate::ui::material;
@@ -19,6 +20,8 @@ pub(crate) const CHOICES: [&str; 2] = ["Quick search", "Search page"];
 pub(crate) const ITEM_VIEW: &str = "Opening an item shows";
 pub(crate) const ITEM_CHOICES: [&str; 2] = ["Detail card", "Detail page"];
 pub(crate) const GLASS: &str = "Glass";
+pub(crate) const SKIP: &str = "Skipping";
+pub(crate) const SKIP_CHOICES: [&str; 3] = ["Button", "Automatic", "Never"];
 
 /// What the page gives back.
 #[derive(Debug, Default)]
@@ -53,7 +56,7 @@ pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs) -> Shown {
     // glass never goes on glass.
     let rows = Rect::from_min_size(
         egui::pos2(column.left(), column.top() + side + tokens::GAP),
-        Vec2::new(width, 3.0 * list::ROW_TALL),
+        Vec2::new(width, 4.0 * list::ROW_TALL),
     );
     let mut ui = ui.new_child(
         UiBuilder::new()
@@ -92,6 +95,25 @@ pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs) -> Shown {
             ItemView::Page
         } else {
             ItemView::Card
+        };
+    }
+    let mut chosen = match prefs.skip {
+        SkipMode::Ask => 0,
+        SkipMode::Auto => 1,
+        SkipMode::Off => 2,
+    };
+    if choice(
+        &mut ui,
+        SKIP,
+        "Intros, recaps and credits",
+        lucide::SKIP_FORWARD,
+        &SKIP_CHOICES,
+        &mut chosen,
+    ) {
+        changed.skip = match chosen {
+            1 => SkipMode::Auto,
+            2 => SkipMode::Off,
+            _ => SkipMode::Ask,
         };
     }
     if let Some(glass) = glass(&mut ui) {

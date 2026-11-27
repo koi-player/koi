@@ -247,6 +247,29 @@ impl Series {
     pub(crate) fn next_episode(&self) -> Option<&Episode> {
         self.next.and_then(|at| self.episodes.get(at))
     }
+
+    /// Season `season`'s episodes that are out, and how much of them has
+    /// been watched, 0 to 1: a watched one counts whole, a started one by
+    /// how far it got.
+    pub(crate) fn watched(&self, season: usize) -> (usize, f32) {
+        let out: Vec<&Episode> = self.in_season(season).filter(|e| !e.upcoming).collect();
+        if out.is_empty() {
+            return (0, 0.0);
+        }
+        let done: f32 = out
+            .iter()
+            .map(|e| {
+                if e.played {
+                    1.0
+                } else {
+                    e.progress.clamp(0.0, 1.0)
+                }
+            })
+            .sum();
+        #[allow(clippy::cast_precision_loss, reason = "a season's episodes")]
+        let whole = done / out.len() as f32;
+        (out.len(), whole)
+    }
 }
 
 /// Where watching left off, in `episodes` (in order): the last episode
@@ -329,6 +352,24 @@ mod tests {
 
     /// The server's Next Up leaves out a show not watched for a while; then
     /// it goes on from where the user's watching left off, not from S1 E1.
+    /// The seasons page's figure: a watched episode counts whole, a started
+    /// one by how far it got.
+    #[test]
+    fn a_season_is_as_watched_as_its_episodes() {
+        let seasons = items(serde_json::json!([{ "Id": "s1", "Name": "Season 1" }]));
+        let episode = |n: i32, data: serde_json::Value| serde_json::json!({ "Id": format!("e{n}"), "SeasonId": "s1", "ParentIndexNumber": 1, "IndexNumber": n, "UserData": data });
+        let episodes = items(serde_json::json!([
+            episode(1, serde_json::json!({ "Played": true })),
+            episode(2, serde_json::json!({ "PlayedPercentage": 50.0 })),
+            episode(3, serde_json::json!({})),
+            episode(4, serde_json::json!({})),
+        ]));
+        let series = Series::new(&seasons, &episodes, &[], None, "2026-11-27");
+        let (count, watched) = series.watched(0);
+        assert_eq!(count, 4);
+        assert!((watched - 1.5 / 4.0).abs() < 1e-6, "{watched}");
+    }
+
     #[test]
     fn without_next_up_it_goes_on_from_where_watching_left_off() {
         let seasons = items(serde_json::json!([{ "Id": "s1", "Name": "Season 1" }]));

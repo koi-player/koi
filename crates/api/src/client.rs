@@ -15,8 +15,8 @@ use url::Url;
 use crate::auth::{AccessToken, AuthContext};
 use crate::error::{Error, Result};
 use crate::models::{
-    AuthenticationResult, BaseItemDto, FilterOptions, ImageType, ItemFilter, PublicSystemInfo,
-    QueryResult, QuickConnectResult, UserDto,
+    AuthenticationResult, BaseItemDto, FilterOptions, ImageType, ItemFilter, MediaSegmentDto,
+    PublicSystemInfo, QueryResult, QuickConnectResult, SegmentList, UserDto,
 };
 use crate::server_url::{candidate_base_urls, endpoint_url};
 
@@ -515,6 +515,25 @@ impl Client {
             .send()
             .await?;
         read_json(response).await
+    }
+
+    /// `GET /MediaSegments/{item_id}` — the parts of a video the server
+    /// knows: intro, credits, recap, preview, commercials. Any signed-in
+    /// user may ask (unlike Intro Skipper's own routes, which are for
+    /// administrators), and the answer is the same whichever provider found
+    /// them. A server without the endpoint (before 10.10) has none to give:
+    /// its 404 is an empty list.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn media_segments(&self, item_id: &str) -> Result<Vec<MediaSegmentDto>> {
+        let path = format!("/MediaSegments/{item_id}");
+        let response = self.request(Method::GET, &path).send().await?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(Vec::new());
+        }
+        let list: SegmentList = read_json(response).await?;
+        Ok(list.items)
     }
 
     /// `GET /Items?searchTerm=` — the user's items of the kinds in `types`

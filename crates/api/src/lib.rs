@@ -25,6 +25,7 @@ pub use client::{Client, connect};
 pub use error::{Error, Result};
 pub use models::{
     AuthenticationResult, BaseItemDto, BaseItemPerson, ChapterInfo, FilterOptions, ImageTags,
-    ImageType, ItemFilter, MediaSourceInfo, MediaStreamDto, NameIdPair, PublicSystemInfo,
-    QuickConnectResult, Sort, SortBy, TrickplayInfo, UserDto, UserItemDataDto,
+    ImageType, ItemFilter, MediaSegmentDto, MediaSourceInfo, MediaStreamDto, NameIdPair,
+    PublicSystemInfo, QuickConnectResult, SegmentKind, Sort, SortBy, TrickplayInfo, UserDto,
+    UserItemDataDto,
 };

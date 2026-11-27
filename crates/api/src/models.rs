@@ -105,6 +105,51 @@ pub(crate) struct QueryResult {
     pub(crate) items: Vec<BaseItemDto>,
 }
 
+/// `GET /MediaSegments/{itemId}`'s answer.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub(crate) struct SegmentList {
+    #[serde(default)]
+    pub(crate) items: Vec<MediaSegmentDto>,
+}
+
+/// What part of a video a [`MediaSegmentDto`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum SegmentKind {
+    Intro,
+    Outro,
+    Recap,
+    Preview,
+    Commercial,
+    /// `Unknown`, or a kind added after this client.
+    #[serde(other)]
+    Unknown,
+}
+
+/// One part of a video the server knows (`MediaSegmentDto`, Jellyfin 10.10
+/// and later): an intro, the credits, a recap… — from whichever provider
+/// found it (Intro Skipper, chapter names, EDL files).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct MediaSegmentDto {
+    #[serde(rename = "Type")]
+    pub kind: SegmentKind,
+    pub start_ticks: i64,
+    pub end_ticks: i64,
+}
+
+impl MediaSegmentDto {
+    /// A segment for tests and the dev preview.
+    pub fn new(kind: SegmentKind, start_ticks: i64, end_ticks: i64) -> Self {
+        Self {
+            kind,
+            start_ticks,
+            end_ticks,
+        }
+    }
+}
+
 /// What narrows an item query beyond its words and kinds — `GET /Items`'s
 /// own filters. The default narrows nothing and keeps the server's order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

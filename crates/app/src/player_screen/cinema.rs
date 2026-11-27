@@ -13,14 +13,14 @@ use eframe::egui::{
     UiBuilder, pos2, vec2,
 };
 
-use super::parts;
 use super::{Act, Shown};
+use super::{episodes, parts};
 use crate::images::ImageStore;
 use crate::ui::components::IconButton;
 use crate::ui::tokens::{Size, color, text};
 use crate::widgets::icon::lucide;
 
-const MARGIN: f32 = 44.0;
+pub(super) const MARGIN: f32 = 44.0;
 /// From the window's foot to the middle of the pills.
 const PILLS: f32 = 44.0;
 /// From the pills' middle up to the bar's.
@@ -53,6 +53,14 @@ fn strip_id() -> Id {
     Id::unique("player-chapter-strip")
 }
 
+/// Where the button over the video (skip, next episode) rests its foot
+/// while the controls show: clear above the bar and the chapter's name
+/// over it.
+pub(super) fn above_bar(rect: Rect, seen: f32) -> f32 {
+    let sink = (1.0 - seen) * SINK;
+    rect.bottom() - PILLS + sink - BAR_ABOVE - BAR_PILL_H * 0.5 - 34.0
+}
+
 /// How far up from the window's foot the controls reach — the chapter
 /// playing over the bar, or the top of the chapter strip while it is open:
 /// the subtitles are lifted above it.
@@ -75,10 +83,25 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, acts: &mut 
     left_pill(ui, rect, shown, pills_mid, acts);
     // Lists open above the times, leaving the bar and the times in sight.
     parts::menus_above(ui.ctx(), words_y - 12.0);
-    let strip_open = right_pill(ui, rect, shown, pills_mid, acts);
+    let (strip_open, list_open) = right_pill(ui, rect, shown, pills_mid, acts);
     let strip = ui
         .ctx()
         .animate_bool_with_time(strip_id().with("seen"), strip_open, 0.2);
+    let list = ui
+        .ctx()
+        .animate_bool_with_time(episodes::open_id().with("seen"), list_open, 0.2);
+    if list > 0.0 {
+        let room = Rect::from_min_max(
+            pos2(
+                rect.left() + MARGIN,
+                rect.top() + MARGIN + Size::Large.height() + 16.0,
+            ),
+            pos2(rect.right() - MARGIN, words_y - 18.0),
+        );
+        episodes::show(ui, room, shown, list, acts);
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(parts::menu_open_id(), true));
+    }
     // Drawn last but one: the bar's preview goes over it.
     if strip > 0.0 {
         chapter_strip(ui, rect, words_y - 18.0, shown, strip, acts);
@@ -216,20 +239,23 @@ fn left_pill(
     parts::volume(&mut left, shown, VOLUME_W, acts);
 }
 
-/// The right pill: chapters, subtitles, audio, quality, speed, full screen.
-/// Returns whether the chapter strip is open.
+/// The right pill: episodes, chapters, subtitles, audio, quality, speed,
+/// full screen. Returns whether the chapter strip, and the episode list,
+/// are open (at most one is).
 fn right_pill(
     ui: &mut egui::Ui,
     rect: Rect,
     shown: &Shown<'_>,
     pills_mid: f32,
     acts: &mut Vec<Act>,
-) -> bool {
+) -> (bool, bool) {
     let pill_h = pill_h();
     let has_audio = shown.streams.is_some_and(|s| !s.audio.is_empty());
     let has_chapters = !shown.scenes.is_empty();
+    let has_episodes = shown.episode.is_some();
     #[allow(clippy::cast_precision_loss, reason = "a handful of buttons")]
-    let buttons = (4 + usize::from(has_audio) + usize::from(has_chapters)) as f32;
+    let buttons =
+        (4 + usize::from(has_audio) + usize::from(has_chapters) + usize::from(has_episodes)) as f32;
     let right_w = buttons * Size::Medium.height() + (buttons - 1.0) * SPACING + 2.0 * PILL_PAD;
     let right_pill = Rect::from_min_size(
         pos2(
@@ -269,9 +295,32 @@ fn right_pill(
         if response.clicked() {
             strip_open = !strip_open;
             ui.ctx().data_mut(|d| d.insert_temp(strip_id(), strip_open));
+            if strip_open {
+                episodes::set_open(ui.ctx(), false);
+            }
         }
     }
-    strip_open && has_chapters
+    let mut list_open = episodes::is_open(ui.ctx());
+    if has_episodes {
+        let response = right.add(
+            IconButton::new(lucide::GALLERY_VERTICAL_END, episodes::LABEL)
+                .plain()
+                .selected(list_open),
+        );
+        parts::tip(&right, &response, episodes::LABEL);
+        let hovered = response.contains_pointer();
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(episodes::button_hovered_id(), hovered));
+        if response.clicked() {
+            list_open = !list_open;
+            episodes::set_open(ui.ctx(), list_open);
+            if list_open {
+                strip_open = false;
+                ui.ctx().data_mut(|d| d.insert_temp(strip_id(), false));
+            }
+        }
+    }
+    (strip_open && has_chapters, list_open && has_episodes)
 }
 
 /// The dark fades that keep the words and the bar readable over any

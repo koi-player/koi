@@ -36,6 +36,7 @@ mod persist;
 mod player;
 mod player_screen;
 mod secrets;
+mod segments;
 mod series;
 mod session;
 mod setup;

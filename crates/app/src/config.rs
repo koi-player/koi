@@ -81,6 +81,8 @@ pub(crate) struct Prefs {
     pub(crate) item_view: ItemView,
     /// How frosted the glass is, of 100: `0` clear, `100` frosted.
     pub(crate) glass: u8,
+    /// What the player does at an intro, recap or credits (features/0017).
+    pub(crate) skip: crate::segments::SkipMode,
 }
 
 /// Persisted, non-secret session metadata.
@@ -120,6 +122,9 @@ pub(crate) struct Config {
     /// What a poster on Home opens: its detail card (the default) or its
     /// detail page.
     pub item_view: ItemView,
+    /// What the player does at an intro, recap or credits: `"ask"` (a
+    /// button — the default), `"auto"` (skips it) or `"off"`.
+    pub skip: crate::segments::SkipMode,
     /// The player's volume, 0–100, as last set; `None` (full) until then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume: Option<f64>,
@@ -141,12 +146,14 @@ impl Config {
             search_button: self.search_button,
             item_view: self.item_view,
             glass: crate::ui::material::to_u8(self.glass_intensity.clamp(0.0, 1.0) * 100.0),
+            skip: self.skip,
         }
     }
 
     pub(crate) fn set_prefs(&mut self, prefs: Prefs) {
         self.search_button = prefs.search_button;
         self.item_view = prefs.item_view;
+        self.skip = prefs.skip;
         self.glass_intensity = f32::from(prefs.glass.min(100)) / 100.0;
     }
 

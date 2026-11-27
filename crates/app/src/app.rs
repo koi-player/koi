@@ -117,6 +117,9 @@ pub(crate) struct JellyrsApp {
     /// Series' seasons and episodes, by series id, for their detail cards;
     /// `None` while loading or when they could not be had.
     series: std::collections::HashMap<String, Option<crate::series::Series>>,
+    /// What of each item played can be skipped, by item id (features/0017);
+    /// `None` while loading.
+    segments: std::collections::HashMap<String, Option<Vec<crate::segments::Segment>>>,
     /// A search result to open as a detail card once its item is here: its
     /// id, title, and where it was on screen.
     pending_card: Option<(String, String, egui::Rect)>,
@@ -238,6 +241,7 @@ impl JellyrsApp {
             asking: false,
             details: std::collections::HashMap::new(),
             series: std::collections::HashMap::new(),
+            segments: std::collections::HashMap::new(),
             pending_card: None,
             volume_unsaved: false,
             waiting_to_play: None,
@@ -313,6 +317,17 @@ impl JellyrsApp {
                 Some(detail::State::Ready(found)) => Some(found),
                 _ => None,
             };
+            // An episode nothing was chosen for: the like of the tracks
+            // chosen for its series (on the series' card, or in another
+            // episode), if any were.
+            if !crate::tracks::has_choice(&self.egui_ctx, &item_id)
+                && let Some(found) = found
+                && let (Some(series_id), Some(streams)) =
+                    (found.card.series_id.as_deref(), found.streams.as_ref())
+                && let Some(like) = crate::tracks::for_series(&self.egui_ctx, series_id, streams)
+            {
+                crate::tracks::choose(&self.egui_ctx, &item_id, like);
+            }
             let mut pick = found.and_then(|found| found.streams.as_ref()).map_or_else(
                 Default::default,
                 |streams| {
@@ -363,12 +378,82 @@ impl JellyrsApp {
         if matches!(&self.screen, Screen::Connected(view) if view.playing.is_some()) {
             self.load_item_showing();
             self.start_when_ready();
+            self.load_player_extras();
         }
         if self.volume_unsaved && !ui.input(|i| i.pointer.any_down()) {
             self.volume_unsaved = false;
             self.persist
                 .save_config(&self.config, &self.paths.config_file);
         }
+    }
+
+    /// What the player needs besides the item (features/0017): what of it
+    /// can be skipped, and — for an episode — its series, for the episode
+    /// list and Next episode. Each fetched once.
+    fn load_player_extras(&mut self) {
+        let Screen::Connected(view) = &self.screen else {
+            return;
+        };
+        let Some(item_id) = view.playing.as_ref().map(|p| p.item_id.clone()) else {
+            return;
+        };
+        if !self.segments.contains_key(&item_id) {
+            #[cfg(debug_assertions)]
+            if self.client.is_none() {
+                let made_up = crate::home::preview::segments(&item_id);
+                self.segments.insert(item_id.clone(), Some(made_up));
+            }
+            if let Some(client) = self.client.clone() {
+                self.segments.insert(item_id.clone(), None);
+                self.spawn(tasks::load_segments(client, item_id.clone()));
+            }
+        }
+        let series_id = match self.details.get(&item_id) {
+            Some(detail::State::Ready(found)) if found.kind == "Episode" => {
+                found.card.series_id.clone()
+            }
+            _ => None,
+        };
+        if let Some(series_id) = series_id
+            && !self.series.contains_key(&series_id)
+        {
+            self.load_series(series_id);
+        }
+    }
+
+    /// Plays episode `n` of the series playing, in place: the tracks chosen
+    /// now carried over to it, its title the series' with its number.
+    fn play_episode(&mut self, n: usize) {
+        let Screen::Connected(view) = &self.screen else {
+            return;
+        };
+        let Some(item_id) = view.playing.as_ref().map(|p| p.item_id.clone()) else {
+            return;
+        };
+        let Some(detail::State::Ready(found)) = self.details.get(&item_id) else {
+            return;
+        };
+        let Some(episode) = found
+            .card
+            .series_id
+            .as_ref()
+            .and_then(|id| self.series.get(id))
+            .and_then(Option::as_ref)
+            .and_then(|series| series.episodes.get(n))
+        else {
+            return;
+        };
+        let title = format!("{} {}", found.card.title, episode.code());
+        let id = episode.id.clone();
+        // The tracks playing now go on to the next (`start_playing`).
+        if let (Some(series_id), Some(streams)) =
+            (found.card.series_id.as_deref(), found.streams.as_ref())
+        {
+            let chosen = streams.chosen(&self.egui_ctx, &item_id);
+            crate::tracks::choose_for_series(&self.egui_ctx, series_id, streams, chosen);
+        }
+        tracing::info!(from = item_id, to = id, "player: switching episode");
+        self.play(id, title);
     }
 
     /// Does what was done with the player's controls.
@@ -395,6 +480,7 @@ impl JellyrsApp {
             Act::Mute(mute) => crate::player::set_mute(mute),
             Act::Speed(speed) => crate::player::set_speed(speed),
             Act::Fullscreen(on) => crate::player::fullscreen::set(&self.egui_ctx, on),
+            Act::Episode(n) => self.play_episode(n),
             Act::Tracks(choice) => {
                 let Screen::Connected(view) = &self.screen else {
                     return;
@@ -409,6 +495,15 @@ impl JellyrsApp {
                     return;
                 };
                 if let Some(streams) = &found.streams {
+                    // An episode's: how the series is watched, from now on.
+                    if let Some(series_id) = found.card.series_id.as_deref() {
+                        crate::tracks::choose_for_series(
+                            &self.egui_ctx,
+                            series_id,
+                            streams,
+                            choice,
+                        );
+                    }
                     let pick = streams.pick(choice, |source, index, format| {
                         client.subtitle_url(&item_id, source, index, format)
                     });
@@ -626,6 +721,9 @@ impl JellyrsApp {
             AppEvent::Series { id, series } => {
                 self.series.insert(id, series.map(|s| *s));
             }
+            AppEvent::Segments { id, segments } => {
+                self.segments.insert(id, Some(segments));
+            }
             AppEvent::Search {
                 scope,
                 attempt,
@@ -646,6 +744,13 @@ impl JellyrsApp {
         #[cfg(debug_assertions)]
         {
             self.home_arrived = true;
+            // `JELLYRS_DEV_PLAY=<item id>`: play that item once Home is here
+            // — for reaching one item on the real server from a scenario.
+            if let Ok(id) = std::env::var("JELLYRS_DEV_PLAY")
+                && !id.is_empty()
+            {
+                self.play(id, "Dev play".to_owned());
+            }
         }
         tracing::info!(latest_count = data.latest.len(), "home data loaded");
         if let Some(client) = &self.client {
@@ -1074,13 +1179,26 @@ impl JellyrsApp {
             return;
         };
         if let Some(state) = self.details.get(&id) {
-            // A series: its seasons and episodes too, once.
+            // A series: its seasons and episodes too, once — and the episode
+            // its card's Play starts, for that card's audio and subtitles.
             let is_series = matches!(state, detail::State::Ready(found) if found.about.series);
             if is_series && !self.series.contains_key(&id) {
                 self.load_series(id);
+            } else if is_series
+                && let Some(episode) =
+                    crate::home::zoom::next_episode_of(&self.egui_ctx, &self.series)
+                && !self.details.contains_key(&episode)
+            {
+                self.load_item(episode);
             }
             return;
         }
+        self.load_item(id);
+    }
+
+    /// Fetches item `id` for its page, card or player — or, in the dev
+    /// preview, makes it up.
+    fn load_item(&mut self, id: String) {
         // The dev preview's made-up items have a made-up full item too.
         #[cfg(debug_assertions)]
         if self.client.is_none()
@@ -1185,6 +1303,15 @@ impl eframe::App for JellyrsApp {
         }
     }
 
+    /// What eframe runs instead of `ui` while the window is hidden, covered
+    /// or overdue for a redraw: a scenario asks for its ui to run anyway.
+    #[cfg(debug_assertions)]
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(scenario) = &self.scenario {
+            scenario.keep_painting(ctx);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         crate::player::fullscreen::remember_window(frame);
         // From here on this thread is "the UI thread" (ADR-0006).
@@ -1205,6 +1332,7 @@ impl eframe::App for JellyrsApp {
             let world = self.world();
             if let Some(scenario) = &mut self.scenario {
                 scenario.tick(ui.ctx(), &world, &mut self.perf);
+                scenario.keep_painting(ui.ctx());
             }
         }
 
@@ -1227,16 +1355,16 @@ impl eframe::App for JellyrsApp {
                 connecting_view(ui);
                 UiAction::None
             }
-            (false, Screen::Connected(view)) if view.playing.is_some() => {
-                let details = &self.details;
-                view.playing
-                    .as_ref()
-                    .map(|now| {
-                        crate::player_screen::show(ui, now, details.get(&now.item_id), &self.images)
-                    })
-                    .filter(|acts| !acts.is_empty())
-                    .map_or(UiAction::None, UiAction::Player)
-            }
+            (false, Screen::Connected(view)) if view.playing.is_some() => view
+                .playing
+                .as_ref()
+                .map(|now| {
+                    let known = (&self.details, &self.series, &self.segments);
+                    let (found, extras) = player_extras(known, self.config.skip, &now.item_id);
+                    crate::player_screen::show(ui, now, found, &self.images, extras)
+                })
+                .filter(|acts| !acts.is_empty())
+                .map_or(UiAction::None, UiAction::Player),
             (false, Screen::Connected(view)) => {
                 let name = view.account.user_name.clone();
                 self.signed_in_screen(ui, &name)
@@ -1303,6 +1431,39 @@ impl eframe::App for JellyrsApp {
         #[cfg(debug_assertions)]
         self.perf.end_ui(ui.ctx());
     }
+}
+
+/// The player's extras for `item_id` (features/0017): what of it can be
+/// skipped, and the series it is an episode of, once each is here.
+#[allow(clippy::type_complexity, reason = "the app's three stores, borrowed")]
+fn player_extras<'a>(
+    (details, series, segments): (
+        &'a std::collections::HashMap<String, detail::State>,
+        &'a std::collections::HashMap<String, Option<crate::series::Series>>,
+        &'a std::collections::HashMap<String, Option<Vec<crate::segments::Segment>>>,
+    ),
+    skip: crate::segments::SkipMode,
+    item_id: &str,
+) -> (Option<&'a detail::State>, crate::player_screen::Extras<'a>) {
+    let found = details.get(item_id);
+    let series = match found {
+        Some(detail::State::Ready(found)) => found
+            .card
+            .series_id
+            .as_ref()
+            .and_then(|id| series.get(id))
+            .and_then(Option::as_ref),
+        _ => None,
+    };
+    let extras = crate::player_screen::Extras {
+        segments: segments
+            .get(item_id)
+            .and_then(Option::as_deref)
+            .unwrap_or(&[]),
+        series,
+        skip,
+    };
+    (found, extras)
 }
 
 fn connecting_view(ui: &mut egui::Ui) {

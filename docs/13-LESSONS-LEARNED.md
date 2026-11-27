@@ -33,6 +33,15 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0032 — Jumping near the end of an episode turned the picture black and broke the player
+
+- **Date:** 2026-11-27 · **Type:** bug · **Severity:** high (playback dead until the player was closed)
+- **What happened:** in The Nanny S1 E3, a jump to the last two minutes left a black screen; every seek after it failed with mpv's error -12 ("command error") in the log.
+- **Root cause:** two things together. That file's header says 1611 s but its video ends at about 1398 s, and its index sends a seek to 1491 s to the file's last bytes — so the jump reached the end at once. And mpv's default `keep-open=no` unloads a file at its end: nothing was loaded any more, so the picture went black and mpv refused every command for it. Reproduced with the new scenario step `seek` and `JELLYRS_DEV_PLAY=<item id>` (dev builds), with `JELLYRS_MPV_LOG` showing `EOF code: 1` straight after the seek.
+- **Fix:** `keep-open=yes` with `keep-open-pause=no` (`player.rs`): at the end mpv stays on the last picture, the file loaded, and a seek back plays on. The end is now `eof-reached` (`Playback::ended`), and at the end of an episode the player offers "Next episode". **Applied retroactively?** yes — the one place mpv is set up.
+- **Guard against recurrence:** the comment on the option, and `scenarios/seek-end.toml` (run with `JELLYRS_DEV_PLAY` set to an item), which fails visibly if seeks are refused again. Not a CI test: it needs the real server.
+- **Refs:** features/0017.
+
 ### L-0031 — The app froze on its first frame: egui was asked something from inside a write to its own memory
 
 - **Date:** 2026-11-27 · **Type:** deadlock · **Severity:** high (the shell never drew; caught by a scenario before the owner saw it)

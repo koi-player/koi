@@ -113,6 +113,18 @@ impl Runner {
         }
     }
 
+    /// Asks eframe to run the ui and paint on the next frame even if the
+    /// window is hidden, covered, or Windows holds back its redraw. Without
+    /// this eframe runs only `App::logic` then (no egui pass at all), the
+    /// steps — driven from the ui — stop, and the watchdog took the stall
+    /// for a hung app (docs/13 L-0033). Holds for one frame: send it from
+    /// every `ui` and every `logic` while the scenario runs.
+    pub(crate) fn keep_painting(&self, ctx: &egui::Context) {
+        if !matches!(self.state, State::Closed) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        }
+    }
+
     /// Call once per frame, before the screen is built.
     pub(crate) fn tick(
         &mut self,
@@ -197,7 +209,8 @@ impl Runner {
             Step::Segment { .. }
             | Step::Scroll { .. }
             | Step::Screenshot { .. }
-            | Step::Mute { .. } => 1.0,
+            | Step::Mute { .. }
+            | Step::Seek { .. } => 1.0,
         };
         let left = (self.scenario.timeout_s - self.started.elapsed().as_secs_f32()).max(0.0);
         self.shared
@@ -322,6 +335,15 @@ impl Runner {
             Step::Mute { mute } => {
                 crate::player::force_mute(*mute);
                 Poll::Done
+            }
+            Step::Seek { before_end, exact } => {
+                if let Some((playback, _)) = crate::player::playback() {
+                    let to = (playback.duration - before_end).max(0.0);
+                    crate::player::seek(to, *exact);
+                    Poll::Done
+                } else {
+                    Poll::Failed("nothing is playing to seek".to_owned())
+                }
             }
         }
     }

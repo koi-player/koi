@@ -191,6 +191,16 @@ impl PlayerState {
             // ~25-40fps during playback to the monitor's refresh rate.
             // Removing or raising this brings the whole problem back.
             init.set_option("video-timing-offset", "0")?;
+            // At the end of a file, stay on its last picture, paused, with
+            // the file still loaded. mpv's default unloads it: the picture
+            // went black and every seek after was refused ("command error")
+            // — the player looked broken. A jump near the end can reach the
+            // end at once: an episode of The Nanny whose index sends a seek
+            // to 1491 s of 1611 s to the file's last bytes (docs/13 L-0032).
+            init.set_option("keep-open", "yes")?;
+            // …without pausing there: the app's own paused state would no
+            // longer match mpv's, and a seek back plays on by itself.
+            init.set_option("keep-open-pause", "no")?;
             // Debug-only: `JELLYRS_MPV_LOG=<file>` makes mpv write its own
             // verbose log there — the only way to see what mpv itself is
             // doing (or waiting for) when a stream won't start.
