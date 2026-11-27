@@ -1,6 +1,6 @@
 # 0018 — The name Koi, and its logo
 
-**Status:** Done (2026-11-27) — not committed yet.
+**Status:** Done (2026-11-27), committed and pushed to `main`.
 **Milestone:** brand (no roadmap milestone)
 
 ## Goal
@@ -60,6 +60,6 @@ scenario with `KOI_SPLASH=hold`. **Not looked at yet:** the taskbar and
 
 ## Resume here
 
-Commit when the owner asks (nothing pushed). Possible further places for the
+Nothing left open. Possible further places for the
 logo: the setup (sign-in) screen's header, an About section in Settings,
 the README.
