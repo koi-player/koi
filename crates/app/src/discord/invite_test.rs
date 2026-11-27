@@ -45,15 +45,26 @@ pub(super) fn subscriptions() -> Vec<Value> {
 /// chat's + menu, and invites are a game feature in Discord. Ask to Join
 /// was not tried then. `instance` is what Discord's own SDK sent for a
 /// joinable session.
+///
+/// The second try adds what apps with working invites send (research,
+/// 2026-11-27: osu! over the same IPC, Lachee's `discord-rpc-csharp`):
+/// `party.privacy` — `1` public ("Join" for friends), `0` private ("Ask to
+/// Join"); without it Discord kept the party invite-only (`flags` 3, no
+/// privacy flag) — and `supported_platforms`, which decides where the join
+/// buttons appear. `KOI_DISCORD_INVITE_PRIVATE=1` tries the private party.
+/// No `match` secret: even a null one broke invites for osu!.
 pub(super) fn decorate(activity: &mut Value) {
     if activity.is_object() {
         if std::env::var_os("KOI_DISCORD_INVITE_PLAYING").is_some_and(|v| v != "0") {
             activity["type"] = json!(0);
         }
+        let private = std::env::var_os("KOI_DISCORD_INVITE_PRIVATE").is_some_and(|v| v != "0");
         activity["instance"] = json!(true);
+        activity["supported_platforms"] = json!(["desktop"]);
         activity["party"] = json!({
             "id": format!("koi-test-{}", std::process::id()),
             "size": [1, 4],
+            "privacy": i32::from(!private),
         });
         activity["secrets"] = json!({ "join": SECRET });
     }
