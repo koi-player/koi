@@ -38,14 +38,18 @@ pub(super) fn subscriptions() -> Vec<Value> {
         .collect()
 }
 
-/// Adds the party and the dummy secret to an activity. Also makes it
-/// "Playing" rather than "Watching": the first try (2026-11-27) showed
-/// "supports game invites" in Discord but offered no invite, and Discord's
-/// invites are a game feature. `instance` is what Discord's own SDK sent for
-/// a joinable session.
+/// Adds the party and the dummy secret to an activity, keeping it
+/// "Watching" (the owner's choice). With `KOI_DISCORD_INVITE_PLAYING=1` it
+/// becomes "Playing" instead, to compare: the first try (2026-11-27, as
+/// Watching) showed "supports game invites" but offered no invite from the
+/// chat's + menu, and invites are a game feature in Discord. Ask to Join
+/// was not tried then. `instance` is what Discord's own SDK sent for a
+/// joinable session.
 pub(super) fn decorate(activity: &mut Value) {
     if activity.is_object() {
-        activity["type"] = json!(0);
+        if std::env::var_os("KOI_DISCORD_INVITE_PLAYING").is_some_and(|v| v != "0") {
+            activity["type"] = json!(0);
+        }
         activity["instance"] = json!(true);
         activity["party"] = json!({
             "id": format!("koi-test-{}", std::process::id()),
