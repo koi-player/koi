@@ -41,6 +41,10 @@ pub enum Error {
         /// The base URL that responded but wasn't Jellyfin.
         url: String,
     },
+
+    /// The server's WebSocket could not be opened, or broke.
+    #[error("server connection: {0}")]
+    Socket(String),
 }
 
 impl From<reqwest::Error> for Error {

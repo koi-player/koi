@@ -477,6 +477,8 @@ pub struct ImageTags {
 #[serde(rename_all = "PascalCase")]
 #[non_exhaustive]
 pub struct UserItemDataDto {
+    /// The item this is about — sent with live updates (`UserDataChanged`).
+    pub item_id: Option<String>,
     /// How far through the item the user is, as a server-computed 0–100 percent.
     pub played_percentage: Option<f64>,
     /// The resume position, in 100-ns ticks.

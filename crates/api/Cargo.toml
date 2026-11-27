@@ -19,9 +19,16 @@ rustls.workspace = true
 ring.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+# The server WebSocket (`socket.rs`, features/0010).
+tokio = { workspace = true, features = ["net", "time", "macros"] }
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
 
 [dev-dependencies]
 wiremock.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# A small WebSocket server for `tests/socket.rs`.
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
+futures-util.workspace = true
 # Build `json!(…)` request-body matchers in integration tests.
 serde_json.workspace = true

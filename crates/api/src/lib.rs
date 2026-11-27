@@ -20,6 +20,7 @@ mod error;
 mod models;
 pub mod releases;
 mod server_url;
+pub mod socket;
 
 pub use auth::{AccessToken, AuthContext};
 pub use client::{Client, connect};

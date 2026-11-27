@@ -180,14 +180,29 @@ Fields that matter: `ItemId`, `MediaSourceId`, `PlaySessionId`, `PlayMethod` (`D
 - **Track selection has two layers:** (1) tell the *server* via `AudioStreamIndex`/`SubtitleStreamIndex` (in PlaybackInfo and progress reports, so the dashboard/remote reflects it); (2) tell *MPV* directly (`aid`/`sid`) when direct-playing embedded tracks. Indices come from the source's `MediaStreams[]` (`Index` + `Type`).
 - **External subtitle stream:** `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/Stream.{format}` (op `GetSubtitle`; `.srt`/`.vtt`/`.ass`). MPV can also be pointed straight at this URL as a sub file.
 
-## 4.8 Remote control / WebSocket (LATER — not MVP)
+## 4.8 The server WebSocket (in use since features/0010)
 
-To be controllable or to act as a cast target ("play on this device"):
-- Connect `ws(s)://{host}/socket?api_key={token}&deviceId={deviceId}`.
-- Envelope: `{ "MessageType": "<type>", "Data": <obj> }`.
-- Respond to `ForceKeepAlive` with periodic `KeepAlive`.
-- Listen for `GeneralCommand` (volume, set audio/sub index, display message…), `Playstate` (PlayPause/Seek/Stop/Next…), and `Play` (`ItemIds`, `StartPositionTicks`, `PlayCommand`).
-- Advertise capabilities via `POST /Sessions/Capabilities/Full` (`PostFullCapabilities`).
+Read from the server's source, v12 (2026-11-27). Code: `api::socket`, `app::server_events`.
+
+- **Connect** `ws(s)://{host}{base}/socket` with the same `Authorization: MediaBrowser …` header as every request.
+  - **Not `?api_key=`:** v12 refuses it by default (`EnableLegacyAuthorization` is off; it was on in 10.11). The `ApiKey` query still works, but we have the header.
+  - The server reads no `deviceId` query parameter.
+- **One session:** the socket attaches to the session of the same token, `DeviceId` and `Client`. SyncPlay and remote-control messages for this device arrive on it. SyncPlay needs no capabilities call.
+- **Message format:** `{ "MessageType": "<type>", "Data": <obj> }`. The server adds `ServerId` and `MessageId`.
+- **Keep-alive:**
+  - On connecting, the server sends `ForceKeepAlive` with `Data = 60` (its timeout, in seconds).
+  - Only a `{"MessageType":"KeepAlive"}` from us counts.
+  - The server reminds a socket that has been quiet for 45 s, and drops it after 60 s. On v12 that ends the session, and any SyncPlay group membership with it.
+  - We send one every 20 s, and at once when asked.
+- **What Koi uses today:**
+  - `UserDataChanged` (`{UserId, UserDataList: [UserItemDataDto + ItemId]}`) and `LibraryChanged` (`{ItemsAdded, ItemsUpdated, ItemsRemoved, …}`): Home reloads 2 s later, with changes folded together.
+  - `ServerRestarting` / `ServerShuttingDown`: we reconnect, after 1, 2 and 5 s, then every 10 s.
+  - `SyncPlayCommand` / `SyncPlayGroupUpdate`: watch together (features/0010 has the full protocol).
+- **Later, for remote control** ("play on this device"):
+  - `GeneralCommand` (volume, audio or subtitle index, display a message…).
+  - `Playstate` (PlayPause, Seek, Stop, Next…).
+  - `Play` (`ItemIds`, `StartPositionTicks`, `PlayCommand`).
+  - These need capabilities advertised through `POST /Sessions/Capabilities/Full`.
 
 Sessions endpoints also include `GET /Sessions`, `POST /Sessions/{sessionId}/Playing` (`Play`), `/Command`, `/Playing/{command}` — these are for *controlling other* sessions and are out of v1 scope.
 
@@ -215,7 +230,8 @@ Playback     : POST /Items/{id}/PlaybackInfo · GET /Videos/{id}/stream · (GET 
 Reporting    : POST /Sessions/Playing · /Sessions/Playing/Progress · /Sessions/Playing/Stopped
 User data    : POST/DELETE /UserPlayedItems/{id} · POST/DELETE /UserFavoriteItems/{id}
 Subtitles    : GET /Videos/{id}/{src}/Subtitles/{idx}/Stream.{fmt}
-Later        : ws /socket · POST /Sessions/Capabilities/Full
+Live         : ws /socket (Authorization header)
+Later        : POST /Sessions/Capabilities/Full
 ```
 
 ---

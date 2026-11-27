@@ -42,6 +42,12 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # Async runtime owned by `app`; `api`'s async I/O runs on it. Features per-crate
 # (the app enables the multi-thread runtime; api's tests enable macros).
 tokio = { version = "1.54.1", default-features = false }
+# The server's WebSocket (features/0010): live SyncPlay commands, watched-
+# state and library changes. The standard WebSocket for tokio. Default
+# features off; TLS through rustls with the system's certificates, on the
+# `ring` provider `api` already installs — no aws-lc, no OpenSSL (ADR-0003).
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 thiserror = "2.0.21"               # typed errors in library crates
 anyhow = "1.0.105"                 # ergonomic top-level errors, `app` only
 

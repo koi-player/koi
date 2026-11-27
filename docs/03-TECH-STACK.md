@@ -52,6 +52,7 @@ Three choices determine the architecture; everything else is conventional and lo
 | Image decoding | `image` | 0.25.x | Decode posters/backdrops (via `spawn_blocking`) to upload as egui textures. |
 | Per-OS paths | `directories` | 6.x | Config/cache/data dirs across OSes. |
 | Stable device id | `uuid` | 1.x | Persisted `DeviceId` (session continuity). |
+| Server push (WebSocket) | `tokio-tungstenite` | 0.30.x | The server's live messages: SyncPlay commands, watched-state and library changes (features/0010). rustls on `ring`; see §3.8. |
 | Logging | `tracing` (+ `tracing-subscriber`) | 0.1 / 0.3 | Structured, async-aware diagnostics; a log file. |
 | Errors (lib) | `thiserror` | 2.x | Typed error enums in `core`/`api`/`player`. |
 | Errors (app) | `anyhow` | 1.x | Ergonomic top-level errors in the `app` binary only. |
@@ -134,7 +135,7 @@ This is a non-production experiment, so we **ride the cutting edge** (full polic
 | `reqwest` (rustls, trimmed) | hyper + Tokio | None (rustls); **cmake if aws-lc provider** | Active | **Pick** — prefer `ring` provider if cmake is a problem |
 | no-runtime `ureq`+threads | — | None | Active | Rejected — can't cancel cleanly; WebSocket lock-out |
 | `smol` + hyper | smol stack | None | Active-ish | Rejected — no ergonomic HTTP client |
-| `tokio-tungstenite` (rustls) | Tokio | None | Active | **Pick** (M5 WebSocket) |
+| `tokio-tungstenite` (rustls, `ring`) | 0.30, default features off, `connect` + `rustls-tls-native-roots`: `tungstenite`, `rustls-native-certs`, `sha1`, `data-encoding`, `rand`, `futures-util`; `tokio-rustls` was already in via reqwest | None (no aws-lc, no OpenSSL — checked with `cargo tree -i`) | Active | **In use** since features/0010 (2026-11-27): the server's WebSocket for live changes and SyncPlay |
 | `rayon` (for I/O) | own pool | None | Active | **Wrong tool** for I/O; OK for CPU decode |
 | rustls + **ring** | — | **None** | Active | Provider to prefer if aws-lc cmake bites |
 | rustls + aws-lc-rs (default) | — | **cmake + C** | Active | Default; switch to ring if build pain |

@@ -261,11 +261,11 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
 ## Phases and task checklist
 
 - [x] Research: server and web-client code (2026-11-25); exact protocol from v12 source (2026-11-27).
-- [ ] **1. Server connection.**
-  - [ ] `api::socket`: WebSocket, `Authorization` header, typed messages.
-  - [ ] `server_events` task: start at sign-in or restore, keep-alive, reconnect, stop on sign-out.
-  - [ ] Deliver `UserDataChanged` and `LibraryChanged` to the UI; show a quiet notice when the server restarts.
-  - [ ] Dependency note in docs/03.
+- [x] **1. Server connection** (2026-11-27). Built and tested; **not yet seen against the real server** (see "Resume here").
+  - [x] `api::socket`: WebSocket, `Authorization` header, typed messages. Tests: message parsing, the address, and a local WebSocket server that checks the header and the keep-alive answer (`crates/api/tests/socket.rs`).
+  - [x] `app::server_events` task: starts with the signed-in client (sign-in and restore), keep-alive every 20 s and on `ForceKeepAlive`, reconnect 1/2/5/10 s, stops when dropped (sign-out, failed client). A refused token stops it.
+  - [x] `UserDataChanged` and `LibraryChanged` reload Home 2 s later, folded together; so does reconnecting after a drop. A server restart is logged only; no notice on screen yet.
+  - [x] docs/03 (dependency) and docs/04 §4.8 (the socket, corrected: no `api_key` on v12).
 - [ ] **2. SyncPlay core, no UI.**
   - [ ] `api::syncplay` requests and DTOs, and `/GetUtcTime`.
   - [ ] `together/clock.rs` and `together/machine.rs`, with the timeline tests above.
@@ -305,4 +305,15 @@ Not built. Proven by the measurements above, and by the owner and friends using 
 
 ## Resume here 👈
 
-The design is written (2026-11-27), on branch `claude/watch-together` (which carries the Discord work from features/0020). The owner's choices are in the decision log. Next: phase 1, the server connection (`api::socket` and the `server_events` task).
+**Phase 1 is built** on `claude/watch-together`: the live connection opens after sign-in or restore, and Home reloads when the server says something changed. Tests and Clippy are green.
+
+To check against the real server:
+- the log shows `server: live connection open`;
+- marking an item watched in the web client gives `server: watched state changed` and a Home reload about 2 s later.
+
+**Next: phase 2**, the SyncPlay core:
+- `api::syncplay` (the requests and DTOs in "The protocol" above);
+- the SyncPlay half of `ServerMessage`, typed;
+- `together/clock.rs` and `together/machine.rs`, with timeline tests.
+
+`server_events` hands SyncPlay messages to nobody yet; they are logged at debug level.

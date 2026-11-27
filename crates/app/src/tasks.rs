@@ -477,6 +477,7 @@ pub(crate) fn user_message(error: &api::Error) -> String {
         api::Error::InvalidUrl(_) => "That isn't a valid server address.".to_owned(),
         api::Error::Http { status } => format!("The server returned an error (HTTP {status})."),
         api::Error::Decode(_) => "The server's response couldn't be understood.".to_owned(),
+        api::Error::Socket(_) => "Lost the live connection to the server.".to_owned(),
     }
 }
 

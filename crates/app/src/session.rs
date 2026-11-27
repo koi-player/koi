@@ -58,6 +58,8 @@ pub(crate) struct NowPlaying {
 /// A result delivered from a background task to the UI thread.
 #[derive(Debug)]
 pub(crate) enum AppEvent {
+    /// Something the server pushed over the live connection (features/0010).
+    Server(crate::server_events::Event),
     /// Login or restore succeeded. The token is carried back for the UI thread to
     /// persist; its `Debug` is redacted, so logging an `AppEvent` is safe.
     Connected {

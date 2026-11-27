@@ -40,6 +40,7 @@ mod player_screen;
 mod secrets;
 mod segments;
 mod series;
+mod server_events;
 mod session;
 mod setup;
 mod shell;

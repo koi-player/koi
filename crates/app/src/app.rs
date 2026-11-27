@@ -159,6 +159,11 @@ pub(crate) struct KoiApp {
     presence: crate::discord::Presence,
     /// Koi's own updates from GitHub (`update`, features/0019).
     updater: crate::update::Updater,
+    /// The live connection to the server while signed in (features/0010).
+    server_events: Option<crate::server_events::ServerEvents>,
+    /// When to reload Home because the server said something changed;
+    /// changes arriving before then fold into the same reload.
+    refresh_home_at: Option<std::time::Instant>,
 }
 
 impl KoiApp {
@@ -273,6 +278,8 @@ impl KoiApp {
             dev_menu,
             splash,
             presence,
+            server_events: None,
+            refresh_home_at: None,
             updater,
         };
         // Dev-only: show the card screen with made-up items, bypassing
@@ -749,6 +756,8 @@ impl KoiApp {
         crate::splash::posters::clear(&self.runtime, &self.paths.cache_dir);
         crate::splash::avatar::clear(&self.runtime, &self.paths.cache_dir);
         self.client = None;
+        self.server_events = None;
+        self.refresh_home_at = None;
         self.home = HomeData::default();
         self.home_loading = false;
         self.shell.reset();
@@ -805,6 +814,65 @@ impl KoiApp {
             AppEvent::SearchOptions { filter, options } => {
                 self.shell.search_options(filter, options);
             }
+            AppEvent::Server(event) => self.on_server_event(event),
+        }
+    }
+
+    /// What the live connection brought (features/0010). Changes reload
+    /// Home a moment later, folded together; so does coming back after a
+    /// drop, when changes may have been missed.
+    fn on_server_event(&mut self, event: crate::server_events::Event) {
+        use crate::server_events::Event;
+        /// How long changes are gathered before Home is reloaded.
+        const GATHER: std::time::Duration = std::time::Duration::from_secs(2);
+        match event {
+            Event::UserDataChanged(items) => {
+                tracing::info!(?items, "server: watched state changed");
+                self.refresh_home_at
+                    .get_or_insert_with(|| std::time::Instant::now() + GATHER);
+            }
+            Event::LibraryChanged => {
+                tracing::info!("server: library changed");
+                self.refresh_home_at
+                    .get_or_insert_with(|| std::time::Instant::now() + GATHER);
+            }
+            Event::Connected => {
+                if self.home_loaded_once() {
+                    self.refresh_home_at
+                        .get_or_insert_with(|| std::time::Instant::now() + GATHER);
+                }
+            }
+            Event::Disconnected => {}
+            Event::ServerGoingAway => {
+                tracing::info!("server: restarting or shutting down; will reconnect");
+            }
+        }
+    }
+
+    /// Whether Home's rows have arrived at least once this session.
+    fn home_loaded_once(&self) -> bool {
+        !self.home_loading && !self.home.views.is_empty()
+    }
+
+    /// Reloads Home once a change the server reported is due (see
+    /// [`Self::on_server_event`]); otherwise wakes the UI when it will be.
+    fn refresh_home_when_due(&mut self, ctx: &egui::Context) {
+        let Some(at) = self.refresh_home_at else {
+            return;
+        };
+        let now = std::time::Instant::now();
+        if now < at {
+            ctx.request_repaint_after(at - now);
+            return;
+        }
+        if self.home_loading {
+            return; // the load in flight brings the change
+        }
+        self.refresh_home_at = None;
+        if let (Some(client), Some(account)) = (&self.client, self.config.active_account()) {
+            tracing::info!("server: something changed; reloading Home");
+            self.home_loading = true;
+            self.spawn(tasks::load_home(client.clone(), account.user_id.clone()));
         }
     }
 
@@ -813,11 +881,15 @@ impl KoiApp {
         self.home_loading = false;
         #[cfg(debug_assertions)]
         {
+            // Only the first time: Home is reloaded when the server reports
+            // changes (features/0010).
+            let first = !self.home_arrived;
             self.home_arrived = true;
             // `KOI_DEV_PLAY=<item id>`: play that item once Home is here
             // — for reaching one item on the real server from a scenario.
             if let Ok(id) = std::env::var("KOI_DEV_PLAY")
                 && !id.is_empty()
+                && first
             {
                 self.play(id, "Dev play".to_owned());
             }
@@ -928,12 +1000,21 @@ impl KoiApp {
                     &self.egui_ctx,
                 ));
                 self.client = Some(client.clone());
+                self.server_events = Some(crate::server_events::ServerEvents::start(
+                    &self.runtime,
+                    client.clone(),
+                    crate::session::Sink {
+                        events: self.events_tx.clone(),
+                        ctx: self.egui_ctx.clone(),
+                    },
+                ));
                 self.home_loading = true;
                 self.spawn(tasks::load_home(client, account.user_id.clone()));
             }
             Err(error) => {
                 tracing::error!(%error, "couldn't build the authenticated client");
                 self.client = None;
+                self.server_events = None;
             }
         }
         self.screen = Screen::Connected(ConnectedView {
@@ -1409,6 +1490,7 @@ impl eframe::App for KoiApp {
         while let Ok(event) = self.events_rx.try_recv() {
             self.handle_event(event);
         }
+        self.refresh_home_when_due(ui.ctx());
 
         #[cfg(debug_assertions)]
         if self.scenario.is_some() {
