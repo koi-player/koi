@@ -581,7 +581,8 @@ fn the_account_menu_opens_settings_and_asks_to_sign_out_or_switch() {
     let mut harness = shell(WINDOW);
     harness.step();
 
-    choose_from_account_menu(&mut harness, 0);
+    // Alone on Koi: Add account, New window, Settings, Sign out.
+    choose_from_account_menu(&mut harness, 2);
     assert_eq!(page_name(&harness), "Settings");
     harness
         .get_by_role_and_label(Role::Button, BACK_LABEL)
@@ -590,13 +591,13 @@ fn the_account_menu_opens_settings_and_asks_to_sign_out_or_switch() {
     harness.step();
     assert_eq!(page_name(&harness), nav::HOME);
 
-    choose_from_account_menu(&mut harness, 1);
-    assert_eq!(
-        harness.state().asked,
-        Some(Action::Leave(Leave::SwitchUser))
-    );
+    choose_from_account_menu(&mut harness, 0);
+    assert_eq!(harness.state().asked, Some(Action::AddAccount));
 
-    choose_from_account_menu(&mut harness, 2);
+    choose_from_account_menu(&mut harness, 1);
+    assert_eq!(harness.state().asked, Some(Action::NewWindow));
+
+    choose_from_account_menu(&mut harness, 3);
     assert_eq!(harness.state().asked, Some(Action::Leave(Leave::SignOut)));
 }
 

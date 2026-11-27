@@ -16,6 +16,12 @@ use uuid::Uuid;
 /// Resolved per-OS file locations.
 #[derive(Debug, Clone)]
 pub(crate) struct AppPaths {
+    /// Which Koi window this is, if not the main one: 2, 3, … Each has its
+    /// own folder (features/0021).
+    pub window: Option<u32>,
+    /// The main window's config: where a new window copies the saved
+    /// accounts from.
+    pub main_config_file: PathBuf,
     pub config_file: PathBuf,
     pub log_dir: PathBuf,
     /// The cache dir itself (not a subfolder): where the splash keeps a few
@@ -30,11 +36,59 @@ impl AppPaths {
         let dirs = ProjectDirs::from("rs", "Koi", "Koi")
             .context("could not determine a home directory for config/cache")?;
         move_old_dirs(&dirs);
+        let window = std::env::var(WINDOW_VAR)
+            .ok()
+            .and_then(|n| n.trim().parse::<u32>().ok())
+            .filter(|n| *n >= 2);
+        let main_config_file = dirs.config_dir().join("config.toml");
+        let (config_dir, cache_dir) = match window {
+            Some(n) => (
+                dirs.config_dir().join("windows").join(n.to_string()),
+                dirs.cache_dir().join("windows").join(n.to_string()),
+            ),
+            None => (
+                dirs.config_dir().to_path_buf(),
+                dirs.cache_dir().to_path_buf(),
+            ),
+        };
         Ok(Self {
-            config_file: dirs.config_dir().join("config.toml"),
-            log_dir: dirs.cache_dir().join("logs"),
-            cache_dir: dirs.cache_dir().to_path_buf(),
+            window,
+            main_config_file,
+            config_file: config_dir.join("config.toml"),
+            log_dir: cache_dir.join("logs"),
+            cache_dir,
         })
+    }
+}
+
+/// Set by Koi on a window it opens: which window it is (features/0021).
+pub(crate) const WINDOW_VAR: &str = "KOI_WINDOW";
+/// Set by Koi on a window it opens: the saved account it signs in as.
+pub(crate) const ACCOUNT_VAR: &str = "KOI_ACCOUNT";
+
+/// The number of the window to open from window `this` (`None`: the main
+/// one, number 1).
+pub(crate) fn next_window(this: Option<u32>) -> u32 {
+    this.unwrap_or(1) + 1
+}
+
+impl Config {
+    /// A window's config on its start (features/0021). The first time, it
+    /// takes the saved accounts from the main window's — not their tokens,
+    /// which are shared through the credential store under the same ids —
+    /// and has a device id of its own, so the server sees another device.
+    /// Each start, it signs in as `account` if that is one of them.
+    pub(crate) fn for_window(mut self, main: Option<&Config>, account: Option<&str>) -> Self {
+        if self.accounts.is_empty()
+            && let Some(main) = main
+        {
+            self.accounts.clone_from(&main.accounts);
+            self.active.clone_from(&main.active);
+        }
+        if let Some(account) = account {
+            self.set_active(account);
+        }
+        self
     }
 }
 
@@ -348,9 +402,6 @@ impl Config {
     }
 
     /// Make `id` the active account (no-op if it isn't a known account).
-    /// Unused since the account-switcher UI went with `shell.rs`
-    /// (AGENTS.md §7, 2026-11-23) — kept for when multi-account UI returns.
-    #[allow(dead_code, reason = "see doc comment")]
     pub(crate) fn set_active(&mut self, id: &str) {
         if self.accounts.iter().any(|account| account.id == id) {
             self.active = Some(id.to_owned());
@@ -521,6 +572,50 @@ mod tests {
         assert_eq!(config.accounts.len(), 1);
         // Idempotent: nothing left to migrate once accounts exist.
         assert!(config.take_legacy_account().is_none());
+    }
+
+    /// A second window (features/0021) starts with the main window's
+    /// accounts, as the one it was opened for, on a device of its own — and
+    /// from then on keeps its own choice.
+    #[test]
+    fn a_window_takes_the_main_accounts_once_with_its_own_device() {
+        let mut main = Config {
+            device_id: "main-device".to_owned(),
+            ..Config::default()
+        };
+        let alice = main.upsert_account(
+            "https://s".to_owned(),
+            "u1".to_owned(),
+            "Alice".to_owned(),
+            None,
+            None,
+        );
+        let bob = main.upsert_account(
+            "https://s".to_owned(),
+            "u2".to_owned(),
+            "Bob".to_owned(),
+            None,
+            None,
+        );
+        main.set_active(&alice);
+
+        // A window's fresh config has a device id of its own already.
+        let fresh = Config {
+            device_id: "window-device".to_owned(),
+            ..Config::default()
+        };
+        let window = fresh.for_window(Some(&main), Some(&bob));
+        assert_eq!(window.accounts.len(), 2);
+        assert_eq!(window.active.as_deref(), Some(bob.as_str()));
+        assert_eq!(window.device_id, "window-device");
+
+        // Later starts: the window's own accounts, not copied again.
+        let mut later = window.for_window(Some(&main), None);
+        later.remove_account(&alice);
+        let again = later.for_window(Some(&main), None);
+        assert_eq!(again.accounts.len(), 1, "not refilled from the main window");
+        assert_eq!(next_window(None), 2);
+        assert_eq!(next_window(Some(2)), 3);
     }
 
     #[test]

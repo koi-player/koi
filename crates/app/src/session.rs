@@ -111,9 +111,15 @@ pub(crate) enum UiAction {
     None,
     /// Work the setup screen asks for.
     Setup(crate::setup::Command),
-    /// Sign out, or switch server or user — asked from the shell's
-    /// account menu; the app confirms first.
+    /// Sign out of this account — asked from the shell's account menu; the
+    /// app confirms first.
     Leave(crate::shell::Leave),
+    /// Switch to the saved account with this id (features/0021).
+    SwitchAccount(String),
+    /// Sign in to another account, keeping this one.
+    AddAccount,
+    /// Open another Koi window.
+    NewWindow,
     /// Run the quick switcher's search.
     Search(crate::shell::results::Request),
     /// Ask what this kind can be filtered by.

@@ -105,7 +105,16 @@ fn main() -> Result<()> {
         "Koi starting"
     );
 
-    let config = Config::load_or_init(&paths.config_file)?;
+    let mut config = Config::load_or_init(&paths.config_file)?;
+    // A window Koi opened (features/0021): its own folder, the main
+    // window's accounts the first time, and the account it was opened for.
+    if paths.window.is_some() {
+        let main = Config::load_or_init(&paths.main_config_file).ok();
+        let account = std::env::var(config::ACCOUNT_VAR).ok();
+        config = config.for_window(main.as_ref(), account.as_deref());
+        config.save(&paths.config_file)?;
+        tracing::info!(window = ?paths.window, "Koi window with its own folder");
+    }
     #[cfg(debug_assertions)]
     let dev_settings = dev_menu::DevSettings::load(&paths.cache_dir.join(dev_menu::FILE));
 

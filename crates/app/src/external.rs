@@ -45,6 +45,33 @@ pub(crate) fn open_in_browser(runtime: &Handle, url: &str) -> bool {
     true
 }
 
+/// Starts another Koi window (features/0021): this same program, as window
+/// `window`, signed in as the saved account `account` (or on sign-in, with
+/// none). Told through its environment — a release build takes no
+/// arguments. Off the UI thread; a failure is logged.
+pub(crate) fn open_window(runtime: &Handle, window: u32, account: Option<String>) {
+    drop(runtime.spawn_blocking(move || {
+        crate::ui_thread::must_not_block("starting another Koi window");
+        let exe = match std::env::current_exe() {
+            Ok(exe) => exe,
+            Err(error) => {
+                tracing::warn!(%error, "couldn't find Koi's own program to open a window");
+                return;
+            }
+        };
+        let mut command = std::process::Command::new(exe);
+        command.env(crate::config::WINDOW_VAR, window.to_string());
+        match &account {
+            Some(account) => command.env(crate::config::ACCOUNT_VAR, account),
+            None => command.env_remove(crate::config::ACCOUNT_VAR),
+        };
+        match command.spawn() {
+            Ok(_) => tracing::info!(window, "opened another Koi window"),
+            Err(error) => tracing::warn!(%error, "couldn't open another Koi window"),
+        }
+    }));
+}
+
 fn browser_command() -> std::process::Command {
     if cfg!(windows) {
         std::process::Command::new("explorer.exe")

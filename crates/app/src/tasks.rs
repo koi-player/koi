@@ -148,7 +148,7 @@ fn signed_in(found: &Found, result: AuthenticationResult) -> Result<AppEvent, St
 }
 
 /// The part of a base URL people recognise: `host:port/path`.
-fn host_of(base_url: &str) -> String {
+pub(crate) fn host_of(base_url: &str) -> String {
     let rest = base_url
         .split_once("://")
         .map_or(base_url, |(_, rest)| rest);

@@ -41,10 +41,8 @@ pub(crate) const MENU_LABEL: &str = "Main";
 /// Leaving the signed-in account, as the account menu asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Leave {
+    /// Signing out of this account only (features/0021).
     SignOut,
-    /// "Switch server or user": while several accounts at once are parked,
-    /// that is signing out to sign in again.
-    SwitchUser,
 }
 
 /// A mark the user can put on an item, or take off.
@@ -58,6 +56,12 @@ pub(crate) enum Mark {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Leave(Leave),
+    /// Switch to the saved account with this id (features/0021).
+    SwitchAccount(String),
+    /// Sign in to another account, keeping this one.
+    AddAccount,
+    /// Open another Koi window, as another account.
+    NewWindow,
     /// Run this search and hand the answer to [`Shell::search_answer`].
     Search(results::Request),
     /// The settings were changed: keep them.
@@ -105,6 +109,8 @@ pub(crate) struct Shell {
     /// The user's choices: what the search button opens, and the rest the
     /// settings page shows.
     prefs: Prefs,
+    /// The other saved accounts, for the account menu (features/0021).
+    others: Vec<account::OtherAccount>,
 }
 
 impl Shell {
@@ -113,6 +119,11 @@ impl Shell {
     pub(crate) fn set_libraries(&mut self, libraries: Vec<Library>) {
         self.place = nav::keep_place(&self.libraries, &libraries, self.place);
         self.libraries = libraries;
+    }
+
+    /// The other saved accounts the account menu offers to switch to.
+    pub(crate) fn set_accounts(&mut self, others: Vec<account::OtherAccount>) {
+        self.others = others;
     }
 
     /// The signed-in user's picture, on its way.
@@ -388,7 +399,7 @@ impl Shell {
         // The controls at the top right, centred on the bar's line.
         let line = area.top() + tab_bar::MARGIN + tab_bar::HEIGHT * 0.5;
         let right = pos2(area.right() - tab_bar::MARGIN, line);
-        let account = account::show(ui, right, user_name, picture);
+        let account = account::show(ui, right, user_name, picture, &self.others);
         let found = self.switcher.show(
             ui,
             account.rect.left_center() - Vec2::new(space::S, 0.0),
@@ -429,12 +440,22 @@ impl Shell {
         if let Some(action) = page_shown.and_then(|shown| self.search_page_asked(shown)) {
             return Some(action);
         }
-        match account.choice? {
+        self.account_action(account.choice?)
+    }
+
+    /// What a choice from the account menu does.
+    fn account_action(&mut self, choice: account::Choice) -> Option<Action> {
+        match choice {
             account::Choice::Settings => {
                 self.open(Route::Settings);
                 None
             }
-            account::Choice::SwitchUser => Some(Action::Leave(Leave::SwitchUser)),
+            account::Choice::Switch(index) => self
+                .others
+                .get(index)
+                .map(|other| Action::SwitchAccount(other.id.clone())),
+            account::Choice::Add => Some(Action::AddAccount),
+            account::Choice::NewWindow => Some(Action::NewWindow),
             account::Choice::SignOut => Some(Action::Leave(Leave::SignOut)),
         }
     }

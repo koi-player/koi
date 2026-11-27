@@ -12,30 +12,68 @@ use crate::widgets::icon::lucide;
 /// The avatar button's name.
 pub(crate) const LABEL: &str = "Account";
 
-/// The menu's rows, as [`Choice`]s in this order (the separator counted).
-pub(crate) const ITEMS: [MenuItem<'static>; 4] = [
+/// Another saved account, as the menu lists it (features/0021).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OtherAccount {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    /// The server's name, beside the user's.
+    pub(crate) server: String,
+}
+
+/// The menu's rows after the other accounts.
+const FIXED: [MenuItem<'static>; 6] = [
+    MenuItem::new("Add account").icon(lucide::USER_PLUS),
+    MenuItem::new("New window").icon(lucide::APP_WINDOW),
+    MenuItem::Separator,
     MenuItem::new("Settings").icon(lucide::SETTINGS),
-    MenuItem::new("Switch server or user").icon(lucide::ARROW_LEFT_RIGHT),
     MenuItem::Separator,
     MenuItem::new("Sign out")
         .icon(lucide::LOG_OUT)
         .destructive(),
 ];
 
+/// The menu's rows: the other accounts (and a separator after them, if
+/// there are any), then [`FIXED`].
+fn items(others: &[OtherAccount]) -> Vec<MenuItem<'_>> {
+    let mut items: Vec<MenuItem<'_>> = others
+        .iter()
+        .map(|other| {
+            MenuItem::new(&other.name)
+                .icon(lucide::CIRCLE_USER)
+                .shortcut(&other.server)
+        })
+        .collect();
+    if !items.is_empty() {
+        items.push(MenuItem::Separator);
+    }
+    items.extend(FIXED);
+    items
+}
+
 /// What was chosen from the menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Choice {
+    /// Switch to the other account at this place in the list.
+    Switch(usize),
+    Add,
+    NewWindow,
     Settings,
-    SwitchUser,
     SignOut,
 }
 
 impl Choice {
-    fn from_row(row: usize) -> Option<Self> {
-        match row {
-            0 => Some(Self::Settings),
-            1 => Some(Self::SwitchUser),
-            3 => Some(Self::SignOut),
+    /// The choice at `row` of [`items`], with `others` accounts listed.
+    fn from_row(row: usize, others: usize) -> Option<Self> {
+        if row < others {
+            return Some(Self::Switch(row));
+        }
+        let fixed = row - others - usize::from(others > 0);
+        match fixed {
+            0 => Some(Self::Add),
+            1 => Some(Self::NewWindow),
+            3 => Some(Self::Settings),
+            5 => Some(Self::SignOut),
             _ => None,
         }
     }
@@ -59,6 +97,7 @@ pub(crate) fn show(
     right: egui::Pos2,
     name: &str,
     picture: Option<(TextureId, Vec2)>,
+    others: &[OtherAccount],
 ) -> Shown {
     let side = crate::ui::tokens::tab_bar::CONTROLS.height();
     let rect = Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
@@ -82,8 +121,9 @@ pub(crate) fn show(
     if response.has_focus() {
         popup::keep_arrows(&child, id);
     }
+    let items = items(others);
     let list = List {
-        rows: Rows::Items(&ITEMS),
+        rows: Rows::Items(&items),
         checked: None,
         lead: None,
     };
@@ -101,7 +141,7 @@ pub(crate) fn show(
     Shown {
         rect,
         open: was_open,
-        choice: chosen.and_then(Choice::from_row),
+        choice: chosen.and_then(|row| Choice::from_row(row, others.len())),
     }
 }
 
@@ -109,18 +149,44 @@ pub(crate) fn show(
 mod tests {
     use super::*;
 
+    fn other(name: &str) -> OtherAccount {
+        OtherAccount {
+            id: name.to_owned(),
+            name: name.to_owned(),
+            server: "Goofy".to_owned(),
+        }
+    }
+
     #[test]
-    fn every_row_but_the_separator_is_a_choice() {
-        let rows: Vec<Option<Choice>> = (0..ITEMS.len()).map(Choice::from_row).collect();
+    fn every_row_but_the_separators_is_a_choice() {
+        let choices = |others: &[OtherAccount]| -> Vec<Option<Choice>> {
+            (0..items(others).len())
+                .map(|row| Choice::from_row(row, others.len()))
+                .collect()
+        };
+        // Alone: no account rows, no separator before Add account.
         assert_eq!(
-            rows,
+            choices(&[]),
             [
-                Some(Choice::Settings),
-                Some(Choice::SwitchUser),
+                Some(Choice::Add),
+                Some(Choice::NewWindow),
                 None,
-                Some(Choice::SignOut)
+                Some(Choice::Settings),
+                None,
+                Some(Choice::SignOut),
             ]
         );
-        assert!(matches!(ITEMS[2], MenuItem::Separator));
+        // Two others: their rows first, then a separator.
+        let others = [other("Alex"), other("Sam")];
+        assert_eq!(
+            choices(&others)[..4],
+            [
+                Some(Choice::Switch(0)),
+                Some(Choice::Switch(1)),
+                None,
+                Some(Choice::Add),
+            ]
+        );
+        assert_eq!(choices(&others).last(), Some(&Some(Choice::SignOut)));
     }
 }

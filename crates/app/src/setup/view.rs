@@ -169,6 +169,9 @@ fn server_step(ui: &mut egui::Ui, setup: &mut Setup, id: Id) -> Option<Command> 
     });
     submit |= enter_pressed(ui);
     status_slot(ui, status_of(setup, id));
+    if setup.cancellable() && ui.add(quiet(BACK_LABEL)).clicked() {
+        return Some(Command::Cancel);
+    }
     if submit { setup.submit_server() } else { None }
 }
 

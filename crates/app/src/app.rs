@@ -193,16 +193,11 @@ impl KoiApp {
         } else {
             crate::splash::Splash::new(&runtime, &paths.cache_dir, &cc.egui_ctx)
         };
-        // Not for a scenario run: it would tell the user's friends they are
-        // watching whatever the test opened.
         #[cfg(debug_assertions)]
         let testing = scenario.is_some();
         #[cfg(not(debug_assertions))]
         let testing = false;
-        let presence = match config.discord.client_id() {
-            Some(id) if !testing => crate::discord::Presence::start(&runtime, id),
-            _ => crate::discord::Presence::off(),
-        };
+        let presence = start_presence(&config, &paths, &runtime, testing);
         let (events_tx, events_rx) = std::sync::mpsc::channel();
         // Scenario runs start muted and stay so until a scenario's `mute`
         // step says otherwise: they are run over and over, unattended, and
@@ -708,6 +703,12 @@ impl KoiApp {
                 );
             }
             setup::Command::StopQuickConnect => self.stop_quick_connect(),
+            setup::Command::Cancel => {
+                // Back from adding an account: the one the user was on is
+                // still the active one.
+                self.stop_quick_connect();
+                self.restore_active();
+            }
         }
     }
 
@@ -755,6 +756,23 @@ impl KoiApp {
         // their face: gone with it.
         crate::splash::posters::clear(&self.runtime, &self.paths.cache_dir);
         crate::splash::avatar::clear(&self.runtime, &self.paths.cache_dir);
+        self.leave_session();
+        // Another saved account takes over (`remove_account` made it
+        // active); with none, a clean setup, server field included, so
+        // nothing of the last account is left on screen.
+        if self.config.active_account().is_some() {
+            self.restore_active();
+        } else {
+            self.screen = Screen::Setup(Box::new(Setup::signed_out()));
+        }
+    }
+
+    /// Lets go of the signed-in session in this window: the player, the
+    /// client, the live connection, and what was loaded with them. The
+    /// account itself (and its token) stays saved.
+    fn leave_session(&mut self) {
+        crate::player::stop();
+        self.presence.set(None);
         self.client = None;
         self.server_events = None;
         self.refresh_home_at = None;
@@ -762,9 +780,67 @@ impl KoiApp {
         self.home_loading = false;
         self.shell.reset();
         self.details.clear();
-        // Signed out on purpose: a clean setup, server field included, so
-        // nothing of the last account is left on screen.
-        self.screen = Screen::Setup(Box::new(Setup::signed_out()));
+        self.series.clear();
+    }
+
+    /// Signs in as the active account with its saved token, as at start-up
+    /// — after switching, signing out of another, or backing out of adding
+    /// one (features/0021).
+    fn restore_active(&mut self) {
+        let Some(account) = self.config.active_account() else {
+            self.screen = Screen::Setup(Box::new(Setup::signed_out()));
+            return;
+        };
+        let (server, id) = (account.server_url.clone(), account.id.clone());
+        tracing::info!(account = %id, "accounts: signing in with the saved token");
+        self.screen = Screen::Connecting;
+        self.spawn(tasks::restore(server, id, self.base_auth()));
+    }
+
+    /// Switches this window to the saved account `id` (features/0021).
+    fn switch_account(&mut self, id: &str) {
+        let already = self.config.active.as_deref() == Some(id);
+        if already || !self.config.accounts.iter().any(|account| account.id == id) {
+            return;
+        }
+        self.leave_session();
+        self.config.set_active(id);
+        self.persist
+            .save_config(&self.config, &self.paths.config_file);
+        self.restore_active();
+    }
+
+    /// Signs in to another account, keeping this one: the setup, whose Back
+    /// returns here (features/0021).
+    fn add_account(&mut self) {
+        self.leave_session();
+        self.screen = Screen::Setup(Box::new(Setup::adding()));
+    }
+
+    /// Opens another Koi window, signed in as the next saved account
+    /// (features/0021).
+    fn new_window(&mut self) {
+        let next = crate::config::next_window(self.paths.window);
+        let account = self.others().into_iter().next().map(|other| other.id);
+        crate::external::open_window(&self.runtime, next, account);
+    }
+
+    /// The saved accounts other than the active one, for the account menu.
+    fn others(&self) -> Vec<crate::shell::account::OtherAccount> {
+        let active = self.config.active.as_deref();
+        self.config
+            .accounts
+            .iter()
+            .filter(|account| Some(account.id.as_str()) != active)
+            .map(|account| crate::shell::account::OtherAccount {
+                id: account.id.clone(),
+                name: account.user_name.clone(),
+                server: account
+                    .server_name
+                    .clone()
+                    .unwrap_or_else(|| tasks::host_of(&account.server_url)),
+            })
+            .collect()
     }
 
     fn handle_event(&mut self, event: AppEvent) {
@@ -816,6 +892,15 @@ impl KoiApp {
             }
             AppEvent::Server(event) => self.on_server_event(event),
         }
+    }
+
+    /// Handles what background tasks delivered since the last frame, and
+    /// the Home reload the server's changes asked for.
+    fn drain_events(&mut self, ctx: &egui::Context) {
+        while let Ok(event) = self.events_rx.try_recv() {
+            self.handle_event(event);
+        }
+        self.refresh_home_when_due(ctx);
     }
 
     /// What the live connection brought (features/0010). Changes reload
@@ -991,6 +1076,13 @@ impl KoiApp {
                 // The account menu's picture: the splash's cached avatar,
                 // or fetched (features/0012).
                 self.shell.set_prefs(self.config.prefs());
+                self.shell.set_accounts(self.others());
+                // Which account this window is, when there are several.
+                self.egui_ctx
+                    .send_viewport_cmd(egui::ViewportCommand::Title(window_title(
+                        &account.user_name,
+                        self.paths.window,
+                    )));
                 self.shell.set_avatar(Avatar::load(
                     &self.runtime,
                     &self.paths.cache_dir,
@@ -1083,25 +1175,13 @@ impl KoiApp {
         }
         if answer == Some(1) {
             self.leaving = None;
-            let server = self
-                .config
-                .active_account()
-                .map(|account| account.server_url.clone());
             self.logout();
-            // Switching: the setup keeps the server's address, ready to
-            // sign in to it as someone else, or to change it.
-            if leave.0 == shell::Leave::SwitchUser
-                && let (Some(server), Screen::Setup(setup)) = (server, &mut self.screen)
-            {
-                setup.address = server;
-            }
         }
     }
 }
 
 /// Leaving the signed-in account, as the account menu asks (features/0012):
-/// signing out, or switching server or user — which, while several accounts
-/// at once are parked, is signing out to sign in again.
+/// signing out of it (features/0021: of this one only).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Leave(shell::Leave);
 
@@ -1109,14 +1189,12 @@ impl Leave {
     fn title(self) -> &'static str {
         match self.0 {
             shell::Leave::SignOut => "Sign out?",
-            shell::Leave::SwitchUser => "Switch server or user?",
         }
     }
 
     fn verb(self) -> &'static str {
         match self.0 {
             shell::Leave::SignOut => "Sign out",
-            shell::Leave::SwitchUser => "Switch",
         }
     }
 
@@ -1127,11 +1205,35 @@ impl Leave {
             name.to_owned()
         };
         match self.0 {
-            shell::Leave::SignOut => format!("You'll be signed out of {who}."),
-            shell::Leave::SwitchUser => format!(
-                "You'll be signed out of {who}, then you can sign in again — on this server or another."
-            ),
+            shell::Leave::SignOut => format!("You'll be signed out of {who} on this computer."),
         }
+    }
+}
+
+/// Discord presence (features/0020), if it is on and has an application.
+/// Not for a scenario run: it would tell the user's friends they are
+/// watching whatever the test opened. Not in a second window either: one
+/// Discord status per computer, the main window's (features/0021).
+fn start_presence(
+    config: &Config,
+    paths: &AppPaths,
+    runtime: &tokio::runtime::Handle,
+    testing: bool,
+) -> crate::discord::Presence {
+    match config.discord.client_id() {
+        Some(id) if !testing && paths.window.is_none() => {
+            crate::discord::Presence::start(runtime, id)
+        }
+        _ => crate::discord::Presence::off(),
+    }
+}
+
+/// The window's title: which account it is, and which window if it isn't
+/// the first (features/0021).
+fn window_title(user_name: &str, window: Option<u32>) -> String {
+    match window {
+        Some(n) => format!("Koi ({n}) — {user_name}"),
+        None => format!("Koi — {user_name}"),
     }
 }
 
@@ -1258,6 +1360,9 @@ impl KoiApp {
         match asked {
             Some(shell::Action::OpenCard { .. }) | None => action,
             Some(shell::Action::Leave(leave)) => UiAction::Leave(leave),
+            Some(shell::Action::SwitchAccount(id)) => UiAction::SwitchAccount(id),
+            Some(shell::Action::AddAccount) => UiAction::AddAccount,
+            Some(shell::Action::NewWindow) => UiAction::NewWindow,
             Some(shell::Action::Search(request)) => UiAction::Search(request),
             Some(shell::Action::Play { id, title }) => UiAction::Play(id, title),
             Some(shell::Action::Mark { id, mark, on }) => UiAction::Mark { id, mark, on },
@@ -1486,11 +1591,7 @@ impl eframe::App for KoiApp {
         // Hand egui this frame's share of the images that finished decoding.
         self.images.upload_ready(ui.ctx());
 
-        // Drain results delivered by background tasks since the last frame.
-        while let Ok(event) = self.events_rx.try_recv() {
-            self.handle_event(event);
-        }
-        self.refresh_home_when_due(ui.ctx());
+        self.drain_events(ui.ctx());
 
         #[cfg(debug_assertions)]
         if self.scenario.is_some() {
@@ -1565,6 +1666,9 @@ impl eframe::App for KoiApp {
                 self.leaving = Some(Leave(leave));
                 self.asking = true;
             }
+            UiAction::SwitchAccount(id) => self.switch_account(&id),
+            UiAction::AddAccount => self.add_account(),
+            UiAction::NewWindow => self.new_window(),
             UiAction::Play(item_id, title) => self.play(item_id, title),
             UiAction::Player(acts) => {
                 for act in acts {

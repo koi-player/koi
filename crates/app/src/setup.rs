@@ -74,6 +74,9 @@ pub(crate) enum Command {
     QuickConnect { attempt: u32, found: Box<Found> },
     /// Stop waiting for a Quick Connect approval.
     StopQuickConnect,
+    /// Leave the setup for the account the user came from (adding an
+    /// account, features/0021).
+    Cancel,
 }
 
 /// A password on its way to a task. Its `Debug` hides it.
@@ -128,6 +131,9 @@ pub(crate) struct Setup {
     /// Whether this is the very first setup (no account has been signed in
     /// before), which only changes the words on the first step.
     first_launch: bool,
+    /// Whether the first step has a way back: adding an account, while
+    /// signed in to another (features/0021).
+    cancellable: bool,
 }
 
 impl Setup {
@@ -145,7 +151,23 @@ impl Setup {
             attempt: 0,
             entered: 0,
             first_launch: true,
+            cancellable: false,
         }
+    }
+
+    /// Adding another account: the first step has a way back to the
+    /// account the user is on (features/0021).
+    pub(crate) fn adding() -> Self {
+        Self {
+            first_launch: false,
+            cancellable: true,
+            ..Self::new()
+        }
+    }
+
+    /// Whether the first step can go back to a signed-in account.
+    pub(crate) fn cancellable(&self) -> bool {
+        self.cancellable
     }
 
     /// The setup after signing out: empty, server field included, but not
