@@ -30,7 +30,7 @@ use super::tokens::menu;
 pub(crate) use item::{Item, Rows};
 #[cfg(test)]
 pub(crate) use list::offset_of;
-pub(crate) use list::{List, is_open, keep_arrows, set_open, show, show_arriving};
+pub(crate) use list::{List, is_open, keep_arrows, set_open, show, show_arriving, show_beside};
 
 /// The body of anything that floats over the page with text on it — a
 /// drop-down list, a popover, a tooltip, a dialog. `presence` is how far it

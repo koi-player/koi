@@ -92,6 +92,8 @@ windows-sys = { version = "0.61.2", features = [
     # One query: SPI_GETCLIENTAREAANIMATION, the OS "animations on/off"
     # setting the motion policy follows by default (ADR-0008).
     "Win32_UI_WindowsAndMessaging",
+    # The monitor a window is on, for the player's full screen.
+    "Win32_Graphics_Gdi",
 ] }
 
 # --- dev-only ---

@@ -114,6 +114,9 @@ pub(crate) struct Config {
     /// What a poster on Home opens: its detail card (the default) or its
     /// detail page.
     pub item_view: ItemView,
+    /// The player's volume, 0–100, as last set; `None` (full) until then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
     /// Discord Rich Presence (features/0015).
     pub discord: Discord,
 

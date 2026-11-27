@@ -262,6 +262,26 @@ pub struct BaseItemDto {
     /// A one-line tagline, when the metadata has one.
     #[serde(default)]
     pub taglines: Vec<String>,
+    /// Trickplay (scrubbing thumbnails), per media source id, then per
+    /// thumbnail width — with a single item, when the server made them.
+    #[serde(default)]
+    pub trickplay:
+        std::collections::HashMap<String, std::collections::HashMap<String, TrickplayInfo>>,
+}
+
+/// One size of an item's trickplay thumbnails (`TrickplayInfo`): tile
+/// sheets of `tile_width` × `tile_height` thumbnails, one every `interval`
+/// milliseconds.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct TrickplayInfo {
+    pub width: u32,
+    pub height: u32,
+    pub tile_width: u32,
+    pub tile_height: u32,
+    pub thumbnail_count: u32,
+    pub interval: u32,
 }
 
 /// A person on an item (`BaseItemPerson`): an actor and the part they
@@ -363,7 +383,7 @@ impl BaseItemDto {
             ImageType::Primary => &hashes.primary,
             ImageType::Backdrop => &hashes.backdrop,
             ImageType::Thumb => &hashes.thumb,
-            ImageType::Logo | ImageType::Chapter(_) => return None,
+            ImageType::Logo | ImageType::Chapter(_) | ImageType::Trickplay { .. } => return None,
         };
         by_tag.get(tag).map(String::as_str)
     }
@@ -438,6 +458,9 @@ pub enum ImageType {
     Logo,
     /// A still of chapter `n` (a scene), the server's own extract.
     Chapter(u16),
+    /// Tile sheet `sheet` of the trickplay thumbnails `width` px wide — not
+    /// an item image as such (`/Videos/{id}/Trickplay/{width}/{sheet}.jpg`).
+    Trickplay { width: u32, sheet: u32 },
 }
 
 impl ImageType {
@@ -450,6 +473,7 @@ impl ImageType {
             ImageType::Thumb => "Thumb".into(),
             ImageType::Logo => "Logo".into(),
             ImageType::Chapter(n) => format!("Chapter/{n}").into(),
+            ImageType::Trickplay { width, sheet } => format!("{width}/{sheet}.jpg").into(),
         }
     }
 }

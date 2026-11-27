@@ -55,12 +55,15 @@ impl Presence {
     /// nothing changed — the task is only woken by a real change.
     pub(crate) fn set(&self, watching: Option<Watching>) {
         self.tx.send_if_modified(|current| {
-            if *current == watching {
-                false
-            } else {
+            let same = match (current.as_ref(), watching.as_ref()) {
+                (Some(a), Some(b)) => a.same_as(b),
+                (None, None) => true,
+                _ => false,
+            };
+            if !same {
                 *current = watching;
-                true
             }
+            !same
         });
     }
 }

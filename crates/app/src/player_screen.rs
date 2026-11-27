@@ -1,0 +1,366 @@
+//! The player's screen: the video, and the controls over it — the bar with
+//! its chapters and trickplay, play, skip, volume, subtitles, audio,
+//! quality, speed and full screen (features/0015).
+//!
+//! The layout is `cinema.rs` (the bar the window's width, the chapters a
+//! strip of their own), built from the pieces in `parts.rs`. (Two others —
+//! everything in one capsule, and a slim bar with a side panel of choices —
+//! were tried and removed.)
+//!
+//! The controls show while the pointer moves, while paused and while a
+//! menu is open, and fade after a few seconds of stillness (with the
+//! pointer hidden too). The screen never talks to mpv itself: it reports
+//! what was done ([`Act`]) and the app does it.
+
+mod cinema;
+mod parts;
+
+use eframe::egui::{self, Color32, CursorIcon, Key, Rect, Sense};
+
+use crate::about::Scene;
+use crate::detail::{self, Detail};
+use crate::images::ImageStore;
+use crate::session::NowPlaying;
+use crate::tracks::{Choice, Streams};
+use crate::trickplay::Trickplay;
+
+/// The names of the controls the scenarios and tests press.
+pub(crate) const CLOSE_LABEL: &str = "Close player";
+pub(crate) const VIDEO_LABEL: &str = "Video";
+
+/// Seconds the controls stay after the pointer stops.
+const LINGER: f64 = 2.5;
+/// Seconds a skip button or arrow key jumps.
+const SKIP: f64 = 10.0;
+/// How much an arrow key changes the volume.
+const VOLUME_STEP: f64 = 5.0;
+
+/// Something done with the controls, for the app to carry out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Act {
+    Close,
+    Pause,
+    Seek { to: f64, exact: bool },
+    Volume(f64),
+    Mute(bool),
+    Speed(f64),
+    Tracks(Choice),
+    Fullscreen(bool),
+}
+
+/// Where playback is, as the controls show it.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Now {
+    pub(super) position: f64,
+    pub(super) duration: f64,
+    pub(super) buffered: f64,
+    pub(super) paused: bool,
+    pub(super) volume: f64,
+    pub(super) muted: bool,
+    pub(super) speed: f64,
+    pub(super) waiting: bool,
+}
+
+/// Everything the controls draw from.
+pub(super) struct Shown<'a> {
+    pub(super) title: &'a str,
+    /// The line over or under the title: "S1 · E3", the year…
+    pub(super) subtitle: Option<&'a str>,
+    pub(super) item_id: &'a str,
+    pub(super) images: &'a ImageStore,
+    pub(super) now: Now,
+    pub(super) scenes: &'a [Scene],
+    pub(super) streams: Option<&'a Streams>,
+    pub(super) choice: Choice,
+    pub(super) trickplay: Option<&'a Trickplay>,
+    pub(super) fullscreen: bool,
+    /// How far the controls are shown, 0–1.
+    pub(super) seen: f32,
+}
+
+impl Shown<'_> {
+    /// The scene playing at `seconds`, with its number.
+    pub(super) fn scene_at(&self, seconds: f64) -> Option<(usize, &Scene)> {
+        self.scenes
+            .iter()
+            .enumerate()
+            .rev()
+            .find(|(_, scene)| scene.start <= seconds + 0.5)
+    }
+}
+
+/// Draws the player screen. Returns what was done, in order.
+pub(crate) fn show(
+    ui: &mut egui::Ui,
+    playing: &NowPlaying,
+    found: Option<&detail::State>,
+    images: &ImageStore,
+) -> Vec<Act> {
+    let rect = ui.max_rect();
+    let ctx = ui.ctx().clone();
+    let detail: Option<&Detail> = match found {
+        Some(detail::State::Ready(found)) => Some(found),
+        _ => None,
+    };
+    let now = now(detail);
+    let fullscreen = crate::player::fullscreen::is_on(&ctx);
+
+    ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
+    let ready = crate::player::video_ready();
+    if !ready {
+        backdrop(ui, rect, &playing.item_id, images);
+    }
+    crate::player::paint(ui, rect, 1.0);
+
+    let mut acts = Vec::new();
+    // The video itself: a click pauses, a double click goes full screen.
+    let video = ui.interact(rect, ui.scope_id().with("player-video"), Sense::click());
+    video.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VIDEO_LABEL));
+    acts.extend(video_click(ui, &video, fullscreen));
+
+    let seen = visibility(ui, now.paused || !ready);
+    let shown = Shown {
+        title: &playing.title,
+        subtitle: detail
+            .map(|d| d.card.subtitle.as_str())
+            .filter(|s| !s.is_empty()),
+        item_id: &playing.item_id,
+        images,
+        now,
+        scenes: detail.map_or(&[], |d| d.about.scenes.as_slice()),
+        streams: detail.and_then(|d| d.streams.as_ref()),
+        choice: detail
+            .and_then(|d| d.streams.as_ref())
+            .map_or_else(Choice::default, |s| s.chosen(&ctx, &playing.item_id)),
+        trickplay: detail.and_then(|d| d.trickplay.as_ref()),
+        fullscreen,
+        seen,
+    };
+
+    // Loading: mpv waiting for data, or the item's details still on the way
+    // (it starts once they are here).
+    let details_coming = matches!(found, Some(detail::State::Loading));
+    if (now.waiting || !ready) && (crate::player::playback().is_some() || details_coming) {
+        loading(ui, rect);
+    }
+    // Before the controls: a key is the player's, not the focused button's.
+    keys(ui, &shown, &mut acts);
+    if seen > 0.0 {
+        let mut over = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .id_salt("player-controls"),
+        );
+        over.set_opacity(seen);
+        cinema::show(&mut over, rect, &shown, &mut acts);
+    }
+    // The subtitles move above the controls in one step as they begin to
+    // come, and back down once they have gone. Not along with the fade:
+    // mpv draws subtitles once per video frame, so a quarter-second fade is
+    // ~6 frames of a 24 fps film — a move in ~30 px jumps, which looked
+    // choppy however finely the place was given.
+    let lift = if seen > 0.0 {
+        cinema::covered(&ctx)
+    } else {
+        0.0
+    };
+    crate::player::lift_subtitles(lift, rect.height());
+    acts
+}
+
+/// What a click on the video does. A single click pauses — but only once a
+/// second click can no longer follow, so a double click goes full screen
+/// without pausing the film on its first click.
+fn video_click(ui: &egui::Ui, video: &egui::Response, fullscreen: bool) -> Option<Act> {
+    let ctx = ui.ctx();
+    let id = video.id.with("pending-click");
+    let now = ctx.input(|i| i.time);
+    let wait = ctx.options(|o| o.input_options.max_double_click_delay);
+    if video.double_clicked() {
+        ctx.data_mut(|d| d.remove::<f64>(id));
+        return Some(Act::Fullscreen(!fullscreen));
+    }
+    if video.clicked() {
+        ctx.data_mut(|d| d.insert_temp(id, now));
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+        return None;
+    }
+    let pending = ctx.data(|d| d.get_temp::<f64>(id))?;
+    if now - pending < wait {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait - (now - pending)));
+        return None;
+    }
+    ctx.data_mut(|d| d.remove::<f64>(id));
+    Some(Act::Pause)
+}
+
+/// Where playback is: mpv's word, or — before mpv has said anything (the
+/// dev preview, or the first frames) — what the item says.
+fn now(detail: Option<&Detail>) -> Now {
+    let runtime = detail
+        .and_then(|d| d.card.runtime_minutes)
+        .map_or(0.0, |m| f64::from(m) * 60.0);
+    let resume = detail.and_then(|d| d.about.resume).unwrap_or(0.0);
+    match crate::player::playback() {
+        Some((playback, paused)) => Now {
+            position: playback.position,
+            duration: if playback.duration > 0.0 {
+                playback.duration
+            } else {
+                runtime
+            },
+            buffered: playback.buffered,
+            paused,
+            volume: playback.volume,
+            muted: playback.muted,
+            speed: playback.speed,
+            waiting: playback.waiting,
+        },
+        None => Now {
+            position: resume,
+            duration: runtime,
+            paused: true,
+            volume: 100.0,
+            speed: 1.0,
+            ..Now::default()
+        },
+    }
+}
+
+/// The item's backdrop, dimmed, until the video's first picture is there.
+fn backdrop(ui: &egui::Ui, rect: Rect, item_id: &str, images: &ImageStore) {
+    // The card's backdrop, else the hero's (the same picture, another size).
+    let hero = crate::images::ImageKey::new(
+        item_id,
+        api::ImageType::Backdrop,
+        crate::ui::tokens::home::BACKDROP_PX,
+    );
+    let Some(texture) = images
+        .texture(&crate::home::zoom::backdrop_key(item_id))
+        .or_else(|| images.texture(&hero))
+    else {
+        return;
+    };
+    let size = texture.size_vec2();
+    let (aspect, wanted) = (size.x / size.y.max(1.0), rect.aspect_ratio());
+    let uv = if aspect > wanted {
+        let part = wanted / aspect;
+        Rect::from_min_max(
+            egui::pos2(0.5 - part * 0.5, 0.0),
+            egui::pos2(0.5 + part * 0.5, 1.0),
+        )
+    } else {
+        let part = aspect / wanted;
+        Rect::from_min_max(
+            egui::pos2(0.0, 0.5 - part * 0.5),
+            egui::pos2(1.0, 0.5 + part * 0.5),
+        )
+    };
+    ui.painter()
+        .image(texture.id(), rect, uv, Color32::from_gray(110));
+}
+
+/// The glass loader in the middle, while there is nothing to show yet or
+/// mpv is waiting for data.
+fn loading(ui: &mut egui::Ui, rect: Rect) {
+    let side = 2.0 * crate::ui::components::glass_loader::reach(crate::ui::tokens::loader::RADIUS);
+    let place = Rect::from_center_size(rect.center(), egui::Vec2::splat(side));
+    ui.put(
+        place,
+        crate::ui::components::GlassLoader::new("Loading the video"),
+    );
+}
+
+/// How far the controls are shown (0–1), and the pointer hidden with them.
+/// They stay while `keep` (paused, or nothing to watch yet), while the
+/// pointer moves or is over them, and for [`LINGER`] seconds after.
+fn visibility(ui: &egui::Ui, keep: bool) -> f32 {
+    let ctx = ui.ctx();
+    let id = egui::Id::unique("player-last-stir");
+    let time = ctx.input(|i| i.time);
+    let stirred = ctx.input(|i| {
+        i.pointer.delta() != egui::Vec2::ZERO
+            || i.pointer.any_down()
+            || i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Key { .. }))
+    });
+    if stirred {
+        ctx.data_mut(|d| d.insert_temp(id, time));
+    }
+    let last = ctx.data(|d| d.get_temp::<f64>(id)).unwrap_or(time);
+    let menu_open = parts::menu_open(ctx);
+    let showing = keep || menu_open || time - last < LINGER;
+    if !showing {
+        ctx.set_cursor_icon(CursorIcon::None);
+    } else if !keep {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(LINGER));
+    }
+    ctx.animate_bool_with_time(egui::Id::unique("player-controls-seen"), showing, 0.25)
+}
+
+/// The keys: Space/K pause; Left/Right skip; Page Up/Down a chapter;
+/// Up/Down volume; M mute; F full screen; Escape leaves full screen.
+/// Each key is taken (consumed): a focused button or list must not act on
+/// it a second time. While one of the player's lists is open, its keys are
+/// its own.
+fn keys(ui: &egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
+    if parts::menu_open(ui.ctx()) {
+        return;
+    }
+    let now = shown.now;
+    let pressed = |key: Key| {
+        ui.ctx()
+            .input_mut(|i| i.consume_key(egui::Modifiers::NONE, key))
+    };
+    if pressed(Key::Space) || pressed(Key::K) {
+        acts.push(Act::Pause);
+    }
+    if pressed(Key::ArrowLeft) || pressed(Key::J) {
+        acts.push(Act::Seek {
+            to: now.position - SKIP,
+            exact: true,
+        });
+    }
+    if pressed(Key::ArrowRight) || pressed(Key::L) {
+        acts.push(Act::Seek {
+            to: (now.position + SKIP).min(now.duration),
+            exact: true,
+        });
+    }
+    if pressed(Key::PageDown)
+        && let Some(next) = shown.scenes.iter().find(|s| s.start > now.position + 0.5)
+    {
+        acts.push(Act::Seek {
+            to: next.start,
+            exact: true,
+        });
+    }
+    if pressed(Key::PageUp) {
+        // Back to this chapter's start, or — just after it began — the one before.
+        let back = shown
+            .scenes
+            .iter()
+            .rev()
+            .find(|s| s.start < now.position - 3.0);
+        acts.push(Act::Seek {
+            to: back.map_or(0.0, |s| s.start),
+            exact: true,
+        });
+    }
+    if pressed(Key::ArrowUp) {
+        acts.push(Act::Volume(now.volume + VOLUME_STEP));
+    }
+    if pressed(Key::ArrowDown) {
+        acts.push(Act::Volume(now.volume - VOLUME_STEP));
+    }
+    if pressed(Key::M) {
+        acts.push(Act::Mute(!now.muted));
+    }
+    if pressed(Key::F) {
+        acts.push(Act::Fullscreen(!shown.fullscreen));
+    }
+    if pressed(Key::Escape) && shown.fullscreen {
+        acts.push(Act::Fullscreen(false));
+    }
+}

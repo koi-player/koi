@@ -207,8 +207,11 @@ impl Series {
         let next = next
             .and_then(|n| n.id.as_deref())
             .and_then(|id| episodes.iter().position(|e| e.id == id))
-            // Nothing next (all watched, or none started): the first that
-            // can be played.
+            // Nothing from the server's Next Up (it leaves out a show not
+            // watched for a while — "max days in Next Up"): where the
+            // user's own watching left off.
+            .or_else(|| left_off(&episodes))
+            // Nothing watched at all: the first that can be played.
             .or_else(|| episodes.iter().position(|e| !e.upcoming));
         Self {
             seasons,
@@ -244,6 +247,25 @@ impl Series {
     pub(crate) fn next_episode(&self) -> Option<&Episode> {
         self.next.and_then(|at| self.episodes.get(at))
     }
+}
+
+/// Where watching left off, in `episodes` (in order): the last episode
+/// started or watched — itself if it was left part-way, else the first
+/// unwatched one after it. `None` when nothing was watched, or everything
+/// after the last one watched has been.
+fn left_off(episodes: &[Episode]) -> Option<usize> {
+    let last = episodes
+        .iter()
+        .rposition(|e| !e.upcoming && (e.played || e.resume.is_some()))?;
+    if !episodes[last].played {
+        return Some(last);
+    }
+    episodes
+        .iter()
+        .enumerate()
+        .skip(last + 1)
+        .find(|(_, e)| !e.upcoming && !e.played)
+        .map(|(at, _)| at)
 }
 
 /// A date `YYYY-MM-DD` for people: "Fri 5 Dec", with the year when it is
@@ -298,11 +320,38 @@ mod tests {
             Some("S2 E1")
         );
         assert_eq!(series.in_season(0).count(), 2);
-        // Nothing next: the first episode.
+        // Nothing next and nothing watched: the first episode.
         assert_eq!(
             Series::new(&seasons, &episodes, &[], None, "2026-11-26").next,
             Some(0)
         );
+    }
+
+    /// The server's Next Up leaves out a show not watched for a while; then
+    /// it goes on from where the user's watching left off, not from S1 E1.
+    #[test]
+    fn without_next_up_it_goes_on_from_where_watching_left_off() {
+        let seasons = items(serde_json::json!([{ "Id": "s1", "Name": "Season 1" }]));
+        let episode = |n: i32, data: serde_json::Value| serde_json::json!({ "Id": format!("e{n}"), "SeasonId": "s1", "ParentIndexNumber": 1, "IndexNumber": n, "UserData": data });
+        // E2 left part-way: E2.
+        let part_way = items(serde_json::json!([
+            episode(1, serde_json::json!({ "Played": true })),
+            episode(
+                2,
+                serde_json::json!({ "PlaybackPositionTicks": 6_000_000_000_i64 })
+            ),
+            episode(3, serde_json::json!({}))
+        ]));
+        let series = Series::new(&seasons, &part_way, &[], None, "2026-11-26");
+        assert_eq!(series.next_episode().map(|e| e.id.as_str()), Some("e2"));
+        // E2 watched to the end: E3.
+        let finished = items(serde_json::json!([
+            episode(1, serde_json::json!({ "Played": true })),
+            episode(2, serde_json::json!({ "Played": true })),
+            episode(3, serde_json::json!({}))
+        ]));
+        let series = Series::new(&seasons, &finished, &[], None, "2026-11-26");
+        assert_eq!(series.next_episode().map(|e| e.id.as_str()), Some("e3"));
     }
 
     /// Of the episodes the server has no file for, only those still to air

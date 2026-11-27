@@ -59,7 +59,43 @@ impl Clock {
     }
 }
 
+/// How far the clock may move before Discord is told again: the position
+/// is re-read every frame, and a film playing normally moves its "would
+/// have started at" by a few milliseconds each time. A jump moves it more.
+const CLOCK_SLACK: Duration = Duration::from_secs(2);
+
+impl Clock {
+    fn close_to(self, other: Self) -> bool {
+        let near = |a: SystemTime, b: SystemTime| {
+            a.duration_since(b)
+                .or_else(|_| b.duration_since(a))
+                .is_ok_and(|d| d < CLOCK_SLACK)
+        };
+        match (self, other) {
+            (
+                Self::Playing { started: a, ends: x },
+                Self::Playing { started: b, ends: y },
+            ) => {
+                near(a, b)
+                    && match (x, y) {
+                        (Some(x), Some(y)) => near(x, y),
+                        (None, None) => true,
+                        _ => false,
+                    }
+            }
+            (a, b) => a == b,
+        }
+    }
+}
+
 impl Watching {
+    /// Whether Discord would show the same thing for both.
+    pub(crate) fn same_as(&self, other: &Self) -> bool {
+        self.title == other.title
+            && self.subtitle == other.subtitle
+            && self.clock.close_to(other.clock)
+    }
+
     /// The `activity` object of a `SET_ACTIVITY` command.
     pub(crate) fn to_activity(&self) -> Value {
         let mut state = self.subtitle.clone();
@@ -132,6 +168,17 @@ mod tests {
         assert_eq!(activity["state"], "2021");
         assert_eq!(activity["timestamps"]["start"], 9_400_000);
         assert_eq!(activity["timestamps"]["end"], 18_400_000);
+    }
+
+    #[test]
+    fn playing_on_is_not_a_change_but_a_jump_is() {
+        let at_ten = |position| Watching {
+            title: "Dune".to_owned(),
+            subtitle: String::new(),
+            clock: Clock::playing(at(10), position, Some(9_000.0)),
+        };
+        assert!(at_ten(600.0).same_as(&at_ten(600.4)));
+        assert!(!at_ten(600.0).same_as(&at_ten(1_200.0)));
     }
 
     #[test]

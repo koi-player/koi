@@ -33,6 +33,22 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0029 — An episode played from its series' card started at 0:00 with no subtitles, chapters or trickplay
+
+- **Date:** 2026-11-27 · **Type:** data flow · **Severity:** high (series playback was broken in four ways at once)
+- **What happened:** playing Glee from its series card started at the beginning (and at S1 E1), showed no subtitles though the file has them, and had no chapters or trickplay. Films were fine.
+- **Root cause:** two. (1) An item's full details (resume point, the server's subtitle pick, chapters, trickplay) were fetched only by `load_item_showing`, which ran only inside the signed-in pages — never while the player was open — and `play` handed mpv whatever details happened to be there. A film's card had loaded the film's; a series card loads the series', not the episode's. (2) The series card's next episode came only from `/Shows/NextUp`, which leaves out a show not watched within the user's "max days in Next Up" (a year), so it fell back to the first episode.
+- **Fix:** `play` opens the player at once but starts mpv only once the item's details are here (`waiting_to_play`, `start_when_ready`; a loader shows meanwhile); details are fetched every frame while the player is open. Next Up is asked with `nextUpDateCutoff` far back and `enableResumable`, and without an answer the next episode is where the user's own watching left off (`series::left_off`, tested).
+- **Guard:** the doc of `JellyrsApp::play`. The rule: **whatever plays an item must have that item's own details first — never the details of the card it was started from.** A "player: starting" log line now says what mpv was given (details, start, audio, subtitle).
+
+### L-0028 — Going full screen during playback froze the app for six seconds, then crashed it
+
+- **Date:** 2026-11-27 · **Type:** platform / GL · **Severity:** high (a crash on a main control)
+- **What happened:** double-clicking the video to go full screen (`ViewportCommand::Fullscreen`) during playback stalled one frame for 5.9 s (3.9 s inside mpv's `render()`, 2 s in the glass) and the process died ~0.25 s later with exit code `0xcfffffff`, nothing logged.
+- **Root cause (likely, not yet proven):** winit's full screen is a borderless window exactly the monitor's size, and Windows hands such a window to the display directly (independent flip, effectively exclusive full screen). The switch into that mode stalls the GL driver, and mpv's hardware-decode interop is a likely casualty of it.
+- **Fix:** `player/fullscreen.rs` does it by hand on Windows: frame off, the monitor's size **plus one pixel** in height (no longer an exact match, so no independent flip), style and placement restored on the way out.
+- **Guard:** the module doc of `player/fullscreen.rs`. The rule: **on Windows, never size a GL window to exactly the monitor; full screen is the monitor plus a pixel.** Re-verify with real playback after any change to it.
+
 ### L-0027 — The profiler's GPU timer made the driver round-trips it was there to measure
 
 - **Date:** 2026-11-26 · **Type:** performance / measurement · **Severity:** medium (it perturbed the numbers L-0025 was read from)
