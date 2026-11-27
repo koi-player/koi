@@ -5,9 +5,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
-/// The image key of the app icon uploaded under the Discord application's
-/// "Rich Presence → Art Assets" (features/0020).
-const APP_ICON: &str = "koi";
+/// The app icon: the `koi` asset uploaded under the Discord application's
+/// "Rich Presence → Art Assets", by its address on Discord's CDN rather
+/// than by its name. Tried live on 2026-11-27 (features/0020): Discord
+/// listed the asset (`/oauth2/applications/{id}/assets`) but dropped
+/// `small_image: "koi"` from every update, even after reloading Discord;
+/// an address is fetched like the poster is. Re-uploading the icon gives it
+/// a new id — update it here.
+const APP_ICON: &str =
+    "https://cdn.discordapp.com/app-assets/1575144366723309588/1575965433612206213.png";
 
 /// Discord's activity type for "Watching …".
 const WATCHING: u8 = 3;
