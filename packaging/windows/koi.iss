@@ -1,0 +1,85 @@
+; Koi's Windows installer (features/0019), built with Inno Setup 6 by
+; .github/workflows/release.yml:
+;
+;   iscc /DAppVersion=0.1.0 /DSourceDir=<folder with koi.exe and libmpv-2.dll> packaging\windows\koi.iss
+;
+; Installs for the current user only (no admin prompt), into
+; %LOCALAPPDATA%\Programs\Koi, with a Start menu shortcut and, if chosen, one
+; on the desktop. Running a newer installer over an installed Koi updates it
+; in place. The app's own updater (crates/app/src/update.rs) runs it with
+;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1
+; and closes; /RELAUNCH=1 starts the new Koi when the install is done.
+;
+; Settings, the cache and the sign-in are kept by an uninstall: they live in
+; the user's AppData, not in the install folder.
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+#ifndef SourceDir
+  #define SourceDir "..\..\target\release"
+#endif
+#ifndef OutputDir
+  #define OutputDir "..\..\target\installer"
+#endif
+
+[Setup]
+; Never change this: it is how an update finds the Koi it replaces.
+AppId={{7C3E9A51-4B2D-4F6E-9A8C-0D1E2F3A4B5C}
+AppName=Koi
+AppVersion={#AppVersion}
+AppVerName=Koi {#AppVersion}
+AppPublisher=Koi
+AppPublisherURL=https://github.com/koi-player/koi
+AppSupportURL=https://github.com/koi-player/koi/issues
+AppUpdatesURL=https://github.com/koi-player/koi/releases
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName=Koi
+VersionInfoDescription=Koi installer
+PrivilegesRequired=lowest
+DefaultDirName={autopf}\Koi
+DisableDirPage=auto
+DisableProgramGroupPage=yes
+DefaultGroupName=Koi
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputDir={#OutputDir}
+OutputBaseFilename=Koi-Setup-{#AppVersion}
+SetupIconFile=..\..\crates\app\assets\brand\koi.ico
+UninstallDisplayIcon={app}\koi.exe
+UninstallDisplayName=Koi
+WizardStyle=modern
+Compression=lzma2/ultra64
+SolidCompression=yes
+; Close a running Koi before replacing its files; an update closes it
+; itself, this is for an installer started by hand.
+CloseApplications=force
+RestartApplications=no
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "{#SourceDir}\koi.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\libmpv-2.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\Koi"; Filename: "{app}\koi.exe"
+Name: "{autodesktop}\Koi"; Filename: "{app}\koi.exe"; Tasks: desktopicon
+
+[Run]
+; Installed by hand: offer to start Koi on the last page.
+Filename: "{app}\koi.exe"; Description: "{cm:LaunchProgram,Koi}"; Flags: nowait postinstall skipifsilent
+; Updated from inside Koi: start it again.
+Filename: "{app}\koi.exe"; Flags: nowait runasoriginaluser; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

@@ -1,0 +1,114 @@
+# Releases (features/0019). Pushing a version tag — `v0.1.0`, `v0.1` or
+# `0.1` — builds Koi at that version, makes the Windows installer
+# (packaging/windows/koi.iss) with libmpv inside, and publishes a GitHub
+# release with the installer attached. Koi's updater looks for exactly that
+# asset (`Koi-Setup-<version>.exe`) on the latest release.
+#
+# Run by hand (Actions → Release → Run workflow), it builds the installer
+# for the version given and keeps it as a workflow artifact, without
+# releasing anything — for trying the installer out.
+
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]*", "[0-9]*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (e.g. 0.1.0); nothing is released"
+        required: true
+        default: "0.0.1"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        shell: pwsh
+        env:
+          RAW: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+        run: |
+          $version = $env:RAW.Trim().TrimStart('v', 'V')
+          if ($version -match '^\d+\.\d+$') { $version = "$version.0" }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "'$env:RAW' is not a version: use major.minor or major.minor.patch, like v0.1 or 0.1.0"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          # The app reads its version from Cargo, and compares it with the
+          # latest release's to know whether to update.
+          $manifest = Get-Content Cargo.toml -Raw
+          $manifest = $manifest -replace '(?m)^version = "[^"]*"', "version = `"$version`""
+          Set-Content Cargo.toml $manifest -NoNewline
+          Select-String -Path Cargo.toml -Pattern '^version = '
+
+      # The project's toolchain (rust-toolchain.toml) on the GNU host
+      # (ADR-0003, docs/13 L-0002).
+      - name: Rust toolchain
+        shell: pwsh
+        run: |
+          rustup set default-host x86_64-pc-windows-gnu
+          rustup toolchain install
+          rustup show active-toolchain
+
+      - name: C toolchain
+        shell: pwsh
+        run: |
+          gcc --version
+          windres --version
+
+      - uses: ./.github/actions/libmpv
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-gnu-release
+
+      - name: Build
+        run: cargo build --release -p koi
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found after installing Inno Setup" }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Make the installer
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          & $env:ISCC "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\target\release" "/DOutputDir=$PWD\target\installer" packaging\windows\koi.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Get-ChildItem target\installer
+
+      - name: Keep the installer (manual run)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Koi-Setup-${{ steps.version.outputs.version }}
+          path: target/installer/Koi-Setup-${{ steps.version.outputs.version }}.exe
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create $env:TAG "target/installer/Koi-Setup-$env:VERSION.exe" `
+            --title "Koi $env:VERSION" --generate-notes --verify-tag

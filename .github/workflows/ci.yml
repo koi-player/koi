@@ -1,10 +1,7 @@
-# CI gate (docs/09 §9.5). M0 scope: fmt / clippy / test on the primary OS.
-# `cargo deny`, a release build, and a macOS/Linux matrix are added at M4
-# (packaging) — see docs/07. Primary OS = Windows on the GNU toolchain (ADR-0003).
-#
-# NOTE: unverified until the first push (no CI runner was available when written).
-# If `ring` can't find a C compiler on the runner, the `gcc --version` step makes
-# it obvious — add a MinGW setup step (e.g. msys2/setup-msys2) before the build.
+# CI gate (docs/09 §9.5): fmt / clippy / test on the primary OS — Windows on
+# the GNU toolchain (ADR-0003). libmpv comes from the shared action
+# (.github/actions/libmpv): without it nothing links. Releases are
+# release.yml.
 
 name: CI
 
@@ -23,18 +20,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Match the project toolchain (ADR-0003): GNU host, not MSVC. The runner
-      # defaults to `…-msvc`, so align the default *host* before rust-toolchain.toml
-      # (`channel = "stable"`) resolves — otherwise a bare "stable" picks the
-      # linker-less MSVC toolchain. See docs/13 L-0002.
+      # The project's toolchain (rust-toolchain.toml) on the GNU host. The
+      # runner defaults to `…-msvc`, so the default *host* is set first —
+      # see docs/13 L-0002.
       - name: Select the GNU toolchain
         run: |
           rustup set default-host x86_64-pc-windows-gnu
-          rustup toolchain install stable --profile minimal --component clippy,rustfmt
-          rustup show
+          rustup toolchain install
+          rustup show active-toolchain
 
       - name: Verify a C compiler is present (ring builds C on windows-gnu)
         run: gcc --version
+
+      - uses: ./.github/actions/libmpv
 
       - uses: Swatinem/rust-cache@v2
 

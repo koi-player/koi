@@ -155,6 +155,8 @@ pub(crate) struct KoiApp {
     dev_menu: crate::dev_menu::DevMenu,
     /// What the window shows while the app starts (`splash`).
     splash: crate::splash::Splash,
+    /// Koi's own updates from GitHub (`update`, features/0019).
+    updater: crate::update::Updater,
 }
 
 impl KoiApp {
@@ -203,6 +205,7 @@ impl KoiApp {
                 .as_ref()
                 .is_some_and(crate::dev_scenario::Launch::preview_data);
         let images = ImageStore::new();
+        let updater = crate::update::Updater::start(&runtime, &cc.egui_ctx);
         // The dev menu's settings, remembered from the last run — not for a
         // scenario, which starts from the defaults and saves nothing.
         #[cfg(debug_assertions)]
@@ -257,6 +260,7 @@ impl KoiApp {
             #[cfg(debug_assertions)]
             dev_menu,
             splash,
+            updater,
         };
         // Dev-only: show the card screen with made-up items, bypassing
         // login/restore entirely, so the UI can be worked on and tested
@@ -897,6 +901,19 @@ impl KoiApp {
     /// The dialog asking whether to sign out (or switch server or user);
     /// signs out only on its yes. Drawn every frame while there is a
     /// question, so it fades out after an answer as it faded in.
+    /// The app's own questions on the signed-in pages: signing out or
+    /// switching, and an update — never over a film.
+    fn dialogs(&mut self, ui: &egui::Ui) {
+        let Screen::Connected(view) = &self.screen else {
+            return;
+        };
+        let playing = view.playing.is_some();
+        self.ask_leave(ui);
+        if !playing {
+            self.updater.show(ui);
+        }
+    }
+
     fn ask_leave(&mut self, ui: &egui::Ui) {
         let Some(leave) = self.leaving else {
             return;
@@ -1410,9 +1427,7 @@ impl eframe::App for KoiApp {
         }
         self.player_housekeeping(ui);
 
-        if matches!(self.screen, Screen::Connected(_)) {
-            self.ask_leave(ui);
-        }
+        self.dialogs(ui);
 
         // Every frame, on every screen — see `player::service`'s doc for why
         // this has to run even when no video is showing.

@@ -61,13 +61,30 @@ Expect rough edges and missing features.
 You'll need:
 
 - a **Jellyfin 10.11** server and an account on it;
-- **Windows 10 or 11, 64-bit**;
-- about 2 GB of disk space for the build.
+- **Windows 10 or 11, 64-bit**.
 
-There are no ready-made downloads yet, so for now you build Koi yourself. It
-takes four steps and no Visual Studio.
+### Install
 
-### 1. Install Rust (the GNU toolchain)
+1. Download `Koi-Setup-<version>.exe` from the
+   [latest release](https://github.com/koi-player/koi/releases/latest).
+2. Run it. It installs Koi for your account only, with no admin prompt, and
+   adds it to the Start menu (and to the desktop, if you tick that box).
+   The installer isn't signed yet, so Windows SmartScreen may warn you:
+   choose **More info → Run anyway**.
+3. Start Koi, enter your server's address, for example
+   `http://192.168.1.10:8096`, and sign in.
+
+Koi checks for a new version each time it starts. When there is one, it asks
+first; then it downloads the update, installs it and restarts. Uninstall it
+from Windows Settings → Apps. Your settings and sign-in are kept, in case you
+come back.
+
+### Build it yourself
+
+Building from source takes four steps, no Visual Studio, and about 2 GB of
+disk space.
+
+#### 1. Install Rust (the GNU toolchain)
 
 Install Rust with [rustup](https://rustup.rs/). Then point it at the GNU
 toolchain, which Koi uses instead of Microsoft's build tools:
@@ -80,7 +97,7 @@ rustup default stable-x86_64-pc-windows-gnu
 The exact Rust version is pinned in `rust-toolchain.toml`. rustup downloads
 it on your first build.
 
-### 2. Install a C toolchain (WinLibs)
+#### 2. Install a C toolchain (WinLibs)
 
 A few parts of the build need GCC: crypto, linking mpv, and the app icon.
 
@@ -94,7 +111,7 @@ A few parts of the build need GCC: crypto, linking mpv, and the app icon.
 gcc --version
 ```
 
-### 3. Get libmpv
+#### 3. Get libmpv
 
 Koi plays video through **libmpv**, which isn't included in this repository.
 
@@ -110,7 +127,7 @@ Koi plays video through **libmpv**, which isn't included in this repository.
 If you keep mpv somewhere else, set `KOI_MPV_DIR` to that folder instead. The
 build copies `libmpv-2.dll` next to `koi.exe` by itself.
 
-### 4. Build and run
+#### 4. Build and run
 
 ```powershell
 git clone https://github.com/koi-player/koi.git koi
@@ -125,7 +142,7 @@ password.
 To run it again later without building, start `target\release\koi.exe`. Keep
 `libmpv-2.dll` next to it.
 
-### If something goes wrong
+#### If something goes wrong
 
 - **``linker `link.exe` not found``:** rustup is still using the Microsoft
   toolchain. Run both commands from step 1 again.
@@ -147,6 +164,7 @@ To run it again later without building, start `target\release\koi.exe`. Keep
 | Format and lint | `cargo fmt --all` and `cargo clippy --all-targets -- -D warnings` |
 | Drive the real app from a script file | `cargo run -p koi -- --scenario smoke` (no server needed) |
 | Measure performance | `cargo run -p koi --profile perf -- --scenario perf-standard` |
+| Release a version | Push a tag such as `v0.2.0`; [release.yml](.github/workflows/release.yml) builds the installer and publishes the release |
 
 A development build has extra tools:
 

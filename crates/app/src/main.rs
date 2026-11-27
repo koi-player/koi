@@ -49,6 +49,7 @@ mod trickplay;
 mod ui;
 mod ui_test;
 mod ui_thread;
+mod update;
 mod widgets;
 
 use std::path::Path;

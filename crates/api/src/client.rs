@@ -31,7 +31,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// `reqwest` is built with `rustls-no-provider`, so it relies on a process
 /// default provider being installed; `ring` avoids the `aws-lc-rs` cmake/NASM
 /// build dependency (ADR-0003).
-fn install_crypto_provider() {
+pub(crate) fn install_crypto_provider() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
         // A prior install by another component is fine — ignore the result.
