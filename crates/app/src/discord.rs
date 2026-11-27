@@ -9,6 +9,7 @@
 //! value and drops the ones in between.
 
 mod activity;
+mod invite_test;
 mod ipc;
 
 use std::time::Duration;
@@ -39,6 +40,9 @@ impl Presence {
     /// `client_id`.
     pub(crate) fn start(runtime: &tokio::runtime::Handle, client_id: String) -> Self {
         let (tx, rx) = watch::channel(None);
+        if invite_test::enabled() {
+            invite_test::register_protocol(runtime, &client_id);
+        }
         runtime.spawn(run(client_id, rx));
         Self { tx }
     }
@@ -111,6 +115,11 @@ async fn session(
         }
         (_, other) => return Err(ipc::Error::Protocol(refusal(&other))),
     }
+    if invite_test::enabled() {
+        for subscribe in invite_test::subscriptions() {
+            ipc::write(&mut stream, ipc::Op::Frame, &subscribe).await?;
+        }
+    }
 
     // Reading has its own task: a read cut off half-way by an update would
     // lose its place in the stream.
@@ -135,11 +144,14 @@ async fn session(
                         return Ok(());
                     }
                     tokio::time::sleep_until(next_send).await;
-                    let activity = rx
+                    let mut activity = rx
                         .borrow_and_update()
                         .as_ref()
                         .map_or(Value::Null, Watching::to_activity);
-                    ipc::write(&mut writer, ipc::Op::Frame, &set_activity(activity)).await?;
+                    if invite_test::enabled() {
+                        invite_test::decorate(&mut activity);
+                    }
+                    ipc::write(&mut writer, ipc::Op::Frame, &set_activity(&activity)).await?;
                     next_send = Instant::now() + MIN_GAP;
                 }
                 frame = frames.recv() => match frame {
@@ -152,7 +164,13 @@ async fn session(
                     Some(Ok((_, body))) if body["evt"] == "ERROR" => {
                         tracing::warn!(error = %body["data"], "discord: refused the presence");
                     }
-                    Some(Ok(_)) => {}
+                    Some(Ok((_, body))) => {
+                        if invite_test::enabled()
+                            && let Some(reply) = invite_test::on_frame(&body)
+                        {
+                            ipc::write(&mut writer, ipc::Op::Frame, &reply).await?;
+                        }
+                    }
                     Some(Err(error)) => return Err(error),
                     None => return Err(ipc::Error::Protocol("reader stopped".to_owned())),
                 },
@@ -164,7 +182,7 @@ async fn session(
     result
 }
 
-fn set_activity(activity: Value) -> Value {
+fn set_activity(activity: &Value) -> Value {
     json!({
         "cmd": "SET_ACTIVITY",
         "args": { "pid": std::process::id(), "activity": activity },

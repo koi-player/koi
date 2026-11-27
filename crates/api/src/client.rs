@@ -663,6 +663,30 @@ impl Client {
         Ok(response.bytes().await?.to_vec())
     }
 
+    /// The URL of an item's picture *without* the access token — for
+    /// handing to someone else to fetch (Discord shows the poster of what is
+    /// playing, features/0015). Jellyfin serves item images without
+    /// authentication.
+    #[must_use]
+    pub fn public_image_url(
+        &self,
+        item_id: &str,
+        image_type: ImageType,
+        tag: Option<&str>,
+        max_width: u32,
+    ) -> String {
+        let path = format!("/Items/{item_id}/Images/{}", image_type.as_path());
+        let mut url = endpoint_url(&self.base, &path);
+        {
+            let mut query = url.query_pairs_mut();
+            query.append_pair("maxWidth", &max_width.to_string());
+            if let Some(tag) = tag {
+                query.append_pair("tag", tag);
+            }
+        }
+        url.into()
+    }
+
     /// Build a **direct-play/stream** URL for `item_id` — handed directly to
     /// a media player (e.g. mpv) as its source, not fetched by this client
     /// itself. Uses `api_key` as a query parameter rather than the

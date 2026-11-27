@@ -142,6 +142,10 @@ pub(crate) struct Discord {
     /// `JELLYRS_DISCORD_CLIENT_ID` overrides it for one run.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub client_id: String,
+    /// Show the item's poster rather than the app icon. Discord fetches it
+    /// from the server itself, so the server's address goes to Discord; and
+    /// only a server reachable over `https` from the internet can be fetched.
+    pub posters: bool,
 }
 
 impl Default for Discord {
@@ -149,6 +153,7 @@ impl Default for Discord {
         Self {
             enabled: true,
             client_id: String::new(),
+            posters: true,
         }
     }
 }

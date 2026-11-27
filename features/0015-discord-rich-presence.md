@@ -14,7 +14,7 @@
 
 **In scope:** step 1 now. Step 2 is designed below; it needs SyncPlay groups (0010) first.
 
-**Out of scope:** posters as the presence picture (they would need the server's address to be public; see the decision log). The Discord Social SDK (see "Research"). A settings-page switch, which comes when Settings is built (the config key exists now).
+**Out of scope:** The Discord Social SDK (see "Research"). A settings-page switch, which comes when Settings is built (the config key exists now).
 
 ## Research (2026-11-27)
 
@@ -67,17 +67,33 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 - [x] "Watching" activity from the open player, with the time left and Paused.
 - [x] Config `[discord]` (`enabled`, `client_id`), env override; off in scenarios.
 - [x] Tests: frame encoding, activity JSON, change detection (6).
-- [ ] **Register the JellyRS application** in Discord's developer portal and upload the icon as asset `jellyrs`; put its ID in `DISCORD_CLIENT_ID` (`config.rs`). Until then presence is off unless `client_id` or the environment variable is set.
+- [x] JellyRS application registered by the owner (ID `1575144366723309588`, in `DISCORD_CLIENT_ID`). Icon asset `jellyrs`: owner to confirm it is uploaded.
+- [x] The poster as the picture (`[discord] posters`, on by default; only for an `https` server), the app icon as the small badge. `api::Client::public_image_url` builds the URL without the token.
+- [x] Invite test switch (`JELLYRS_DISCORD_INVITE_TEST=1`, `discord/invite_test.rs`): a dummy party and secret, subscribing to join, join-request and invite events, auto-accepting Ask to Join, logging all of it; launch protocol registered under `HKCU`. `JELLYRS_DISCORD_PIPE=N` picks Discord's socket N (a second Discord on the same PC).
+- [ ] Run the invite test (see "Invite test").
 - [ ] Verify live with Discord running: shows, counts down, Paused, clears on close and on quit.
 - [ ] Settings page switch (when Settings exists).
-- [ ] Spike: join over IPC with two Discord accounts (a throwaway activity with a party and secret, then `SUBSCRIBE ACTIVITY_JOIN`). Decides IPC vs Social SDK for joining.
 - [ ] Joining, after 0010's groups exist (design above).
 
 ## Decision log
 
 - 2026-11-27 — IPC, not the Social SDK: no FFI or binary dependency, and it covers presence fully. The SDK stays the fallback for joining.
-- 2026-11-27 — No posters in presence for now. An external image URL would be the user's Jellyfin server address, published to Discord on every update. If wanted later, make it opt-in.
+- 2026-11-27 — Posters (owner asked for them): the server's own image URL, without the token. This sends the server's address to Discord; Discord shows viewers its own proxied copy. `posters = false` turns it off.
+- 2026-11-27 — The join secret is **not** wired to anything yet (owner): it will carry the native SyncPlay group (0010), not an item and position. Only the invite test exists, to find out whether invites work over IPC at all.
 - 2026-11-27 — The clock is sent as wall-clock start and end times, so Discord counts by itself; we send only on play, pause, or a jump.
+
+## Invite test
+
+Needs two Discord accounts. Either two PCs, or one PC with Discord and Discord Canary (or PTB) signed in to different accounts. Canary usually takes socket 1.
+
+1. **Host:** start JellyRS with `JELLYRS_DISCORD_INVITE_TEST=1`, and play something. Account A's profile should show "Watching …", with a party ("1 of 4").
+2. **Friend:** start a second JellyRS with `JELLYRS_DISCORD_INVITE_TEST=1` and `JELLYRS_DISCORD_PIPE=1`, so it talks to account B's Discord.
+3. Try each:
+   - **Invite:** in a DM with B, A uses + → "Invite to Watch JellyRS". B presses Join.
+   - **Ask to Join:** B opens A's profile and asks to join.
+4. Read the log (`%LOCALAPPDATA%\JellyRS\JellyRS\cache\logs\jellyrs.log`, lines with `discord invite test`):
+   - `JOIN received … round_trip=true` on the friend's side means joining over IPC works end to end.
+   - An `ERROR` answer to `SUBSCRIBE` or `SEND_ACTIVITY_JOIN_INVITE` means IPC doesn't allow it, and the Social SDK is the way.
 
 ## Verification
 
@@ -85,4 +101,4 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 
 ## Resume here 👈
 
-Presence is built and merged with origin/main's new player (it reads `player::playback()`). Next: the owner registers a Discord application called "JellyRS" (developer portal → New Application; upload the icon under Rich Presence → Art Assets as `jellyrs`), then sets `[discord] client_id = "…"` in the config or `JELLYRS_DISCORD_CLIENT_ID`, and tries it live. Then the join spike.
+Presence is built with posters, using the owner's Discord application. It reads `player::playback()` from origin/main's new player. Next: run the invite test above and write down what Discord did. Then, once SyncPlay groups exist (0010), put the group in the secret and handle `ACTIVITY_JOIN` for real.

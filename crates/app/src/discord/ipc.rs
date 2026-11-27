@@ -83,8 +83,17 @@ pub(super) async fn read(stream: &mut (impl AsyncRead + Unpin)) -> Result<(Op, V
 }
 
 /// Opens the first of Discord's ten sockets that answers.
+///
+/// `JELLYRS_DISCORD_PIPE=N` uses socket `N` only — e.g. `1` for a second
+/// Discord (Canary or PTB, signed in to another account) on the same PC.
 pub(super) async fn connect() -> Result<Box<dyn Stream>, Error> {
+    let only = std::env::var("JELLYRS_DISCORD_PIPE")
+        .ok()
+        .and_then(|n| n.trim().parse::<u8>().ok());
     for n in 0..10 {
+        if only.is_some_and(|only| only != n) {
+            continue;
+        }
         if let Some(stream) = open(n).await {
             return Ok(stream);
         }
@@ -93,6 +102,10 @@ pub(super) async fn connect() -> Result<Box<dyn Stream>, Error> {
 }
 
 #[cfg(windows)]
+#[allow(
+    clippy::unused_async,
+    reason = "the same signature as the Unix one, which waits"
+)]
 async fn open(n: u8) -> Option<Box<dyn Stream>> {
     let path = format!(r"\\.\pipe\discord-ipc-{n}");
     tokio::net::windows::named_pipe::ClientOptions::new()

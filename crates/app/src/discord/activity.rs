@@ -28,6 +28,8 @@ pub(crate) struct Watching {
     /// The year, or `S2 · E1` for an episode; may be empty.
     pub(crate) subtitle: String,
     pub(crate) clock: Clock,
+    /// The poster's address, for Discord to fetch; `None` shows the app icon.
+    pub(crate) poster: Option<String>,
 }
 
 /// Where playback is, as wall-clock times Discord can count from by itself
@@ -73,8 +75,14 @@ impl Clock {
         };
         match (self, other) {
             (
-                Self::Playing { started: a, ends: x },
-                Self::Playing { started: b, ends: y },
+                Self::Playing {
+                    started: a,
+                    ends: x,
+                },
+                Self::Playing {
+                    started: b,
+                    ends: y,
+                },
             ) => {
                 near(a, b)
                     && match (x, y) {
@@ -94,6 +102,7 @@ impl Watching {
         self.title == other.title
             && self.subtitle == other.subtitle
             && self.clock.close_to(other.clock)
+            && self.poster == other.poster
     }
 
     /// The `activity` object of a `SET_ACTIVITY` command.
@@ -114,6 +123,14 @@ impl Watching {
         });
         if let Some(state) = Some(fit(&state)).filter(|s| !s.is_empty()) {
             activity["state"] = Value::String(state);
+        }
+        if let Some(poster) = &self.poster {
+            activity["assets"] = json!({
+                "large_image": poster,
+                "large_text": fit(&self.title),
+                "small_image": APP_ICON,
+                "small_text": "JellyRS",
+            });
         }
         if let Clock::Playing { started, ends } = self.clock {
             let mut timestamps = json!({ "start": unix_ms(started) });
@@ -161,6 +178,7 @@ mod tests {
             title: "Dune".to_owned(),
             subtitle: "2021".to_owned(),
             clock: Clock::playing(at(10_000), 600.0, Some(9_000.0)),
+            poster: None,
         };
         let activity = watching.to_activity();
         assert_eq!(activity["type"], 3);
@@ -176,9 +194,26 @@ mod tests {
             title: "Dune".to_owned(),
             subtitle: String::new(),
             clock: Clock::playing(at(10), position, Some(9_000.0)),
+            poster: None,
         };
         assert!(at_ten(600.0).same_as(&at_ten(600.4)));
         assert!(!at_ten(600.0).same_as(&at_ten(1_200.0)));
+    }
+
+    #[test]
+    fn the_poster_is_the_picture_and_the_app_icon_the_badge() {
+        let watching = Watching {
+            title: "Dune".to_owned(),
+            subtitle: "2021".to_owned(),
+            clock: Clock::Paused,
+            poster: Some("https://jf.example.com/Items/abc/Images/Primary".to_owned()),
+        };
+        let activity = watching.to_activity();
+        assert_eq!(
+            activity["assets"]["large_image"],
+            "https://jf.example.com/Items/abc/Images/Primary"
+        );
+        assert_eq!(activity["assets"]["small_image"], APP_ICON);
     }
 
     #[test]
@@ -187,6 +222,7 @@ mod tests {
             title: "Severance".to_owned(),
             subtitle: "S2 · E1".to_owned(),
             clock: Clock::Paused,
+            poster: None,
         };
         let activity = watching.to_activity();
         assert_eq!(activity["state"], "S2 · E1 · Paused");
@@ -201,6 +237,7 @@ mod tests {
             title: "Up".to_owned(),
             subtitle: String::new(),
             clock: Clock::Unknown,
+            poster: None,
         };
         assert!(watching.to_activity().get("state").is_none());
     }

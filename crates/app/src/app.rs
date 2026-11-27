@@ -288,12 +288,31 @@ impl JellyrsApp {
             return None;
         };
         let playing = view.playing.as_ref()?;
-        let (title, subtitle) = match self.details.get(&playing.item_id) {
-            Some(detail::State::Ready(found)) => {
-                (found.card.title.clone(), found.card.subtitle.clone())
-            }
-            _ => (playing.title.clone(), String::new()),
+        let card = match self.details.get(&playing.item_id) {
+            Some(detail::State::Ready(found)) => Some(&found.card),
+            _ => None,
         };
+        let (title, subtitle) = card.map_or_else(
+            || (playing.title.clone(), String::new()),
+            |card| (card.title.clone(), card.subtitle.clone()),
+        );
+        // The poster (a series' for an episode), if Discord can fetch it:
+        // only from a server on the internet, so only over https.
+        let poster = self
+            .client
+            .as_ref()
+            .filter(|client| {
+                self.config.discord.posters && client.base_url().starts_with("https://")
+            })
+            .zip(card.filter(|card| card.image_tag.is_some()))
+            .map(|(client, card)| {
+                client.public_image_url(
+                    &card.art_id,
+                    api::ImageType::Primary,
+                    card.image_tag.as_deref(),
+                    512,
+                )
+            });
         let clock = match crate::player::playback() {
             Some((_, true)) => Clock::Paused,
             Some((playback, false)) if playback.duration > 0.0 => Clock::playing(
@@ -307,6 +326,7 @@ impl JellyrsApp {
             title,
             subtitle,
             clock,
+            poster,
         })
     }
 
