@@ -43,6 +43,7 @@
 //! frame nobody is going to render.
 
 mod control;
+pub(crate) mod fullscreen;
 mod surface;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -57,6 +58,7 @@ use libmpv2::render::{
     OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType, mpv_render_update,
 };
 
+pub(crate) use control::Playback;
 use control::{Command, Control};
 use surface::{Blit, Target};
 
@@ -481,6 +483,7 @@ pub(crate) fn load(url: &str, pick: &PlayOptions) {
         return;
     }
     state.generation = state.control.next_generation();
+    state.control.reset_playback();
     state.control.send(Command::Load {
         generation: state.generation,
         url: url.to_owned(),
@@ -583,6 +586,102 @@ pub(crate) fn toggle_pause() {
         generation: state.generation,
         paused: state.paused,
     });
+}
+
+/// Where playback is, and whether it is paused — `None` with nothing
+/// loaded.
+pub(crate) fn playback() -> Option<(Playback, bool)> {
+    let guard = lock_player();
+    let PlayerStateCell(state) = guard.as_ref()?;
+    state.loaded_url.as_ref()?;
+    Some((state.control.playback(), state.paused))
+}
+
+/// Jumps to `seconds` in. `exact` for a click or a key; a drag along the
+/// bar asks for the nearest keyframe, which keeps up with the pointer.
+pub(crate) fn seek(seconds: f64, exact: bool) {
+    let guard = lock_player();
+    let Some(PlayerStateCell(state)) = guard.as_ref() else {
+        return;
+    };
+    if state.loaded_url.is_none() {
+        return;
+    }
+    let seconds = seconds.max(0.0);
+    state.control.assume_position(seconds);
+    state.control.send(Command::Seek {
+        generation: state.generation,
+        seconds,
+        exact,
+    });
+}
+
+/// Sets the volume, 0–100, and unmutes.
+pub(crate) fn set_volume(volume: f64) {
+    with_control(|control| {
+        control.send(Command::SetVolume(volume.clamp(0.0, 100.0)));
+        if !FORCE_MUTE.load(Ordering::Relaxed) {
+            control.send(Command::SetMute(false));
+        }
+    });
+}
+
+pub(crate) fn set_mute(mute: bool) {
+    with_control(|control| control.send(Command::SetMute(mute)));
+}
+
+pub(crate) fn set_speed(speed: f64) {
+    with_control(|control| control.send(Command::SetSpeed(speed)));
+}
+
+/// The subtitles' place last asked for (`sub-pos`, as `f64` bits), so a
+/// frame asking for the same again sends nothing.
+static SUB_POS: AtomicU64 = AtomicU64::new(0x4059_0000_0000_0000); // 100.0
+
+/// The least change of `sub-pos` worth sending: a tenth of a percent, about
+/// a pixel on a 1080-line window.
+const SUB_POS_STEP: f64 = 0.1;
+
+/// Moves the subtitles up so their foot is `covered_from_foot` of the
+/// window's `height` above the window's foot — above the controls while
+/// they show; 0 puts them back. In fractions of a percent (mpv 0.37+ takes
+/// them): whole percents moved them in visible jumps of ~9 px.
+pub(crate) fn lift_subtitles(covered_from_foot: f32, height: f32) {
+    let pos = (100.0 * (1.0 - f64::from(covered_from_foot) / f64::from(height.max(1.0))))
+        .clamp(0.0, 100.0);
+    let was = f64::from_bits(SUB_POS.load(Ordering::Relaxed));
+    // The resting place is always sent exactly, so it never stops a hair off.
+    if (pos - was).abs() >= SUB_POS_STEP || (pos >= 100.0 && was < 100.0) {
+        SUB_POS.store(pos.to_bits(), Ordering::Relaxed);
+        with_control(|control| control.send(Command::SetSubPos(pos)));
+    }
+}
+
+/// Switches the tracks of what is playing, without loading it again.
+pub(crate) fn set_tracks(pick: &PlayOptions) {
+    let mut guard = lock_player();
+    let Some(PlayerStateCell(state)) = guard.as_mut() else {
+        return;
+    };
+    if state.loaded_url.is_none() {
+        return;
+    }
+    // Remembered as what is loaded, so a later `load` with the same choice
+    // is not taken for a new one.
+    state.loaded_pick = PlayOptions {
+        start: state.loaded_pick.start.clone(),
+        ..pick.clone()
+    };
+    state.control.send(Command::SetTracks {
+        generation: state.generation,
+        pick: pick.clone(),
+    });
+}
+
+fn with_control(f: impl FnOnce(&Control)) {
+    if let Some(PlayerStateCell(state)) = lock_player().as_ref() {
+        f(&state.control);
+    }
 }
 
 /// Draw the player's video surface into `rect`. Draws nothing if nothing is

@@ -385,7 +385,17 @@ impl Client {
             .request_with_query(
                 Method::GET,
                 "/Shows/NextUp",
-                &[("userId", user_id), ("seriesId", series_id), ("limit", "1")],
+                &[
+                    ("userId", user_id),
+                    ("seriesId", series_id),
+                    ("limit", "1"),
+                    // However long ago it was watched: by default the server
+                    // leaves out a series not watched within the user's
+                    // "max days in Next Up" (a year).
+                    ("nextUpDateCutoff", "1900-01-01T00:00:00Z"),
+                    // An episode left part-way counts as next.
+                    ("enableResumable", "true"),
+                ],
             )
             .send()
             .await?;
@@ -625,9 +635,20 @@ impl Client {
         tag: Option<&str>,
         max_width: u32,
     ) -> Result<Vec<u8>> {
-        let path = format!("/Items/{item_id}/Images/{}", image_type.as_path());
+        let trickplay = matches!(image_type, ImageType::Trickplay { .. });
+        let path = if trickplay {
+            format!("/Videos/{item_id}/Trickplay/{}", image_type.as_path())
+        } else {
+            format!("/Items/{item_id}/Images/{}", image_type.as_path())
+        };
         let max_width = max_width.to_string();
-        let mut query = vec![("maxWidth", max_width.as_str())];
+        // A tile sheet comes at the size it was made: scaling it would move
+        // its tiles.
+        let mut query = if trickplay {
+            Vec::new()
+        } else {
+            vec![("maxWidth", max_width.as_str())]
+        };
         if let Some(tag) = tag {
             query.push(("tag", tag));
         }

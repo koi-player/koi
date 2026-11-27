@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use libmpv2::Mpv;
-use libmpv2::events::Event;
+use libmpv2::events::{Event, PropertyData};
 
 /// A call into mpv that took longer than this gets a line in the log —
 /// harmless now that it happens off the UI thread, but it is how long the
@@ -57,11 +57,26 @@ pub(super) enum Command {
         generation: u64,
         paused: bool,
     },
-    #[cfg_attr(
-        not(debug_assertions),
-        allow(dead_code, reason = "used by the dev tools only")
-    )]
     SetMute(bool),
+    /// Jump to `seconds` in. `exact` lands on that frame; without it mpv
+    /// goes to the nearest keyframe, which is what a drag along the bar
+    /// wants — fast enough to follow the pointer.
+    Seek {
+        generation: u64,
+        seconds: f64,
+        exact: bool,
+    },
+    /// 0–100.
+    SetVolume(f64),
+    SetSpeed(f64),
+    /// Where the subtitles sit, as a percentage of the window's height from
+    /// its top (100: at the foot).
+    SetSubPos(f64),
+    /// Other tracks for what is playing, without loading it again.
+    SetTracks {
+        generation: u64,
+        pick: super::PlayOptions,
+    },
     Stop,
 }
 
@@ -72,6 +87,11 @@ impl Command {
             Self::Play { .. } => "play",
             Self::SetPause { .. } => "pause",
             Self::SetMute(_) => "mute",
+            Self::Seek { .. } => "seek",
+            Self::SetVolume(_) => "volume",
+            Self::SetSpeed(_) => "speed",
+            Self::SetSubPos(_) => "sub-pos",
+            Self::SetTracks { .. } => "tracks",
             Self::Stop => "stop",
         }
     }
@@ -92,8 +112,14 @@ impl Command {
         match self {
             Self::Load { generation, .. }
             | Self::Play { generation, .. }
-            | Self::SetPause { generation, .. } => Some(*generation),
-            Self::SetMute(_) | Self::Stop => None,
+            | Self::SetPause { generation, .. }
+            | Self::Seek { generation, .. }
+            | Self::SetTracks { generation, .. } => Some(*generation),
+            Self::SetMute(_)
+            | Self::SetVolume(_)
+            | Self::SetSpeed(_)
+            | Self::SetSubPos(_)
+            | Self::Stop => None,
         }
     }
 }
@@ -106,7 +132,40 @@ struct Shared {
     /// The load most recently handed to mpv: its generation and URL, so an
     /// event can be matched to it. Never held across a call into mpv.
     issued: Mutex<Option<(u64, String)>>,
+    /// Where playback is, as mpv last said. Held only to copy it in or out.
+    playback: Mutex<Playback>,
 }
+
+/// Where playback is, as mpv reports it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Playback {
+    /// Seconds in.
+    pub(crate) position: f64,
+    /// Seconds long; 0 until mpv knows.
+    pub(crate) duration: f64,
+    /// How far ahead of `position` is downloaded, in seconds.
+    pub(crate) buffered: f64,
+    /// 0–100.
+    pub(crate) volume: f64,
+    pub(crate) muted: bool,
+    pub(crate) speed: f64,
+    /// Waiting for data (buffering) after a seek or a slow stretch.
+    pub(crate) waiting: bool,
+    /// Played to the end.
+    pub(crate) ended: bool,
+}
+
+/// The properties the events thread follows, with the number mpv reports
+/// each by.
+const WATCHED: [(&str, libmpv2::Format); 7] = [
+    ("time-pos", libmpv2::Format::Double),
+    ("duration", libmpv2::Format::Double),
+    ("demuxer-cache-duration", libmpv2::Format::Double),
+    ("volume", libmpv2::Format::Double),
+    ("mute", libmpv2::Format::Flag),
+    ("speed", libmpv2::Format::Double),
+    ("paused-for-cache", libmpv2::Format::Flag),
+];
 
 /// The UI thread's handle on the two threads.
 pub(super) struct Control {
@@ -122,6 +181,11 @@ impl Control {
             requested: AtomicU64::new(0),
             ready: AtomicU64::new(0),
             issued: Mutex::new(None),
+            playback: Mutex::new(Playback {
+                volume: 100.0,
+                speed: 1.0,
+                ..Playback::default()
+            }),
         });
         let (tx, rx) = mpsc::channel();
         let for_commands = Arc::clone(&shared);
@@ -144,6 +208,31 @@ impl Control {
     /// Whether mpv has announced the first frame of `generation`.
     pub(super) fn is_ready(&self, generation: u64) -> bool {
         self.shared.ready.load(Ordering::SeqCst) == generation
+    }
+
+    /// Where playback is now.
+    pub(super) fn playback(&self) -> Playback {
+        *lock(&self.shared.playback)
+    }
+
+    /// Forgets the last item's place, for a new load: nothing of it shows
+    /// while the new one starts.
+    pub(super) fn reset_playback(&self) {
+        let mut playback = lock(&self.shared.playback);
+        *playback = Playback {
+            volume: playback.volume,
+            muted: playback.muted,
+            speed: 1.0,
+            ..Playback::default()
+        };
+    }
+
+    /// Shows `seconds` as the position at once, before mpv has got there —
+    /// so a pressed skip moves the bar on the same frame.
+    pub(super) fn assume_position(&self, seconds: f64) {
+        let mut playback = lock(&self.shared.playback);
+        playback.position = seconds;
+        playback.ended = false;
     }
 
     pub(super) fn send(&self, command: Command) {
@@ -172,6 +261,18 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
                 .and_then(|()| mpv.set_property("pause", false)),
             Command::SetPause { paused, .. } => mpv.set_property("pause", paused),
             Command::SetMute(mute) => mpv.set_property("mute", mute),
+            Command::Seek { seconds, exact, .. } => {
+                let how = if exact {
+                    "absolute+exact"
+                } else {
+                    "absolute+keyframes"
+                };
+                mpv.command("seek", &[&format!("{seconds:.3}"), how])
+            }
+            Command::SetVolume(volume) => mpv.set_property("volume", volume),
+            Command::SetSpeed(speed) => mpv.set_property("speed", speed),
+            Command::SetSubPos(pos) => mpv.set_property("sub-pos", pos),
+            Command::SetTracks { pick, .. } => set_tracks(mpv, &pick),
             Command::Stop => mpv.command("stop", &[]),
         };
         if let Err(error) = result {
@@ -218,8 +319,67 @@ fn load(
     mpv.set_property("mute", true)
 }
 
+/// Switches the tracks of what is playing. A subtitle file is added and
+/// selected (`sub-add … select`); one already added is chosen again rather
+/// than added twice.
+fn set_tracks(mpv: &Mpv, pick: &super::PlayOptions) -> libmpv2::Result<()> {
+    mpv.set_property("aid", pick.audio.as_str())?;
+    match &pick.subtitle_file {
+        Some(file) => {
+            let count = mpv.get_property::<i64>("track-list/count").unwrap_or(0);
+            let added = (0..count).find_map(|n| {
+                let from = mpv
+                    .get_property::<String>(&format!("track-list/{n}/external-filename"))
+                    .ok()?;
+                (from == *file)
+                    .then(|| mpv.get_property::<i64>(&format!("track-list/{n}/id")).ok())
+                    .flatten()
+            });
+            match added {
+                Some(id) => mpv.set_property("sid", id),
+                None => mpv.command("sub-add", &[file, "select"]),
+            }
+        }
+        None => mpv.set_property("sid", pick.subtitle.as_str()),
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Copies a changed property into [`Playback`].
+fn note(playback: &mut Playback, name: &str, change: &PropertyData<'_>) {
+    let number = match change {
+        PropertyData::Double(value) => Some(*value),
+        _ => None,
+    };
+    let flag = match change {
+        PropertyData::Flag(value) => Some(*value),
+        _ => None,
+    };
+    match name {
+        "time-pos" => playback.position = number.unwrap_or(playback.position),
+        // Gone (between files): unknown again.
+        "duration" => playback.duration = number.unwrap_or(0.0),
+        "demuxer-cache-duration" => playback.buffered = number.unwrap_or(0.0),
+        "volume" => playback.volume = number.unwrap_or(playback.volume),
+        "speed" => playback.speed = number.unwrap_or(playback.speed),
+        "mute" => playback.muted = flag.unwrap_or(playback.muted),
+        "paused-for-cache" => playback.waiting = flag.unwrap_or(false),
+        _ => {}
+    }
+}
+
 fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
     let mut hwdec_logged = false;
+    for (id, (name, format)) in (1..).zip(WATCHED) {
+        if let Err(error) = mpv.observe_property(name, format, id) {
+            tracing::warn!(%error, name, "player: mpv won't report a property");
+        }
+    }
     loop {
         // The timeout only bounds how long this thread sleeps between looks;
         // an event wakes it immediately.
@@ -252,6 +412,18 @@ fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
                         "player: hwdec-current (decode backend actually in use)"
                     );
                 }
+            }
+            Some(Ok(Event::PropertyChange { name, change, .. })) => {
+                note(&mut lock(&shared.playback), name, &change);
+                // Only a change the UI shows wakes it: a paused picture
+                // doesn't need frames for its clock.
+                if name != "demuxer-cache-duration" {
+                    ctx.request_repaint();
+                }
+            }
+            Some(Ok(Event::EndFile(_))) => {
+                lock(&shared.playback).ended = true;
+                ctx.request_repaint();
             }
             Some(Ok(Event::Shutdown)) => return,
             _ => {}

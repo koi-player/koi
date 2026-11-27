@@ -147,7 +147,7 @@ pub(crate) fn showing(ctx: &egui::Context) -> bool {
     get(ctx).is_some()
 }
 
-fn backdrop_key(id: &str) -> ImageKey {
+pub(crate) fn backdrop_key(id: &str) -> ImageKey {
     ImageKey::new(id, api::ImageType::Backdrop, tokens::ZOOM_BACKDROP_PX)
 }
 

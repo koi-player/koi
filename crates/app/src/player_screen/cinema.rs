@@ -1,0 +1,432 @@
+//! The player's controls: the bar takes the window's width, over a dark fade
+//! at the foot, the way Netflix and Infuse do it — the longest bar gives
+//! the finest seeking, and the chapters get a strip of their own.
+//!
+//! The title is at the top left beside Back. At the foot: the bar (a short
+//! mark per chapter) on a glass capsule with the times at its ends, the
+//! chapter playing over it; under it two glass pills, play, skips and
+//! volume on the left, the choices on the right. The chapters button opens a strip of every chapter's still
+//! over the bar, to jump to one by picture.
+
+use eframe::egui::{
+    self, Align, Align2, Color32, CornerRadius, Id, Layout, Mesh, Rect, Sense, Stroke, StrokeKind,
+    UiBuilder, pos2, vec2,
+};
+
+use super::parts;
+use super::{Act, Shown};
+use crate::images::ImageStore;
+use crate::ui::components::IconButton;
+use crate::ui::tokens::{Size, color, text};
+use crate::widgets::icon::lucide;
+
+const MARGIN: f32 = 44.0;
+/// From the window's foot to the middle of the pills.
+const PILLS: f32 = 44.0;
+/// From the pills' middle up to the bar's.
+const BAR_ABOVE: f32 = 56.0;
+/// The bar's glass capsule: its height, the room at its ends before the
+/// times, and the room each time is given beside the track.
+const BAR_PILL_H: f32 = 40.0;
+const BAR_PILL_PAD: f32 = 18.0;
+const TIME_W: f32 = 76.0;
+/// Room after the volume slider, so its knob — which grows past the
+/// slider's end at full volume — stays clear of the pill's edge.
+const VOLUME_END: f32 = 18.0;
+/// The dark fade at the foot and at the top.
+const FOOT_FADE: f32 = 340.0;
+const TOP_FADE: f32 = 160.0;
+const SPACING: f32 = 2.0;
+const PILL_PAD: f32 = 8.0;
+const VOLUME_W: f32 = 84.0;
+/// The chapter strip: a still's size, and the strip's room around them.
+const STILL: egui::Vec2 = egui::vec2(184.0, 104.0);
+const STRIP_PAD: f32 = 14.0;
+const STRIP_WORDS: f32 = 38.0;
+/// How far inside the glass's sides the stills are cut off while scrolling.
+const STRIP_EDGE: f32 = 8.0;
+/// The room for the strip's scroll bar, under the words.
+const STRIP_BAR: f32 = 10.0;
+const SINK: f32 = 18.0;
+
+fn strip_id() -> Id {
+    Id::unique("player-chapter-strip")
+}
+
+/// How far up from the window's foot the controls reach — the chapter
+/// playing over the bar, or the top of the chapter strip while it is open:
+/// the subtitles are lifted above it.
+pub(super) fn covered(ctx: &egui::Context) -> f32 {
+    let bar = PILLS + BAR_ABOVE + BAR_PILL_H * 0.5 + 28.0;
+    // The strip's open or shut, not its slide: the subtitles move in one
+    // step (see `player_screen::show`).
+    let open = ctx.data(|d| d.get_temp::<bool>(strip_id()).unwrap_or(false));
+    let strip_h = STILL.y + STRIP_WORDS + STRIP_BAR + 2.0 * STRIP_PAD;
+    if open { bar + strip_h + 4.0 } else { bar }
+}
+
+pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, acts: &mut Vec<Act>) {
+    let sink = (1.0 - shown.seen) * SINK;
+    fades(ui, rect, shown.seen);
+    parts::begin_menus(ui.ctx());
+    title(ui, rect, shown, sink, acts);
+    let pills_mid = rect.bottom() - PILLS + sink;
+    let (bar, words_y) = bar_row(ui, rect, shown, pills_mid - BAR_ABOVE);
+    left_pill(ui, rect, shown, pills_mid, acts);
+    // Lists open above the times, leaving the bar and the times in sight.
+    parts::menus_above(ui.ctx(), words_y - 12.0);
+    let strip_open = right_pill(ui, rect, shown, pills_mid, acts);
+    let strip = ui
+        .ctx()
+        .animate_bool_with_time(strip_id().with("seen"), strip_open, 0.2);
+    // Drawn last but one: the bar's preview goes over it.
+    if strip > 0.0 {
+        chapter_strip(ui, rect, words_y - 18.0, shown, strip, acts);
+        // The strip keeps the controls up while it is open.
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(parts::menu_open_id(), true));
+    }
+    let hovered = parts::bar(ui, bar, shown, acts);
+    if let Some(t) = hovered
+        && strip == 0.0
+    {
+        let x = parts::track_x(bar, shown, t);
+        parts::preview(ui, shown, t, x, words_y - 10.0);
+    }
+}
+
+/// Back and the title (with its subtitle line), top left.
+fn title(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, sink: f32, acts: &mut Vec<Act>) {
+    let back = Rect::from_min_size(
+        rect.min + vec2(MARGIN - 8.0, MARGIN - 16.0 - sink),
+        egui::Vec2::splat(Size::Large.height()),
+    );
+    let mut back_ui = ui.new_child(UiBuilder::new().max_rect(back));
+    parts::close(&mut back_ui, Size::Large, true, acts);
+    let title_x = back.right() + 14.0;
+    let room = rect.width() * 0.5;
+    let title = crate::ui::label::fit(ui, shown.title, &text::heading(), room);
+    parts::words(
+        ui,
+        pos2(title_x, back.center().y - 9.0),
+        Align2::LEFT_CENTER,
+        &title,
+        text::heading(),
+        color::TEXT,
+    );
+    if let Some(subtitle) = shown.subtitle {
+        parts::words(
+            ui,
+            pos2(title_x, back.center().y + 12.0),
+            Align2::LEFT_CENTER,
+            subtitle,
+            text::caption(),
+            color::TEXT_SECONDARY,
+        );
+    }
+}
+
+/// The bar on a glass capsule of its own, the window's width, with the time
+/// played and the time left at its ends — as Apple's player has it — and
+/// the chapter playing over it. Returns the bar's own rect and the height
+/// of the chapter's line.
+fn bar_row(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, bar_mid: f32) -> (Rect, f32) {
+    let bar_pill = Rect::from_min_max(
+        pos2(rect.left() + MARGIN - PILL_PAD, bar_mid - BAR_PILL_H * 0.5),
+        pos2(rect.right() - MARGIN + PILL_PAD, bar_mid + BAR_PILL_H * 0.5),
+    );
+    parts::panel(
+        ui,
+        ui.scope_id().with("cinema-bar"),
+        bar_pill,
+        BAR_PILL_H * 0.5,
+        shown.seen,
+    );
+    parts::words(
+        ui,
+        pos2(bar_pill.left() + BAR_PILL_PAD, bar_mid),
+        Align2::LEFT_CENTER,
+        &parts::clock(shown.now.position),
+        text::subheading(),
+        color::TEXT,
+    );
+    parts::end_time(ui, pos2(bar_pill.right() - BAR_PILL_PAD, bar_mid), shown);
+    let bar = Rect::from_min_max(
+        pos2(bar_pill.left() + BAR_PILL_PAD + TIME_W, bar_mid - 10.0),
+        pos2(bar_pill.right() - BAR_PILL_PAD - TIME_W, bar_mid + 10.0),
+    );
+    // The chapter playing, over the capsule's middle.
+    let words_y = bar_pill.top() - 14.0;
+    if let Some((n, scene)) = shown.scene_at(shown.now.position) {
+        let words = format!("{}  ·  {}", n + 1, parts::chapter_name(n, scene));
+        let words = crate::ui::label::fit(ui, &words, &text::caption(), rect.width() * 0.4);
+        parts::words(
+            ui,
+            pos2(bar_pill.center().x, words_y),
+            Align2::CENTER_CENTER,
+            &words,
+            text::caption(),
+            color::TEXT_SECONDARY,
+        );
+    }
+    (bar, words_y)
+}
+
+/// The pills' height.
+fn pill_h() -> f32 {
+    Size::Large.height() + 8.0
+}
+
+/// The left pill: play, the skips, the volume.
+fn left_pill(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    shown: &Shown<'_>,
+    pills_mid: f32,
+    acts: &mut Vec<Act>,
+) {
+    let pill_h = pill_h();
+    let left_w = Size::Large.height()
+        + 3.0 * Size::Medium.height()
+        + VOLUME_W
+        + 4.0 * SPACING
+        + 2.0 * PILL_PAD
+        + 6.0
+        + VOLUME_END;
+    let left_pill = Rect::from_min_size(
+        pos2(rect.left() + MARGIN - PILL_PAD, pills_mid - pill_h * 0.5),
+        vec2(left_w, pill_h),
+    );
+    parts::panel(
+        ui,
+        ui.scope_id().with("cinema-left"),
+        left_pill,
+        pill_h * 0.5,
+        shown.seen,
+    );
+    let mut left = ui.new_child(
+        UiBuilder::new()
+            .max_rect(left_pill.shrink2(vec2(PILL_PAD, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    left.spacing_mut().item_spacing.x = SPACING;
+    parts::play_pause(&mut left, shown, Size::Large, acts);
+    parts::skips(&mut left, shown, Size::Medium, acts);
+    left.add_space(6.0);
+    parts::volume(&mut left, shown, VOLUME_W, acts);
+}
+
+/// The right pill: chapters, subtitles, audio, quality, speed, full screen.
+/// Returns whether the chapter strip is open.
+fn right_pill(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    shown: &Shown<'_>,
+    pills_mid: f32,
+    acts: &mut Vec<Act>,
+) -> bool {
+    let pill_h = pill_h();
+    let has_audio = shown.streams.is_some_and(|s| !s.audio.is_empty());
+    let has_chapters = !shown.scenes.is_empty();
+    #[allow(clippy::cast_precision_loss, reason = "a handful of buttons")]
+    let buttons = (4 + usize::from(has_audio) + usize::from(has_chapters)) as f32;
+    let right_w = buttons * Size::Medium.height() + (buttons - 1.0) * SPACING + 2.0 * PILL_PAD;
+    let right_pill = Rect::from_min_size(
+        pos2(
+            rect.right() - MARGIN + PILL_PAD - right_w,
+            pills_mid - pill_h * 0.5,
+        ),
+        vec2(right_w, pill_h),
+    );
+    parts::panel(
+        ui,
+        ui.scope_id().with("cinema-right"),
+        right_pill,
+        pill_h * 0.5,
+        shown.seen,
+    );
+    let mut right = ui.new_child(
+        UiBuilder::new()
+            .max_rect(right_pill.shrink2(vec2(PILL_PAD, 0.0)))
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    right.spacing_mut().item_spacing.x = SPACING;
+    parts::fullscreen(&mut right, shown, Size::Medium, acts);
+    parts::speed_menu(&mut right, shown, acts);
+    parts::quality_menu(&mut right, shown);
+    parts::audio_menu(&mut right, shown, acts);
+    parts::subtitles_menu(&mut right, shown, acts);
+    let mut strip_open = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(strip_id()).unwrap_or(false));
+    if has_chapters {
+        let response = right.add(
+            IconButton::new(lucide::LIST_VIDEO, "Chapters")
+                .plain()
+                .selected(strip_open),
+        );
+        parts::tip(&right, &response, "Chapters");
+        if response.clicked() {
+            strip_open = !strip_open;
+            ui.ctx().data_mut(|d| d.insert_temp(strip_id(), strip_open));
+        }
+    }
+    strip_open && has_chapters
+}
+
+/// The dark fades that keep the words and the bar readable over any
+/// picture.
+fn fades(ui: &egui::Ui, rect: Rect, seen: f32) {
+    let dark = |alpha: f32| Color32::from_black_alpha(parts::byte(alpha * seen * 255.0));
+    let mut mesh = Mesh::default();
+    let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - FOOT_FADE), rect.max);
+    gradient(&mut mesh, foot, dark(0.0), dark(0.78));
+    let top = Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP_FADE));
+    gradient(&mut mesh, top, dark(0.55), dark(0.0));
+    ui.painter().add(mesh);
+}
+
+/// A vertical gradient over all of `rect`, `top` to `bottom`.
+fn gradient(mesh: &mut Mesh, rect: Rect, top: Color32, bottom: Color32) {
+    let base = u32::try_from(mesh.vertices.len()).unwrap_or(0);
+    mesh.colored_vertex(rect.left_top(), top);
+    mesh.colored_vertex(rect.right_top(), top);
+    mesh.colored_vertex(rect.left_bottom(), bottom);
+    mesh.colored_vertex(rect.right_bottom(), bottom);
+    mesh.add_triangle(base, base + 1, base + 2);
+    mesh.add_triangle(base + 1, base + 2, base + 3);
+}
+
+/// Every chapter's still in a row on glass, over the bar; the one playing
+/// outlined. Pressing one plays from it.
+fn chapter_strip(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    foot: f32,
+    shown: &Shown<'_>,
+    seen: f32,
+    acts: &mut Vec<Act>,
+) {
+    let height = STILL.y + STRIP_WORDS + STRIP_BAR + 2.0 * STRIP_PAD;
+    let rise = (1.0 - seen) * 16.0;
+    let place = Rect::from_min_max(
+        pos2(rect.left() + MARGIN - STRIP_PAD, foot - height + rise),
+        pos2(rect.right() - MARGIN + STRIP_PAD, foot + rise),
+    );
+    parts::panel(
+        ui,
+        Id::unique("player-strip-glass"),
+        place,
+        22.0,
+        seen * shown.seen,
+    );
+    let current = shown.scene_at(shown.now.position).map(|(n, _)| n);
+    // The stills scroll right up to the glass's rounded sides (clipped just
+    // inside them), and rest a padding in from them at either end: clipped
+    // at the padding, the first and last were cut off on their outer side.
+    let inner_rect = Rect::from_min_max(
+        pos2(place.left() + STRIP_EDGE, place.top() + STRIP_PAD),
+        pos2(
+            place.right() - STRIP_EDGE,
+            place.bottom() - STRIP_PAD + STRIP_BAR,
+        ),
+    );
+    let mut inner = ui.new_child(UiBuilder::new().max_rect(inner_rect));
+    inner.set_opacity(seen);
+    crate::ui::layout::scroll_bar(&mut inner);
+    egui::ScrollArea::horizontal()
+        .id_salt("player-strip")
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+        .show(&mut inner, |ui| {
+            #[allow(clippy::cast_possible_truncation, reason = "a few points")]
+            let edge = (STRIP_PAD - STRIP_EDGE) as i8;
+            egui::Frame::NONE
+                .inner_margin(egui::Margin::symmetric(edge, 0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        for (n, scene) in shown.scenes.iter().enumerate() {
+                            if chapter_card(ui, shown, n, scene, current == Some(n)) {
+                                acts.push(Act::Seek {
+                                    to: scene.start,
+                                    exact: true,
+                                });
+                            }
+                        }
+                    });
+                });
+        });
+}
+
+/// One chapter in the strip. Returns whether it was pressed.
+fn chapter_card(
+    ui: &mut egui::Ui,
+    shown: &Shown<'_>,
+    n: usize,
+    scene: &crate::about::Scene,
+    current: bool,
+) -> bool {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(STILL.x, STILL.y + STRIP_WORDS), Sense::click());
+    let name = parts::chapter_name(n, scene);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    if !ui.is_rect_visible(rect) {
+        return response.clicked();
+    }
+    let hot = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("hot"), response.hovered(), 0.15);
+    let still = Rect::from_min_size(rect.min, STILL);
+    let painter = ui.painter();
+    let key = scene.image(shown.item_id);
+    if let Some(texture) = shown.images.texture(&key) {
+        painter.add(
+            egui::epaint::RectShape::filled(still, CornerRadius::same(10), Color32::WHITE)
+                .with_texture(
+                    texture.id(),
+                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                ),
+        );
+    } else {
+        if let Some(tag) = scene.image_tag.clone() {
+            ImageStore::want(ui.ctx(), [(key, Some(tag))]);
+        }
+        painter.rect_filled(still, 10.0, color::TRACK);
+    }
+    if hot > 0.0 {
+        painter.rect_filled(
+            still,
+            10.0,
+            Color32::from_white_alpha(parts::byte(hot * 30.0)),
+        );
+    }
+    if current {
+        painter.rect_stroke(
+            still,
+            10.0,
+            Stroke::new(2.0, color::TEXT),
+            StrokeKind::Inside,
+        );
+    }
+    let name = crate::ui::label::fit(ui, &name, &text::caption(), STILL.x - 44.0);
+    parts::words(
+        ui,
+        pos2(rect.left() + 2.0, still.bottom() + 14.0),
+        Align2::LEFT_CENTER,
+        &name,
+        text::caption(),
+        color::TEXT,
+    );
+    parts::words(
+        ui,
+        pos2(rect.right() - 2.0, still.bottom() + 14.0),
+        Align2::RIGHT_CENTER,
+        &scene.at(),
+        text::caption(),
+        color::TEXT_SECONDARY,
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response.clicked()
+}

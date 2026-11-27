@@ -62,6 +62,8 @@ pub(crate) struct Detail {
     pub(crate) streams: Option<crate::tracks::Streams>,
     /// Cast, scenes, where to resume.
     pub(crate) about: crate::about::About,
+    /// The pictures over the player's bar, when the server made them.
+    pub(crate) trickplay: Option<crate::trickplay::Trickplay>,
 }
 
 impl Detail {
@@ -80,6 +82,7 @@ impl Detail {
             playable,
             streams: crate::tracks::Streams::from_item(item),
             about: crate::about::About::from_item(item),
+            trickplay: crate::trickplay::Trickplay::from_item(item),
         }
     }
 

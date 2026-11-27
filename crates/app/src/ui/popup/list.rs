@@ -28,6 +28,7 @@ use eframe::egui::{
 use super::item::{Item, Rows};
 use super::{
     fade_of, grown, grown_radius, out_of_sight, panel, place, place_from, place_over, ramp,
+    unrolled,
 };
 use crate::ui::label;
 use crate::ui::motion::{self, Preset};
@@ -511,7 +512,7 @@ fn keys(ctx: &egui::Context, list: &List<'_>, now: &mut State) -> Option<usize> 
 /// or closing, and handles its keys and clicks. Returns the row chosen on
 /// this frame; the list has then been closed.
 pub(crate) fn show(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Option<usize> {
-    show_as(ui, id, anchor, list, None)
+    show_as(ui, id, anchor, list, How::FromButton)
 }
 
 /// Like [`show`], for a list that opens at the pointer and not out of a
@@ -524,7 +525,28 @@ pub(crate) fn show_arriving(
     list: &List<'_>,
     arrive: Preset,
 ) -> Option<usize> {
-    show_as(ui, id, anchor, list, Some(arrive))
+    show_as(ui, id, anchor, list, How::AtPointer(arrive))
+}
+
+/// Like [`show`], but the list opens beside its anchor (below it, or above
+/// it where there is no room) and never over it, ticked row or not: for a
+/// button in a bar of controls the list must not cover. It unrolls from
+/// its edge nearest the button, and rolls back up when it goes.
+pub(crate) fn show_beside(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Option<usize> {
+    show_as(ui, id, anchor, list, How::Beside)
+}
+
+/// How a list comes to be where it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum How {
+    /// Out of the button that opened it, and over it: the button opens
+    /// into the list ([`super::morph`]).
+    FromButton,
+    /// Beside its button, never over it.
+    Beside,
+    /// At the pointer, where there is no button: it grows from the point,
+    /// arriving on this preset.
+    AtPointer(Preset),
 }
 
 /// Lays the list out and, when it is opening, decides where it goes and
@@ -535,12 +557,13 @@ fn place_once(
     anchor: Rect,
     list: &List<'_>,
     font: &FontId,
-    at_pointer: bool,
+    how: How,
     now: &mut State,
 ) -> (Layout, f32) {
     // A list over its control is moved left until its words are over the
     // control's, and made that much wider so it still covers the control.
-    let gutter = list.lead.map_or(0.0, |lead| {
+    let lead = list.lead.filter(|_| how == How::FromButton);
+    let gutter = lead.map_or(0.0, |lead| {
         let column = list
             .checked
             .map_or(0.0, |_| Size::Small.icon() + menu::MARK_GAP);
@@ -560,16 +583,16 @@ fn place_once(
             .map_or(0.0, |row| layout.row_centre(row) - layout.size.y * 0.5)
             .clamp(0.0, most_scroll);
         let screen = ui.ctx().content_rect();
-        let placed = match list.checked {
+        let placed = match list.checked.filter(|_| how == How::FromButton) {
             Some(row) => place_over(
                 over,
                 layout.size,
                 screen,
                 layout.row_centre(row) - now.scroll,
             ),
-            // Out of its button: over it, from its corner. At the
-            // pointer: beside the point.
-            None if !at_pointer => place_from(anchor, layout.size, screen),
+            // Out of its button: over it, from its corner. Otherwise
+            // beside the button, or the point.
+            None if how == How::FromButton => place_from(anchor, layout.size, screen),
             None => place(anchor, layout.size, screen),
         };
         now.offset = Some(placed.min - anchor.min);
@@ -577,15 +600,36 @@ fn place_once(
     (layout, most_scroll)
 }
 
-/// A list out of the button at `anchor` (`at_pointer` none), or one that
-/// pops up at the point `anchor`.
-fn show_as(
-    ui: &egui::Ui,
-    id: Id,
-    anchor: Rect,
-    list: &List<'_>,
-    at_pointer: Option<Preset>,
-) -> Option<usize> {
+impl How {
+    /// How far a list that comes this way has arrived, or gone.
+    fn presence(self, ctx: &egui::Context, id: Id, open: bool) -> motion::Presence {
+        match self {
+            Self::FromButton => super::morph(ctx, id, open),
+            Self::Beside => super::presence(ctx, id, open),
+            Self::AtPointer(arrive) => super::arrival(ctx, id, open, arrive, Preset::FadeQuick),
+        }
+    }
+
+    /// How visible its rows are. Out of a button, they are not there while
+    /// the button is still turning into the list, and are the first thing
+    /// to go when it turns back: the panel changes shape with nothing on it
+    /// to be cut off by its edge.
+    fn rows(self, presence: motion::Presence, open: bool) -> f32 {
+        if self != Self::FromButton {
+            return fade_of(presence);
+        }
+        let grown_to = presence.progress.clamp(0.0, 1.0);
+        let arrived = if open {
+            ramp(grown_to, 0.3, 0.8)
+        } else {
+            ramp(grown_to, 0.75, 1.0)
+        };
+        presence.opacity * arrived
+    }
+}
+
+/// Shows the list of the anchor `id` at `anchor`, come to be there `how`.
+fn show_as(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>, how: How) -> Option<usize> {
     let ctx = ui.ctx().clone();
     let mut now = state(&ctx, id);
     let before = now;
@@ -601,16 +645,7 @@ fn show_as(
     {
         now.origin = None;
     }
-    let presence = match at_pointer {
-        None => super::morph(&ctx, id.with("popup-presence"), now.open),
-        Some(arrive) => super::arrival(
-            &ctx,
-            id.with("popup-presence"),
-            now.open,
-            arrive,
-            Preset::FadeQuick,
-        ),
-    };
+    let presence = how.presence(&ctx, id.with("popup-presence"), now.open);
     if !presence.visible {
         if now != before {
             set_state(&ctx, id, now);
@@ -619,7 +654,7 @@ fn show_as(
     }
 
     let font = text::body();
-    let (layout, most_scroll) = place_once(ui, anchor, list, &font, at_pointer.is_some(), &mut now);
+    let (layout, most_scroll) = place_once(ui, anchor, list, &font, how, &mut now);
     let offset = now.offset.unwrap_or_default();
     let rect = Rect::from_min_size(anchor.min + offset, layout.size);
 
@@ -643,20 +678,8 @@ fn show_as(
         }
     }
 
-    // The rows are not there while the button is still turning into the
-    // list, and are the first thing to go when it turns back: the panel
-    // changes shape with nothing on it to be cut off by its edge.
     let grown_to = presence.progress.clamp(0.0, 1.0);
-    let rows_in = if now.open {
-        ramp(grown_to, 0.3, 0.8)
-    } else {
-        ramp(grown_to, 0.75, 1.0)
-    };
-    let fade = if at_pointer.is_some() {
-        fade_of(presence)
-    } else {
-        presence.opacity * rows_in
-    };
+    let fade = how.rows(presence, now.open);
     let area = Area::new(id.with("popup-area"))
         .order(Order::Foreground)
         .fixed_pos(rect.min)
@@ -666,12 +689,23 @@ fn show_as(
             // The panel grows out of the control that opened it — the
             // control's own shape at first — and the rows are where they
             // will end up, uncovered as it grows.
-            let body = grown(anchor, rect, presence.progress);
+            // (One beside its button unrolls from the edge next to it,
+            // and never lies across the button.)
+            let body = if how == How::Beside {
+                unrolled(anchor, rect, presence.progress)
+            } else {
+                grown(anchor, rect, presence.progress)
+            };
             let corner = grown_radius(anchor, menu::RADIUS, presence.progress);
             // At the button's own size it is the button: it takes the
             // button's place over the first moment rather than all at once.
+            let arriving = if how == How::FromButton {
+                ramp(grown_to, 0.0, 0.12)
+            } else {
+                1.0
+            };
             let glass = motion::Presence {
-                opacity: presence.opacity * ramp(grown_to, 0.0, 0.12),
+                opacity: presence.opacity * arriving,
                 ..presence
             };
             let _ = panel(ui, id.with("popup-glass"), body, corner, glass);

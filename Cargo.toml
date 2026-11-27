@@ -97,6 +97,8 @@ windows-sys = { version = "0.61.2", features = [
     # "Transparency effects" switch, which is a registry value.
     "Win32_UI_Accessibility",
     "Win32_System_Registry",
+    # The monitor a window is on, for the player's full screen.
+    "Win32_Graphics_Gdi",
 ] }
 
 # --- dev-only ---

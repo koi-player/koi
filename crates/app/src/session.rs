@@ -47,14 +47,10 @@ pub(crate) struct ConnectedView {
     pub playing: Option<NowPlaying>,
 }
 
-/// The item currently loaded in the player (minimal MVP — see
-/// `crate::player` and features/0005: no track/subtitle selection, no
-/// Jellyfin playback-progress reporting yet).
+/// The item currently loaded in the player (no Jellyfin playback-progress
+/// reporting yet).
 #[derive(Debug, Clone)]
 pub(crate) struct NowPlaying {
-    /// Not read yet — reserved for Jellyfin playback-progress reporting
-    /// (`POST /Sessions/Playing*`, docs/05 §5.4), still future work.
-    #[allow(dead_code, reason = "see field doc comment")]
     pub item_id: String,
     pub title: String,
 }
@@ -128,6 +124,6 @@ pub(crate) enum UiAction {
     /// A card was clicked and its detail view's Play control was activated —
     /// start playing this item (`item_id`, display `title`).
     Play(String, String),
-    /// The player view's close/back control was clicked.
-    StopPlaying,
+    /// Something done with the player's controls.
+    Player(Vec<crate::player_screen::Act>),
 }

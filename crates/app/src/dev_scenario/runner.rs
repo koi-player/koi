@@ -274,10 +274,10 @@ impl Runner {
                 self.click(crate::home::zoom::CLOSE, *timeout_s, waited, ctx)
             }
             Step::ClosePlayer { timeout_s } => {
-                self.click(crate::app::CLOSE_PLAYER_LABEL, *timeout_s, waited, ctx)
+                self.click(crate::player_screen::CLOSE_LABEL, *timeout_s, waited, ctx)
             }
             Step::TogglePause { timeout_s } => {
-                self.click(crate::app::VIDEO_LABEL, *timeout_s, waited, ctx)
+                self.click(crate::player_screen::VIDEO_LABEL, *timeout_s, waited, ctx)
             }
             Step::Scroll { delta, at } => {
                 if !self.memory.sent {

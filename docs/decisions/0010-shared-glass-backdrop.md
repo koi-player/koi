@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-27
 - **Deciders:** the owner ("implement all findings"), Claude
-- **Related:** [docs/17 — Liquid Glass research](../17-LIQUID-GLASS-RESEARCH-2026-11-26.md) §17.6, §17.7, §17.11; [ADR-0005](0005-liquid-glass-unsafe-scope.md) (the glass's scoped `unsafe`); [ADR-0006](0006-ui-thread-never-waits.md); [ADR-0008](0008-motion-system.md) (the other Win32 query); [docs/13 L-0007, L-0028](../13-LESSONS-LEARNED.md)
+- **Related:** [docs/17 — Liquid Glass research](../17-LIQUID-GLASS-RESEARCH-2026-11-26.md) §17.6, §17.7, §17.11; [ADR-0005](0005-liquid-glass-unsafe-scope.md) (the glass's scoped `unsafe`); [ADR-0006](0006-ui-thread-never-waits.md); [ADR-0008](0008-motion-system.md) (the other Win32 query); [docs/13 L-0007, L-0030](../13-LESSONS-LEARNED.md)
 
 ## Context
 
@@ -37,7 +37,7 @@ Also decided here, because it came with the same change: the glass follows two o
 - **Positive:** on the stress page (79 panels, 1440×900, `perf` build): GPU time per frame 3.5–4.9 ms → 1.0 ms clear, 7.1–7.5 ms → 1.1–1.2 ms frosted; uncapped 240 → 280–300 and 118–139 → 293–309 frames a second, both now above the same page drawn flat. Frosted glass holds 144 with room to spare. The per-panel texture map, its ten-second sweep, the 16-point size stepping and `Liquid::room()` are gone. Frost is a smooth blur.
 - **Negative / costs:**
   - The plan depends on egui internals that are public but not promised: `Context::graphics`, `PaintList::all_entries`, `Context::on_end_pass`, and shapes being drawn in list order within a layer. An egui update can break it; `plan.rs`'s tests cover the grouping, not egui.
-  - What "lies under" a panel is judged by bounding rectangles, and only the glass's own area (plus two points) counts. Something drawn in the reach of a frosted panel's blur but not under the panel does not get it a new picture; it shows up in the blur a frame's group later or not at all. Chosen deliberately (L-0028): the alternative gave every frosted button its own picture again.
+  - What "lies under" a panel is judged by bounding rectangles, and only the glass's own area (plus two points) counts. Something drawn in the reach of a frosted panel's blur but not under the panel does not get it a new picture; it shows up in the blur a frame's group later or not at all. Chosen deliberately (L-0030): the alternative gave every frosted button its own picture again.
   - The texture is never smaller than the largest the window has been (rounded up to 256 pixels) and has seven levels: about 21 MB at 2560×1440.
   - The texture holds old frames wherever nothing was copied this frame. Every read is kept inside what was copied for the panel reading; a new read path must do the same.
   - The glass now draws into framebuffers of its own mid-frame and has to put egui's back. It assumes the window's own unless told otherwise (`glass::painting_into`, which the headless test renderer calls). Anything else that paints egui off screen must say so too.
