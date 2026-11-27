@@ -844,12 +844,14 @@ impl KoiApp {
         self.config.set_active(id);
         self.persist
             .save_config(&self.config, &self.paths.config_file);
-        let posters = Posters::load(&self.runtime, &self.paths.cache_dir, &self.egui_ctx);
+        // An empty wall: the new account's posters — perhaps from another
+        // server — are fetched once it is signed in (`welcome`), and come
+        // on after the badge has turned over.
         self.splash = Splash::switching(
             from_avatar,
             &from_name,
             &to.user_name,
-            posters,
+            Posters::default(),
             &self.egui_ctx,
         );
         let avatar = Avatar::load(

@@ -423,7 +423,13 @@ pub(crate) mod splash {
     /// shows in the badge before it turns over, and how long the turn
     /// takes — the old face shrinking to an edge, the new one opening out.
     pub(crate) const FLIP_AFTER: f32 = 0.6;
-    pub(crate) const FLIP: f32 = 0.6;
+    pub(crate) const FLIP: f32 = 0.7;
+    /// How much the badge lifts towards you halfway through the turn, and
+    /// how far over it lands before settling back (both as a scale).
+    pub(crate) const FLIP_LIFT: f32 = 0.18;
+    pub(crate) const FLIP_LAND: f32 = 1.08;
+    /// The turned-away side's light: a face edge-on is this bright.
+    pub(crate) const FLIP_SHADE: f32 = 0.35;
     pub(crate) const AVATAR_PX: u32 = 112;
     /// The cards when there is no poster for them — the first start, or
     /// after signing out: greys, a few shades apart, so that the wall has

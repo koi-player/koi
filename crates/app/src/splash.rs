@@ -319,7 +319,13 @@ impl Splash {
 
         // The posters that have arrived go onto the wall one at a time.
         let arrived = self.posters.take_in(ctx);
-        if self.on_wall < arrived.ready.len() && now >= self.next_pop {
+        // Switching: the new account's posters come on once the badge has
+        // turned over to it (owner, 2026-11-28).
+        let turned_over = self.leaving.is_none()
+            || self
+                .flip_at
+                .is_some_and(|at| seconds(now - at) >= splash::FLIP);
+        if turned_over && self.on_wall < arrived.ready.len() && now >= self.next_pop {
             self.on_wall += 1;
             self.next_pop = now + splash::POP_EVERY;
         }
@@ -680,10 +686,6 @@ impl Scene {
     /// accounts, it shows the account being left and turns over to the new
     /// one.
     fn badge(&self, ui: &mut egui::Ui, rect: Rect, opacity: f32) {
-        let body = Liquid::new(Glass::Standard)
-            .radius(CAPSULE)
-            .opacity(opacity)
-            .paint(ui, self.id.with("badge"), rect, &Interaction::rest());
         if let Some((picture, initial, _)) = &self.leaving {
             let old = picture.map_or(Face::Initial(initial), |(t, s)| Face::Picture(t, s));
             let new = match (self.avatar, &self.initial) {
@@ -691,18 +693,13 @@ impl Scene {
                 (None, Some(initial)) => Face::Initial(initial),
                 (None, None) => Face::Film,
             };
-            // A card turning on its upright axis: the old face narrows to
-            // an edge, then the new one widens from it.
-            let turned = self.flip.unwrap_or(0.0).clamp(0.0, 1.0);
-            let width = (std::f32::consts::PI * turned).cos();
-            let (face, width) = if turned < 0.5 {
-                (old, width)
-            } else {
-                (new, -width)
-            };
-            face_in(ui.painter(), body.rect, face, width, opacity);
+            self.coin(ui, rect, old, new, opacity);
             return;
         }
+        let body = Liquid::new(Glass::Standard)
+            .radius(CAPSULE)
+            .opacity(opacity)
+            .paint(ui, self.id.with("badge"), rect, &Interaction::rest());
         let arrived = self.avatar.map_or(0.0, |_| {
             motion::animate_from(ui.ctx(), self.id.with("avatar"), 0.0, 1.0, Preset::Bouncy)
                 .max(0.0)
@@ -728,6 +725,45 @@ impl Scene {
                 .with_texture(texture, middle_square(size)),
             );
         }
+    }
+
+    /// Switching accounts (features/0021): the badge as a coin turning
+    /// over, from the `old` face to the `new` — glass and all. It eases in
+    /// and out, lifts towards you as it turns, each face darkens as it
+    /// turns from the light, and it lands a touch large and settles back.
+    fn coin(&self, ui: &mut egui::Ui, rect: Rect, old: Face<'_>, new: Face<'_>, opacity: f32) {
+        use std::f32::consts::PI;
+        let turned = ease(self.flip.unwrap_or(0.0).clamp(0.0, 1.0));
+        let angle = PI * turned;
+        // How much of the face is turned towards you: 1 flat on, 0 edge-on.
+        let facing = angle.cos().abs();
+        let lift = 1.0 + splash::FLIP_LIFT * angle.sin();
+        let landed = if self.flip.is_some_and(|flip| flip >= 1.0) {
+            motion::animate_from(
+                ui.ctx(),
+                self.id.with("coin-landed"),
+                splash::FLIP_LAND,
+                1.0,
+                Preset::Bouncy,
+            )
+        } else {
+            1.0
+        };
+        let scale = lift * landed;
+        let width = facing.max(0.04);
+        let glass = Rect::from_center_size(
+            rect.center(),
+            Vec2::new(rect.width() * width, rect.height()) * scale,
+        );
+        let _ = Liquid::new(Glass::Standard)
+            .radius(CAPSULE)
+            .opacity(opacity)
+            .paint(ui, self.id.with("badge"), glass, &Interaction::rest());
+        let side = (rect.width() - 2.0 * splash::AVATAR_INSET) * scale;
+        let disc = Rect::from_center_size(rect.center(), Vec2::new(side * width, side));
+        let light = splash::FLIP_SHADE + (1.0 - splash::FLIP_SHADE) * facing;
+        let face = if turned < 0.5 { old } else { new };
+        face_in(ui.painter(), disc, face, width, light, opacity);
     }
 
     /// The title — the app's name, until the greeting takes its place —
@@ -817,36 +853,45 @@ fn dim_behind(painter: &egui::Painter, column: Rect, opacity: f32) {
     painter.add(mesh);
 }
 
-/// One side of the switching badge, inside the glass's rim, squeezed to
-/// `width` (1: full, 0: edge-on) as the card turns.
-fn face_in(painter: &egui::Painter, glass: Rect, face: Face<'_>, width: f32, opacity: f32) {
+/// One side of the switching badge in `disc` (already squeezed to
+/// `width` of its round, 1 flat on), lit by `light` (1: full).
+fn face_in(
+    painter: &egui::Painter,
+    disc: Rect,
+    face: Face<'_>,
+    width: f32,
+    light: f32,
+    opacity: f32,
+) {
     let width = width.clamp(0.0, 1.0);
-    if width <= 0.001 {
+    if width <= 0.05 {
         return;
     }
-    let side = glass.width() - 2.0 * splash::AVATAR_INSET;
-    let disc = Rect::from_center_size(glass.center(), Vec2::new(side * width, side));
+    let lit = |color: Color32| {
+        let dim = |c: u8| {
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a channel times a light in 0..=1"
+            )]
+            let lit = (f32::from(c) * light.clamp(0.0, 1.0)).round() as u8;
+            lit
+        };
+        Color32::from_rgba_premultiplied(dim(color.r()), dim(color.g()), dim(color.b()), color.a())
+            .gamma_multiply(opacity)
+    };
+    let glass = disc;
     match face {
         Face::Picture(texture, size) => {
             painter.add(
-                egui::epaint::RectShape::filled(
-                    disc,
-                    egui::CornerRadius::same(255),
-                    Color32::WHITE.gamma_multiply(opacity),
-                )
-                .with_texture(texture, middle_square(size)),
+                egui::epaint::RectShape::filled(disc, egui::CornerRadius::same(255), lit(Color32::WHITE))
+                    .with_texture(texture, middle_square(size)),
             );
         }
         Face::Initial(initial) => {
             // On the glass itself, squeezed with the card: drawn at its width.
             let font = egui::FontId::new(text::title().size * width.max(0.2), text::title().family);
-            label::draw_centred_ink(
-                painter,
-                glass.center(),
-                initial,
-                font,
-                color::TEXT.gamma_multiply(opacity),
-            );
+            label::draw_centred_ink(painter, glass.center(), initial, font, lit(color::TEXT));
         }
         Face::Film => {
             label::draw_centred_ink(
@@ -854,7 +899,7 @@ fn face_in(painter: &egui::Painter, glass: Rect, face: Face<'_>, width: f32, opa
                 glass.center(),
                 &lucide::FILM.to_string(),
                 icon::font(setup::BADGE_ICON * width.max(0.2)),
-                color::TEXT.gamma_multiply(opacity),
+                lit(color::TEXT),
             );
         }
     }
@@ -1206,7 +1251,11 @@ mod tests {
         });
         ui_test::settle(&mut harness, 0.4);
         ui_test::snapshot(&mut harness, "splash_switching_from");
-        ui_test::settle(&mut harness, splash::FLIP_AFTER + splash::FLIP);
+        // A third of the way through the turn: the coin narrowed, lifted,
+        // the old face dimmed; no posters yet.
+        ui_test::settle(&mut harness, splash::FLIP_AFTER - 0.4 + splash::FLIP * 0.3);
+        ui_test::snapshot(&mut harness, "splash_switching_turning");
+        ui_test::settle(&mut harness, splash::FLIP * 0.7 + 1.0);
         ui_test::snapshot(&mut harness, "splash_switching_to");
     }
 
