@@ -261,7 +261,7 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
 ## Phases and task checklist
 
 - [x] Research: server and web-client code (2026-11-25); exact protocol from v12 source (2026-11-27).
-- [x] **1. Server connection** (2026-11-27). Built and tested; **not yet seen against the real server** (see "Resume here").
+- [x] **1. Server connection** (2026-11-27). Built, tested, and **seen working against the owner's v12 server**: connected at start-up, held for over 2.5 min (past the 60 s timeout), and a watched-state change reloaded Home 2.0 s later (the reload took 0.4 s).
   - [x] `api::socket`: WebSocket, `Authorization` header, typed messages. Tests: message parsing, the address, and a local WebSocket server that checks the header and the keep-alive answer (`crates/api/tests/socket.rs`).
   - [x] `app::server_events` task: starts with the signed-in client (sign-in and restore), keep-alive every 20 s and on `ForceKeepAlive`, reconnect 1/2/5/10 s, stops when dropped (sign-out, failed client). A refused token stops it.
   - [x] `UserDataChanged` and `LibraryChanged` reload Home 2 s later, folded together; so does reconnecting after a drop. A server restart is logged only; no notice on screen yet.
@@ -307,9 +307,7 @@ Not built. Proven by the measurements above, and by the owner and friends using 
 
 **Phase 1 is built** on `claude/watch-together`: the live connection opens after sign-in or restore, and Home reloads when the server says something changed. Tests and Clippy are green.
 
-To check against the real server:
-- the log shows `server: live connection open`;
-- marking an item watched in the web client gives `server: watched state changed` and a Home reload about 2 s later.
+Verified live on 2026-11-27 (see the checklist).
 
 **Next: phase 2**, the SyncPlay core:
 - `api::syncplay` (the requests and DTOs in "The protocol" above);
