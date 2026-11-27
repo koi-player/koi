@@ -31,6 +31,11 @@ enum Job {
     DeleteToken {
         account_id: String,
     },
+    /// A change to the accounts all windows share (features/0021).
+    Account {
+        path: PathBuf,
+        change: crate::accounts::Change,
+    },
     /// Any small file, written whole (the dev tools' settings).
     #[cfg_attr(not(debug_assertions), allow(dead_code, reason = "dev tools only"))]
     WriteFile {
@@ -58,6 +63,11 @@ impl Job {
                 }
             }
             Self::WriteFile { path, contents } => write_file(&path, &contents),
+            Self::Account { path, change } => {
+                if let Err(error) = crate::accounts::apply(&path, &change) {
+                    tracing::error!(%error, "failed to save the accounts");
+                }
+            }
         }
     }
 }
@@ -143,6 +153,14 @@ impl Persist {
         self.submit(Job::WriteFile {
             path: path.to_owned(),
             contents,
+        });
+    }
+
+    /// Changes the accounts every window shares, as they are on disk.
+    pub(crate) fn account(&self, path: &Path, change: crate::accounts::Change) {
+        self.submit(Job::Account {
+            path: path.to_path_buf(),
+            change,
         });
     }
 

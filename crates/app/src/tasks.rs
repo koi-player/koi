@@ -170,6 +170,40 @@ fn server_message(error: &api::Error) -> String {
 /// Validate a saved token against `server` to restore a session without a fresh
 /// login. A 401 means the token expired (so it's cleared); any other failure
 /// keeps it and simply falls back to the login form.
+/// The saved accounts, read again from the file all windows share
+/// (features/0021). Nothing if it can't be read: the list in memory stays.
+pub(crate) async fn reload_accounts(path: std::path::PathBuf) -> Option<AppEvent> {
+    let accounts = tokio::task::spawn_blocking(move || crate::accounts::load(&path))
+        .await
+        .ok()?;
+    match accounts {
+        Ok(accounts) => Some(AppEvent::Accounts(accounts)),
+        Err(error) => {
+            tracing::warn!(%error, "couldn't read the saved accounts again");
+            None
+        }
+    }
+}
+
+/// Ends the session of a saved account on its server, with its saved token
+/// — signing an account out from the accounts dialog, without switching
+/// to it (features/0021). Best-effort; the token is forgotten anyway.
+pub(crate) async fn end_session(server: String, account_id: String, auth_base: AuthContext) {
+    let Some(token) = tokio::task::spawn_blocking(move || secrets::load_token(&account_id))
+        .await
+        .ok()
+        .flatten()
+    else {
+        return;
+    };
+    let Ok(client) = Client::new(&server, auth_base.with_token(token)) else {
+        return;
+    };
+    if let Err(error) = client.logout().await {
+        tracing::warn!(%error, "couldn't end the signed-out account's session on the server");
+    }
+}
+
 pub(crate) async fn restore(
     server: String,
     account_id: String,

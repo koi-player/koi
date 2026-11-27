@@ -17,6 +17,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod about;
+mod accounts;
+mod accounts_dialog;
 mod app;
 mod blurhash;
 mod brand;
@@ -108,10 +110,14 @@ fn main() -> Result<()> {
     let mut config = Config::load_or_init(&paths.config_file)?;
     // A window Koi opened (features/0021): its own folder, the main
     // window's accounts the first time, and the account it was opened for.
+    // The accounts every window shares (features/0021).
+    match accounts::load(&paths.accounts_file) {
+        Ok(shared) => config.take_shared_accounts(shared, &paths.accounts_file),
+        Err(error) => tracing::warn!(%error, "couldn't read the saved accounts"),
+    }
     if paths.window.is_some() {
-        let main = Config::load_or_init(&paths.main_config_file).ok();
         let account = std::env::var(config::ACCOUNT_VAR).ok();
-        config = config.for_window(main.as_ref(), account.as_deref());
+        config = config.for_window(account.as_deref());
         config.save(&paths.config_file)?;
         tracing::info!(window = ?paths.window, "Koi window with its own folder");
     }

@@ -51,6 +51,14 @@ pub enum ServerMessage {
     ServerGoingAway,
     /// The signed-in user was changed or deleted on the server.
     UserChanged { deleted: bool },
+    /// A message to show, sent from the server's dashboard ("Send
+    /// message" on a session): `GeneralCommand` `DisplayMessage`.
+    Message {
+        header: String,
+        text: String,
+        /// How long to show it, if the sender said.
+        timeout_ms: Option<u64>,
+    },
     /// Anything else (remote control, admin events …), by its type name.
     Other(String),
 }
@@ -123,6 +131,14 @@ pub fn parse(text: &str) -> Option<ServerMessage> {
         "ServerRestarting" | "ServerShuttingDown" => ServerMessage::ServerGoingAway,
         "UserUpdated" => ServerMessage::UserChanged { deleted: false },
         "UserDeleted" => ServerMessage::UserChanged { deleted: true },
+        "GeneralCommand" if data["Name"] == "DisplayMessage" => {
+            let argument = |name: &str| data["Arguments"][name].as_str().unwrap_or_default();
+            ServerMessage::Message {
+                header: argument("Header").to_owned(),
+                text: argument("Text").to_owned(),
+                timeout_ms: argument("TimeoutMs").parse().ok(),
+            }
+        }
         _ => ServerMessage::Other(message_type),
     })
 }
@@ -259,8 +275,17 @@ mod tests {
         assert_eq!(changed.user_data_list[0].item_id.as_deref(), Some("i1"));
         assert!(changed.user_data_list[0].played);
         assert!(matches!(
-            parse(r#"{"MessageType":"GeneralCommand","Data":{}}"#),
+            parse(r#"{"MessageType":"GeneralCommand","Data":{"Name":"SetVolume"}}"#),
             Some(ServerMessage::Other(name)) if name == "GeneralCommand"
+        ));
+        let message = parse(
+            r#"{"MessageType":"GeneralCommand","Data":{"Name":"DisplayMessage",
+               "Arguments":{"Header":"Hi","Text":"Dinner's ready","TimeoutMs":"5000"}}}"#,
+        );
+        assert!(matches!(
+            message,
+            Some(ServerMessage::Message { header, text, timeout_ms: Some(5_000) })
+                if header == "Hi" && text == "Dinner's ready"
         ));
         assert!(parse("not json").is_none());
     }

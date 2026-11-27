@@ -12,72 +12,44 @@ use crate::widgets::icon::lucide;
 /// The avatar button's name.
 pub(crate) const LABEL: &str = "Account";
 
-/// Another saved account, as the menu lists it (features/0021).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct OtherAccount {
-    pub(crate) id: String,
-    pub(crate) name: String,
-    /// The server's name, beside the user's.
-    pub(crate) server: String,
-}
-
-/// The menu's rows after the other accounts.
-const FIXED: [MenuItem<'static>; 6] = [
-    MenuItem::new("Add account").icon(lucide::USER_PLUS),
-    MenuItem::new("New window").icon(lucide::APP_WINDOW),
-    MenuItem::Separator,
-    MenuItem::new("Settings").icon(lucide::SETTINGS),
-    MenuItem::Separator,
-    MenuItem::new("Sign out")
-        .icon(lucide::LOG_OUT)
-        .destructive(),
-];
-
-/// The menu's rows: the other accounts (and a separator after them, if
-/// there are any), then [`FIXED`].
-fn items(others: &[OtherAccount]) -> Vec<MenuItem<'_>> {
-    let mut items: Vec<MenuItem<'_>> = others
-        .iter()
-        .map(|other| {
-            MenuItem::new(&other.name)
-                .icon(lucide::CIRCLE_USER)
-                .shortcut(&other.server)
-        })
-        .collect();
-    if !items.is_empty() {
-        items.push(MenuItem::Separator);
-    }
-    items.extend(FIXED);
-    items
-}
-
 /// What was chosen from the menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Choice {
-    /// Switch to the other account at this place in the list.
-    Switch(usize),
-    Add,
+    /// The accounts dialog: switch, add, sign out (features/0021).
+    Accounts,
+    /// Another Koi window — a dev build's, for testing with two users.
     NewWindow,
     Settings,
     SignOut,
 }
 
-impl Choice {
-    /// The choice at `row` of [`items`], with `others` accounts listed.
-    fn from_row(row: usize, others: usize) -> Option<Self> {
-        if row < others {
-            return Some(Self::Switch(row));
-        }
-        // The separator after the accounts (if any) is no choice.
-        let fixed = row.checked_sub(others + usize::from(others > 0))?;
-        match fixed {
-            0 => Some(Self::Add),
-            1 => Some(Self::NewWindow),
-            3 => Some(Self::Settings),
-            5 => Some(Self::SignOut),
-            _ => None,
-        }
+/// The menu's rows, each with what choosing it means (`None`: a separator).
+fn rows() -> Vec<(MenuItem<'static>, Option<Choice>)> {
+    let mut rows = vec![(
+        MenuItem::new("Accounts…").icon(lucide::USERS),
+        Some(Choice::Accounts),
+    )];
+    if cfg!(debug_assertions) {
+        rows.push((
+            MenuItem::new("New window").icon(lucide::APP_WINDOW),
+            Some(Choice::NewWindow),
+        ));
     }
+    rows.extend([
+        (MenuItem::Separator, None),
+        (
+            MenuItem::new("Settings").icon(lucide::SETTINGS),
+            Some(Choice::Settings),
+        ),
+        (MenuItem::Separator, None),
+        (
+            MenuItem::new("Sign out")
+                .icon(lucide::LOG_OUT)
+                .destructive(),
+            Some(Choice::SignOut),
+        ),
+    ]);
+    rows
 }
 
 /// What showing the account menu gives back.
@@ -98,7 +70,6 @@ pub(crate) fn show(
     right: egui::Pos2,
     name: &str,
     picture: Option<(TextureId, Vec2)>,
-    others: &[OtherAccount],
 ) -> Shown {
     let side = crate::ui::tokens::tab_bar::CONTROLS.height();
     let rect = Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
@@ -122,7 +93,8 @@ pub(crate) fn show(
     if response.has_focus() {
         popup::keep_arrows(&child, id);
     }
-    let items = items(others);
+    let rows = rows();
+    let items: Vec<MenuItem<'static>> = rows.iter().map(|(item, _)| *item).collect();
     let list = List {
         rows: Rows::Items(&items),
         checked: None,
@@ -142,7 +114,7 @@ pub(crate) fn show(
     Shown {
         rect,
         open: was_open,
-        choice: chosen.and_then(|row| Choice::from_row(row, others.len())),
+        choice: chosen.and_then(|row| rows.get(row).and_then(|(_, choice)| *choice)),
     }
 }
 
@@ -150,26 +122,14 @@ pub(crate) fn show(
 mod tests {
     use super::*;
 
-    fn other(name: &str) -> OtherAccount {
-        OtherAccount {
-            id: name.to_owned(),
-            name: name.to_owned(),
-            server: "Goofy".to_owned(),
-        }
-    }
-
     #[test]
     fn every_row_but_the_separators_is_a_choice() {
-        let choices = |others: &[OtherAccount]| -> Vec<Option<Choice>> {
-            (0..items(others).len())
-                .map(|row| Choice::from_row(row, others.len()))
-                .collect()
-        };
-        // Alone: no account rows, no separator before Add account.
+        let choices: Vec<Option<Choice>> = rows().into_iter().map(|(_, choice)| choice).collect();
+        // Tests run as a dev build: New window is there.
         assert_eq!(
-            choices(&[]),
+            choices,
             [
-                Some(Choice::Add),
+                Some(Choice::Accounts),
                 Some(Choice::NewWindow),
                 None,
                 Some(Choice::Settings),
@@ -177,17 +137,5 @@ mod tests {
                 Some(Choice::SignOut),
             ]
         );
-        // Two others: their rows first, then a separator.
-        let others = [other("Alex"), other("Sam")];
-        assert_eq!(
-            choices(&others)[..4],
-            [
-                Some(Choice::Switch(0)),
-                Some(Choice::Switch(1)),
-                None,
-                Some(Choice::Add),
-            ]
-        );
-        assert_eq!(choices(&others).last(), Some(&Some(Choice::SignOut)));
     }
 }

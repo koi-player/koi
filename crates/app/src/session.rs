@@ -60,6 +60,9 @@ pub(crate) struct NowPlaying {
 pub(crate) enum AppEvent {
     /// Something the server pushed over the live connection (features/0010).
     Server(crate::server_events::Event),
+    /// The saved accounts as all windows share them, read again
+    /// (features/0021).
+    Accounts(Vec<crate::config::Account>),
     /// Login or restore succeeded. The token is carried back for the UI thread to
     /// persist; its `Debug` is redacted, so logging an `AppEvent` is safe.
     Connected {
@@ -114,11 +117,9 @@ pub(crate) enum UiAction {
     /// Sign out of this account — asked from the shell's account menu; the
     /// app confirms first.
     Leave(crate::shell::Leave),
-    /// Switch to the saved account with this id (features/0021).
-    SwitchAccount(String),
-    /// Sign in to another account, keeping this one.
-    AddAccount,
-    /// Open another Koi window.
+    /// Open the accounts dialog (features/0021).
+    OpenAccounts,
+    /// Open another Koi window (dev builds).
     NewWindow,
     /// Run the quick switcher's search.
     Search(crate::shell::results::Request),

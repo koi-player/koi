@@ -43,7 +43,16 @@ pub(crate) enum Event {
     LibraryChanged,
     /// The server is restarting or shutting down.
     ServerGoingAway,
+    /// A message sent from the server's dashboard, to show.
+    Message {
+        header: String,
+        text: String,
+        timeout_ms: Option<u64>,
+    },
 }
+
+/// What the server's dashboard may ask of Koi (`GeneralCommand` names).
+const COMMANDS: [&str; 1] = ["DisplayMessage"];
 
 /// The running connection; dropping it closes it.
 #[derive(Debug)]
@@ -72,6 +81,15 @@ async fn run(client: api::Client, sink: Sink) {
         match client.open_socket().await {
             Ok((sender, receiver)) => {
                 tracing::info!("server: live connection open");
+                // Who Koi is, for the server's device list, and what it
+                // can be sent — again on every connection: a server that
+                // restarted forgot.
+                if let Err(error) = client
+                    .report_capabilities(crate::brand::LOGO_URL, &COMMANDS)
+                    .await
+                {
+                    tracing::warn!(%error, "server: couldn't report what Koi can do");
+                }
                 failures = 0;
                 last_error.clear();
                 sink.send(AppEvent::Server(Event::Connected));
@@ -143,6 +161,15 @@ fn handle(message: ServerMessage, sink: &Sink) {
             Event::LibraryChanged
         }
         ServerMessage::ServerGoingAway => Event::ServerGoingAway,
+        ServerMessage::Message {
+            header,
+            text,
+            timeout_ms,
+        } => Event::Message {
+            header,
+            text,
+            timeout_ms,
+        },
         // Watch together (features/0010, phase 2) takes these over.
         ServerMessage::SyncPlayCommand(command) => {
             tracing::debug!(?command, "server: SyncPlay command (not handled yet)");

@@ -558,8 +558,8 @@ fn the_detail_page_plays_opens_the_trailer_and_goes_back() {
     assert_eq!(page_name(&harness), nav::HOME);
 }
 
-/// Settings' place among the account menu's choices, signed in alone:
-/// after Add account and New window (features/0021).
+/// Settings' place among the account menu's choices: after Accounts… and
+/// a dev build's New window (features/0021).
 const SETTINGS_ROW: usize = 2;
 
 /// Opens the account menu from the keyboard and chooses its `row`th row
@@ -585,7 +585,7 @@ fn the_account_menu_opens_settings_and_asks_to_sign_out_or_switch() {
     let mut harness = shell(WINDOW);
     harness.step();
 
-    // Alone on Koi: Add account, New window, Settings, Sign out.
+    // Accounts…, New window (a dev build's), Settings, Sign out.
     choose_from_account_menu(&mut harness, SETTINGS_ROW);
     assert_eq!(page_name(&harness), "Settings");
     harness
@@ -596,7 +596,7 @@ fn the_account_menu_opens_settings_and_asks_to_sign_out_or_switch() {
     assert_eq!(page_name(&harness), nav::HOME);
 
     choose_from_account_menu(&mut harness, 0);
-    assert_eq!(harness.state().asked, Some(Action::AddAccount));
+    assert_eq!(harness.state().asked, Some(Action::Accounts));
 
     choose_from_account_menu(&mut harness, 1);
     assert_eq!(harness.state().asked, Some(Action::NewWindow));

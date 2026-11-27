@@ -230,6 +230,31 @@ impl Client {
         read_json(response).await
     }
 
+    /// `POST /Sessions/Capabilities/Full`: what this session can do, so the
+    /// server lists it properly under its devices — with `icon_url` as its
+    /// picture — and lets its dashboard use `commands` on it (e.g.
+    /// `DisplayMessage`, "Send message"). Remote control (`Play`,
+    /// `Playstate`) is not offered yet.
+    ///
+    /// # Errors
+    /// The usual network and HTTP errors.
+    pub async fn report_capabilities(&self, icon_url: &str, commands: &[&str]) -> Result<()> {
+        let body = serde_json::json!({
+            "PlayableMediaTypes": ["Video", "Audio"],
+            "SupportedCommands": commands,
+            "SupportsMediaControl": false,
+            "SupportsPersistentIdentifier": true,
+            "IconUrl": icon_url,
+        });
+        let response = self
+            .request(Method::POST, "/Sessions/Capabilities/Full")
+            .json(&body)
+            .send()
+            .await?;
+        check(response)?;
+        Ok(())
+    }
+
     /// `POST /Sessions/Logout` — ends this session on the server, so its
     /// access token stops working there too (not only forgotten here).
     ///

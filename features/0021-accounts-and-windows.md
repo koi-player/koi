@@ -43,16 +43,30 @@ Stay signed in to several accounts, on one server or several, and switch between
   - Its title says which account it is, and **Discord presence is off** in it. Two windows would fight over one Discord status.
 - **The menu** (`shell/account.rs`) is built from the saved accounts each frame, instead of a fixed list.
 
+## Changes after the first try (2026-11-28, owner)
+
+- **The sign-in "didn't save".** TestUser was saved, but only in window 2's own config. The main window didn't know about it, and reopening window 2 cleared its choice. Fix: one **shared account list**, `accounts.toml` beside the main config (`accounts.rs`).
+  - Every window keeps it in memory and reloads it when its accounts dialog opens.
+  - Each change (sign-in, sign-out) is read, merged and written back on the persist thread, so two running windows never undo each other.
+  - A window's own config keeps only its device id, settings and its choice of account. Older configs' accounts move to the shared file once, merged.
+- **New window only in dev builds** (`perf` included), not in release.
+- **The faint server name in the menu** is gone with the account rows. The menu is now: **Accounts…**, New window (dev), Settings, Sign out.
+- **The accounts dialog** (`accounts_dialog.rs`) lists every saved account: its picture (from the shared avatar cache), its name, its server and "last used" (`Account::last_used`, set on each sign-in). Each row has:
+  - **Switch** (or "Current");
+  - **sign out**, without switching to it: press once, then confirm. Its token and its place in the list go, and its session on the server ends (`tasks::end_session`).
+
+  At the bottom: Add account, Done.
+
 ## Task checklist
 
-- [x] Menu: other accounts (name, with the server beside it), Add account, New window, Settings, Sign out (`shell/account.rs`, `shell.rs`). Built from the saved accounts each frame.
-- [x] Switch to a saved account (`app.rs`: `switch_account`, `leave_session`, `restore_active`).
-- [x] Add account with Back to the previous account (`Setup::adding`, `setup::Command::Cancel`).
-- [x] Sign out of this account only: its token and record go, and the next saved account takes over (otherwise sign-in).
-- [x] Windows: `KOI_WINDOW` folders (`Koi/windows/N` under the config and cache folders), `KOI_ACCOUNT`, the accounts copied on the first start (`Config::for_window`), a device id of its own, the title (`Koi (2) — Alex`), no Discord. Started by `external::open_window`.
-- [x] Tests: the menu's rows with and without other accounts (`shell/account.rs`), the shell's menu choices (`shell/tests.rs`), and a window's first and later starts (`config.rs`).
-- [x] Tried live (2026-11-28) on the owner's server: New window opened window 2 in its own folder with its own device id. With no other saved account, it opened on sign-in (after a fix: it first copied the same user). Signed in there as TestUser, both windows ran at once, each with its own live connection and Home.
-- [ ] Not tried live yet: switching accounts from the menu, Add account's Back, Sign out landing on the next account.
+- [x] Menu: Accounts…, New window (dev builds), Settings, Sign out.
+- [x] Accounts dialog: picture, name, server, last used; switch, sign out without switching, add.
+- [x] Shared account list for all windows (`accounts.rs`), with older configs merged in.
+- [x] Switch, Add account with Back, Sign out of this account landing on the next one (`app.rs`).
+- [x] Windows: `KOI_WINDOW` folders, `KOI_ACCOUNT`, a device id of their own, the title, no Discord.
+- [x] Tests: the menu rows, the dialog's "last used", two windows' changes both landing in the shared file, the move from older configs, and a window's account choice.
+- [x] Tried live: two windows as two users (before the shared list).
+- [ ] Try live: the dialog, switching, signing out another account, the shared list across windows.
 
 ## Decision log
 
@@ -61,8 +75,7 @@ Stay signed in to several accounts, on one server or several, and switch between
 
 ## Resume here 👈
 
-Working live (2026-11-28): the main window is Martijn, window 2 is TestUser.
-
-Accounts are saved per window. TestUser was added in window 2, so the main window's menu doesn't list it. Add it there too to switch to it from the main window.
-
-Switching, Back and Sign out are built and unit-tested, but not tried live.
+Built with the owner's changes (2026-11-28). To try:
+- run a dev or `perf` build (New window isn't in release);
+- open **Accounts…**: you see Martijn and TestUser, with pictures where cached;
+- switch, sign one out from the dialog, and open New window.

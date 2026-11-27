@@ -12,8 +12,7 @@ use serde_json::{Value, json};
 /// `small_image: "koi"` from every update, even after reloading Discord;
 /// an address is fetched like the poster is. Re-uploading the icon gives it
 /// a new id — update it here.
-const APP_ICON: &str =
-    "https://cdn.discordapp.com/app-assets/1575144366723309588/1575965433612206213.png";
+const APP_ICON: &str = crate::brand::LOGO_URL;
 
 /// Discord's activity type for "Watching …".
 const WATCHING: u8 = 3;

@@ -19,9 +19,10 @@ pub(crate) struct AppPaths {
     /// Which Koi window this is, if not the main one: 2, 3, … Each has its
     /// own folder (features/0021).
     pub window: Option<u32>,
-    /// The main window's config: where a new window copies the saved
-    /// accounts from.
-    pub main_config_file: PathBuf,
+    /// The saved accounts, shared by every window (`accounts.rs`).
+    pub accounts_file: PathBuf,
+    /// The main window's cache: what all windows share (the avatars).
+    pub shared_cache_dir: PathBuf,
     pub config_file: PathBuf,
     pub log_dir: PathBuf,
     /// The cache dir itself (not a subfolder): where the splash keeps a few
@@ -40,7 +41,8 @@ impl AppPaths {
             .ok()
             .and_then(|n| n.trim().parse::<u32>().ok())
             .filter(|n| *n >= 2);
-        let main_config_file = dirs.config_dir().join("config.toml");
+        let accounts_file = dirs.config_dir().join(crate::accounts::FILE);
+        let shared_cache_dir = dirs.cache_dir().to_path_buf();
         let (config_dir, cache_dir) = match window {
             Some(n) => (
                 dirs.config_dir().join("windows").join(n.to_string()),
@@ -53,12 +55,20 @@ impl AppPaths {
         };
         Ok(Self {
             window,
-            main_config_file,
+            accounts_file,
+            shared_cache_dir,
             config_file: config_dir.join("config.toml"),
             log_dir: cache_dir.join("logs"),
             cache_dir,
         })
     }
+}
+
+/// The time now, in Unix seconds.
+pub(crate) fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
 /// Set by Koi on a window it opens: which window it is (features/0021).
@@ -73,24 +83,35 @@ pub(crate) fn next_window(this: Option<u32>) -> u32 {
 }
 
 impl Config {
-    /// A window's config on its start (features/0021). The first time, it
-    /// takes the saved accounts from the main window's — not their tokens,
-    /// which are shared through the credential store under the same ids —
-    /// and has a device id of its own, so the server sees another device.
-    /// Each start, it signs in as `account` if that is one of them, or
-    /// opens on sign-in if `account` is empty.
-    pub(crate) fn for_window(mut self, main: Option<&Config>, account: Option<&str>) -> Self {
-        if self.accounts.is_empty()
-            && let Some(main) = main
-        {
-            self.accounts.clone_from(&main.accounts);
-            self.active.clone_from(&main.active);
+    /// The saved accounts, from the file all windows share
+    /// (`accounts.rs`). A config from before that file kept its own: any
+    /// of those the shared file lacks are added to it, once — every
+    /// window's, whichever starts first.
+    pub(crate) fn take_shared_accounts(&mut self, shared: Vec<Account>, path: &Path) {
+        let older = std::mem::take(&mut self.accounts);
+        self.accounts = shared;
+        let missing: Vec<Account> = older
+            .into_iter()
+            .filter(|old| !self.accounts.iter().any(|saved| saved.id == old.id))
+            .collect();
+        if missing.is_empty() {
+            return;
         }
-        match account {
-            // Opened with no other account to be: on sign-in.
-            Some("") => self.active = None,
-            Some(account) => self.set_active(account),
-            None => {}
+        for account in missing {
+            crate::accounts::merge(&mut self.accounts, &crate::accounts::Change::Upsert(account));
+        }
+        if let Err(error) = crate::accounts::save(path, &self.accounts) {
+            tracing::warn!(%error, "couldn't move the saved accounts to the shared file");
+        }
+    }
+
+    /// A window opened for `account` (features/0021) signs in as it. A
+    /// window has a config of its own — with a device id of its own, so the
+    /// server sees another device — and its own choice of account, kept
+    /// from one start to the next when it is opened with none.
+    pub(crate) fn for_window(mut self, account: Option<&str>) -> Self {
+        if let Some(account) = account.filter(|account| !account.is_empty()) {
+            self.set_active(account);
         }
         self
     }
@@ -141,6 +162,9 @@ pub(crate) struct Account {
     pub user_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar_tag: Option<String>,
+    /// When it last signed in, in any window (Unix seconds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used: Option<i64>,
 }
 
 /// What the search button at the top of the window opens.
@@ -189,7 +213,10 @@ pub(crate) struct Config {
     /// The active account's [`Account::id`], if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<String>,
-    /// Every signed-in account.
+    /// Every signed-in account — in memory, from the shared
+    /// `accounts.toml` (features/0021). Only read from the config file, to
+    /// move an older one's accounts over.
+    #[serde(skip_serializing)]
     pub accounts: Vec<Account>,
     /// How "frosted" the Liquid Glass chrome looks, `0.0` (Clear — near-sharp,
     /// almost no blur/color shift) to `1.0` (Regular — blur-dominant,
@@ -388,6 +415,7 @@ impl Config {
                 account.server_name = server_name;
             }
             account.avatar_tag = avatar_tag;
+            account.last_used = Some(now());
             account.id.clone()
         } else {
             let id = Uuid::new_v4().to_string();
@@ -398,6 +426,7 @@ impl Config {
                 user_id,
                 user_name,
                 avatar_tag,
+                last_used: Some(now()),
             });
             id
         };
@@ -435,6 +464,7 @@ impl Config {
             user_id: self.user_id.take().unwrap_or_default(),
             user_name: self.user_name.take().unwrap_or_default(),
             avatar_tag: None,
+            last_used: None,
         };
         self.active = Some(account.id.clone());
         self.accounts.push(account.clone());
@@ -461,11 +491,12 @@ mod tests {
             user_id: format!("{user}-id"),
             user_name: user.to_owned(),
             avatar_tag: None,
+            last_used: None,
         }
     }
 
     #[test]
-    fn config_round_trips_through_toml() {
+    fn config_round_trips_through_toml_without_the_accounts() {
         let config = Config {
             device_id: "11111111-2222-3333-4444-555555555555".to_owned(),
             active: Some("a1".to_owned()),
@@ -476,11 +507,10 @@ mod tests {
         let parsed: Config = toml::from_str(&text).unwrap();
         assert_eq!(parsed.device_id, config.device_id);
         assert_eq!(parsed.active.as_deref(), Some("a1"));
-        assert_eq!(parsed.accounts, config.accounts);
-        assert_eq!(
-            parsed.active_account().map(|a| a.user_name.as_str()),
-            Some("alice")
-        );
+        // The accounts live in the shared `accounts.toml` (features/0021),
+        // not in a window's config.
+        assert!(!text.contains("[[accounts]]"), "{text}");
+        assert!(parsed.accounts.is_empty());
     }
 
     /// A folder of its own for one test's config file.
@@ -578,48 +608,59 @@ mod tests {
         assert!(config.take_legacy_account().is_none());
     }
 
-    /// A second window (features/0021) starts with the main window's
-    /// accounts, as the one it was opened for, on a device of its own — and
-    /// from then on keeps its own choice.
+    /// A window (features/0021) signs in as the account it was opened
+    /// for, and keeps its own choice when opened with none; a config from
+    /// before the shared accounts file moves its accounts there once.
     #[test]
-    fn a_window_takes_the_main_accounts_once_with_its_own_device() {
-        let mut main = Config {
-            device_id: "main-device".to_owned(),
-            ..Config::default()
-        };
-        let alice = main.upsert_account(
+    fn a_window_signs_in_as_asked_and_old_accounts_move_to_the_shared_file() {
+        let mut config = Config::default();
+        let alice = config.upsert_account(
             "https://s".to_owned(),
             "u1".to_owned(),
             "Alice".to_owned(),
             None,
             None,
         );
-        let bob = main.upsert_account(
+        let bob = config.upsert_account(
             "https://s".to_owned(),
             "u2".to_owned(),
             "Bob".to_owned(),
             None,
             None,
         );
-        main.set_active(&alice);
+        assert!(config.accounts.iter().all(|a| a.last_used.is_some()));
 
-        // A window's fresh config has a device id of its own already.
-        let fresh = Config {
-            device_id: "window-device".to_owned(),
-            ..Config::default()
-        };
-        let window = fresh.for_window(Some(&main), Some(&bob));
-        assert_eq!(window.accounts.len(), 2);
-        assert_eq!(window.active.as_deref(), Some(bob.as_str()));
-        assert_eq!(window.device_id, "window-device");
+        let config = config.for_window(Some(&alice));
+        assert_eq!(config.active.as_deref(), Some(alice.as_str()));
+        // Opened with none ("" or not at all): its own choice stays.
+        let config = config.for_window(Some("")).for_window(None);
+        assert_eq!(config.active.as_deref(), Some(alice.as_str()));
 
-        // Later starts: the window's own accounts, not copied again.
-        let mut later = window.for_window(Some(&main), None);
-        later.remove_account(&alice);
-        let again = later.for_window(Some(&main), None);
-        assert_eq!(again.accounts.len(), 1, "not refilled from the main window");
-        // Opened with no other account to be: on sign-in.
-        assert_eq!(again.for_window(Some(&main), Some("")).active, None);
+        // An older config's accounts move to an empty shared file…
+        let dir = std::env::temp_dir().join(format!("koi-shared-{}", std::process::id()));
+        let path = dir.join(crate::accounts::FILE);
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut older = config;
+        older.take_shared_accounts(Vec::new(), &path);
+        assert_eq!(crate::accounts::load(&path).unwrap().len(), 2);
+        // …and once it has some, the shared file is what counts.
+        let mut fresh = Config::default();
+        fresh.take_shared_accounts(crate::accounts::load(&path).unwrap(), &path);
+        assert!(fresh.accounts.iter().any(|a| a.id == bob));
+        // Another window's older config with an account the file lacks:
+        // added to it, not lost.
+        let mut window = Config::default();
+        window.upsert_account(
+            "https://s".to_owned(),
+            "u3".to_owned(),
+            "TestUser".to_owned(),
+            None,
+            None,
+        );
+        window.take_shared_accounts(crate::accounts::load(&path).unwrap(), &path);
+        assert_eq!(window.accounts.len(), 3);
+        assert_eq!(crate::accounts::load(&path).unwrap().len(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(next_window(None), 2);
         assert_eq!(next_window(Some(2)), 3);
     }

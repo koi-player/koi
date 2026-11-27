@@ -266,6 +266,11 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
   - [x] `app::server_events` task: starts with the signed-in client (sign-in and restore), keep-alive every 20 s and on `ForceKeepAlive`, reconnect 1/2/5/10 s, stops when dropped (sign-out, failed client). A refused token stops it.
   - [x] `UserDataChanged` and `LibraryChanged` reload Home 2 s later, folded together; so does reconnecting after a drop. A server restart is logged only; no notice on screen yet.
   - [x] docs/03 (dependency) and docs/04 §4.8 (the socket, corrected: no `api_key` on v12).
+  - [x] (2026-11-28, owner) On each connection, Koi reports its capabilities (`POST /Sessions/Capabilities/Full`):
+    - its logo as `IconUrl` (the Discord CDN copy, `brand::LOGO_URL`; the repository is private);
+    - `DisplayMessage` as a supported command.
+    
+    The dashboard's "Send message" now shows in Koi as a dialog, closing by itself after the time the sender set. Remote control is not offered yet (`SupportsMediaControl: false`).
 - [x] **2. SyncPlay core, no UI** (2026-11-27). Built and tested; not wired to anything yet.
   - [x] `api::syncplay`: every request in "The protocol", `GET /GetUtcTime`, and `Command`, `GroupUpdate` and `Report` typed. The socket now hands out typed SyncPlay messages. `api::time` reads and writes the server's timestamps to the millisecond, with no date library.
   - [x] `together/clock.rs`: NTP-style offset and ping, from the lowest-delay of the last 8 samples. Five samples a second apart, then one every 30 s.
