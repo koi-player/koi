@@ -16,7 +16,7 @@ This is a headline feature. Existing clients are bad at it. The owner and friend
 **In scope:**
 - Jellyfin's built-in **SyncPlay**, implemented properly, so friends on other clients (web, JMP, Android TV) can still join.
 - **The server connection (WebSocket) at start-up.** SyncPlay needs it, and it also brings live watched-state and library changes for the whole app.
-- Start a group from the player, see who is in it, leave. Join a group from a list of the server's groups, or from Discord (features/0020).
+- Start or join a group at any time from the nav bar, and control it from the player too. Join from a list of the server's groups, or from Discord (features/0020).
 - Reliability first: an explicit state machine, automatic recovery, and tests that simulate bad timing.
 
 **Out of scope (for now):**
@@ -213,28 +213,30 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
 - **`paused-for-cache`** is already observed. It becomes `Buffering` / `Ready` for the group.
 - **A "group mode"** in which `Act::Pause` / `Act::Seek` in `app.rs` go to the together task instead of straight to mpv. The local feel still applies (rule 7).
 
-### UI
+### UI (decided with the owner, 2026-11-27)
 
-- **Start:** in the player, a **Watch together** button. It creates a group (`<user>'s group`) and sets the queue to the playing item at its position.
-- **In a group:** member avatars on the player bar.
-- **Who did what:** "Sam paused" or "Sam jumped to 1:02:10", shown for 3 s. The server doesn't say who did it, so we infer it from `StateUpdate.Reason` and our own actions, and fall back to plain "Paused" / "Jumped to 1:02:10".
-- **Waiting:** a status that always says why. It appears after 250 ms, so fast actions don't flash it:
-  - "Getting everyone ready…" with each member as they are ready.
-  - "Waiting for Alex".
-  - "Starting…".
-  - "Reconnecting…" / "Resyncing…".
-  - After 10 s: "Alex is taking a while · Continue without them" (`SetIgnoreWait` for that wait).
-- **Join:** a "Watch together" list of the server's groups (`GET /SyncPlay/List`) somewhere reachable from Home, and Discord's Join (below).
-- **Leave:** a button in the player. Closing the player while in a group asks "Leave the group?".
-- **No permission** (`SyncPlayAccess: None`): no Watch together button. `JoinGroups` only: the join list, but no Start.
+- **A Watch together entry in the nav bar,** always there (the shell's bar, features/0012). It opens a panel with two choices:
+  - **Start a group.** It is created at once and starts empty (the server's Idle state). Whatever anyone then plays, from Home, a detail card or search, plays for the whole group (`SetNewQueue` with that item and its start point).
+  - **Join a group:** the server's groups (`GET /SyncPlay/List`) with their members and what they're watching.
+- **While in a group,** the nav-bar entry shows that: the group's name and the members' avatars. From it you can see who's in, copy or send an invite (Discord), and **leave**.
+- **In the player,** the group's controls too:
+  - the members, and a leave button;
+  - **who did what:** "Sam paused" or "Sam jumped to 1:02:10", for 3 s. The server doesn't say who did it, so we infer it from `StateUpdate.Reason` and our own actions, and fall back to plain "Paused" / "Jumped to 1:02:10";
+  - **waiting:** a status that always says why. It appears after 250 ms, so fast actions don't flash it:
+    - "Getting everyone ready…", with each member as they are ready;
+    - "Waiting for Alex";
+    - "Starting…";
+    - "Reconnecting…" / "Resyncing…";
+    - after 10 s, "Alex is taking a while · Continue without them" (`SetIgnoreWait` for that wait).
+- **Closing the player keeps you in the group,** which goes back to idle, ready for the next pick. Only Leave leaves.
+- **No permission** (`SyncPlayAccess: None`): no Watch together entry. `JoinGroups` only: Join, but no Start.
 
 ### Discord (features/0020)
 
-- In a group, the presence becomes **Playing** with a public party, because invites only work for Playing (tested 2026-11-27).
+- **While a group is active,** the presence becomes **Playing** with a public party, because invites only work for Playing (tested 2026-11-27). Outside a group it stays **Watching** (owner, 2026-11-27).
   - Party id: a hash of the group id.
   - Size: `[members, max(10, members + 1)]`, since SyncPlay has no limit.
   - Join secret: server address and group id.
-- Outside a group it stays Watching.
 - **Join from Discord:** Koi is signed in to that server → `Join`. Signed in elsewhere → "Sign in to *Server* to join Sam". Every member needs an account on the host's server; Discord can't change that.
 
 ### Testing
@@ -292,6 +294,10 @@ If measurements show SyncPlay's wait-for-everyone design itself is too slow, add
 - 2026-11-27 — Connect to the server's WebSocket at start-up, not only for watch-together (owner). It is the first phase.
 - 2026-11-27 — Target v12, the owner's server. Keep 10.11 working where it's cheap: our own wait watchdog, plus `SetIgnoreWait`.
 - 2026-11-27 — Drift correction on by default, by speed within ±5%.
+- 2026-11-27 (owner) — Discord: Watching outside a group, Playing (joinable) while a group is active.
+- 2026-11-27 (owner) — A group is started from the nav bar at any time, before anything is picked; it is controlled from the nav bar and the player.
+- 2026-11-27 (owner) — The first version covers one film or episode; the next episode in a group comes later (phase 6).
+- 2026-11-27 (owner) — `tokio-tungstenite` approved for the server WebSocket.
 
 ## Verification
 
@@ -299,4 +305,4 @@ Not built. Proven by the measurements above, and by the owner and friends using 
 
 ## Resume here 👈
 
-The design is written (2026-11-27), on branch `claude/watch-together` (which carries the Discord work from features/0020). Next: the owner settles the open questions, then phase 1, the server connection.
+The design is written (2026-11-27), on branch `claude/watch-together` (which carries the Discord work from features/0020). The owner's choices are in the decision log. Next: phase 1, the server connection (`api::socket` and the `server_events` task).
