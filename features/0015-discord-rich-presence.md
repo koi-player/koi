@@ -1,0 +1,88 @@
+# Feature 0015 — Discord Rich Presence, and joining a watch-along from Discord
+
+- **Status:** In progress
+- **Milestone:** presence alongside M2 playback; joining after [0010 — Watch together](0010-watch-together.md)
+- **Owner / last worked by:** Claude, 2026-11-27
+- **Related docs:** [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0010](0010-watch-together.md) (SyncPlay), [docs/03](../docs/03-TECH-STACK.md) (dependency budget)
+
+## Goal
+
+1. **Presence:** while the player is open, the user's Discord profile says "Watching *Dune*", with the year or `S2 · E1`, and the time left counting down. "Paused" when paused. Gone when the player closes or the app quits.
+2. **Joining (later):** when the user is in a watch-together group, friends see **Join** on that presence in Discord. Pressing it opens JellyRS and puts them in the same SyncPlay group.
+
+## Scope
+
+**In scope:** step 1 now. Step 2 is designed below; it needs SyncPlay groups (0010) first.
+
+**Out of scope:** posters as the presence picture (they would need the server's address to be public; see the decision log). The Discord Social SDK (see "Research"). A settings-page switch, which comes when Settings is built (the config key exists now).
+
+## Research (2026-11-27)
+
+An earlier agent's write-up on this could not be found (not in the repo, the worktrees, or past session transcripts), so this was redone from Discord's docs.
+
+**Two ways to talk to Discord:**
+- **Local IPC.** This is what nearly every media app's presence uses (Plex Rich Presence, Jellyfin-RPC, PreMiD). The Discord desktop app listens on `\\.\pipe\discord-ipc-0…9` (Windows), or a Unix socket in `$XDG_RUNTIME_DIR` (also in Flatpak and Snap subfolders). Each frame is an opcode and a length, both little-endian `u32`, then JSON. The app sends a handshake `{v:1, client_id}`, waits for `READY`, then sends `SET_ACTIVITY {pid, activity}`. No OAuth and no extra library. Discord's RPC page says unapproved apps can only use RPC with listed testers. That is about the authenticated RPC commands; plain `SET_ACTIVITY` over IPC works for any application ID, as all the apps above show.
+- **Discord Social SDK** (March 2025, replaces the old Game SDK). This is a C++ library. It supports invites, lobbies, and accounts that aren't linked to Discord. It would need FFI and a binary dependency per OS: too much for presence, but the fallback for joining if IPC joining turns out not to work any more.
+
+**Activity fields used:**
+- `type: 3` shows "Watching".
+- `status_display_type: 2` makes the member list show the `details` line, so people see "Watching Dune" instead of "Watching JellyRS".
+- `details` and `state` must each be 2–128 characters.
+- `timestamps.start` and `timestamps.end` are in Unix milliseconds. With both set, Discord shows the time left. The docs don't promise a progress bar; recent clients draw one for Watching.
+- `assets.large_image` is a key of an image uploaded to the application, or an external `https` URL.
+- Discord accepts about 5 updates per 20 s and queues the rest.
+
+**Joining a watch-along (how invites work):** Discord says invites are "powered entirely by Rich Presence".
+- The activity carries `party {id, size: [current, max]}` and `secrets.join`. Discord then shows **Ask to join** and lets members **Invite** from the chat's + menu.
+- The secret goes only to someone a party member accepts. Discord starts their copy of the app through a registered launch command and sends it an `ACTIVITY_JOIN` event with the secret. The app has to `SUBSCRIBE` to `ACTIVITY_JOIN` (and `ACTIVITY_JOIN_REQUEST` for Ask to Join) after connecting.
+- The old `discord-rpc` library registered the launch command as a URL protocol, `discord-<application id>://`, under `HKCU\Software\Classes` on Windows (a `.desktop` file on Linux, and `RegisterURL` on macOS). The Social SDK's `RegisterLaunchCommand` does the same. A friend therefore needs JellyRS installed and started at least once.
+- A cold start holds the join for 180 s.
+- **Unverified:** whether join over plain IPC still works in 2026 (the IPC docs list the commands and events but recommend the Social SDK). Custom buttons are known not to show alongside join secrets.
+
+## Design / approach
+
+**Presence (built):**
+- `discord.rs`: one tokio task owns the IPC connection (ADR-0006). If Discord isn't there, it tries again every 15 s, quietly. The UI hands it the newest `Watching` through a `watch` channel. A change is only a change when the title, subtitle, play/pause, or the clock moves by more than 2 s, so a film playing normally sends nothing. Updates are at least 2 s apart.
+- `discord/ipc.rs` handles frames and connecting; `discord/activity.rs` turns `Watching` into Discord's JSON (pure, tested).
+- `app.rs` (`JellyrsApp::watching`) builds `Watching` every frame from the open player: the item's card title and subtitle, plus `player::playback()`.
+- Config: a `[discord]` table with `enabled` (default on) and `client_id` (empty means JellyRS's own application). `JELLYRS_DISCORD_CLIENT_ID` overrides it for one run. Scenario runs never show presence.
+
+**Joining (next, after 0010):**
+- When in a SyncPlay group, set:
+  - `party.id`: a hash of the server ID and group ID, so it reveals neither.
+  - `party.size`: `[members, 0]`.
+  - `secrets.join`: the server address and the group ID, encoded.
+- On connect, register the `discord-<id>://` protocol (`HKCU`, no admin rights) pointing at the running exe, and `SUBSCRIBE` to `ACTIVITY_JOIN` and `ACTIVITY_JOIN_REQUEST`.
+- On `ACTIVITY_JOIN`: decode the secret. If the friend is signed in to that server, join the group (`/SyncPlay/Join`). Otherwise, open the setup at that server with a note ("Sign in to *Server* to join Sam"). Jellyfin needs everyone in a group to have an account on that server; Discord can't change that.
+- Ask to Join requests show in the app as a prompt (accept or decline → `SEND_ACTIVITY_JOIN_INVITE` / `CLOSE_ACTIVITY_REQUEST`).
+- One instance only: a second launch from the protocol passes its secret to the running app instead of opening a second window.
+
+- Crates/modules touched: `app` (`discord.rs`, `discord/`, `config.rs`, `app.rs`).
+- New dependencies: **none**. The pipe and socket come from tokio's `net` (already enabled); tokio's `io-util` feature was added for `read_exact` and `split`. JSON uses `serde_json`, and message nonces use `uuid`.
+
+## Task checklist
+
+- [x] Research: IPC protocol, activity fields, the invite/join flow, Social SDK vs IPC.
+- [x] IPC client (Windows pipe, Unix socket), reconnect, ping/pong, rate spacing.
+- [x] "Watching" activity from the open player, with the time left and Paused.
+- [x] Config `[discord]` (`enabled`, `client_id`), env override; off in scenarios.
+- [x] Tests: frame encoding, activity JSON, change detection (6).
+- [ ] **Register the JellyRS application** in Discord's developer portal and upload the icon as asset `jellyrs`; put its ID in `DISCORD_CLIENT_ID` (`config.rs`). Until then presence is off unless `client_id` or the environment variable is set.
+- [ ] Verify live with Discord running: shows, counts down, Paused, clears on close and on quit.
+- [ ] Settings page switch (when Settings exists).
+- [ ] Spike: join over IPC with two Discord accounts (a throwaway activity with a party and secret, then `SUBSCRIBE ACTIVITY_JOIN`). Decides IPC vs Social SDK for joining.
+- [ ] Joining, after 0010's groups exist (design above).
+
+## Decision log
+
+- 2026-11-27 — IPC, not the Social SDK: no FFI or binary dependency, and it covers presence fully. The SDK stays the fallback for joining.
+- 2026-11-27 — No posters in presence for now. An external image URL would be the user's Jellyfin server address, published to Discord on every update. If wanted later, make it opt-in.
+- 2026-11-27 — The clock is sent as wall-clock start and end times, so Discord counts by itself; we send only on play, pause, or a jump.
+
+## Verification
+
+6 unit tests (`cargo test -p jellyrs discord`); `cargo check` clean. **Not yet seen in Discord**: it needs an application ID.
+
+## Resume here 👈
+
+Presence is built and merged with origin/main's new player (it reads `player::playback()`). Next: the owner registers a Discord application called "JellyRS" (developer portal → New Application; upload the icon under Rich Presence → Art Assets as `jellyrs`), then sets `[discord] client_id = "…"` in the config or `JELLYRS_DISCORD_CLIENT_ID`, and tries it live. Then the join spike.
