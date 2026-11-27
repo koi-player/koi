@@ -1,6 +1,6 @@
 /* PlayerScreen — full-bleed video surface with glass transport controls. */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const { IconButton, Badge, Slider, PlayProgress } = NS;
   const Icon = ({ n, s = 22 }) => <i data-lucide={n} style={{ width: s, height: s }} />;
   const DURATION = 9969; // 2h 46m 09s

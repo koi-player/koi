@@ -231,18 +231,7 @@ impl<'a> TabBar<'a> {
         page(&mut under);
 
         let body = morph(bar, side, open);
-        // On its way between the two shapes the glass is a different size
-        // every frame: it is given room for the largest it will be.
-        let target = if *self.open { 1.0 } else { 0.0 };
-        let changing = motion::current(&ctx, id.with("open"))
-            .is_some_and(|(at, speed)| (at - target).abs() > 1e-3 || speed.abs() > 1e-3);
-        let room = if changing {
-            bar.size().max(side.size())
-        } else {
-            Vec2::ZERO
-        };
         let _ = Liquid::new(Glass::Bar)
-            .room(room)
             .radius(body.radius)
             .shadow(tab_bar::SHADOW)
             .paint(ui, id, body.rect, &Interaction::rest());

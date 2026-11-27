@@ -1,6 +1,6 @@
 # Apple HIG — Spacing, Sizing & Layout Reference
 
-Research notes for implementing layout constants in JellyRS (`crates/app/src/shell.rs`,
+Research notes for implementing layout constants in Koi (`crates/app/src/shell.rs`,
 `theme.rs`). Scope: macOS (Tahoe, i.e. macOS 26) and iPadOS conventions, translated for a
 Windows-native egui/eframe app that wants to *feel* genuinely Apple-native rather than
 pixel-clone any one app.
@@ -15,7 +15,7 @@ throughout:
 - **[Observed]** — a number that is consistent across Apple's own shipped apps / the
   Design Resources templates, measured or reported by designers, but not asserted in
   HIG prose as "the" number.
-- **[Inference]** — my own reasonable default, extrapolated for JellyRS, with no direct
+- **[Inference]** — my own reasonable default, extrapolated for Koi, with no direct
   source. Treat these as a starting point to tune, not gospel.
 
 ---
@@ -53,7 +53,7 @@ landing on multiples of 4 (4, 8, 12, 16, 20, 24, 28, 32...). Apple does not call
 "the spacing scale" in HIG prose, but it is a very consistent **observed** pattern across
 system chrome. [Observed / Inference hybrid]
 
-### Recommendation for JellyRS
+### Recommendation for Koi
 
 Adopt a **4pt-multiple spacing scale** as an implementation convenience (not claimed as
 an Apple-published rule):
@@ -105,7 +105,7 @@ and Apple's own `NSSplitViewController`/`NavigationSplitView` defaults:
   "inspector" contexts) use an icon rail around **48–56pt**. [Observed, mostly iPadOS;
   macOS icon-rail width is Inference extrapolated from iPadOS + third-party conventions]
 
-### Recommendation for JellyRS
+### Recommendation for Koi
 
 - Default sidebar width: **220px** [Inference, centered in the observed 190–240 range].
 - Resizable range: **180px–320px** [Inference].
@@ -132,7 +132,7 @@ and Apple's own `NSSplitViewController`/`NavigationSplitView` defaults:
   buttons, centered in the 52pt bar with ~11–12pt of vertical padding above/below.
   [Inference, from visually bisecting the 52pt bar around a ~28pt control]
 
-### Recommendation for JellyRS
+### Recommendation for Koi
 
 - Primary window chrome height: **52px** (unified title bar + toolbar look). [Observed-based]
 - If a compact/dense layout option is added later: **44px**. [Observed-based]
@@ -161,7 +161,7 @@ Again, HIG does not publish exact row heights; these are **[Observed]** from
   rows default to **~22–24pt** at "small" icon size. [Observed, approximate — these vary
   by icon-size preference and Dynamic/system font size]
 
-### Recommendation for JellyRS
+### Recommendation for Koi
 
 | Row type | Height | Basis |
 |---|---|---|
@@ -293,7 +293,7 @@ desktop app:
   balanced in a 52pt toolbar and to keep hit-testing forgiving. [Observed /Inference
   for the "visual vs. hit-target" padding split specifically]
 
-### Recommendation for JellyRS
+### Recommendation for Koi
 
 | Control | Size | Basis |
 |---|---|---|
@@ -301,7 +301,7 @@ desktop app:
 | Prominent/large button height | **32px** | [Observed] AppKit `large` control size |
 | Button horizontal padding | **14px** each side | [Inference, mid-point of observed 12–16pt] |
 | Search field height | **24px** | [Observed] `NSSearchField` regular |
-| Icon-only button click target | **32px** square | [Inference] balances a ~24px glyph against comfortable click padding; keep **44px** as an optional "touch-friendly" variant if JellyRS ever runs on a touch display, citing the Published iOS 44pt minimum |
+| Icon-only button click target | **32px** square | [Inference] balances a ~24px glyph against comfortable click padding; keep **44px** as an optional "touch-friendly" variant if Koi ever runs on a touch display, citing the Published iOS 44pt minimum |
 | Minimum interactive hit target (reference floor, not enforced on desktop) | **44×44px** | [Published, iOS/iPadOS HIG] — cite as rationale if asked "why 44," but do not force every desktop control to this size |
 
 ---

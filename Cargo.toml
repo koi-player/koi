@@ -1,4 +1,4 @@
-# JellyRS — Cargo workspace root.
+# Koi — Cargo workspace root.
 #
 # Layout & rationale: docs/02 §2.2 (crate layout) and docs/11 (code organization).
 # We start with the MVP 2-crate shortcut (`api` + `app`); `core`/`player`/`ui`
@@ -16,7 +16,7 @@ members = ["crates/api", "crates/app"]
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
-authors = ["JellyRS contributors"]
+authors = ["Koi contributors"]
 # No `rust-version` floor on purpose: we ride the newest stable toolchain
 # (docs/06 §6.1). License is a pending decision (docs/09 §9.1, docs/10 §10.6).
 
@@ -35,6 +35,9 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 # Pinned to reqwest's rustls major (0.23). `ring` provider only — its defaults
 # would pull `aws_lc_rs` + `prefer-post-quantum`, both needing cmake/NASM, which
 # we avoid on the windows-gnu toolchain (ADR-0003, docs/14 §14.1).
+# Its digests check a downloaded update (features/0019). The version rustls
+# already builds, so it costs nothing new.
+ring = "0.17.14"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 # Async runtime owned by `app`; `api`'s async I/O runs on it. Features per-crate
 # (the app enables the multi-thread runtime; api's tests enable macros).
@@ -92,6 +95,11 @@ windows-sys = { version = "0.61.2", features = [
     # One query: SPI_GETCLIENTAREAANIMATION, the OS "animations on/off"
     # setting the motion policy follows by default (ADR-0008).
     "Win32_UI_WindowsAndMessaging",
+    # Two more queries, for the glass (ADR-0010): whether a contrast theme
+    # is on (SPI_GETHIGHCONTRAST's struct lives here), and Windows'
+    # "Transparency effects" switch, which is a registry value.
+    "Win32_UI_Accessibility",
+    "Win32_System_Registry",
     # The monitor a window is on, for the player's full screen.
     "Win32_Graphics_Gdi",
 ] }
@@ -147,7 +155,7 @@ debug-assertions = false
 
 # An optimized build that keeps the debug-only dev tools (frame profiler,
 # automation, FPS readout — everything behind `cfg(debug_assertions)`):
-#   cargo build --profile perf      ->  target/perf/jellyrs.exe
+#   cargo build --profile perf      ->  target/perf/koi.exe
 # Debug builds exaggerate CPU-bound work by an order of magnitude, so a
 # performance question is answered with this profile, not `dev` (docs/14 §14.7).
 [profile.perf]

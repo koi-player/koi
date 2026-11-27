@@ -83,7 +83,7 @@ const GUIDE: &[(&str, &str)] = &[
     (
         "refresh_hz_estimate",
         "Inferred from the best average gap over a run of consecutive active frames (vsync caps that at the display rate). \
-         Set JELLYRS_DEV_REFRESH_HZ to override if it looks wrong; refresh_known=false means too few frames were seen and 60Hz was assumed.",
+         Set KOI_DEV_REFRESH_HZ to override if it looks wrong; refresh_known=false means too few frames were seen and 60Hz was assumed.",
     ),
 ];
 

@@ -5,8 +5,8 @@
 //! outside:
 //!
 //! ```text
-//! cargo run -p jellyrs -- --scenario smoke
-//! cargo run -p jellyrs --profile perf -- --scenario perf-standard
+//! cargo run -p koi -- --scenario smoke
+//! cargo run -p koi --profile perf -- --scenario perf-standard
 //! ```
 //!
 //! `--scenario` takes a path, or the bare name of a file in

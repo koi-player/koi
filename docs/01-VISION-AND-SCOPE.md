@@ -2,7 +2,7 @@
 
 ## 1.1 The one-sentence pitch
 
-**JellyRS is a fast, native, "plays-anything" Jellyfin desktop client written in Rust, with MPV doing the heavy lifting for video.**
+**Koi is a fast, native, "plays-anything" Jellyfin desktop client written in Rust, with MPV doing the heavy lifting for video.**
 
 ## 1.2 Why build it
 
@@ -57,7 +57,7 @@ Naming these protects the schedule. Each may become a post-v1 feature (see [Feat
 - **Server administration** (the dashboard, user management, library scans, plugin management). We are a *consumer* client.
 - **Mobile / TV form factors.** Desktop only.
 - **Older Jellyfin servers (< 10.11).** We track current.
-- **Plugins/extensibility within JellyRS itself.**
+- **Plugins/extensibility within Koi itself.**
 
 ## 1.7 Explicit non-goals (not "later" — "no")
 
@@ -68,7 +68,7 @@ Naming these protects the schedule. Each may become a post-v1 feature (see [Feat
 ## 1.8 Definition of success
 
 - **M2 success:** the author can pick a movie and watch it end-to-end, and the server shows it as watched with the correct resume point.
-- **v1 success:** the author uses JellyRS as their *daily* client for movies and TV for two weeks without reaching for another client out of frustration.
+- **v1 success:** the author uses Koi as their *daily* client for movies and TV for two weeks without reaching for another client out of frustration.
 - **Stretch success:** a second person installs it from a packaged build on a different OS and it "just works."
 
 ## 1.9 Risks to the vision (summary — full list in [doc 10](10-CONSIDERATIONS-AND-DECISIONS.md))

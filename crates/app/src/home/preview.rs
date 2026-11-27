@@ -1,4 +1,4 @@
-//! Made-up home data for the dev preview (`JELLYRS_DEV_PREVIEW_SHELL`, a
+//! Made-up home data for the dev preview (`KOI_DEV_PREVIEW_SHELL`, a
 //! scenario's preview data): every part of Home filled, with generated
 //! pictures put straight into the image store, so the screen can be worked
 //! on without a server. Debug builds only.
@@ -191,6 +191,7 @@ pub(crate) fn item(id: &str) -> Option<api::BaseItemDto> {
         }))
         .ok();
     }
+    let episode = episode_of(id);
     let mut streams = vec![
         serde_json::json!({ "Type": "Video", "Index": 0, "Width": 3840, "Height": 1608, "VideoRangeType": "DOVIWithHDR10" }),
         serde_json::json!({ "Type": "Audio", "Index": 1, "Language": "eng", "Channels": 8, "Profile": "Dolby TrueHD + Dolby Atmos", "DisplayTitle": "English - Dolby TrueHD 7.1 Atmos - Default" }),
@@ -215,6 +216,11 @@ pub(crate) fn item(id: &str) -> Option<api::BaseItemDto> {
             index += 1;
         }
     }
+    // An episode of a made-up series (its card's rows play these): one of
+    // its series, 44 minutes long, where the series says it was left off.
+    if let Some(episode) = episode {
+        return episode_item(id, episode, &chapters, &streams);
+    }
     serde_json::from_value(serde_json::json!({
         "Id": id,
         "Type": "Movie",
@@ -235,6 +241,68 @@ pub(crate) fn item(id: &str) -> Option<api::BaseItemDto> {
     .ok()
 }
 
+/// A made-up episode: of its series, 44 minutes long, where the series says
+/// it was left off.
+fn episode_item(
+    id: &str,
+    (series, season, number): (&str, i32, i32),
+    chapters: &[serde_json::Value],
+    streams: &[serde_json::Value],
+) -> Option<api::BaseItemDto> {
+    let found = self::series(series)?;
+    let ep = found.episodes.iter().find(|e| e.id == id)?;
+    #[allow(clippy::cast_possible_truncation, reason = "made-up seconds")]
+    let resume = ep.resume.map_or(0, |s| (s * 10_000_000.0) as i64);
+    serde_json::from_value(serde_json::json!({
+        "Id": id,
+        "Type": "Episode",
+        "Name": ep.name,
+        "SeriesId": series,
+        "SeriesName": "Tidewater",
+        "SeasonId": ep.season_id,
+        "ParentIndexNumber": season,
+        "IndexNumber": number,
+        "RunTimeTicks": 26_400_000_000_i64,
+        "UserData": { "PlaybackPositionTicks": resume },
+        "Chapters": chapters,
+        "MediaSources": [{
+            "Id": id,
+            "DefaultAudioStreamIndex": 1,
+            "DefaultSubtitleStreamIndex": -1,
+            "MediaStreams": streams
+        }]
+    }))
+    .ok()
+}
+
+/// A made-up episode's series id, season and number, from its id
+/// (`{series}-s{season}e{number}`).
+fn episode_of(id: &str) -> Option<(&str, i32, i32)> {
+    let (series, code) = id.rsplit_once("-s")?;
+    let (season, number) = code.split_once('e')?;
+    let season = season.parse().ok()?;
+    let number = number.parse().ok()?;
+    is_show(series).then_some((series, season, number))
+}
+
+/// What can be skipped in a made-up item: in an episode, a recap, an intro
+/// after a cold open (where the started episode was left off, so the
+/// button is on screen when it plays), and credits to the end.
+pub(crate) fn segments(id: &str) -> Vec<crate::segments::Segment> {
+    use api::SegmentKind::{Intro, Outro, Recap};
+    if episode_of(id).is_none() {
+        return Vec::new();
+    }
+    [
+        (Recap, 0.0, 60.0),
+        (Intro, 1040.0, 1130.0),
+        (Outro, 2560.0, 2640.0),
+    ]
+    .into_iter()
+    .map(|(kind, start, end)| crate::segments::Segment { kind, start, end })
+    .collect()
+}
+
 /// Whether the preview item `id` is in one of the preview's show libraries
 /// (Shows and Anime, `shell::preview_libraries`), or the second slide of
 /// the hero (so a scenario can reach one without scrolling).
@@ -251,7 +319,7 @@ pub(crate) fn series(id: &str) -> Option<crate::series::Series> {
         return None;
     }
     let seasons: Vec<serde_json::Value> = (1..=3)
-        .map(|s| serde_json::json!({ "Id": format!("{id}-s{s}"), "Name": format!("Season {s}") }))
+        .map(|s| serde_json::json!({ "Id": format!("{id}-s{s}"), "Name": format!("Season {s}"), "IndexNumber": s }))
         .collect();
     let names = [
         "Pilot",

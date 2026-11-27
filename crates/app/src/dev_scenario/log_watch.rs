@@ -1,6 +1,6 @@
 //! Keeps count of the warnings and errors the app logs, so a scenario can
 //! assert "no error lines" and quote the ones there were — without anyone
-//! reading `jellyrs.log` back from disk. A `tracing` layer: every warning
+//! reading `koi.log` back from disk. A `tracing` layer: every warning
 //! and error passes through [`Watch::on_event`] on whichever thread logged
 //! it, which takes a lock only long enough to bump a counter.
 

@@ -2,7 +2,7 @@
 # hero item zoomed open, then scrolled; a Continue watching item (resumable)
 # zoomed open.
 #
-#   cargo run -p jellyrs -- --scenario card
+#   cargo run -p koi -- --scenario card
 #
 # Results: target/scenario-runs/card/ — read summary.txt first.
 

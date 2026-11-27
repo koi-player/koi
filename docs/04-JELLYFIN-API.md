@@ -1,6 +1,6 @@
 # 04 — Jellyfin API
 
-The slice of the Jellyfin API JellyRS actually uses, grounded in the attached **`jellyfin-openapi-stable.json` (v10.11.11)**. Endpoint paths and operation IDs below were extracted directly from that spec, so they reflect 10.11.x — which has moved several routes to token-scoped forms (noted inline).
+The slice of the Jellyfin API Koi actually uses, grounded in the attached **`jellyfin-openapi-stable.json` (v10.11.11)**. Endpoint paths and operation IDs below were extracted directly from that spec, so they reflect 10.11.x — which has moved several routes to token-scoped forms (noted inline).
 
 - **Total in spec:** 315 paths, 61 tags, 357 schemas. We use ~25–30 endpoints.
 - **Canonical online reference:** <https://api.jellyfin.org/>
@@ -8,7 +8,7 @@ The slice of the Jellyfin API JellyRS actually uses, grounded in the attached **
 
 ## 4.1 Authentication
 
-**JellyRS logs in with username + password. That is the default and only v1 flow.** A normal interactive client authenticates a *user*; it does not use an admin-created API key. (Quick Connect is a *later* alternative — see below.)
+**Koi logs in with username + password. That is the default and only v1 flow.** A normal interactive client authenticates a *user*; it does not use an admin-created API key. (Quick Connect is a *later* alternative — see below.)
 
 > **Clarifying the "token" confusion.** Username/password login returns a **user access token**, and we send that token in the `Authorization` header on subsequent requests. That is *not* "API-consumer auth" — it's how every Jellyfin client (web, mobile, JMP) works: log in once, then carry the session token. The thing we deliberately **avoid** is the **admin-created API key** (the dashboard "API Keys" feature), which is for headless service integrations. The spec models the header as an `apiKey`-in-header scheme, but that's just the HTTP *mechanism*; semantically we hold a user-session token, not an API key.
 
@@ -17,7 +17,7 @@ The slice of the Jellyfin API JellyRS actually uses, grounded in the attached **
 The spec's only security scheme is `CustomAuthentication`: a credential carried in the **`Authorization`** HTTP header. Jellyfin uses a custom scheme named **`MediaBrowser`**:
 
 ```
-Authorization: MediaBrowser Client="JellyRS", Device="Martijn's PC", DeviceId="<persisted-uuid>", Version="0.1.0", Token="<accessToken>"
+Authorization: MediaBrowser Client="Koi", Device="Martijn's PC", DeviceId="<persisted-uuid>", Version="0.1.0", Token="<accessToken>"
 ```
 
 Rules:
@@ -51,7 +51,7 @@ A convenience alternative to typing a password, deferred to M5. Documented here 
 
 ### Session identity
 
-- **Access token** (from either flow) → a user session; this drives "now playing"/remote control. This is what JellyRS uses.
+- **Access token** (from either flow) → a user session; this drives "now playing"/remote control. This is what Koi uses.
 - **DeviceId** → generate a UUID **once, persist it** ([doc 02 §2.6](02-ARCHITECTURE.md)). Stable id ⇒ stable session & resume continuity; a changing id orphans sessions and clutters the dashboard.
 - **`GET /Users/Me`** (`GetCurrentUser`) — fetch the current user via the token (10.11 prefers this over the legacy `/Users/{userId}` form).
 

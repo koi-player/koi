@@ -251,9 +251,10 @@ void main() {
     vec2 middle = u_size * 0.5;
     vec2 base = middle + (p - middle) / max(u_c.z, 0.001);
     float part = u_a.w * strength;
-    vec2 uvR = flipped((base + off * (1.0 + part)) / u_size);
+    // Blue is bent furthest and red least, as glass does it.
+    vec2 uvR = flipped((base + off * (1.0 - part)) / u_size);
     vec2 uvG = flipped((base + off) / u_size);
-    vec2 uvB = flipped((base + off * (1.0 - part)) / u_size);
+    vec2 uvB = flipped((base + off * (1.0 + part)) / u_size);
     vec3 col = vec3(texture(u_scene, uvR).r, texture(u_scene, uvG).g, texture(u_scene, uvB).b);
     if (u_c.y > 0.0) {
         vec3 under = vec3(texture(u_under, uvR).r, texture(u_under, uvG).g, texture(u_under, uvB).b);

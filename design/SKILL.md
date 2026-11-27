@@ -1,6 +1,6 @@
 ---
-name: jellyrs-design
-description: Use this skill to generate well-branded interfaces and assets for JellyRS (a sleek, dark, animation-rich Jellyfin desktop media client), either for production or throwaway prototypes/mocks/etc. Contains essential design guidelines, colors, type, fonts, assets, and UI kit components for prototyping.
+name: koi-design
+description: Use this skill to generate well-branded interfaces and assets for Koi (a sleek, dark, animation-rich Jellyfin desktop media client), either for production or throwaway prototypes/mocks/etc. Contains essential design guidelines, colors, type, fonts, assets, and UI kit components for prototyping.
 user-invocable: true
 ---
 
@@ -14,7 +14,7 @@ If the user invokes this skill without any other guidance, ask them what they wa
 - `readme.md` — the full design guide: product context, content/voice, visual foundations, iconography, and a file index. **Start here.**
 - `styles.css` — the single global stylesheet to link; it `@import`s all tokens (`tokens/*.css`).
 - `components/**` — reusable React components (`Button`, `IconButton`, `Badge`, `Tag`, `Avatar`, `Spinner`, `Input`, `Switch`, `Slider`, `PosterCard`, `RatingStars`, `PlayProgress`). Each has a `.prompt.md` with usage.
-- `ui_kits/jellyrs-desktop/` — a full interactive recreation of the client to copy patterns from.
+- `ui_kits/koi-desktop/` — a full interactive recreation of the client to copy patterns from.
 - `assets/` — logo mark & wordmark (SVG).
 - `guidelines/*.html` — visual specimen cards.
 
@@ -23,7 +23,7 @@ Dark-first and cinematic. Cool blue-black neutrals, a grape-jelly **violet** bra
 
 ## Tech stack — production target (read before writing production code)
 
-JellyRS ships as a **native Rust desktop app**, not a web app. The HTML/CSS/React in this system is a **design source of truth for look, motion, and layout — not the production runtime.** When generating production code, translate the design into the Rust stack below; when generating mocks/prototypes/slides, keep using the HTML artifacts.
+Koi ships as a **native Rust desktop app**, not a web app. The HTML/CSS/React in this system is a **design source of truth for look, motion, and layout — not the production runtime.** When generating production code, translate the design into the Rust stack below; when generating mocks/prototypes/slides, keep using the HTML artifacts.
 
 - **GUI toolkit: `egui` + `eframe`, `glow` (OpenGL) backend.** Immediate-mode. We draw our own UI every frame.
 - **Video: `libmpv`, embedded via its OpenGL render API.** MPV renders into *our* GL framebuffer, drawn **behind/under** the egui UI. This is the hard architectural constraint that dictated the toolkit choice (egui+glow is the only mature pure-Rust toolkit that exposes a usable GL context for this; reference PoC: `mpv-egui`). GTK4/relm4 is the documented fallback if egui's render path fails; iced (wgpu, no GL), Slint (license), and Tauri/Dioxus (webview — defeats "native") were rejected.

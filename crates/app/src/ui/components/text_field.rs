@@ -16,7 +16,7 @@ use std::sync::Arc;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
     self, Align, Align2, CursorIcon, FontId, Frame, Galley, Id, Layout, Margin, Rect, Response,
-    RichText, Sense, Stroke, StrokeKind, TextBuffer, TextEdit, UiBuilder, Vec2, Widget,
+    RichText, Sense, Stroke, TextBuffer, TextEdit, UiBuilder, Vec2, Widget,
     emath::GuiRounding as _,
 };
 
@@ -228,11 +228,11 @@ fn paint_body(
         .radius(radius)
         .paint(ui, id, rect, &glass_ix);
     if error {
-        ui.painter().rect_stroke(
-            body.rect,
-            body.radius,
+        material::edge_line(
+            ui.painter(),
+            body,
             Stroke::new(1.5, color::DESTRUCTIVE.gamma_multiply(ix.opacity())),
-            StrokeKind::Inside,
+            material::Edge::Inside,
         );
     }
     material::focus_ring(ui.painter(), body, ix.focus);

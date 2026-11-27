@@ -277,6 +277,23 @@ pub(crate) async fn load_item(client: Client, user_id: String, item_id: String) 
     AppEvent::Item { id: item_id, item }
 }
 
+/// The parts of `item_id` that can be skipped (features/0017). A failure is
+/// logged and means nothing to skip.
+pub(crate) async fn load_segments(client: Client, item_id: String) -> AppEvent {
+    let segments = match client.media_segments(&item_id).await {
+        Ok(found) => crate::segments::from_dtos(&found),
+        Err(error) => {
+            tracing::warn!(item_id, %error, "couldn't load an item's segments");
+            Vec::new()
+        }
+    };
+    tracing::info!(item_id, segments = segments.len(), "segments loaded");
+    AppEvent::Segments {
+        id: item_id,
+        segments,
+    }
+}
+
 /// A series' seasons, episodes and next episode, for its detail card
 /// (features/0014) — three requests side by side. A failure is logged and
 /// comes back as `None`.

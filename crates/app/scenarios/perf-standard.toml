@@ -4,7 +4,7 @@
 # playback, resizing while playing and while paused, and closing and
 # reopening the player — each as its own profiler segment.
 #
-#   cargo run -p jellyrs --profile perf -- --scenario perf-standard
+#   cargo run -p koi --profile perf -- --scenario perf-standard
 #
 # Results: target/scenario-runs/perf-standard/ — read summary.txt first.
 #

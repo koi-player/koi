@@ -1,0 +1,43 @@
+# The player's skip button and episode list (features/0017) with the
+# preview data: the show on the hero's second slide resumed where it was
+# left off (inside its made-up intro, so the skip button shows), its
+# episode list opened, another season chosen, and an episode of it played.
+#
+#   cargo run -p koi -- --scenario episodes
+#
+# Results: target/scenario-runs/episodes/ — read summary.txt first.
+
+description = "The player's skip button, episode list and season switch"
+data = "preview"
+timeout_s = 60
+
+window.position = [-2400, 100]
+window.size = [1440, 900]
+
+expect.ui_thread_violations = 0
+expect.errors = 0
+
+steps = [
+  { do = "wait_for", condition = "home_loaded" },
+  { do = "wait", seconds = 1.0 },
+  { do = "click", label = "Slide 2" },
+  { do = "wait", seconds = 1.2 },
+  { do = "click", label = "More info" },
+  { do = "wait", seconds = 1.2 },
+  { do = "click", label = "Resume S2 E3" },
+  { do = "wait_for", condition = "player_open" },
+  { do = "wait", seconds = 1.5 },
+  { do = "screenshot", name = "skip-intro" },
+  { do = "click", label = "Episodes" },
+  { do = "wait", seconds = 0.8 },
+  { do = "screenshot", name = "episodes" },
+  { do = "click", label = "Season 2" },
+  { do = "wait", seconds = 0.4 },
+  { do = "screenshot", name = "seasons" },
+  { do = "click", label = "Season 3" },
+  { do = "wait", seconds = 0.6 },
+  { do = "screenshot", name = "season-3" },
+  { do = "click", label = "Play S3 E1 Pilot" },
+  { do = "wait", seconds = 1.5 },
+  { do = "screenshot", name = "switched" },
+]

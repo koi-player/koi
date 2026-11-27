@@ -7,7 +7,7 @@
 
 ## Goal
 
-Rebuild JellyRS's app shell (sidebar, topbar/toolbar, window chrome) and visual
+Rebuild Koi's app shell (sidebar, topbar/toolbar, window chrome) and visual
 identity to genuinely feel like an Apple-native (macOS Tahoe) app — real
 Liquid Glass chrome, Apple's navigation/window-chrome patterns, typography,
 iconography, color system, and spacing — instead of the dropped "jelly"
@@ -155,7 +155,7 @@ presenting synthesis as documented Apple rules.
 
 ## Verification
 
-- `cargo fmt --check`, `cargo clippy -p jellyrs --all-targets --all-features --
+- `cargo fmt --check`, `cargo clippy -p koi --all-targets --all-features --
   -D warnings`, `cargo test --workspace` all green (24 tests) after both
   rebuilds.
 - First rebuild (sidebar + unified toolbar): self-captured screenshot
@@ -163,7 +163,7 @@ presenting synthesis as documented Apple rules.
   sidebar reading visibly distinct from flat content, single-cue nav
   selection, no seam at the toolbar/sidebar boundary.
 - Second rebuild (sidebar removed, iPadOS tab bar): fresh self-captured
-  screenshot (same `JELLYRS_DEV_PREVIEW_SHELL` + focus-safe `PrintWindow`
+  screenshot (same `KOI_DEV_PREVIEW_SHELL` + focus-safe `PrintWindow`
   technique) confirms: no sidebar, full-width content, a glass top bar
   (brand + search + avatar), and a floating glass capsule tab bar at the
   bottom with the active tab (Home) colored in the accent while the other

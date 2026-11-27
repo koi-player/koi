@@ -626,6 +626,32 @@ fn a_right_click_on_the_search_button_opens_the_page() {
     assert!(!harness.state().shell.switcher.is_open());
 }
 
+/// The glass slider (features/0016): the glass follows it at once, and the
+/// amount is handed to the app to keep.
+#[test]
+fn the_glass_slider_frosts_the_glass_and_asks_for_it_to_be_kept() {
+    let mut harness = shell(WINDOW);
+    harness.step();
+    choose_from_account_menu(&mut harness, 0);
+    assert_eq!(page_name(&harness), "Settings");
+    assert!(crate::ui::material::glassiness(&harness.ctx).abs() < f32::EPSILON);
+    harness
+        .get_by_role_and_label(Role::Slider, settings::GLASS)
+        .focus();
+    harness.step();
+    harness.key_press(Key::End);
+    harness.step();
+    harness.step();
+    assert!((crate::ui::material::glassiness(&harness.ctx) - 1.0).abs() < f32::EPSILON);
+    assert_eq!(
+        harness.state().asked,
+        Some(Action::Prefs(crate::config::Prefs {
+            glass: 100,
+            ..crate::config::Prefs::default()
+        }))
+    );
+}
+
 /// Settings: choosing "Search page" asks the app to keep it; with it set,
 /// the button opens the page, and a right-click the switcher.
 #[test]

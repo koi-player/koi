@@ -84,10 +84,10 @@ pub(super) async fn read(stream: &mut (impl AsyncRead + Unpin)) -> Result<(Op, V
 
 /// Opens the first of Discord's ten sockets that answers.
 ///
-/// `JELLYRS_DISCORD_PIPE=N` uses socket `N` only — e.g. `1` for a second
+/// `KOI_DISCORD_PIPE=N` uses socket `N` only — e.g. `1` for a second
 /// Discord (Canary or PTB, signed in to another account) on the same PC.
 pub(super) async fn connect() -> Result<Box<dyn Stream>, Error> {
-    let only = std::env::var("JELLYRS_DISCORD_PIPE")
+    let only = std::env::var("KOI_DISCORD_PIPE")
         .ok()
         .and_then(|n| n.trim().parse::<u8>().ok());
     for n in 0..10 {

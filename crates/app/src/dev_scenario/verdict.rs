@@ -235,7 +235,7 @@ mod tests {
     fn allowed_error_lines_do_not_count() {
         let kind = |message: &str, count| log_watch::Kind {
             is_error: true,
-            target: "jellyrs::x".to_owned(),
+            target: "koi::x".to_owned(),
             message: message.to_owned(),
             first_fields: String::new(),
             count,

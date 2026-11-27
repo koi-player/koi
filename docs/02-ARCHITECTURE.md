@@ -31,7 +31,7 @@ Why this matters concretely: it's what makes the [testing strategy](12-TESTING.m
 A **workspace** so the layer boundaries are compiler-enforced. Crates are added as milestones reach them (see "MVP shortcut").
 
 ```
-JellyRS/                      (workspace root)
+Koi/                      (workspace root)
 ├── Cargo.toml                ([workspace], resolver "3", shared [workspace.dependencies] & [workspace.lints])
 ├── crates/
 │   ├── core/                 lib: domain types, pure logic, port traits. ZERO of our deps; no egui/mpv/http.

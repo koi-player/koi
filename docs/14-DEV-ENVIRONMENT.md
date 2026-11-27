@@ -1,6 +1,6 @@
 # 14 — Development Environment & Editor / MCP Integration
 
-How to set up a machine to build JellyRS, and how the AI assistant works with the editor (**RustRover**) and **MCP** tooling to open files, run builds, and guide the user.
+How to set up a machine to build Koi, and how the AI assistant works with the editor (**RustRover**) and **MCP** tooling to open files, run builds, and guide the user.
 
 ## 14.1 Prerequisites
 
@@ -78,12 +78,12 @@ The assistant drives the **running RustRover instance** through JetBrains' built
 From the workspace root:
 ```
 cargo build                                  # debug build
-cargo run -p jellyrs                         # run the app binary (crates/app) — once it exists
+cargo run -p koi                         # run the app binary (crates/app) — once it exists
 cargo test                                   # unit + integration tests, headless UI tests included
 cargo clippy --all-targets --all-features -- -D warnings
 cargo fmt --all
-cargo run -p jellyrs -- --scenario smoke                          # drive the real app; results in target/scenario-runs/smoke/
-cargo run -p jellyrs --profile perf -- --scenario perf-standard   # the performance scenario
+cargo run -p koi -- --scenario smoke                          # drive the real app; results in target/scenario-runs/smoke/
+cargo run -p koi --profile perf -- --scenario perf-standard   # the performance scenario
 ```
 For a performance question use the `perf` profile (optimized, dev tools kept), not `--release` and never the everyday build — [§14.7](#147-testing-driving-and-measuring-the-app--with-cargo-alone) says why, and covers everything about testing and looking at the UI.
 
@@ -109,15 +109,15 @@ If linking fails on Windows, ensure the **gnu** toolchain is the default (`rustu
 
 ## 14.7 Testing, driving and measuring the app — with `cargo` alone
 
-**An agent needs nothing but `cargo` and its own file and image tools** to build JellyRS, test it, look at it and click it. There are no scripts — no shell, PowerShell or Python — and none should be added: if something is missing, it belongs in the app's dev tools or in a test, where the next agent gets it with the checkout ([ADR-0007](decisions/0007-headless-ui-tests.md), [features/0007](../features/0007-agent-test-harness.md)).
+**An agent needs nothing but `cargo` and its own file and image tools** to build Koi, test it, look at it and click it. There are no scripts — no shell, PowerShell or Python — and none should be added: if something is missing, it belongs in the app's dev tools or in a test, where the next agent gets it with the checkout ([ADR-0007](decisions/0007-headless-ui-tests.md), [features/0007](../features/0007-agent-test-harness.md)).
 
 | I want to… | Command | Then read |
 | --- | --- | --- |
 | run every test, the headless UI ones included | `cargo test` | the test output; on a screenshot mismatch, `crates/app/tests/snapshots/<name>.new.png` and `.diff.png` |
-| accept changed screenshots (after looking at them) | `cargo test -p jellyrs accept_new_snapshots -- --ignored` | — |
-| see and click the real app, no server needed | `cargo run -p jellyrs -- --scenario smoke` | `target/scenario-runs/smoke/summary.txt`, then the PNGs beside it |
-| measure performance | `cargo run -p jellyrs --profile perf -- --scenario perf-standard` | `target/scenario-runs/perf-standard/summary.txt` |
-| try something of my own in the real app | write a scenario file (below), `cargo run -p jellyrs -- --scenario path/to/it.toml` | `target/scenario-runs/<its name>/` |
+| accept changed screenshots (after looking at them) | `cargo test -p koi accept_new_snapshots -- --ignored` | — |
+| see and click the real app, no server needed | `cargo run -p koi -- --scenario smoke` | `target/scenario-runs/smoke/summary.txt`, then the PNGs beside it |
+| measure performance | `cargo run -p koi --profile perf -- --scenario perf-standard` | `target/scenario-runs/perf-standard/summary.txt` |
+| try something of my own in the real app | write a scenario file (below), `cargo run -p koi -- --scenario path/to/it.toml` | `target/scenario-runs/<its name>/` |
 
 The scenario commands **exit 0 when every check passed, 1 when a step or check failed, 2 when the scenario could not be run** (bad file; window closed by hand) **and 3 when the app hung** and its watchdog ended it. `cargo run` passes that code on. Writing headless tests is [doc 12 §12.10](12-TESTING.md).
 
@@ -128,13 +128,13 @@ Scenarios and the profiler exist only in builds with debug assertions on (`cfg(d
 | Build | Command | Use it for |
 | --- | --- | --- |
 | `dev` | `cargo build` / `cargo run` | Everyday work. Our crates unoptimized, **dependencies optimized** (`[profile.dev.package."*"] opt-level = 3`), so the UI behaves close to a release build. |
-| `perf` | `cargo build --profile perf` | **Any performance question.** A release build with the dev tools kept (`target/perf/jellyrs.exe`). |
+| `perf` | `cargo build --profile perf` | **Any performance question.** A release build with the dev tools kept (`target/perf/koi.exe`). |
 
 A build with unoptimized dependencies is 10–25× slower at exactly the things a UI does every frame (measured: 45–75ms to fill the grid with placeholder art and ~85ms to open a card, against 3ms and 7ms). That is why dependencies are optimized even in `dev`, and why a number from anything but `perf` is not evidence ([docs/13 L-0011](13-LESSONS-LEARNED.md)). Every scenario summary names the build it ran on, on its fifth line.
 
 ### Scenarios — the real app, driven from a file
 
-`jellyrs --scenario <path, or the name of a file in crates/app/scenarios/>` starts the app, runs the scenario against its own window, writes the results and exits. A scenario is **data** — TOML: where the window goes, which data to show, a list of steps, and what must hold at the end:
+`koi --scenario <path, or the name of a file in crates/app/scenarios/>` starts the app, runs the scenario against its own window, writes the results and exits. A scenario is **data** — TOML: where the window goes, which data to show, a list of steps, and what must hold at the end:
 
 ```toml
 description = "Open a card and look at it"
@@ -169,10 +169,10 @@ steps = [
 
 | Environment variable | Effect |
 | --- | --- |
-| `JELLYRS_MPV_LOG=<file>` | mpv writes its own verbose log there — the way to see what mpv is doing or waiting for. |
-| `JELLYRS_DEV_REFRESH_HZ=<hz>` | Override the profiler's estimate of the display's refresh rate. |
-| `JELLYRS_DEV_NO_ACTIVATE=1`, `JELLYRS_DEV_WINDOW_POS=x,y` | For a run *without* a scenario: open the window unactivated, at a position. A scenario needs neither. |
-| `JELLYRS_DEV_PREVIEW_SHELL=1` | For a run without a scenario: placeholder items instead of the saved session (a scenario says `data = "preview"`). |
+| `KOI_MPV_LOG=<file>` | mpv writes its own verbose log there — the way to see what mpv is doing or waiting for. |
+| `KOI_DEV_REFRESH_HZ=<hz>` | Override the profiler's estimate of the display's refresh rate. |
+| `KOI_DEV_NO_ACTIVATE=1`, `KOI_DEV_WINDOW_POS=x,y` | For a run *without* a scenario: open the window unactivated, at a position. A scenario needs neither. |
+| `KOI_DEV_PREVIEW_SHELL=1` | For a run without a scenario: placeholder items instead of the saved session (a scenario says `data = "preview"`). |
 
 Dev builds start **muted** and stay so unless a scenario's `mute` step says otherwise.
 
@@ -181,20 +181,22 @@ Dev builds start **muted** and stay so unless a scenario's `mute` step says othe
 One page showing every shared component in every state and every motion preset (features/0008 §1). Dev builds only.
 
 - **F2** toggles it from any screen; it needs no server and no login. F3 (the profiler) works on top of it.
-- `JELLYRS_DEV_GALLERY=1` starts the app in it; `JELLYRS_DEV_GALLERY=slider` (a component's file name, or `motion`, `transitions`, `neighbours`, `stress`) also scrolls to that section — which is how to screenshot one section without a pointer.
-- `JELLYRS_MOTION=full|reduced|off|system` sets the motion policy for one run (it otherwise comes from `motion` in the config file, default `system`). **A test or a scenario should always set it**: with `system`, a machine with Windows animations switched off runs with motion off.
-- `JELLYRS_GLASS=0`…`1` sets how frosted the standard glass is for one run (it otherwise comes from `glass_intensity` in the config file, default `0`, clear). The gallery bar has the same control as a slider.
-- `JELLYRS_CONTROL_FONT=Geist:medium` (typeface, then weight) sets the font of button labels for one run, and `JELLYRS_TEXT=hinting=0,subpixel=0` how glyphs are fitted to pixels — the same switches the gallery's Typography page has, for screenshots and scenarios. Section names for `JELLYRS_DEV_GALLERY` now include `typography`.
+- `KOI_DEV_GALLERY=1` starts the app in it; `KOI_DEV_GALLERY=slider` (a component's file name, or `motion`, `transitions`, `neighbours`, `stress`) also scrolls to that section — which is how to screenshot one section without a pointer.
+- `KOI_MOTION=full|reduced|off|system` sets the motion policy for one run (it otherwise comes from `motion` in the config file, default `system`). **A test or a scenario should always set it**: with `system`, a machine with Windows animations switched off runs with motion off.
+- `KOI_GLASS=0`…`1` sets how frosted the standard glass is for one run (it otherwise comes from `glass_intensity` in the config file, default `0`, clear). The gallery bar has the same control as a slider.
+- `KOI_GLASS_MODE=flat` draws glass flat (no shader) for one run — the baseline a measurement of the material is set against; the dev menu's "Glass off" is the same switch. `KOI_GLASS_DISPERSION=0`…`1` sets how far colours part at the edge of glass for one run (otherwise `tokens::liquid::DISPERSION`; the dev menu has a slider). `KOI_GLASS_CORNERS=0`…`1` sets how much glass's corners are smoothed for one run (`0` is plain circular corners; otherwise `tokens::liquid::CORNER_SMOOTHING`), also a slider in the dev menu.
+- `KOI_DEV_VSYNC=off` (dev-tools builds only) draws as fast as the app can instead of at the display's rate — **for a benchmark's headroom only**: "how many frames a second with this on screen" shows differences that a rate held at 144 cannot. Frames tear, the summary says `NOT PACED BY THE DISPLAY`, and "late" means nothing; read `frames / seconds` and `gpu_ms` from `perf.json`. Never judge smoothness with it. The stress benchmark and its numbers are in [docs/17 §17.10](17-LIQUID-GLASS-RESEARCH-2026-11-26.md).
+- `KOI_CONTROL_FONT=Geist:medium` (typeface, then weight) sets the font of button labels for one run, and `KOI_TEXT=hinting=0,subpixel=0` how glyphs are fitted to pixels — the same switches the gallery's Typography page has, for screenshots and scenarios. Section names for `KOI_DEV_GALLERY` now include `typography`.
 - Candidate typefaces for the Typography page are read from the app's cache folder, never from the repository: `font-candidates/` (`Family-Weight.ttf`).
-- `JELLYRS_GALLERY_BACKDROP=moving` (or any backdrop's name) starts the gallery on that backdrop. The moving one keeps the app drawing, which is what a benchmark of steady animation needs.
-- **The splash screen** plays when the app starts and covers the window for about two seconds. A scenario run (`--scenario`) starts without it unless `JELLYRS_SPLASH` is set, so screenshots and measurements do not begin under it; for a run by hand, `JELLYRS_SPLASH=off` skips it. `JELLYRS_SPLASH=hold` keeps it loading for ever, for looking at it; **F4** in a dev build shows it, to stay, and sends it away again. A splash held that way has two sliders, bottom-left — how fast the drop turns and changes, and how fast the droplets go round; the numbers go in `tokens::splash::DROP_SPEED` and `DROPLETS_SPEED`.
-- **The dev menu (F1)** holds every dev setting, remembered from one run to the next in `dev-tools.toml` in the cache folder (a scenario starts from the defaults and saves nothing): **Glass** — override the card grid's control glass, Clear ↔ Frosted; **Frame readout** — graph, text or off (F3 still cycles it), and **the readout can be dragged anywhere** — it stays there; **Art loading**, for pictures from the server: *Hold art* shows only the placeholders (each picture's `BlurHash`, blurred) and never the pictures; *Placeholders* off shows the plain grey instead, to compare; *Slow fetch* waits up to 5s before each picture is fetched; *Reload art* forgets every picture and loads them all again, to watch them arrive and fade in. It counts pictures loading, shown and failed, and placeholders. `JELLYRS_ART` sets the same for one run, a comma list: `hold`, `noblur`, `slow=<seconds>` (`JELLYRS_ART=hold`, `JELLYRS_ART=slow=2`). The dev preview's made-up items (`JELLYRS_DEV_PREVIEW_SHELL`) carry `BlurHash`'s sample hashes, so with `hold` the placeholders show without a server. Code: `dev_menu.rs` (the menu), `dev_loading.rs` (`JELLYRS_ART`).
-- `JELLYRS_MOTION_SPEED=0.2` runs every animation at a fifth of its speed for one run (any positive number). With screenshots taking about half a second each, that is how a two-second animation is photographed frame by frame.
+- `KOI_GALLERY_BACKDROP=moving` (or any backdrop's name) starts the gallery on that backdrop. The moving one keeps the app drawing, which is what a benchmark of steady animation needs.
+- **The splash screen** plays when the app starts and covers the window for about two seconds. A scenario run (`--scenario`) starts without it unless `KOI_SPLASH` is set, so screenshots and measurements do not begin under it; for a run by hand, `KOI_SPLASH=off` skips it. `KOI_SPLASH=hold` keeps it loading for ever, for looking at it; **F4** in a dev build shows it, to stay, and sends it away again. A splash held that way has two sliders, bottom-left — how fast the drop turns and changes, and how fast the droplets go round; the numbers go in `tokens::splash::DROP_SPEED` and `DROPLETS_SPEED`.
+- **The dev menu (F1)** holds every dev setting, remembered from one run to the next in `dev-tools.toml` in the cache folder (a scenario starts from the defaults and saves nothing): **Glass** — override the card grid's control glass, Clear ↔ Frosted; **Frame readout** — graph, text or off (F3 still cycles it), and **the readout can be dragged anywhere** — it stays there; **Art loading**, for pictures from the server: *Hold art* shows only the placeholders (each picture's `BlurHash`, blurred) and never the pictures; *Placeholders* off shows the plain grey instead, to compare; *Slow fetch* waits up to 5s before each picture is fetched; *Reload art* forgets every picture and loads them all again, to watch them arrive and fade in. It counts pictures loading, shown and failed, and placeholders. `KOI_ART` sets the same for one run, a comma list: `hold`, `noblur`, `slow=<seconds>` (`KOI_ART=hold`, `KOI_ART=slow=2`). The dev preview's made-up items (`KOI_DEV_PREVIEW_SHELL`) carry `BlurHash`'s sample hashes, so with `hold` the placeholders show without a server. Code: `dev_menu.rs` (the menu), `dev_loading.rs` (`KOI_ART`).
+- `KOI_MOTION_SPEED=0.2` runs every animation at a fifth of its speed for one run (any positive number). With screenshots taking about half a second each, that is how a two-second animation is photographed frame by frame.
 - **Measure on a quiet graphics card.** A game, a video or a second copy of the app running beside a measurement takes frames from it (docs/13 L-0016). **Nothing names the other program for you any more:** the PowerShell check that did (`Test-JellyGpuQuiet`) went with `tools/dev/` when the scenario runner replaced the scripts (features/0007), and has not been rebuilt inside the app. What a scenario's `summary.txt` does say: its late frames are split into `ours` and the rest, and many late frames that are not `ours` mean the machine was busy, not the app (see "Frame pacing" below, docs/13 L-0017). Close the game first, and rerun before believing a regression.
 - **Reading the profiler for glass.** The `perf` profile builds the renderer (egui_glow) without debug assertions, as a release build does; with them it would call `glGetError` after every draw and pace the app quite differently from what ships (docs/13 L-0015). The consequence: the `glass` slice is only the time to *issue* the GL calls — the driver carries them out afterwards, on its own thread — so judge glass by UI-thread time per frame and by late frames. Judge pace with steady animation, not with the resize benchmark: resizing misses frames for its own reasons.
-- `JELLYRS_GALLERY_POPUP=1` opens the sample Select's list on the first frame, so a screenshot can show an open list. Section names for `JELLYRS_DEV_GALLERY` now also include `checkbox`, `radio`, `select`, `menu`, `progress` and `badge`. `JELLYRS_GALLERY_POPUP=menu` opens the sample Menu instead. Either waits until its control has scrolled into view — a list whose control is out of sight closes at once.
-- `JELLYRS_GALLERY_DIALOG=1` starts with the sample alert open, for the same reason. More section names: `search_field`, `tooltip`, `popover`, `dialog`. And `list_row`, `sidebar`, `toolbar`, `tab_bar`.
-- `JELLYRS_GALLERY_SIDEBAR=1` starts with the sample tab bar open as a sidebar; `JELLYRS_GALLERY_SIDEBAR=cycle` makes it open and close on its own, for catching the change in a screenshot or measuring it; `JELLYRS_GALLERY_SIDEBAR=held` draws the bar as if it were being held, its pill lifted into a lens.
+- `KOI_GALLERY_POPUP=1` opens the sample Select's list on the first frame, so a screenshot can show an open list. Section names for `KOI_DEV_GALLERY` now also include `checkbox`, `radio`, `select`, `menu`, `progress` and `badge`. `KOI_GALLERY_POPUP=menu` opens the sample Menu instead. Either waits until its control has scrolled into view — a list whose control is out of sight closes at once.
+- `KOI_GALLERY_DIALOG=1` starts with the sample alert open, for the same reason. More section names: `search_field`, `tooltip`, `popover`, `dialog`. And `list_row`, `sidebar`, `toolbar`, `tab_bar`.
+- `KOI_GALLERY_SIDEBAR=1` starts with the sample tab bar open as a sidebar; `KOI_GALLERY_SIDEBAR=cycle` makes it open and close on its own, for catching the change in a screenshot or measuring it; `KOI_GALLERY_SIDEBAR=held` draws the bar as if it were being held, its pill lifted into a lens.
 - The bar at the top of the gallery acts on the whole app — motion policy, slow motion, pause and step, which spring the card zoom uses — so set it there, press F2, and the real screens run that way.
 
 ### Frame pacing — the model
@@ -212,7 +214,7 @@ Consequences for reading numbers:
 Records every frame: the gap to the next one, time inside `App::ui`, its total measured work, whether it was active/late, and named slices of UI-thread time (`mpv_render`, `mpv_update`, `mpv_init`, `ui_screen`, `egui_pre_paint` — egui's own tessellation and texture/glyph uploads — plus the tooling's own `scenario`, `screenshot` and `perf_dump`), and how many bytes of new texture were handed to egui that frame. Its module doc is the reference; in short:
 
 - **On screen** (top right; **F3** cycles graph → text → off; hidden during a scenario unless it says `dev_overlays = true`): frame rate while drawing or "idle", late frames and the worst gap in the last 5s, video frame rate and render cost, and a strip chart of recent frames.
-- **In `jellyrs.log`**: an `fps` line every half second while drawing, and a `jank: late frame` warning for a hitch, naming the slices that frame spent its time in.
+- **In `koi.log`**: an `fps` line every half second while drawing, and a `jank: late frame` warning for a hitch, naming the slices that frame spent its time in.
 - **As a report**: every scenario ends by writing `perf.json` (overall and per-segment statistics — segments are the scenario's `segment` steps — and the 40 worst frames with their slices) and printing the per-segment table in `summary.txt`.
 
 To attribute time in code that isn't covered yet, wrap it: `let _s = crate::dev_perf::scope("name");` (behind `#[cfg(debug_assertions)]` outside the dev modules).
@@ -220,7 +222,7 @@ To attribute time in code that isn't covered yet, wrap it: `let _s = crate::dev_
 ### One command: the standard performance scenario
 
 ```
-cargo run -p jellyrs --profile perf -- --scenario perf-standard
+cargo run -p koi --profile perf -- --scenario perf-standard
 ```
 
 Walks startup → idle grid → resizing the grid → opening a card (its art, and its trailer playing in the card) → the zoom into fullscreen playback → steady playback → resizing while playing → resizing while paused → closing and reopening the player three times, each as its own segment (`crates/app/scenarios/perf-standard.toml`; about 70 seconds). It needs the saved login and its title in the server's "Recently Added".
@@ -259,12 +261,12 @@ Several agents work on this repo at once, each in its own git worktree (under `.
 
 ```toml
 [build]
-build-dir = "C:/Users/Gebruiker/Projects/JellyRS/target/shared-build"
+build-dir = "C:/Users/Gebruiker/Projects/Koi/target/shared-build"
 ```
 
-Cargo's `build-dir` holds *intermediate* artifacts — compiled dependencies, incremental data — separately from the *final* ones (the exe), which still go to each checkout's own `target/`. With every checkout pointing at the same build directory, the ~400 dependency crates are compiled once per profile for the whole machine, and a fresh worktree compiles only our own two crates. Measured (cargo 1.96, `dev` profile): a full build 2m50s; the first build in a new worktree 33s, compiling `api` and `jellyrs` only; rebuilding in either checkout afterwards compiles nothing — they do not invalidate each other.
+Cargo's `build-dir` holds *intermediate* artifacts — compiled dependencies, incremental data — separately from the *final* ones (the exe), which still go to each checkout's own `target/`. With every checkout pointing at the same build directory, the ~400 dependency crates are compiled once per profile for the whole machine, and a fresh worktree compiles only our own two crates. Measured (cargo 1.96, `dev` profile): a full build 2m50s; the first build in a new worktree 33s, compiling `api` and `koi` only; rebuilding in either checkout afterwards compiles nothing — they do not invalidate each other.
 
-**libmpv comes along too.** `vendor/mpv/` is gitignored, so worktrees have none. `crates/app/build.rs` finds the main checkout's through the worktree's `.git` file (or `JELLYRS_MPV_DIR`), adds it to the link path, and copies `libmpv-2.dll` both next to the worktree's own exe and onto cargo's library path for `cargo run`/`cargo test`.
+**libmpv comes along too.** `vendor/mpv/` is gitignored, so worktrees have none. `crates/app/build.rs` finds the main checkout's through the worktree's `.git` file (or `KOI_MPV_DIR`), adds it to the link path, and copies `libmpv-2.dll` both next to the worktree's own exe and onto cargo's library path for `cargo run`/`cargo test`.
 
 Things to know:
 - **Cargo does not document sharing a build directory between checkouts**; the layout is described as internal and subject to change. It works on 1.96 as measured above, and on 1.100. If a toolchain update breaks it, delete the `build-dir` line — everything falls back to per-checkout builds. (Cargo's documented tool for this is `sccache`; not installed here, and it would not share proc-macro crates.)

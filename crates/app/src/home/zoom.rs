@@ -17,6 +17,8 @@
 mod cinema;
 mod parts;
 
+pub(crate) use parts::episode_entry;
+
 use std::collections::HashMap;
 
 use eframe::egui::{self, Color32, Rect, Sense, UiBuilder, Vec2, pos2};
@@ -251,6 +253,8 @@ pub(super) fn show(
                     Some(detail::State::Ready(found)) => Some(found.as_ref()),
                     _ => None,
                 };
+                let the_series = series.get(about_id(&zoom.card)).and_then(Option::as_ref);
+                let (streams, tracks_of) = tracks(found, the_series, details, &zoom.card.item_id);
                 let shown = Shown {
                     // The item the card is about (a series, for an episode) once
                     // it is here: its title, facts and words.
@@ -259,10 +263,17 @@ pub(super) fn show(
                         .map_or(&zoom.card, |found| &found.card),
                     focus: (about_id(&zoom.card) != zoom.card.item_id)
                         .then_some(zoom.card.item_id.as_str()),
-                    streams: found.and_then(|found| found.streams.as_ref()),
+                    streams,
+                    tracks_of,
                     about: found.map(|found| &found.about),
-                    series: series.get(about_id(&zoom.card)).and_then(Option::as_ref),
-                    rect: card_rect,
+                    series: the_series,
+                    // Laid out at the open card's size, whatever size the
+                    // card is now, and carried with the card by its
+                    // middle: its words and buttons move as one piece with
+                    // it and are cut off at its edges. They never reflow
+                    // or shift about among themselves as the card grows.
+                    rect: Rect::from_center_size(card_rect.center(), target(window).size()),
+                    clip: card_rect,
                     session: zoom.session,
                     reveal,
                     images,
@@ -427,11 +438,51 @@ pub(super) enum Pressed {
     Enlarge,
 }
 
+/// The tracks the card offers, and the item they are of: the card's own
+/// item's — or, for a series, those of the episode its Play starts (next
+/// up), once that episode has loaded (`App::load_item_showing` fetches it).
+fn tracks<'a>(
+    found: Option<&'a detail::Detail>,
+    series: Option<&'a crate::series::Series>,
+    details: &'a HashMap<String, detail::State>,
+    card_id: &'a str,
+) -> (Option<&'a Streams>, &'a str) {
+    if let Some(streams) = found.and_then(|found| found.streams.as_ref()) {
+        return (Some(streams), card_id);
+    }
+    let Some(next) = series.and_then(crate::series::Series::next_episode) else {
+        return (None, card_id);
+    };
+    let streams = match details.get(&next.id) {
+        Some(detail::State::Ready(episode)) => episode.streams.as_ref(),
+        _ => None,
+    };
+    (streams, next.id.as_str())
+}
+
+/// The episode a series card's Play starts, whose tracks the card offers —
+/// for the app to fetch while the card is open.
+pub(crate) fn next_episode_of(
+    ctx: &egui::Context,
+    series: &HashMap<String, Option<crate::series::Series>>,
+) -> Option<String> {
+    let zoom = get(ctx)?;
+    series
+        .get(about_id(&zoom.card))?
+        .as_ref()?
+        .next_episode()
+        .map(|e| e.id.clone())
+}
+
 /// What the card shows, as it is this frame.
 struct Shown<'a> {
     card: &'a MediaCard,
-    /// Its tracks and quality, once its item has loaded (none for a series).
+    /// Its tracks and quality, once its item has loaded — for a series, the
+    /// episode its Play starts, once that has loaded.
     streams: Option<&'a Streams>,
+    /// The item those tracks are of (the choice is kept under it): the
+    /// card's own, or that episode's.
+    tracks_of: &'a str,
     /// Its cast, scenes and resume point, likewise.
     about: Option<&'a crate::about::About>,
     /// Which opening this is ([`Zoom::session`]): ids that keep a scroll
@@ -442,7 +493,11 @@ struct Shown<'a> {
     /// The episode or season the card was opened from, when it shows its
     /// series: its season is the one open.
     focus: Option<&'a str>,
+    /// What the card's words and buttons are laid out in: a rectangle
+    /// the size of the open card, centred on the card as it is now.
     rect: Rect,
+    /// Where the card is on this frame: all of it that shows.
+    clip: Rect,
     /// How far its words have faded in.
     reveal: f32,
     images: &'a ImageStore,
@@ -453,6 +508,10 @@ struct Shown<'a> {
 fn content(ui: &mut egui::Ui, shown: &Shown<'_>) -> Option<Pressed> {
     let rect = shown.rect;
     let pad = pad(rect);
+    // Everything on the card is seen only where the card is.
+    let mut within = ui.new_child(UiBuilder::new().id_salt("home-zoom-content").max_rect(rect));
+    within.set_clip_rect(shown.clip.intersect(ui.clip_rect()));
+    let ui = &mut within;
     // The card first: Close and Enlarge float over whatever it draws.
     let mut pressed = cinema::show(ui, shown).then_some(Pressed::Play);
 

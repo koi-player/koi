@@ -156,6 +156,13 @@ pub(crate) enum Step {
     Screenshot { name: String },
     /// Lift or restore the standing mute (dev builds start muted).
     Mute { mute: bool },
+    /// Seek the video playing to `before_end` seconds before its end, as a
+    /// drag on the bar does (to keyframes) unless `exact`.
+    Seek {
+        before_end: f64,
+        #[serde(default)]
+        exact: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -285,6 +292,7 @@ impl Step {
             Self::ResizeSweep { .. } => "resize_sweep",
             Self::Screenshot { .. } => "screenshot",
             Self::Mute { .. } => "mute",
+            Self::Seek { .. } => "seek",
         }
     }
 
@@ -315,6 +323,9 @@ impl Step {
             ),
             Self::Screenshot { name: file } => format!("{name} {file}.png"),
             Self::Mute { mute } => format!("{name} {mute}"),
+            Self::Seek { before_end, exact } => {
+                format!("{name} {before_end}s before the end, exact {exact}")
+            }
             Self::PressPlay { .. }
             | Self::CloseCard { .. }
             | Self::ClosePlayer { .. }

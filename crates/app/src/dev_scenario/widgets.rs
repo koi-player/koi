@@ -50,7 +50,7 @@ struct Capture {
 
 impl egui::Plugin for Capture {
     fn debug_name(&self) -> &'static str {
-        "jellyrs scenario widget capture"
+        "koi scenario widget capture"
     }
 
     fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {

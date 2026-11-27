@@ -94,7 +94,7 @@ fn badge_words(ctx: &egui::Context, shown: &Shown<'_>) -> Vec<String> {
         out.push(shown.card.official_rating.clone());
     }
     if let Some(streams) = shown.streams {
-        out.extend(streams.badges(streams.chosen(ctx, &shown.card.item_id)));
+        out.extend(streams.badges(streams.chosen(ctx, shown.tracks_of)));
     }
     out
 }
@@ -239,14 +239,17 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
             }
         }
         if let Some(streams) = shown.streams {
-            drop_downs(ui, streams, &card.item_id);
+            // A series': those of the episode Play starts — and what is
+            // chosen there goes for the series' other episodes too.
+            let series = (shown.tracks_of != card.item_id).then_some(card.item_id.as_str());
+            drop_downs(ui, streams, shown.tracks_of, series);
         }
     });
     play
 }
 
 /// The tracks as two drop-downs, each after its icon.
-fn drop_downs(ui: &mut egui::Ui, streams: &Streams, item_id: &str) {
+fn drop_downs(ui: &mut egui::Ui, streams: &Streams, item_id: &str, series: Option<&str>) {
     let before = streams.chosen(ui.ctx(), item_id);
     let mut choice = before;
     // Short on the button, in full in the list: two "English" tracks are
@@ -255,6 +258,11 @@ fn drop_downs(ui: &mut egui::Ui, streams: &Streams, item_id: &str) {
     let audio_short: Vec<&str> = streams.audio.iter().map(|t| t.short.as_str()).collect();
     let subs_full = subtitle_names(streams, true);
     let subs_short = subtitle_names(streams, false);
+    let subs_icon = if choice.subtitle == 0 {
+        lucide::CAPTIONS_OFF
+    } else {
+        lucide::CAPTIONS
+    };
     let pairs = [
         (
             !streams.audio.is_empty(),
@@ -265,34 +273,36 @@ fn drop_downs(ui: &mut egui::Ui, streams: &Streams, item_id: &str) {
         ),
         (
             !streams.subtitles.is_empty(),
-            lucide::CAPTIONS,
+            subs_icon,
             &subs_full,
             &subs_short,
             SUBTITLES,
         ),
     ];
-    // Each icon with its drop-down, on the line if it fits there, otherwise
-    // on the next: a wrapped row moves single widgets only, so the pairs
-    // are measured first and the line ended by hand. Both go down together
+    // Each a chip — its icon inside, smaller than Play so it reads as a
+    // setting, not an action — on the line if it fits there, otherwise on
+    // the next: a wrapped row moves single widgets only, so the chips are
+    // measured first and the line ended by hand. Both go down together
     // when they do not fit side by side, rather than part.
     let gap = ui.spacing().item_spacing.x;
-    let pair_width = |ui: &egui::Ui, full: &[&str], short: &[&str]| {
+    let chip_width = |ui: &egui::Ui, icon: char, full: &[&str], short: &[&str]| {
         let mut probe = 0;
-        Size::Large.icon()
-            + gap
-            + Select::new(&mut probe, full, "")
-                .short(short)
-                .size(Size::Large)
-                .width(ui)
+        Select::new(&mut probe, full, "")
+            .short(short)
+            .icon(icon)
+            .size(TRACK_SIZE)
+            .width(ui)
     };
     let together: f32 = pairs
         .iter()
         .filter(|pair| pair.0)
-        .map(|pair| pair_width(ui, pair.2, pair.3) + space::L)
-        .sum();
+        .map(|pair| chip_width(ui, pair.1, pair.2, pair.3) + space::S)
+        .sum::<f32>()
+        + space::L;
     if ui.available_size_before_wrap().x < together {
         ui.end_row();
     }
+    let mut first = true;
     for (has, icon, full, short, label_) in pairs {
         if !has {
             continue;
@@ -304,20 +314,27 @@ fn drop_downs(ui: &mut egui::Ui, streams: &Streams, item_id: &str) {
         };
         let select = Select::new(chosen, full, label_)
             .short(short)
-            .size(Size::Large);
-        let pair = pair_width(ui, full, short);
-        if ui.available_size_before_wrap().x < pair + space::L {
+            .icon(icon)
+            .size(TRACK_SIZE);
+        let width = chip_width(ui, icon, full, short);
+        if ui.available_size_before_wrap().x < width + space::L {
             ui.end_row();
         } else if ui.cursor().left() > ui.max_rect().left() + 1.0 {
-            // A gap from what is before it on the line.
-            ui.add_space(space::L - gap);
+            // A gap from what is before it on the line: wider from Play,
+            // close between the two chips.
+            let wanted = if first { space::L } else { space::S };
+            ui.add_space((wanted - gap).max(0.0));
         }
-        ui.horizontal(|ui| {
-            glyph(ui, icon, Size::Large);
-            ui.add(select);
-        });
+        first = false;
+        // Centred on the line's height, which Play sets.
+        ui.add(select);
     }
     keep(ui, item_id, before, choice);
+    if choice != before
+        && let Some(series) = series
+    {
+        tracks::choose_for_series(ui.ctx(), series, streams, choice);
+    }
 }
 
 /// "Off", then each subtitle track — in full or short.
@@ -340,18 +357,8 @@ fn keep(ui: &egui::Ui, item_id: &str, before: Choice, choice: Choice) {
     }
 }
 
-/// An icon before a control of `size`, in its height.
-fn glyph(ui: &mut egui::Ui, glyph: char, size: Size) {
-    let (place, _) = ui.allocate_exact_size(Vec2::new(size.icon(), size.height()), Sense::hover());
-    label::draw(
-        ui.painter(),
-        place.center(),
-        Align2::CENTER_CENTER,
-        &glyph.to_string(),
-        icon::font(size.icon()),
-        color::TEXT_SECONDARY,
-    );
-}
+/// The audio and subtitle chips: a step down from Play's size.
+const TRACK_SIZE: Size = Size::Medium;
 
 // ---- sections ------------------------------------------------------------
 
@@ -739,14 +746,15 @@ pub(super) fn episodes(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
         },
     );
     ctx.data_mut(|d| d.insert_temp(key, season));
-    ui.add_space(tokens::CARD_HEADING);
+    // The first row's highlight clear of the season picker too.
+    ui.add_space(tokens::CARD_HEADING + tokens::EPISODE_LIT.y);
 
     let shown_now: Vec<&crate::series::Episode> = series.in_season(season).collect();
     crate::images::ImageStore::want(&ctx, shown_now.iter().filter_map(|e| e.image()));
     let mut played = false;
     for episode in shown_now {
         played |= episode_row(ui, shown, episode);
-        ui.add_space(tokens::CARD_ITEM);
+        ui.add_space(tokens::EPISODE_GAP);
     }
     played
 }
@@ -756,11 +764,12 @@ pub(super) fn episodes(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
 fn episode_still(
     painter: &egui::Painter,
     place: Rect,
-    shown: &Shown<'_>,
+    images: &crate::images::ImageStore,
     episode: &crate::series::Episode,
+    empty: Color32,
 ) {
     let radius = crate::ui::tokens::poster::RADIUS;
-    match shown.images.texture(&episode.image_key()) {
+    match images.texture(&episode.image_key()) {
         Some(picture) => smooth_picture(
             painter,
             place,
@@ -769,7 +778,7 @@ fn episode_still(
             picture.aspect_ratio(),
             Color32::WHITE,
         ),
-        None => shapes::fill_continuous_rect(painter, place, radius, color::TRACK),
+        None => shapes::fill_continuous_rect(painter, place, radius, empty),
     }
     if episode.played {
         // Watched: a check in the corner.
@@ -800,7 +809,13 @@ fn episode_still(
 
 /// An episode's words beside its still: the name, how long (or when it
 /// airs, and how much is left), and its synopsis.
-fn episode_words(ui: &mut egui::Ui, episode: &crate::series::Episode) {
+fn episode_words(
+    ui: &mut egui::Ui,
+    episode: &crate::series::Episode,
+    current: bool,
+    overview_rows: Option<usize>,
+    secondary: Color32,
+) {
     ui.spacing_mut().item_spacing.y = space::XS;
     let name = match episode.number {
         Some(n) => format!("{n}. {}", episode.name),
@@ -808,6 +823,9 @@ fn episode_words(ui: &mut egui::Ui, episode: &crate::series::Episode) {
     };
     paragraph(ui, &name, text::subheading(), color::TEXT);
     let mut facts = Vec::new();
+    if current {
+        facts.push(NOW_PLAYING.to_owned());
+    }
     if episode.upcoming {
         // Not out yet: when it is, instead of how long.
         let today = crate::tasks::today_utc();
@@ -833,20 +851,76 @@ fn episode_words(ui: &mut egui::Ui, episode: &crate::series::Episode) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = tokens::CARD_META;
             for fact in &facts {
-                words(ui, fact, &text::caption(), color::TEXT_SECONDARY);
+                words(ui, fact, &text::caption(), secondary);
             }
         });
     }
-    if !episode.overview.is_empty() {
-        paragraph(ui, &episode.overview, text::body(), color::TEXT_SECONDARY);
+    if episode.overview.is_empty() {
+        return;
+    }
+    if let Some(rows) = overview_rows {
+        // Cut to a few lines, ending in "…".
+        let mut job = egui::text::LayoutJob::single_section(
+            episode.overview.clone(),
+            egui::TextFormat::simple(text::body(), secondary),
+        );
+        job.wrap = egui::text::TextWrapping {
+            max_width: ui.available_width(),
+            max_rows: rows,
+            break_anywhere: false,
+            overflow_character: Some('…'),
+        };
+        ui.label(job);
+    } else {
+        paragraph(ui, &episode.overview, text::body(), secondary);
     }
 }
 
-/// One episode's row. Returns whether it was pressed (and is to play).
+/// One episode's row on the card. Returns whether it was pressed (and is to
+/// play).
 fn episode_row(ui: &mut egui::Ui, shown: &Shown<'_>, episode: &crate::series::Episode) -> bool {
     let card = shown.card;
+    let pressed = episode_entry(ui, shown.images, episode, false, false);
+    if pressed {
+        let title = format!("{} {}", card.title, episode.code());
+        about::play_instead(ui.ctx(), &card.item_id, (episode.id.clone(), title));
+        about::play_from(ui.ctx(), &episode.id, episode.resume.unwrap_or(0.0));
+    }
+    pressed
+}
+
+/// What the episode playing says, in its row's facts.
+pub(crate) const NOW_PLAYING: &str = "Now playing";
+
+/// An episode's row — its still (with how far it has been watched), its
+/// number and name, its length, its synopsis — as the detail card and the
+/// player's episode list both show it, the full width of `ui`. `compact`
+/// (the player's): a smaller still, the synopsis cut to two lines, and the
+/// quieter words in white let through rather than grey (they sit on glass
+/// over the film). The
+/// one `current`ly playing is lit and says so, and is not pressed. Returns
+/// whether it was pressed.
+pub(crate) fn episode_entry(
+    ui: &mut egui::Ui,
+    images: &crate::images::ImageStore,
+    episode: &crate::series::Episode,
+    current: bool,
+    compact: bool,
+) -> bool {
     let width = ui.available_width();
-    let still = Vec2::new(tokens::EPISODE_STILL, tokens::EPISODE_STILL * 9.0 / 16.0);
+    let still_w = if compact {
+        tokens::EPISODE_STILL_COMPACT
+    } else {
+        tokens::EPISODE_STILL
+    };
+    let still = Vec2::new(still_w, still_w * 9.0 / 16.0);
+    let overview_rows = compact.then_some(tokens::EPISODE_LINES_COMPACT);
+    // On the player's glass, over the film: white let through, not greys.
+    let (secondary, empty) = if compact {
+        (color::ON_GLASS_SECONDARY, color::ON_GLASS_TRACK)
+    } else {
+        (color::TEXT_SECONDARY, color::TRACK)
+    };
     let behind = ui.painter().add(egui::Shape::Noop);
     let mut still_at = Rect::NOTHING;
     let top = ui.cursor().min;
@@ -858,14 +932,36 @@ fn episode_row(ui: &mut egui::Ui, shown: &Shown<'_>, episode: &crate::series::Ep
         }
         let (place, _) = ui.allocate_exact_size(still, Sense::hover());
         still_at = place;
-        episode_still(ui.painter(), place, shown, episode);
+        episode_still(ui.painter(), place, images, episode, empty);
         ui.vertical(|ui| {
             ui.set_width((width - still.x - space::L).max(0.0));
-            episode_words(ui, episode);
+            episode_words(ui, episode, current, overview_rows, secondary);
         });
     });
     let bottom = ui.min_rect().bottom().max(top.y + still.y);
     let row = Rect::from_min_max(top, pos2(top.x + width, bottom));
+    let lit = |ui: &egui::Ui, alpha: u8| {
+        ui.painter().set(
+            behind,
+            egui::epaint::RectShape::filled(
+                row.expand2(tokens::EPISODE_LIT),
+                egui::CornerRadius::same(12),
+                Color32::from_white_alpha(alpha),
+            ),
+        );
+    };
+    if current {
+        // Playing: lit, and nothing to press.
+        lit(ui, 22);
+        let response = ui.interact(
+            row,
+            egui::Id::unique(("card-episode", &episode.id)),
+            Sense::hover(),
+        );
+        let label_ = format!("{} {}, {NOW_PLAYING}", episode.code(), episode.name);
+        response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &label_));
+        return false;
+    }
     // Not aired yet: shown, but nothing to play.
     if episode.upcoming {
         let response = ui.interact(
@@ -886,21 +982,9 @@ fn episode_row(ui: &mut egui::Ui, shown: &Shown<'_>, episode: &crate::series::Ep
     let label_ = format!("Play {} {}", episode.code(), episode.name);
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label_));
     if response.hovered() {
-        ui.painter().set(
-            behind,
-            egui::epaint::RectShape::filled(
-                row.expand2(Vec2::new(space::L, space::M)),
-                egui::CornerRadius::same(12),
-                Color32::from_white_alpha(14),
-            ),
-        );
+        lit(ui, 14);
     }
     let pressed = response.clicked();
     let _ = response.on_hover_cursor(CursorIcon::PointingHand);
-    if pressed {
-        let title = format!("{} {}", card.title, episode.code());
-        about::play_instead(ui.ctx(), &card.item_id, (episode.id.clone(), title));
-        about::play_from(ui.ctx(), &episode.id, episode.resume.unwrap_or(0.0));
-    }
     pressed
 }

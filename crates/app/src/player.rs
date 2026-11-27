@@ -191,11 +191,21 @@ impl PlayerState {
             // ~25-40fps during playback to the monitor's refresh rate.
             // Removing or raising this brings the whole problem back.
             init.set_option("video-timing-offset", "0")?;
-            // Debug-only: `JELLYRS_MPV_LOG=<file>` makes mpv write its own
+            // At the end of a file, stay on its last picture, paused, with
+            // the file still loaded. mpv's default unloads it: the picture
+            // went black and every seek after was refused ("command error")
+            // — the player looked broken. A jump near the end can reach the
+            // end at once: an episode of The Nanny whose index sends a seek
+            // to 1491 s of 1611 s to the file's last bytes (docs/13 L-0032).
+            init.set_option("keep-open", "yes")?;
+            // …without pausing there: the app's own paused state would no
+            // longer match mpv's, and a seek back plays on by itself.
+            init.set_option("keep-open-pause", "no")?;
+            // Debug-only: `KOI_MPV_LOG=<file>` makes mpv write its own
             // verbose log there — the only way to see what mpv itself is
             // doing (or waiting for) when a stream won't start.
             #[cfg(debug_assertions)]
-            if let Ok(path) = std::env::var("JELLYRS_MPV_LOG") {
+            if let Ok(path) = std::env::var("KOI_MPV_LOG") {
                 init.set_option("log-file", path)?;
                 init.set_option("msg-level", "all=v")?;
             }
@@ -554,7 +564,7 @@ pub(crate) fn stop() {
 }
 
 /// Debug-only: a standing mute that outlives `commit_playback`. Dev builds
-/// switch it on at startup (`JellyrsApp::new` says why: automated testing
+/// switch it on at startup (`KoiApp::new` says why: automated testing
 /// shouldn't play real movie audio through the speakers), and a
 /// scenario's `mute` step can lift it. Remembered rather than re-applied every frame: while it is
 /// set, `commit_playback` starts playback muted instead of unmuting.

@@ -6,15 +6,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 
 /// The image key of the app icon uploaded under the Discord application's
-/// "Rich Presence → Art Assets" (features/0015).
-const APP_ICON: &str = "jellyrs";
+/// "Rich Presence → Art Assets" (features/0020).
+const APP_ICON: &str = "koi";
 
 /// Discord's activity type for "Watching …".
 const WATCHING: u8 = 3;
 
 /// Which line of the activity Discord shows next to the user's name in the
 /// member list: `2` is `details`, so it reads "Watching *Dune*" instead of
-/// "Watching JellyRS".
+/// "Watching Koi".
 const SHOW_DETAILS: u8 = 2;
 
 /// Discord cuts text fields at 128 characters and refuses ones under two.
@@ -119,7 +119,7 @@ impl Watching {
             "type": WATCHING,
             "status_display_type": SHOW_DETAILS,
             "details": fit(&self.title),
-            "assets": { "large_image": APP_ICON, "large_text": "JellyRS" },
+            "assets": { "large_image": APP_ICON, "large_text": "Koi" },
         });
         if let Some(state) = Some(fit(&state)).filter(|s| !s.is_empty()) {
             activity["state"] = Value::String(state);
@@ -129,7 +129,7 @@ impl Watching {
                 "large_image": poster,
                 "large_text": fit(&self.title),
                 "small_image": APP_ICON,
-                "small_text": "JellyRS",
+                "small_text": "Koi",
             });
         }
         if let Clock::Playing { started, ends } = self.clock {

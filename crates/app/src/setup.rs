@@ -343,7 +343,7 @@ mod tests {
     use super::*;
 
     fn found(address: &str, quick_connect: bool) -> Box<Found> {
-        let auth = api::AuthContext::new("JellyRS", "test", "device".to_owned(), "0");
+        let auth = api::AuthContext::new("Koi", "test", "device".to_owned(), "0");
         Box::new(Found {
             client: api::Client::new(address, auth).unwrap(),
             name: "Home".to_owned(),

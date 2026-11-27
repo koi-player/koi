@@ -3,7 +3,7 @@
 # server and no saved login — `data = "preview"` shows built-in placeholder
 # items — so it runs anywhere the app builds.
 #
-#   cargo run -p jellyrs -- --scenario smoke
+#   cargo run -p koi -- --scenario smoke
 #
 # Results: target/scenario-runs/smoke/ — read summary.txt first.
 

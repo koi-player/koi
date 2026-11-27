@@ -1,4 +1,4 @@
-//! Reusable JellyRS widgets.
+//! Reusable Koi widgets.
 //!
 //! What survived the design reset (2026-11-23, see AGENTS.md §7): the real
 //! Liquid Glass material, continuous ("squircle") corner rendering, and

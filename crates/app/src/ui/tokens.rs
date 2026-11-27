@@ -18,6 +18,13 @@ pub(crate) mod color {
     pub(crate) const TEXT_SECONDARY: Color32 = Color32::from_gray(178);
     /// Tertiary text (hints, captions, disabled labels).
     pub(crate) const TEXT_TERTIARY: Color32 = Color32::from_gray(120);
+    /// Secondary text on glass over a picture: white let through, not a
+    /// grey — it takes on the colour behind the glass instead of turning
+    /// muddy on it (Apple's vibrant labels).
+    pub(crate) const ON_GLASS_SECONDARY: Color32 =
+        Color32::from_rgba_premultiplied(196, 196, 196, 196);
+    /// A track or an empty picture on glass over a picture.
+    pub(crate) const ON_GLASS_TRACK: Color32 = Color32::from_rgba_premultiplied(56, 56, 56, 56);
     /// Text on a prominent (solid white) control.
     pub(crate) const TEXT_ON_PROMINENT: Color32 = Color32::from_rgb(18, 18, 20);
 
@@ -269,9 +276,13 @@ pub(crate) mod menu {
     pub(crate) const BAR: f32 = 4.0;
     pub(crate) const BAR_INSET: f32 = 4.0;
     pub(crate) const BAR_FILL: f32 = 0.35;
-    /// The highlighted row's corner. Its fill is the accent colour, as on
-    /// macOS.
+    /// The highlighted row's corner, and how white it goes (of 1). A soft
+    /// lift of the glass under the pointer, as a row of an iPadOS menu
+    /// has — not a slab of the accent colour, which shouted over
+    /// everything else on the panel and was the first thing seen when a
+    /// list opened.
     pub(crate) const HIGHLIGHT_RADIUS: f32 = 9.0;
+    pub(crate) const HIGHLIGHT: f32 = 0.16;
     /// The shadow under the list — deeper than a control's: Apple describes
     /// a menu as thicker glass that "casts deeper, richer shadows".
     pub(crate) const SHADOW: f32 = 0.55;
@@ -392,6 +403,9 @@ pub(crate) mod splash {
     /// The loader under the splash's words: its drop's radius. (The splash
     /// is small and quiet.)
     pub(crate) const LOADER: f32 = 14.0;
+    /// The logo at the top of the splash's column, above the badge: the box
+    /// it is drawn in (its letters most of the height).
+    pub(crate) const LOGO: eframe::egui::Vec2 = eframe::egui::Vec2::new(300.0, 100.0);
     /// At the end, how long the loader's droplets take to go into its drop
     /// before it grows over the window, in seconds.
     pub(crate) const GATHER: f32 = 0.3;
@@ -631,6 +645,8 @@ pub(crate) mod tooltip {
 
 /// The home screen (features/0014). Ours.
 pub(crate) mod home {
+    use eframe::egui::Vec2;
+
     /// The hero's height: this part of the window, kept between these.
     pub(crate) const HERO_PART: f32 = 0.75;
     pub(crate) const HERO_MIN: f32 = 420.0;
@@ -700,6 +716,14 @@ pub(crate) mod home {
     pub(crate) const UPCOMING: f32 = 0.5;
     /// An episode's still, wide.
     pub(crate) const EPISODE_STILL: f32 = 176.0;
+    /// How far an episode row's highlight (hover, playing) reaches past the
+    /// row, and the room between rows: both highlights' reach and a clear
+    /// gap, so a lit row never touches the next — or the heading above it.
+    pub(crate) const EPISODE_LIT: Vec2 = Vec2::new(16.0, 8.0);
+    pub(crate) const EPISODE_GAP: f32 = 2.0 * EPISODE_LIT.y + 12.0;
+    /// In the player's episode list: the still, and the synopsis's lines.
+    pub(crate) const EPISODE_STILL_COMPACT: f32 = 128.0;
+    pub(crate) const EPISODE_LINES_COMPACT: usize = 2;
     /// A scene's still, wide.
     pub(crate) const SCENE: f32 = 200.0;
     /// A crew or detail line's label column.
@@ -719,6 +743,8 @@ pub(crate) mod home {
     pub(crate) const ZOOM_RADIUS: f32 = 16.0;
     pub(crate) const ZOOM_DIM: f32 = 0.66;
     pub(crate) const ZOOM_PAD: f32 = 32.0;
+    /// How far open the card is when its words start to show: they come
+    /// in as it arrives, not before.
     pub(crate) const ZOOM_REVEAL_FROM: f32 = 0.55;
     /// A card grown out of the hero is see-through until it is this far
     /// open, so it melts out of (and back into) the hero's own picture.
@@ -814,6 +840,8 @@ pub(crate) mod settings {
     /// The column's width at most, and the gap under the title.
     pub(crate) const WIDTH: f32 = 640.0;
     pub(crate) const GAP: f32 = 24.0;
+    /// How wide a slider in a row is.
+    pub(crate) const SLIDER: f32 = 180.0;
 }
 
 /// The search page (features/0013): everything the server has, with
@@ -987,11 +1015,22 @@ pub(crate) mod liquid {
     /// less than that is a press, and the pill stays where it is.
     pub(crate) const DRAG_START: f32 = 6.0;
 
+    /// **The floors** (`ui::material`'s one rule): the least frost each
+    /// kind of surface has, however clear the user's glass setting. The
+    /// setting moves a surface from its floor to fully frosted.
+    ///
+    /// A control's floor is clear: it is seen by its edge and the light on
+    /// it, and has nothing on it but its own label.
+    pub(crate) const CONTROL_FROST: f32 = 0.0;
+
     /// The least frost a floating panel has — a list, a popover, a dialog —
     /// however clear the glass setting: `0.0` would be the setting's own
     /// clear, `1.0` fully frosted. A panel carries text over other text, and
-    /// frost is what keeps it readable while still looking like glass.
-    pub(crate) const PANEL_FROST: f32 = 0.5;
+    /// frost is what keeps it readable while still looking like glass. (It
+    /// was `0.5` until 2026-11-27: at that, the page's own text could be
+    /// read through a menu, between its rows. Apple's menus are its
+    /// regular glass, which hides what is behind far more.)
+    pub(crate) const PANEL_FROST: f32 = 0.8;
 
     /// The app's chrome — the tab bar, the search field and its results
     /// (features/0013): words that have to read over any page, bright
@@ -1013,6 +1052,23 @@ pub(crate) mod liquid {
     /// nothing from the far side of a control shows up at its rim.
     pub(crate) const BEVEL_MAX: f32 = 9.0;
     pub(crate) const BEND_PER_BEVEL: f32 = 0.8;
+    /// Where glass bends light its colours part (chromatic aberration):
+    /// at the rim blue is read this much further in than green, as a part
+    /// of the bend, and red this much less; the parting fades across the
+    /// edge band. Real glass is about 0.007, which cannot be seen at a
+    /// control's size — so this is a look, set by eye (docs/17 §17.10; the
+    /// dev menu, F1, has a slider for it). It shows only where something
+    /// with an edge is behind the rim. A held lens parts them more, as
+    /// Apple's does.
+    pub(crate) const DISPERSION: f32 = 0.5;
+    /// How much the corners of glass are smoothed into its sides, as
+    /// Apple's continuous corners are: the curve takes up this much more
+    /// of each edge than a circle of the same radius would, and meets the
+    /// edge gently instead of all at once (`widgets::shapes::corner`).
+    /// `0.0` is a plain circular corner; `0.6` is Figma's measurement of
+    /// Apple's. A capsule has no edge to spare and stays a circle.
+    pub(crate) const CORNER_SMOOTHING: f32 = 0.6;
+    pub(crate) const LENS_DISPERSION: f32 = 0.8;
 
     /// Even lift over the surface: hovering, pressing, focused.
     pub(crate) const HOVER_FLOOD: f32 = 0.035;

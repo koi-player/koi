@@ -482,8 +482,7 @@ mod tests {
 
     #[test]
     fn what_is_saved_is_read_back_and_clearing_removes_it() {
-        let dir =
-            std::env::temp_dir().join(format!("jellyrs-splash-posters-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("koi-splash-posters-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         write_all(&dir, &[picture(2, 3), picture(4, 6)], "a 1\nb 2\n");
         assert_eq!(read_index(&dir).as_deref(), Some("a 1\nb 2\n"));

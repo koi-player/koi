@@ -65,7 +65,7 @@ The single most important convention in the codebase.
   - *May not:* network, disk, OS services (the credential store), a subprocess, another library's synchronous API (mpv's `loadfile`/`stop`/properties), `sleep`/`join`/blocking `recv`/`block_on`, or a lock a background thread may hold across any of those. No `.await` either — egui code is synchronous.
   - *How work leaves:* async I/O → a Tokio task; blocking or CPU-bound one-shots → `spawn_blocking`; a stateful thing whose calls must stay ordered → **one owner thread + a channel** (`player/control.rs`, `persist.rs`). Results return as messages/atomics + `request_repaint()`; the UI keeps its own record of what it asked for and never waits for an answer.
   - *Unavoidable UI-thread work that scales with data* is metered per frame (`images::UPLOAD_BUDGET_BYTES`).
-  - *Budget:* our own UI-thread work stays under ~4ms a frame, checked with the standard scenario, `cargo run -p jellyrs --profile perf -- --scenario perf-standard` ([doc 14 §14.7](14-DEV-ENVIRONMENT.md)).
+  - *Budget:* our own UI-thread work stays under ~4ms a frame, checked with the standard scenario, `cargo run -p koi --profile perf -- --scenario perf-standard` ([doc 14 §14.7](14-DEV-ENVIRONMENT.md)).
   - *Guards:* start every function of ours that can wait with `ui_thread::must_not_block("…")`; Clippy's `disallowed_methods` makes each std call that waits carry `#[expect(clippy::disallowed_methods, reason = "runs on <thread>: …")]`.
 - **Never block the runtime.** Heavy CPU (image decode/resize) and blocking syscalls (keyring if it blocks) go through **`spawn_blocking`** (or `rayon` for parallel CPU work — **never** `rayon` for network I/O).
 - **Never hold a lock across an `.await`.** Acquire, copy what you need, drop, then await.

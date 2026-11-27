@@ -1,4 +1,4 @@
-Primary action trigger for JellyRS — use for the dominant action on any surface (Play, Save, Add).
+Primary action trigger for Koi — use for the dominant action on any surface (Play, Save, Add).
 
 ```jsx
 <Button variant="primary" size="lg" icon={<PlayIcon />}>Play</Button>

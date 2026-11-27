@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn saves_land_in_the_order_asked_and_none_are_lost_on_drop() {
-        let dir = std::env::temp_dir().join(format!("jellyrs-persist-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("koi-persist-{}", uuid::Uuid::new_v4()));
         let path = dir.join("config.toml");
         let mut config = Config::default();
 

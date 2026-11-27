@@ -1,5 +1,5 @@
 //! Discord Rich Presence: "Watching *Dune*" on the user's Discord profile,
-//! with the time left counting down (features/0015).
+//! with the time left counting down (features/0020).
 //!
 //! Spoken to the Discord desktop app over its local IPC socket
 //! ([`ipc`]); nothing goes over the network from here, and nothing happens

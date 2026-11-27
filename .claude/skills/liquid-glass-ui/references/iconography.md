@@ -1,6 +1,6 @@
 # Iconography — SF Symbols' visual language, and matching it with Lucide
 
-JellyRS cannot bundle or render SF Symbols (Apple-platform-licensed; see the
+Koi cannot bundle or render SF Symbols (Apple-platform-licensed; see the
 skill's "Why recreate, not copy"). This file is about recreating the *visual
 language* — default rendering behavior, size/weight proportions, sidebar
 metrics — with the openly-licensed set already in the codebase (Lucide, via
@@ -30,7 +30,7 @@ filled with the current tint color. [Apple HIG — SF Symbols](https://developer
 - If a symbol doesn't support the chosen mode, the system silently falls back to
   monochrome.
 
-**What this means for JellyRS:** sidebar items, tab bars, and toolbar buttons in
+**What this means for Koi:** sidebar items, tab bars, and toolbar buttons in
 real Apple apps are overwhelmingly **monochrome** — a single glyph tinted to the
 current foreground/accent/tertiary color depending on state (selected, hover,
 disabled). Hierarchical/palette/multicolor show up for *specific* semantic icons
@@ -69,7 +69,7 @@ a broken icon rather than a heavier one (strokes overlapping at joints, lost
 corner tightness) — this is a judgment call, not benchmarked **(inference)**.
 
 **Recommendation: drop weight-matching as a constraint for Lucide icons.**
-JellyRS's type scale (per `references/typography.md`) is mostly regular/medium
+Koi's type scale (per `references/typography.md`) is mostly regular/medium
 weight for UI chrome anyway, so the mismatch is small in practice. If a future
 session wants real weight-matching for a specific heavy-text context (e.g. a
 large semibold section header with an inline icon), that's the one concrete
@@ -105,17 +105,17 @@ specifically **(inference: toolbar icon size is not separately tabulated in the
 pages checked — treat as "close to the Medium sidebar row's 20pt," not a
 confirmed number)**.
 
-**Mapping to JellyRS's existing Lucide sizes:** the codebase already uses
+**Mapping to Koi's existing Lucide sizes:** the codebase already uses
 16 / 18–20 / 20–26 px today (`widgets/icon.rs` defaults to **18px** for inline
 buttons; `shell.rs`'s `NAV_ICON_CX = 26.0` is a *center-x inset*, not the glyph
 size itself — check the actual glyph draw call before assuming 26px is the icon
-size). Against Apple's 16/20/24pt sidebar table, JellyRS's existing ladder lines
+size). Against Apple's 16/20/24pt sidebar table, Koi's existing ladder lines
 up well enough as-is:
 
 - **16px** → matches Apple's *Small* sidebar icon (16×16pt) — fine for dense
   lists, compact rows, inline-with-caption contexts.
 - **18–20px** → matches Apple's *Medium* sidebar icon (20×20pt), which is also
-  Apple's default scale — this should be the default for JellyRS's primary
+  Apple's default scale — this should be the default for Koi's primary
   sidebar nav row icons, matching what's already the `Icon` widget default (18px
   is close enough to 20px that no change is needed; if anything, nudging the
   sidebar's nav icons specifically to 20px would track Apple's number exactly).
@@ -149,7 +149,7 @@ keeps the icon's left edge aligned across all rows regardless of individual
 glyph width (so a narrow glyph like a dot and a wide glyph like a gear both
 start from the same x) — this "fixed leading inset, optically-centered glyph"
 pattern is the thing to replicate in egui, more than the literal 17pt number
-(JellyRS's layout grid in `references/spacing-layout.md` may already define its
+(Koi's layout grid in `references/spacing-layout.md` may already define its
 own spacing scale — reconcile against that rather than hardcoding Apple's 17pt
 verbatim) **(inference: the "fixed leading inset regardless of glyph width"
 behavior is observed Apple app behavior, not a line I found explicitly spelled

@@ -7,7 +7,7 @@
 //!   costs.
 //! - **Art loading** — hold art (placeholders only), placeholders on/off,
 //!   slow fetch, reload art; counts of pictures loading, shown and failed
-//!   (`images::DevArt`). `JELLYRS_ART` wins for a run (`dev_loading`).
+//!   (`images::DevArt`). `KOI_ART` wins for a run (`dev_loading`).
 //! - **Frame readout** (the F3 meter) — what it shows; and where it is,
 //!   which is set by dragging it.
 //!
@@ -42,6 +42,13 @@ pub(crate) struct DevSettings {
     /// Glass drawn flat (plain translucent shapes, no shader) — for seeing
     /// what the material costs.
     glass_off: bool,
+    /// How far colours part at the edge of glass, in place of the token
+    /// (`ui::tokens::liquid::DISPERSION`) — for setting it by eye.
+    dispersion: Option<f32>,
+    /// How much glass's corners are smoothed, in place of the token
+    /// (`ui::tokens::liquid::CORNER_SMOOTHING`) — `0` is plain circular
+    /// corners, for comparing.
+    corners: Option<f32>,
     art_hold: bool,
     art_no_placeholders: bool,
     /// Seconds before each picture is fetched.
@@ -107,7 +114,7 @@ impl DevMenu {
     /// The menu with `remembered` settings (as loaded) and the cache folder
     /// to save them in — or, with `None` (a scenario run), the defaults,
     /// saving nothing. Puts them into effect: the glass override, the art
-    /// loading (unless `JELLYRS_ART` says otherwise), the readout.
+    /// loading (unless `KOI_ART` says otherwise), the readout.
     pub(crate) fn new(
         remembered: Option<(DevSettings, &Path)>,
         images: &ImageStore,
@@ -119,6 +126,27 @@ impl DevMenu {
         };
         if let Some(art) = crate::dev_loading::from_env() {
             settings.set_art(art);
+        }
+        // `KOI_GLASS_MODE=flat` draws glass flat for one run: the
+        // baseline a measurement of the material is set against.
+        if std::env::var("KOI_GLASS_MODE").is_ok_and(|v| v.trim().eq_ignore_ascii_case("flat")) {
+            settings.glass_off = true;
+        }
+        // `KOI_GLASS_DISPERSION=0.4` sets how far colours part at the
+        // edge of glass, for one run.
+        if let Some(dispersion) = std::env::var("KOI_GLASS_DISPERSION")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+        {
+            settings.dispersion = Some(dispersion.clamp(0.0, 1.0));
+        }
+        // `KOI_GLASS_CORNERS=0` draws glass with plain circular corners
+        // for one run (any amount of smoothing up to 1).
+        if let Some(corners) = std::env::var("KOI_GLASS_CORNERS")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+        {
+            settings.corners = Some(corners.clamp(0.0, 1.0));
         }
         images.set_dev(settings.art());
         perf.set_overlay_layout(settings.readout());
@@ -155,6 +183,12 @@ impl DevMenu {
         if crate::ui::material::chosen_mode(ctx) != mode {
             crate::ui::material::set_mode(ctx, mode);
         }
+        if crate::ui::material::dispersion_override(ctx) != self.settings.dispersion {
+            crate::ui::material::set_dispersion(ctx, self.settings.dispersion);
+        }
+        if crate::ui::material::corner_smoothing_override(ctx) != self.settings.corners {
+            crate::ui::material::set_corner_smoothing(ctx, self.settings.corners);
+        }
         let settled = !ctx.input(|i| i.pointer.any_down());
         if !settled || self.settings == self.saved {
             return None;
@@ -179,6 +213,37 @@ impl DevMenu {
             .show(ctx, |ui| {
                 ui.heading("Glass");
                 ui.checkbox(&mut settings.glass_off, "Glass off (flat, no shader)");
+                let token = crate::ui::tokens::liquid::DISPERSION;
+                let mut dispersion = settings.dispersion.unwrap_or(token);
+                if ui
+                    .add(
+                        egui::Slider::new(&mut dispersion, 0.0..=1.0)
+                            .text("Colour fringe at the edge")
+                            .step_by(0.01),
+                    )
+                    .changed()
+                {
+                    settings.dispersion = Some(dispersion);
+                }
+                if settings.dispersion.is_some() && ui.button("Back to the default").clicked() {
+                    settings.dispersion = None;
+                }
+                let token = crate::ui::tokens::liquid::CORNER_SMOOTHING;
+                let mut corners = settings.corners.unwrap_or(token);
+                if ui
+                    .add(
+                        egui::Slider::new(&mut corners, 0.0..=1.0)
+                            .text("Corner smoothing (0 = circular)")
+                            .step_by(0.05),
+                    )
+                    .changed()
+                {
+                    settings.corners = Some(corners);
+                }
+                if settings.corners.is_some() && ui.button("Corners back to the default").clicked()
+                {
+                    settings.corners = None;
+                }
 
                 ui.separator();
                 ui.heading("Art loading");

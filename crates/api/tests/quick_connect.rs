@@ -12,7 +12,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 const AUTH_RESULT: &str = include_str!("fixtures/authentication_result.json");
 
 fn auth() -> AuthContext {
-    AuthContext::new("JellyRS", "Test Device", "device-id", "0.1.0")
+    AuthContext::new("Koi", "Test Device", "device-id", "0.1.0")
 }
 
 fn result(authenticated: bool) -> serde_json::Value {
@@ -22,7 +22,7 @@ fn result(authenticated: bool) -> serde_json::Value {
         "Code": "123456",
         "DeviceId": "device-id",
         "DeviceName": "Test Device",
-        "AppName": "JellyRS",
+        "AppName": "Koi",
         "AppVersion": "0.1.0",
         "DateAdded": "2026-11-25T12:00:00Z"
     })

@@ -1,13 +1,13 @@
-//! A test of Discord's invite flow over the local IPC (features/0015,
-//! "Invite test"): does Discord offer Join and Ask to Join for a JellyRS
-//! presence, and does a join reach the friend's JellyRS? Nothing is joined:
+//! A test of Discord's invite flow over the local IPC (features/0020,
+//! "Invite test"): does Discord offer Join and Ask to Join for a Koi
+//! presence, and does a join reach the friend's Koi? Nothing is joined:
 //! the secret is a dummy, and every event is only written to the log.
 //! Joining for real waits on watch-together groups (features/0010), whose
 //! group the secret will carry.
 //!
-//! On with `JELLYRS_DISCORD_INVITE_TEST=1`. Then:
+//! On with `KOI_DISCORD_INVITE_TEST=1`. Then:
 //! - the presence gets a party ("1 of 4") and a dummy join secret;
-//! - JellyRS subscribes to `ACTIVITY_JOIN` (a friend pressed Join),
+//! - Koi subscribes to `ACTIVITY_JOIN` (a friend pressed Join),
 //!   `ACTIVITY_JOIN_REQUEST` (a friend asked to join) and
 //!   `ACTIVITY_INVITE` (someone invited this user);
 //! - an Ask to Join is accepted at once (`SEND_ACTIVITY_JOIN_INVITE`), to
@@ -20,10 +20,10 @@ use std::sync::OnceLock;
 
 use serde_json::{Value, json};
 
-const ENV: &str = "JELLYRS_DISCORD_INVITE_TEST";
+const ENV: &str = "KOI_DISCORD_INVITE_TEST";
 
 /// The dummy secret; a join that carries it back proves the round trip.
-const SECRET: &str = "jellyrs-invite-test";
+const SECRET: &str = "koi-invite-test";
 
 pub(super) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -48,7 +48,7 @@ pub(super) fn decorate(activity: &mut Value) {
         activity["type"] = json!(0);
         activity["instance"] = json!(true);
         activity["party"] = json!({
-            "id": format!("jellyrs-test-{}", std::process::id()),
+            "id": format!("koi-test-{}", std::process::id()),
             "size": [1, 4],
         });
         activity["secrets"] = json!({ "join": SECRET });

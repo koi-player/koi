@@ -28,7 +28,7 @@
 //! is the right one, accept it:
 //!
 //! ```text
-//! cargo test -p jellyrs accept_new_snapshots -- --ignored
+//! cargo test -p koi accept_new_snapshots -- --ignored
 //! ```
 //!
 //! **Time.** A test's clock only moves when the harness steps
@@ -64,12 +64,23 @@ const SNAPSHOT_DIR: &str = "tests/snapshots";
 pub(crate) fn harness<'a, S>(
     size: [f32; 2],
     state: S,
+    screen: impl FnMut(&mut egui::Ui, &mut S) + 'a,
+) -> Harness<'a, S> {
+    harness_at(size, 1.0, state, screen)
+}
+
+/// [`harness`] at `pixels_per_point` pixels a point — for pictures made
+/// at more than the screen's resolution (the logo's, `brand.rs`).
+pub(crate) fn harness_at<'a, S>(
+    size: [f32; 2],
+    pixels_per_point: f32,
+    state: S,
     mut screen: impl FnMut(&mut egui::Ui, &mut S) + 'a,
 ) -> Harness<'a, S> {
     let mut prepared = false;
     Harness::builder()
         .with_size(egui::Vec2::from(size))
-        .with_pixels_per_point(1.0)
+        .with_pixels_per_point(pixels_per_point)
         .with_step_dt(STEP_DT)
         .renderer(gl::GlowRenderer::new())
         .build_ui_state(
@@ -137,7 +148,7 @@ pub(crate) fn snapshot<S>(harness: &mut Harness<'_, S>, name: &str) {
              Look at {name}.new.png (what was rendered) and {name}.diff.png in \
              crates/app/{SNAPSHOT_DIR}/.\n\
              If the new picture is the right one, accept it with:\n    \
-             cargo test -p jellyrs accept_new_snapshots -- --ignored"
+             cargo test -p koi accept_new_snapshots -- --ignored"
         );
     }
 }
@@ -146,7 +157,7 @@ pub(crate) fn snapshot<S>(harness: &mut Harness<'_, S>, name: &str) {
 /// shell. Promotes every `<name>.new.png` a failing snapshot test left
 /// behind to `<name>.png`, and removes its `.diff.png`.
 #[test]
-#[ignore = "run on purpose, to accept new screenshots: cargo test -p jellyrs accept_new_snapshots -- --ignored"]
+#[ignore = "run on purpose, to accept new screenshots: cargo test -p koi accept_new_snapshots -- --ignored"]
 fn accept_new_snapshots() {
     let dir = Path::new(SNAPSHOT_DIR);
     let mut accepted = 0;

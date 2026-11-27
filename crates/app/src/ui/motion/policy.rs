@@ -39,7 +39,7 @@ pub(crate) enum Setting {
 }
 
 impl Setting {
-    /// Parses the `JELLYRS_MOTION` environment variable's value.
+    /// Parses the `KOI_MOTION` environment variable's value.
     #[must_use]
     pub(crate) fn parse(text: &str) -> Option<Self> {
         match text.trim().to_ascii_lowercase().as_str() {

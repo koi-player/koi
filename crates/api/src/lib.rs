@@ -1,4 +1,4 @@
-//! `api` — the Jellyfin HTTP client adapter for JellyRS.
+//! `api` — the Jellyfin HTTP client adapter for Koi.
 //!
 //! Owns the wire DTOs, the async [`reqwest`] client, and the
 //! `Authorization: MediaBrowser …` header that every request carries
@@ -18,6 +18,7 @@ mod auth;
 mod client;
 mod error;
 mod models;
+pub mod releases;
 mod server_url;
 
 pub use auth::{AccessToken, AuthContext};
@@ -25,6 +26,7 @@ pub use client::{Client, connect};
 pub use error::{Error, Result};
 pub use models::{
     AuthenticationResult, BaseItemDto, BaseItemPerson, ChapterInfo, FilterOptions, ImageTags,
-    ImageType, ItemFilter, MediaSourceInfo, MediaStreamDto, NameIdPair, PublicSystemInfo,
-    QuickConnectResult, Sort, SortBy, TrickplayInfo, UserDto, UserItemDataDto,
+    ImageType, ItemFilter, MediaSegmentDto, MediaSourceInfo, MediaStreamDto, NameIdPair,
+    PublicSystemInfo, QuickConnectResult, SegmentKind, Sort, SortBy, TrickplayInfo, UserDto,
+    UserItemDataDto,
 };

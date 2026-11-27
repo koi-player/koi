@@ -28,6 +28,36 @@ pub(crate) struct Track {
     codec: String,
     /// For audio: Atmos, 7.1, 5.1, Stereo.
     pub(crate) sound: Option<String>,
+    /// The ISO 639-2 code, if the file says.
+    language: Option<String>,
+    /// The file marks it as its default.
+    flagged: bool,
+    /// Commentary or audio description: never chosen for you.
+    extra: bool,
+    /// Subtitles for the foreign parts only.
+    forced: bool,
+}
+
+impl Track {
+    /// How full the sound is: Atmos, 7.1, 5.1, stereo, unknown.
+    fn richness(&self) -> u8 {
+        match self.sound.as_deref() {
+            Some("Atmos") => 4,
+            Some("7.1") => 3,
+            Some("5.1") => 2,
+            Some("Stereo") => 1,
+            _ => 0,
+        }
+    }
+
+    /// The same language as `other`, or one of them does not say.
+    fn speaks_like(&self, other: &Self) -> bool {
+        let known = |t: &Self| t.language.clone().filter(|l| l != "und");
+        match (known(self), known(other)) {
+            (Some(a), Some(b)) => a == b,
+            _ => true,
+        }
+    }
 }
 
 /// An item's tracks and quality.
@@ -72,7 +102,7 @@ impl Streams {
             index.and_then(|index| list.iter().position(|t| t.index == index))
         };
         let default = Choice {
-            audio: position(&audio, source.default_audio_stream_index).unwrap_or(0),
+            audio: best_audio(&audio, position(&audio, source.default_audio_stream_index)),
             subtitle: position(&subtitles, source.default_subtitle_stream_index)
                 .map_or(0, |at| at + 1),
         };
@@ -98,6 +128,56 @@ impl Streams {
             audio: choice.audio.min(self.audio.len().saturating_sub(1)),
             subtitle: choice.subtitle.min(self.subtitles.len()),
         }
+    }
+
+    /// The choice in these tracks most like `chosen` in `from` — the next
+    /// episode, after one where English 5.1 and Dutch subtitles were picked:
+    /// the audio in the same language with the same sound (else the
+    /// fullest in that language, else this file's own default), and
+    /// subtitles in the same language, forced or not as before — or off,
+    /// if they were.
+    pub(crate) fn like(&self, from: &Self, chosen: Choice) -> Choice {
+        let audio = from
+            .audio
+            .get(chosen.audio)
+            .map_or(self.default.audio, |was| {
+                let same_language: Vec<usize> = self
+                    .audio
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| !t.extra && t.language.is_some() && t.language == was.language)
+                    .map(|(at, _)| at)
+                    .collect();
+                same_language
+                    .iter()
+                    .copied()
+                    .find(|at| self.audio[*at].sound == was.sound)
+                    .or_else(|| {
+                        same_language
+                            .iter()
+                            .copied()
+                            .max_by_key(|at| self.audio[*at].richness())
+                    })
+                    .unwrap_or(self.default.audio)
+            });
+        let subtitle = match chosen
+            .subtitle
+            .checked_sub(1)
+            .and_then(|i| from.subtitles.get(i))
+        {
+            None => 0,
+            Some(was) => self
+                .subtitles
+                .iter()
+                .position(|t| t.language == was.language && t.forced == was.forced)
+                .or_else(|| {
+                    self.subtitles
+                        .iter()
+                        .position(|t| t.language == was.language)
+                })
+                .map_or(self.default.subtitle, |at| at + 1),
+        };
+        Choice { audio, subtitle }
     }
 
     /// The quality facts, as badges: resolution, range, the chosen audio's
@@ -167,6 +247,79 @@ fn key(item_id: &str) -> egui::Id {
     egui::Id::unique(("tracks-chosen", item_id))
 }
 
+/// Whether tracks were chosen for `item_id` itself (this session).
+pub(crate) fn has_choice(ctx: &egui::Context, item_id: &str) -> bool {
+    ctx.data(|d| d.get_temp::<Choice>(key(item_id)).is_some())
+}
+
+fn series_key(series_id: &str) -> egui::Id {
+    egui::Id::unique(("tracks-for-series", series_id))
+}
+
+/// Remembers `choice` among an episode's `streams` as how series
+/// `series_id` is watched (this session): its other episodes start on the
+/// like of it ([`Streams::like`]) — Japanese audio and English subtitles
+/// chosen once, for every episode.
+pub(crate) fn choose_for_series(
+    ctx: &egui::Context,
+    series_id: &str,
+    streams: &Streams,
+    choice: Choice,
+) {
+    ctx.data_mut(|d| d.insert_temp(series_key(series_id), (streams.clone(), choice)));
+}
+
+/// The tracks for an episode of series `series_id` that nothing was chosen
+/// for itself: the like of those chosen for the series, if any were.
+pub(crate) fn for_series(
+    ctx: &egui::Context,
+    series_id: &str,
+    streams: &Streams,
+) -> Option<Choice> {
+    let (from, chosen) = ctx.data(|d| d.get_temp::<(Streams, Choice)>(series_key(series_id)))?;
+    Some(streams.like(&from, chosen))
+}
+
+/// The audio to start with: the server's pick (the user's language
+/// preference), or the file's default, upgraded to the fullest sound in the
+/// same language — a film with an English 5.1 track first and an English
+/// Atmos track after it starts on Atmos. Commentary and audio description are
+/// never picked over a real track.
+fn best_audio(audio: &[Track], server: Option<usize>) -> usize {
+    let start = server
+        .or_else(|| audio.iter().position(|t| t.flagged))
+        .unwrap_or(0);
+    let Some(base) = audio.get(start) else {
+        return 0;
+    };
+    audio
+        .iter()
+        .enumerate()
+        .filter(|(at, t)| *at == start || (!t.extra && t.speaks_like(base)))
+        .max_by_key(|(at, t)| {
+            (
+                !t.extra || base.extra,
+                t.richness(),
+                t.flagged,
+                *at == start,
+            )
+        })
+        .map_or(start, |(at, _)| at)
+}
+
+/// A commentary or audio-description track, by its name.
+fn is_extra(s: &MediaStreamDto) -> bool {
+    [s.title.as_deref(), s.display_title.as_deref()]
+        .into_iter()
+        .flatten()
+        .map(str::to_lowercase)
+        .any(|name| {
+            ["comment", "descript", "narrat"]
+                .iter()
+                .any(|word| name.contains(word))
+        })
+}
+
 fn tracks(streams: &[&MediaStreamDto]) -> Vec<Track> {
     let mut embedded = 0;
     streams
@@ -201,6 +354,10 @@ fn tracks(streams: &[&MediaStreamDto]) -> Vec<Track> {
                 embedded: number,
                 codec: s.codec.clone().unwrap_or_default().to_lowercase(),
                 sound: sound(s),
+                language: s.language.clone(),
+                flagged: s.is_default,
+                extra: is_extra(s),
+                forced: s.is_forced,
             }
         })
         .collect()
@@ -344,5 +501,83 @@ mod tests {
         );
         assert_eq!((dutch.audio.as_str(), dutch.subtitle.as_str()), ("1", "2"));
         assert_eq!(dutch.subtitle_file.as_deref(), Some("src/4.srt"));
+    }
+
+    /// Japanese audio and Dutch subtitles picked in one episode: the next
+    /// starts on them too, though its tracks are in another order.
+    #[test]
+    fn the_next_episode_gets_the_like_of_the_tracks_chosen() {
+        let episode = |streams: serde_json::Value| {
+            Streams::from_item(&item(serde_json::json!({
+                "Id": "e",
+                "MediaSources": [{ "Id": "e", "DefaultAudioStreamIndex": 1, "MediaStreams": streams }]
+            })))
+            .expect("streams")
+        };
+        let first = episode(serde_json::json!([
+            { "Type": "Audio", "Index": 1, "Language": "eng", "Channels": 6 },
+            { "Type": "Audio", "Index": 2, "Language": "jpn", "Channels": 2 },
+            { "Type": "Subtitle", "Index": 3, "Language": "eng" },
+            { "Type": "Subtitle", "Index": 4, "Language": "dut" }
+        ]));
+        let next = episode(serde_json::json!([
+            { "Type": "Audio", "Index": 1, "Language": "jpn", "Channels": 2 },
+            { "Type": "Audio", "Index": 2, "Language": "eng", "Channels": 6 },
+            { "Type": "Subtitle", "Index": 3, "Language": "dut" },
+            { "Type": "Subtitle", "Index": 4, "Language": "eng" }
+        ]));
+        let chosen = Choice {
+            audio: 1,
+            subtitle: 2,
+        };
+        assert_eq!(
+            next.like(&first, chosen),
+            Choice {
+                audio: 0,
+                subtitle: 1
+            }
+        );
+        let off = Choice {
+            audio: 0,
+            subtitle: 0,
+        };
+        assert_eq!(next.like(&first, off).subtitle, 0, "off stays off");
+
+        // Chosen once for the series (on its card): any episode of it
+        // without a choice of its own gets the like of it; another series
+        // doesn't.
+        let ctx = egui::Context::default();
+        choose_for_series(&ctx, "show", &first, chosen);
+        assert_eq!(
+            for_series(&ctx, "show", &next),
+            Some(Choice {
+                audio: 0,
+                subtitle: 1
+            })
+        );
+        assert_eq!(for_series(&ctx, "other show", &next), None);
+    }
+
+    /// The Sound of Music: the server picks the first English track, a 5.1
+    /// one; the Atmos track after it is what should play. Not the
+    /// commentary, however many channels it has, nor another language.
+    #[test]
+    fn it_starts_on_the_fullest_sound_in_the_chosen_language() {
+        let film = item(serde_json::json!({
+            "Id": "f",
+            "MediaSources": [{
+                "Id": "src",
+                "DefaultAudioStreamIndex": 1,
+                "MediaStreams": [
+                    { "Type": "Video", "Index": 0, "Width": 3840, "Height": 2160 },
+                    { "Type": "Audio", "Index": 1, "Language": "eng", "Channels": 6, "IsDefault": true },
+                    { "Type": "Audio", "Index": 2, "Language": "fre", "Channels": 8, "Profile": "Dolby TrueHD + Dolby Atmos" },
+                    { "Type": "Audio", "Index": 3, "Language": "eng", "Channels": 8, "Profile": "Dolby TrueHD + Dolby Atmos" },
+                    { "Type": "Audio", "Index": 4, "Language": "eng", "Channels": 8, "Profile": "Dolby TrueHD + Dolby Atmos", "Title": "Commentary by Julie Andrews" }
+                ]
+            }]
+        }));
+        let streams = Streams::from_item(&film).expect("streams");
+        assert_eq!(streams.default.audio, 2, "English Atmos");
     }
 }

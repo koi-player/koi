@@ -60,8 +60,8 @@ pub(super) struct Demo {
     /// The step the sample step dots are on.
     step: usize,
     /// Open the sample select's list on the first frame — set by
-    /// `JELLYRS_GALLERY_POPUP`, so a screenshot can show an open list;
-    /// `JELLYRS_GALLERY_POPUP=menu` opens the sample menu instead.
+    /// `KOI_GALLERY_POPUP`, so a screenshot can show an open list;
+    /// `KOI_GALLERY_POPUP=menu` opens the sample menu instead.
     open_list: bool,
     open_menu: bool,
     query: String,
@@ -71,10 +71,10 @@ pub(super) struct Demo {
     place: usize,
     tab_place: usize,
     tab_open: bool,
-    /// `JELLYRS_GALLERY_SIDEBAR=cycle`: the tab bar opens and closes on
+    /// `KOI_GALLERY_SIDEBAR=cycle`: the tab bar opens and closes on
     /// its own, for looking at and measuring the change itself.
     tab_cycle: bool,
-    /// `JELLYRS_GALLERY_SIDEBAR=held`: the tab bar is drawn as if it were
+    /// `KOI_GALLERY_SIDEBAR=held`: the tab bar is drawn as if it were
     /// being held, its pill lifted into a lens — for a screenshot.
     tab_held: bool,
 }
@@ -104,17 +104,17 @@ impl Default for Demo {
             busy_until: 0.0,
             loading_until: 0.0,
             step: 1,
-            open_list: std::env::var("JELLYRS_GALLERY_POPUP").is_ok_and(|v| v != "menu"),
-            open_menu: std::env::var("JELLYRS_GALLERY_POPUP").is_ok_and(|v| v == "menu"),
+            open_list: std::env::var("KOI_GALLERY_POPUP").is_ok_and(|v| v != "menu"),
+            open_menu: std::env::var("KOI_GALLERY_POPUP").is_ok_and(|v| v == "menu"),
             query: String::new(),
-            asking: std::env::var_os("JELLYRS_GALLERY_DIALOG").is_some(),
+            asking: std::env::var_os("KOI_GALLERY_DIALOG").is_some(),
             adding: false,
             library: 0,
             place: 1,
             tab_place: 1,
-            tab_open: std::env::var("JELLYRS_GALLERY_SIDEBAR").is_ok_and(|v| v != "held"),
-            tab_cycle: std::env::var("JELLYRS_GALLERY_SIDEBAR").is_ok_and(|v| v == "cycle"),
-            tab_held: std::env::var("JELLYRS_GALLERY_SIDEBAR").is_ok_and(|v| v == "held"),
+            tab_open: std::env::var("KOI_GALLERY_SIDEBAR").is_ok_and(|v| v != "held"),
+            tab_cycle: std::env::var("KOI_GALLERY_SIDEBAR").is_ok_and(|v| v == "cycle"),
+            tab_held: std::env::var("KOI_GALLERY_SIDEBAR").is_ok_and(|v| v == "held"),
         }
     }
 }

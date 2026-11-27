@@ -15,7 +15,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 const PUBLIC_SYSTEM_INFO: &str = include_str!("fixtures/public_system_info.json");
 
 fn auth() -> AuthContext {
-    AuthContext::new("JellyRS", "Test Device", "device-id", "0.1.0")
+    AuthContext::new("Koi", "Test Device", "device-id", "0.1.0")
 }
 
 /// Mount a single `GET /System/Info/Public` responder on a fresh mock server.

@@ -2,9 +2,7 @@
 //! (with its chapters), the picture over it while the pointer moves along
 //! it (trickplay, else the chapter's still), the menus, the volume.
 
-use eframe::egui::{
-    self, Align2, Color32, CornerRadius, Id, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2,
-};
+use eframe::egui::{self, Align2, Color32, CornerRadius, Id, Pos2, Rect, Sense, Vec2, pos2, vec2};
 
 use super::{Act, Shown};
 use crate::images::ImageStore;
@@ -20,6 +18,9 @@ use crate::widgets::icon::lucide;
 /// The bar's track: thin at rest, thicker under the pointer.
 const TRACK_THIN: f32 = 4.0;
 const TRACK_THICK: f32 = 8.0;
+/// A chapter start on the bar: its width and colour.
+const CHAPTER_MARK: f32 = 2.0;
+const CHAPTER_MARK_COLOR: Color32 = Color32::from_gray(130);
 /// The knob under the pointer, before it lifts into glass: the bar's, and
 /// the volume's.
 const BAR_KNOB: Vec2 = Vec2::new(30.0, 18.0);
@@ -481,12 +482,11 @@ fn paint_track(
     if played.width() > 0.0 {
         painter.rect_filled(played, r, color::TEXT);
     }
+    // Exactly the track's height, never past it; a mid grey reads on both
+    // the dim unplayed track and the white played part.
     for x in cuts {
-        let reach = r + 3.0;
-        painter.line_segment(
-            [pos2(*x, mid - reach), pos2(*x, mid + reach)],
-            Stroke::new(2.0, Color32::from_black_alpha(160)),
-        );
+        let mark = Rect::from_center_size(pos2(*x, mid), vec2(CHAPTER_MARK, height));
+        painter.rect_filled(mark, 0.0, CHAPTER_MARK_COLOR);
     }
 }
 
@@ -662,6 +662,8 @@ fn choose(
     let list = List {
         rows: Rows::Items(&items),
         checked,
+        // Beside its button, not over it: nothing to line up with.
+        lead: None,
     };
     let was_open = popup::is_open(ui.ctx(), id);
     let chosen = popup::show_beside(ui, id, menu_anchor(ui.ctx(), response.rect), &list);

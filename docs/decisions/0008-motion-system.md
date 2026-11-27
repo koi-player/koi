@@ -46,7 +46,7 @@ We will replace the frame-stepped springs with a small motion module of our own 
    - **Reduced:** movement presets do not move; a short cross-fade replaces them. Bounce is removed, press does not scale, glass does not animate its lensing. Highlights and fades stay. This follows Apple's reduce-motion guidance, which replaces movement with fades rather than removing animation.
    - **Off:** every call returns its target at once, stores nothing and requests no repaint.
 
-   The default follows the operating system: on Windows, `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`, read once before the first frame and again off the UI thread when the window regains focus. Windows "animations off" maps to **Off** (the owner's decision, 2026-11-23); **Reduced** is only ever chosen explicitly. Overrides, highest first: a test or the dev gallery, the `JELLYRS_MOTION` environment variable, `motion` in the config file.
+   The default follows the operating system: on Windows, `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`, read once before the first frame and again off the UI thread when the window regains focus. Windows "animations off" maps to **Off** (the owner's decision, 2026-11-23); **Reduced** is only ever chosen explicitly. Overrides, highest first: a test or the dev gallery, the `KOI_MOTION` environment variable, `motion` in the config file.
 
 All animations read one motion clock, advanced once per frame from egui's input time. A test harness can supply that time.
 

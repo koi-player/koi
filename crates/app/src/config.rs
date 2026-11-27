@@ -25,15 +25,49 @@ pub(crate) struct AppPaths {
 }
 
 impl AppPaths {
-    /// Discover the per-OS config/cache locations for JellyRS.
+    /// Discover the per-OS config/cache locations for Koi.
     pub(crate) fn discover() -> Result<Self> {
-        let dirs = ProjectDirs::from("rs", "JellyRS", "JellyRS")
+        let dirs = ProjectDirs::from("rs", "Koi", "Koi")
             .context("could not determine a home directory for config/cache")?;
+        move_old_dirs(&dirs);
         Ok(Self {
             config_file: dirs.config_dir().join("config.toml"),
             log_dir: dirs.cache_dir().join("logs"),
             cache_dir: dirs.cache_dir().to_path_buf(),
         })
+    }
+}
+
+/// The app had another name before Koi (`JellyRS`): its config and cache
+/// folders are moved to Koi's the first time Koi starts (when Koi has none
+/// yet), so settings, accounts and caches carry over. A folder that can't
+/// be moved is left where it is and Koi starts fresh beside it. Runs in
+/// `main`, before the window exists.
+fn move_old_dirs(dirs: &ProjectDirs) {
+    let Some(old) = ProjectDirs::from("rs", "JellyRS", "JellyRS") else {
+        return;
+    };
+    for (from, to) in [
+        (old.config_dir(), dirs.config_dir()),
+        (old.cache_dir(), dirs.cache_dir()),
+    ] {
+        if !from.exists() || to.exists() {
+            continue;
+        }
+        if let Some(parent) = to.parent()
+            && let Err(error) = fs::create_dir_all(parent)
+        {
+            tracing::warn!(%error, "could not make a folder for the app's new name");
+            continue;
+        }
+        match fs::rename(from, to) {
+            Ok(()) => {
+                tracing::info!(from = %from.display(), to = %to.display(), "moved to the app's new name");
+            }
+            Err(error) => {
+                tracing::warn!(%error, from = %from.display(), "could not move to the app's new name");
+            }
+        }
     }
 }
 
@@ -79,6 +113,10 @@ pub(crate) enum ItemView {
 pub(crate) struct Prefs {
     pub(crate) search_button: SearchButton,
     pub(crate) item_view: ItemView,
+    /// How frosted the glass is, of 100: `0` clear, `100` frosted.
+    pub(crate) glass: u8,
+    /// What the player does at an intro, recap or credits (features/0017).
+    pub(crate) skip: crate::segments::SkipMode,
 }
 
 /// Persisted, non-secret session metadata.
@@ -104,9 +142,13 @@ pub(crate) struct Config {
     /// established preference (features/0003's "Regular read as frosted/
     /// horrible on these surfaces").
     pub glass_intensity: f32,
+    /// `true` stops the glass following the operating system: by default
+    /// it is frosted when the system's transparency effects are off, and
+    /// flat when a contrast theme is on (`ui::material::system`).
+    pub glass_ignores_system: bool,
     /// How much the app animates: `"system"` (follow the operating system's
     /// animation setting — the default), `"full"`, `"reduced"` or `"off"`
-    /// (ADR-0008). `JELLYRS_MOTION` overrides it for one run.
+    /// (ADR-0008). `KOI_MOTION` overrides it for one run.
     pub motion: crate::ui::motion::Setting,
     /// What the search button opens: the quick switcher (the default) or
     /// the search page. A right-click on it opens the other (features/0013).
@@ -114,10 +156,13 @@ pub(crate) struct Config {
     /// What a poster on Home opens: its detail card (the default) or its
     /// detail page.
     pub item_view: ItemView,
+    /// What the player does at an intro, recap or credits: `"ask"` (a
+    /// button — the default), `"auto"` (skips it) or `"off"`.
+    pub skip: crate::segments::SkipMode,
     /// The player's volume, 0–100, as last set; `None` (full) until then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume: Option<f64>,
-    /// Discord Rich Presence (features/0015).
+    /// Discord Rich Presence (features/0020).
     pub discord: Discord,
 
     // --- legacy single-account fields (pre-multi-account) ---
@@ -131,7 +176,7 @@ pub(crate) struct Config {
 }
 
 /// Discord Rich Presence: "Watching *Dune*" on the user's Discord profile
-/// while the player is open (features/0015).
+/// while the player is open (features/0020).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub(crate) struct Discord {
@@ -139,7 +184,7 @@ pub(crate) struct Discord {
     pub enabled: bool,
     /// The Discord application to show as (its "Application ID" in
     /// Discord's developer portal); empty for the built-in one.
-    /// `JELLYRS_DISCORD_CLIENT_ID` overrides it for one run.
+    /// `KOI_DISCORD_CLIENT_ID` overrides it for one run.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub client_id: String,
     /// Show the item's poster rather than the app icon. Discord fetches it
@@ -158,9 +203,9 @@ impl Default for Discord {
     }
 }
 
-/// JellyRS's own Discord application (registered by the owner in Discord's
+/// Koi's own Discord application (registered by the owner in Discord's
 /// developer portal, 2026-11-27). Its name is what Discord shows when the
-/// details line is not: "Watching JellyRS".
+/// details line is not: "Watching Koi".
 const DISCORD_CLIENT_ID: &str = "1575144366723309588";
 
 impl Discord {
@@ -169,7 +214,7 @@ impl Discord {
         if !self.enabled {
             return None;
         }
-        std::env::var("JELLYRS_DISCORD_CLIENT_ID")
+        std::env::var("KOI_DISCORD_CLIENT_ID")
             .ok()
             .or_else(|| Some(self.client_id.clone()))
             .filter(|id| !id.trim().is_empty())
@@ -183,12 +228,16 @@ impl Config {
         Prefs {
             search_button: self.search_button,
             item_view: self.item_view,
+            glass: crate::ui::material::to_u8(self.glass_intensity.clamp(0.0, 1.0) * 100.0),
+            skip: self.skip,
         }
     }
 
     pub(crate) fn set_prefs(&mut self, prefs: Prefs) {
         self.search_button = prefs.search_button;
         self.item_view = prefs.item_view;
+        self.skip = prefs.skip;
+        self.glass_intensity = f32::from(prefs.glass.min(100)) / 100.0;
     }
 
     /// Load the config, creating it (and a fresh device id) if absent. A corrupt
@@ -342,7 +391,7 @@ impl Config {
 pub(crate) fn device_name() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "JellyRS Desktop".to_owned())
+        .unwrap_or_else(|_| "Koi Desktop".to_owned())
 }
 
 #[cfg(test)]
@@ -381,8 +430,7 @@ mod tests {
 
     /// A folder of its own for one test's config file.
     fn scratch(name: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("jellyrs-config-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("koi-config-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

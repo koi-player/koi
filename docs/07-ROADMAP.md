@@ -114,7 +114,7 @@ This milestone's first feature is tracked in [`features/0001-server-connection-a
 - `cargo deny`/`cargo audit` in CI; basic crash/log diagnostics in the cache dir.
 
 **Exit criteria:**
-- [ ] A clean machine on each OS can install and run JellyRS **without a separate mpv install**.
+- [ ] A clean machine on each OS can install and run Koi **without a separate mpv install**.
 - [ ] A codec/container DirectPlay can't handle still plays (via fallback) instead of failing.
 - [ ] Token expiry doesn't dump the user to a cryptic error.
 

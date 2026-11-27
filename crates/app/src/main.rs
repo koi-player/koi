@@ -1,4 +1,4 @@
-//! JellyRS — a native Rust desktop Jellyfin client. Process entry point and setup.
+//! Koi — a native Rust desktop Jellyfin client. Process entry point and setup.
 //!
 //! Wiring only: initialise logging, load config, build the tokio runtime, and run
 //! the eframe app. The walking skeleton (connect → connected → logout) lives in
@@ -19,6 +19,7 @@
 mod about;
 mod app;
 mod blurhash;
+mod brand;
 mod config;
 mod detail;
 mod dev_art;
@@ -37,6 +38,7 @@ mod persist;
 mod player;
 mod player_screen;
 mod secrets;
+mod segments;
 mod series;
 mod session;
 mod setup;
@@ -48,6 +50,7 @@ mod trickplay;
 mod ui;
 mod ui_test;
 mod ui_thread;
+mod update;
 mod widgets;
 
 use std::path::Path;
@@ -59,11 +62,11 @@ use tracing_subscriber::fmt::writer::MakeWriterExt as _;
 use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::util::SubscriberInitExt as _;
 
-use crate::app::JellyrsApp;
+use crate::app::KoiApp;
 use crate::config::{AppPaths, Config};
 
 /// The app's log, in the cache dir's `logs` folder.
-pub(crate) const LOG_FILE_NAME: &str = "jellyrs.log";
+pub(crate) const LOG_FILE_NAME: &str = "koi.log";
 
 fn main() -> Result<()> {
     // First, before anything is set up: a scenario that cannot be run should
@@ -73,7 +76,7 @@ fn main() -> Result<()> {
         Ok(Some((launch, finisher))) => (Some(launch), Some(finisher)),
         Ok(None) => (None, None),
         Err(problem) => {
-            eprintln!("jellyrs: {problem}");
+            eprintln!("koi: {problem}");
             std::process::exit(dev_scenario::EXIT_NOT_RUN);
         }
     };
@@ -81,7 +84,7 @@ fn main() -> Result<()> {
     if std::env::args().len() > 1 {
         // No console in a release build, so this is for whoever redirected
         // stderr; the exit code says the same.
-        eprintln!("jellyrs: this build takes no arguments (scenarios need a dev-tools build)");
+        eprintln!("koi: this build takes no arguments (scenarios need a dev-tools build)");
         std::process::exit(2);
     }
 
@@ -96,8 +99,8 @@ fn main() -> Result<()> {
     let log_guards = init_tracing(&paths.log_dir, run_log_dir);
     tracing::info!(
         version = VERSION,
-        build = env!("JELLYRS_PROFILE"),
-        "JellyRS starting"
+        build = env!("KOI_PROFILE"),
+        "Koi starting"
     );
 
     let config = Config::load_or_init(&paths.config_file)?;
@@ -116,7 +119,12 @@ fn main() -> Result<()> {
     // titlebar to be movable/closable at all.
     // Starts maximized — the whole screen with the taskbar and the title
     // bar still there.
-    let viewport = eframe::egui::ViewportBuilder::default().with_min_inner_size([480.0, 360.0]);
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_min_inner_size([480.0, 360.0]);
+    // The logo, for the title bar and the taskbar (the `.exe`'s own icon is
+    // linked in by `build.rs`).
+    if let Some(icon) = window_icon() {
+        viewport = viewport.with_icon(icon);
+    }
     #[cfg(debug_assertions)]
     let viewport = dev_window_overrides(viewport);
     // A scenario sets its own window size instead.
@@ -138,17 +146,17 @@ fn main() -> Result<()> {
         // that, *given* nothing upstream of the swap (like a
         // slow mpv render/decode call) is itself the bottleneck instead.
         glow_options: egui_glow::GlowConfiguration {
-            vsync: true,
+            vsync: vsync(),
             ..Default::default()
         },
         ..Default::default()
     };
     let handle = runtime.handle().clone();
     let ran = eframe::run_native(
-        "JellyRS",
+        "Koi",
         native_options,
         Box::new(move |cc| {
-            Ok(Box::new(JellyrsApp::new(
+            Ok(Box::new(KoiApp::new(
                 cc,
                 handle,
                 paths,
@@ -184,6 +192,20 @@ fn main() -> Result<()> {
     ran
 }
 
+/// The app icon (`assets/brand/icon-256.png`, made by `brand.rs`'s
+/// `export_logo`), for the window. `None` if it can't be read — the window
+/// then has the system's default icon.
+fn window_icon() -> Option<std::sync::Arc<eframe::egui::IconData>> {
+    let png = include_bytes!("../assets/brand/icon-256.png");
+    let image = image::load_from_memory(png).ok()?.to_rgba8();
+    let (width, height) = image.dimensions();
+    Some(std::sync::Arc::new(eframe::egui::IconData {
+        rgba: image.into_raw(),
+        width,
+        height,
+    }))
+}
+
 /// Debug-only launch overrides for automated testing, so a test driver can
 /// start the app without it taking OS focus from whatever the user is doing
 /// (the standing "never steal focus" rule). Both are opt-in via environment
@@ -191,22 +213,22 @@ fn main() -> Result<()> {
 /// (`--scenario`) needs neither: it never activates its window, and says in
 /// its own file where the window goes.
 ///
-/// - `JELLYRS_DEV_NO_ACTIVATE=1` — create the window *without* activating
+/// - `KOI_DEV_NO_ACTIVATE=1` — create the window *without* activating
 ///   it. This has to happen at creation: winit otherwise force-activates a
 ///   new window itself (with a synthetic Alt key press, to get around
 ///   Windows' foreground lock), so moving it away or handing focus back
 ///   afterwards is already too late.
-/// - `JELLYRS_DEV_WINDOW_POS=x,y` — initial outer position in physical-ish
+/// - `KOI_DEV_WINDOW_POS=x,y` — initial outer position in physical-ish
 ///   screen points (e.g. `-2400,100` for a monitor to the left of the
 ///   primary one).
 #[cfg(debug_assertions)]
 fn dev_window_overrides(
     mut viewport: eframe::egui::ViewportBuilder,
 ) -> eframe::egui::ViewportBuilder {
-    if std::env::var_os("JELLYRS_DEV_NO_ACTIVATE").is_some() {
+    if std::env::var_os("KOI_DEV_NO_ACTIVATE").is_some() {
         viewport = viewport.with_active(false);
     }
-    if let Ok(pos) = std::env::var("JELLYRS_DEV_WINDOW_POS")
+    if let Ok(pos) = std::env::var("KOI_DEV_WINDOW_POS")
         && let Some((x, y)) = pos.split_once(',')
         && let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>())
     {
@@ -215,9 +237,26 @@ fn dev_window_overrides(
     viewport
 }
 
+/// Whether frames are paced to the display. Always, in a release build. A
+/// dev-tools build started with `KOI_DEV_VSYNC=off` draws as fast as it
+/// can instead — a benchmark's way of seeing how much room a frame has
+/// left, which a frame rate held at the display's cannot show (docs/14
+/// §14.7). Never for judging smoothness: unpaced frames tear and the
+/// profiler's "late" means nothing then.
+fn vsync() -> bool {
+    #[cfg(debug_assertions)]
+    let paced = !std::env::var("KOI_DEV_VSYNC").is_ok_and(|v| {
+        let v = v.trim();
+        v.eq_ignore_ascii_case("off") || v == "0"
+    });
+    #[cfg(not(debug_assertions))]
+    let paced = true;
+    paced
+}
+
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Initialise `tracing` to both stderr and a `jellyrs.log` file in the cache
+/// Initialise `tracing` to both stderr and a `koi.log` file in the cache
 /// dir — and, for a scenario run, to an `app.log` of that run alone in its
 /// results directory (`run_log_dir`). `RUST_LOG` overrides the default
 /// `info` level.

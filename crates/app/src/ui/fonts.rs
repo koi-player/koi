@@ -271,7 +271,7 @@ fn bind(defs: &mut FontDefinitions, name: &str, data: &Arc<FontData>, family: Fo
 }
 
 fn installed_id() -> Id {
-    Id::unique("jellyrs.ui.fonts")
+    Id::unique("koi.ui.fonts")
 }
 
 fn installed(ctx: &egui::Context) -> Installed {
@@ -293,8 +293,34 @@ pub(crate) fn install(ctx: &egui::Context) {
     let inter = bundled();
     update(ctx, |installed| {
         inter.name.clone_into(&mut installed.ui);
-        installed.typefaces = vec![Arc::new(inter)];
+        installed.typefaces = vec![Arc::new(inter), Arc::new(logo())];
     });
+}
+
+/// The logo's typeface: Nunito Bold, for the K and the I of the KOI
+/// wordmark only (`brand.rs`). Drawn with [`LOGO_FAMILY`].
+fn logo() -> Typeface {
+    Typeface {
+        name: "Nunito".to_owned(),
+        weights: [
+            None,
+            None,
+            None,
+            Some(Arc::new(FontData::from_static(include_bytes!(
+                "../../assets/fonts/Nunito-Bold.ttf"
+            )))),
+        ],
+    }
+}
+
+/// The egui family the logo's letters are drawn in ([`Typeface::family`]
+/// of [`logo`] at bold).
+pub(crate) const LOGO_FAMILY: &str = "face/Nunito/bold";
+
+/// Whether [`LOGO_FAMILY`] is the family [`logo`] is registered under.
+#[cfg(test)]
+pub(crate) fn logo_family_is_right() -> bool {
+    logo().family(Weight::Bold) == FontFamily::Name(LOGO_FAMILY.into())
 }
 
 /// The typeface control labels are drawn in where this PC has it: Windows'

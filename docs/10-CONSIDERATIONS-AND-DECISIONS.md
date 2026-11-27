@@ -59,10 +59,10 @@ Self-hosters very commonly run HTTPS with self-signed certs, or plain HTTP on th
 ## 10.6 🟡 Licensing (do this before any public release)
 
 **Think about:**
-- **libmpv is LGPL-2.1** (and links FFmpeg, which may be LGPL or GPL depending on build) ([doc 03 §3.1](03-TECH-STACK.md), [doc 05 §5.1](05-MPV-INTEGRATION.md)). This constrains JellyRS's license and distribution:
-  - For an **open-source** JellyRS this is straightforward (a GPL/LGPL-compatible license).
+- **libmpv is LGPL-2.1** (and links FFmpeg, which may be LGPL or GPL depending on build) ([doc 03 §3.1](03-TECH-STACK.md), [doc 05 §5.1](05-MPV-INTEGRATION.md)). This constrains Koi's license and distribution:
+  - For an **open-source** Koi this is straightforward (a GPL/LGPL-compatible license).
   - If you ever wanted to ship **closed-source**, you must honour LGPL dynamic-linking obligations (ship libmpv replaceably, provide relinking means) — and a **GPL** FFmpeg build would be more restrictive still. Pick your libmpv/FFmpeg build accordingly.
-- Choose JellyRS's own license early (GPL-3.0 and MIT/Apache-2.0 are the usual poles; the libmpv linkage nudges toward a copyleft-compatible choice). **Record it as an ADR.**
+- Choose Koi's own license early (GPL-3.0 and MIT/Apache-2.0 are the usual poles; the libmpv linkage nudges toward a copyleft-compatible choice). **Record it as an ADR.**
 - Run `cargo deny` to catch incompatible transitive licenses ([doc 09 §9.10](09-PROJECT-RULES.md)).
 
 ## 10.7 🟡 Secrets, at rest and in logs

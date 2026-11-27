@@ -15,8 +15,8 @@ use url::Url;
 use crate::auth::{AccessToken, AuthContext};
 use crate::error::{Error, Result};
 use crate::models::{
-    AuthenticationResult, BaseItemDto, FilterOptions, ImageType, ItemFilter, PublicSystemInfo,
-    QueryResult, QuickConnectResult, UserDto,
+    AuthenticationResult, BaseItemDto, FilterOptions, ImageType, ItemFilter, MediaSegmentDto,
+    PublicSystemInfo, QueryResult, QuickConnectResult, SegmentList, UserDto,
 };
 use crate::server_url::{candidate_base_urls, endpoint_url};
 
@@ -31,7 +31,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// `reqwest` is built with `rustls-no-provider`, so it relies on a process
 /// default provider being installed; `ring` avoids the `aws-lc-rs` cmake/NASM
 /// build dependency (ADR-0003).
-fn install_crypto_provider() {
+pub(crate) fn install_crypto_provider() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
         // A prior install by another component is fine — ignore the result.
@@ -517,6 +517,25 @@ impl Client {
         read_json(response).await
     }
 
+    /// `GET /MediaSegments/{item_id}` — the parts of a video the server
+    /// knows: intro, credits, recap, preview, commercials. Any signed-in
+    /// user may ask (unlike Intro Skipper's own routes, which are for
+    /// administrators), and the answer is the same whichever provider found
+    /// them. A server without the endpoint (before 10.10) has none to give:
+    /// its 404 is an empty list.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn media_segments(&self, item_id: &str) -> Result<Vec<MediaSegmentDto>> {
+        let path = format!("/MediaSegments/{item_id}");
+        let response = self.request(Method::GET, &path).send().await?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(Vec::new());
+        }
+        let list: SegmentList = read_json(response).await?;
+        Ok(list.items)
+    }
+
     /// `GET /Items?searchTerm=` — the user's items of the kinds in `types`
     /// (Jellyfin's item types, comma-separated: `"Movie,Series"`,
     /// `"Episode"`) whose name matches `term`, narrowed and ordered by
@@ -665,7 +684,7 @@ impl Client {
 
     /// The URL of an item's picture *without* the access token — for
     /// handing to someone else to fetch (Discord shows the poster of what is
-    /// playing, features/0015). Jellyfin serves item images without
+    /// playing, features/0020). Jellyfin serves item images without
     /// authentication.
     #[must_use]
     pub fn public_image_url(
@@ -860,7 +879,7 @@ mod tests {
     use super::*;
 
     fn client_with_token(token: Option<&str>) -> Client {
-        let mut auth = AuthContext::new("JellyRS", "test-device", "device-id".to_owned(), "0.0.0");
+        let mut auth = AuthContext::new("Koi", "test-device", "device-id".to_owned(), "0.0.0");
         if let Some(token) = token {
             auth.set_token(Some(AccessToken::new(token)));
         }

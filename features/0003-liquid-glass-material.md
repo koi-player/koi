@@ -9,7 +9,7 @@
 
 A single-window, GPU-accelerated "Liquid Glass" material (Apple's reverse-engineered
 refraction/blur/specular material, not an approximation via flat translucency) that
-JellyRS's chrome (navbars, cards, overlays) can be built from — with Apple-equivalent
+Koi's chrome (navbars, cards, overlays) can be built from — with Apple-equivalent
 materialize-in, hover, and press interaction feedback — so the app's look isn't just
 "egui's default theme with rounded corners."
 
@@ -53,7 +53,7 @@ materialize-in, hover, and press interaction feedback — so the app's look isn'
   precedent) — not a bespoke per-panel struct/HashMap, so it composes with the rest of
   the widget layer instead of reinventing it.
 - **Prior art this was ported/adapted from:** a pre-crate spike at
-  `jellyrs-egui-spike` (not part of this repo) where the shader math and interaction
+  `koi-egui-spike` (not part of this repo) where the shader math and interaction
   model were prototyped and visually verified via self-captured, focus-safe
   (`PrintWindow`-based) screenshots before landing here. That spike also explored a
   gpui + sibling-window architecture (real OS Acrylic blur) which was rejected in favor
@@ -83,12 +83,12 @@ materialize-in, hover, and press interaction feedback — so the app's look isn'
 - [x] Wire into an actual screen: `shell.rs`'s topbar now draws `glass_panel`
       (Clear style, materialize-in only, no hover/press — it's chrome, not a
       control) instead of a flat `GLASS_2` fill, same footprint/shape as before.
-- [x] Added a `JELLYRS_DEV_PREVIEW_SHELL` env-var dev path (`app.rs`) that renders
+- [x] Added a `KOI_DEV_PREVIEW_SHELL` env-var dev path (`app.rs`) that renders
       the connected shell with synthetic data, bypassing login — there's no other
       way to reach the shell without a live Jellyfin server. Undocumented/informal
       on purpose (a shortcut for whoever iterates on the shell next, not a
       supported flag).
-- [x] Visually verified in the **real, running `jellyrs.exe`** (not just the
+- [x] Visually verified in the **real, running `koi.exe`** (not just the
       spike) via self-captured `PrintWindow` screenshots on the 2nd monitor:
       the topbar shows genuine lensing/specular banding, not a flat tint, with
       no crease/center-artifact/pixelation.
@@ -129,17 +129,17 @@ materialize-in, hover, and press interaction feedback — so the app's look isn'
 
 ## Verification
 
-- `cargo fmt --check`, `cargo clippy -p jellyrs --all-targets --all-features -- -D
+- `cargo fmt --check`, `cargo clippy -p koi --all-targets --all-features -- -D
   warnings`, and `cargo test --workspace` all green on `x86_64-pc-windows-gnu`
   (24 tests passing across both crates).
-- Visually verified pre-landing, in the `jellyrs-egui-spike` prototype, via
+- Visually verified pre-landing, in the `koi-egui-spike` prototype, via
   self-captured `PrintWindow` screenshots (focus-safe — doesn't disrupt whatever else
   is on the primary monitor): rim-to-center refraction falloff (no "flat"/visible-center
   artifact — L-0006's fix), materialize-in on first appearance, hover intensity boost,
   and press scale-down/spring-back, across both the morphing navbar shape and two
   square→circle / rect→circle demo panels.
-- Now also verified **inside this crate**, in `jellyrs.exe` itself: ran the real
-  binary (`JELLYRS_DEV_PREVIEW_SHELL=1 cargo run`), moved the window to the 2nd
+- Now also verified **inside this crate**, in `koi.exe` itself: ran the real
+  binary (`KOI_DEV_PREVIEW_SHELL=1 cargo run`), moved the window to the 2nd
   monitor without stealing focus (`SetWindowPos` + `SWP_NOACTIVATE`), and captured
   it with the same focus-safe `PrintWindow` technique. The topbar shows real
   lensing/specular banding — not a flat `GLASS_2`-style tint, no crease/center

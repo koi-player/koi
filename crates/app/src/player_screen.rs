@@ -13,13 +13,17 @@
 //! what was done ([`Act`]) and the app does it.
 
 mod cinema;
+mod episodes;
 mod parts;
+mod skip;
 
 use eframe::egui::{self, Color32, CursorIcon, Key, Rect, Sense};
 
 use crate::about::Scene;
 use crate::detail::{self, Detail};
 use crate::images::ImageStore;
+use crate::segments::{Segment, SkipMode};
+use crate::series::Series;
 use crate::session::NowPlaying;
 use crate::tracks::{Choice, Streams};
 use crate::trickplay::Trickplay;
@@ -40,15 +44,34 @@ const VOLUME_STEP: f64 = 5.0;
 pub(crate) enum Act {
     Close,
     Pause,
-    Seek { to: f64, exact: bool },
+    Seek {
+        to: f64,
+        exact: bool,
+    },
     Volume(f64),
     Mute(bool),
     Speed(f64),
     Tracks(Choice),
     Fullscreen(bool),
+    /// Play this episode of the series playing (by its place in
+    /// [`Series::episodes`]).
+    Episode(usize),
+}
+
+/// What the player shows besides the item itself: what can be skipped, and
+/// — for an episode — its series (features/0017).
+#[derive(Clone, Copy)]
+pub(crate) struct Extras<'a> {
+    pub(crate) segments: &'a [Segment],
+    pub(crate) series: Option<&'a Series>,
+    pub(crate) skip: SkipMode,
 }
 
 /// Where playback is, as the controls show it.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "mpv's own flags, read once a frame"
+)]
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Now {
     pub(super) position: f64,
@@ -59,6 +82,9 @@ pub(super) struct Now {
     pub(super) muted: bool,
     pub(super) speed: f64,
     pub(super) waiting: bool,
+    /// Played to the end of the file (which can come before `duration`
+    /// says: some files' headers claim minutes they don't have).
+    pub(super) ended: bool,
 }
 
 /// Everything the controls draw from.
@@ -76,6 +102,11 @@ pub(super) struct Shown<'a> {
     pub(super) fullscreen: bool,
     /// How far the controls are shown, 0–1.
     pub(super) seen: f32,
+    /// The series of the episode playing, and where in its episodes this
+    /// one and the next are.
+    pub(super) series: Option<&'a Series>,
+    pub(super) episode: Option<usize>,
+    pub(super) next: Option<usize>,
 }
 
 impl Shown<'_> {
@@ -95,6 +126,7 @@ pub(crate) fn show(
     playing: &NowPlaying,
     found: Option<&detail::State>,
     images: &ImageStore,
+    extras: Extras<'_>,
 ) -> Vec<Act> {
     let rect = ui.max_rect();
     let ctx = ui.ctx().clone();
@@ -119,6 +151,16 @@ pub(crate) fn show(
     acts.extend(video_click(ui, &video, fullscreen));
 
     let seen = visibility(ui, now.paused || !ready);
+    let series = extras.series;
+    let episode = series.and_then(|s| s.episodes.iter().position(|e| e.id == playing.item_id));
+    let next = series.zip(episode).and_then(|(s, at)| {
+        s.episodes
+            .iter()
+            .enumerate()
+            .skip(at + 1)
+            .find(|(_, e)| !e.upcoming)
+            .map(|(n, _)| n)
+    });
     let shown = Shown {
         title: &playing.title,
         subtitle: detail
@@ -135,6 +177,9 @@ pub(crate) fn show(
         trickplay: detail.and_then(|d| d.trickplay.as_ref()),
         fullscreen,
         seen,
+        series,
+        episode,
+        next,
     };
 
     // Loading: mpv waiting for data, or the item's details still on the way
@@ -153,6 +198,12 @@ pub(crate) fn show(
         );
         over.set_opacity(seen);
         cinema::show(&mut over, rect, &shown, &mut acts);
+    }
+    // Over the video whether or not the controls are: an intro is skipped
+    // without first waking them.
+    // Not while the episode list is open: it would sit on the list.
+    if (crate::player::playback().is_some() || cfg!(debug_assertions)) && !episodes::is_open(&ctx) {
+        skip::show(ui, rect, &shown, &playing.item_id, extras, &mut acts);
     }
     // The subtitles move above the controls in one step as they begin to
     // come, and back down once they have gone. Not along with the fade:
@@ -215,6 +266,7 @@ fn now(detail: Option<&Detail>) -> Now {
             muted: playback.muted,
             speed: playback.speed,
             waiting: playback.waiting,
+            ended: playback.ended,
         },
         None => Now {
             position: resume,

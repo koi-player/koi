@@ -1,11 +1,11 @@
 ---
 name: liquid-glass-ui
-description: How to build JellyRS's UI as a genuinely Apple-native-feeling app — real Liquid Glass material (refraction/blur/specular, not a flat tint), Apple's navigation/window-chrome patterns, typography, iconography, color/materials, and spacing — adapted for a Windows-native egui app with no Apple assets available. Load this before touching crates/app/src/shell.rs, home.rs, theme.rs, motion.rs, or widgets/glass.rs, before designing any new screen/chrome, and whenever the user asks for something to "look like Apple/macOS/iPadOS/Liquid Glass" or asks why the UI looks "ugly" or "wrong" for this direction. Supersedes the old "jelly"/grape-violet design system (docs/15, design/) — do not default back to it.
+description: How to build Koi's UI as a genuinely Apple-native-feeling app — real Liquid Glass material (refraction/blur/specular, not a flat tint), Apple's navigation/window-chrome patterns, typography, iconography, color/materials, and spacing — adapted for a Windows-native egui app with no Apple assets available. Load this before touching crates/app/src/shell.rs, home.rs, theme.rs, motion.rs, or widgets/glass.rs, before designing any new screen/chrome, and whenever the user asks for something to "look like Apple/macOS/iPadOS/Liquid Glass" or asks why the UI looks "ugly" or "wrong" for this direction. Supersedes the old "jelly"/grape-violet design system (docs/15, design/) — do not default back to it.
 ---
 
-# Liquid Glass UI — building JellyRS as a genuinely Apple-native app
+# Liquid Glass UI — building Koi as a genuinely Apple-native app
 
-JellyRS dropped its original "jelly" (grape/violet, custom motion) design language.
+Koi dropped its original "jelly" (grape/violet, custom motion) design language.
 The direction now is: **this should look and feel like a real Apple app** — macOS
 Tahoe / iPadOS style navigation and chrome, Liquid Glass material, Apple's
 typography/iconography/spacing conventions — *recreated* for a Windows-native
@@ -17,13 +17,28 @@ every future session (and every research agent dispatched from one) builds towar
 the *same* target instead of re-deriving it from scratch or drifting back toward
 the old look by default.
 
+## The glass rules (read these before anything else here)
+
+Set on 2026-11-27 (features/0016, ADR-0010). `crates/app/src/ui/material.rs`'s module doc is the reference; AGENTS.md §4 has the same list; tests in `ui/material.rs` fail if the first three are broken.
+
+1. **Only the material draws glass.** Use `ui::material::Liquid`, normally through a component. Never call `widgets::glass` yourself, never build a `GlassStyle`, never write a blur.
+2. **Choose glass by role, not by look.** `Glass::Standard` is a control. `Glass::Panel` floats with words on it (list, popover, dialog, sidebar). `Glass::Bar` is the app's chrome, or a control whose label must read over artwork. Screens never name `Glass::Frosted` or `Glass::Clear`.
+3. **One formula for frost:** `frost = floor + (1 − floor) × the user's setting`, floors 0 / 0.8 / 0.8 for control / panel / bar (`tokens::liquid::*_FROST`). Everything else about the glass follows from the frost. This is how Apple's own Clear/Tinted setting behaves: one dial, but a bar or a menu never gets as clear as a small button, because each kind of surface keeps what it needs to stay legible.
+4. **The setting is the user's** (Settings → Glass). The system's transparency and contrast settings come on top. Never branch a layout on them.
+5. **No glass on glass**, except a held knob's lens.
+6. **What outlines glass follows its edge:** use `material::edge_line` (or `focus_ring`), never `rect_stroke` — panels have continuous corners. Nothing is laid over glass in its own shape: darkening is `Liquid::dim`, the hairline `Liquid::rim`.
+7. **Everything must work flat** — the fallback, and the contrast-theme look.
+8. **Draw content first, glass after**, where there is a choice: glass panels share one picture of the frame until something is drawn under them.
+9. **Numbers are tokens, and "Apple's" needs a source.** Most of the glass's numbers are ours.
+10. **Shader changes are measured and looked at:** the stress page uncapped, and enlarged screenshots of a button, a panel, the bar and the held lens.
+
 ## Why "recreate", not "copy"
 
 Two hard constraints shape everything here, and ignoring them is the most likely
 way to waste a session:
 
 1. **No Apple assets are available or licensable.** SF Pro and SF Symbols are
-   Apple-platform-only under Apple's license — JellyRS is a Windows-native Rust
+   Apple-platform-only under Apple's license — Koi is a Windows-native Rust
    app, not built with Apple's SDKs, so it cannot bundle or render the literal
    fonts/symbol font Apple ships. Every typography/iconography reference below is
    about matching the *system* (scale, weights, metrics, visual language) with
@@ -34,7 +49,7 @@ way to waste a session:
 2. **No real compositor.** Apple's actual Liquid Glass is a system-level material
    with access to window-manager-level backdrop content, real multi-pass GPU
    compositing, and OS-level window chrome (traffic lights, titlebar transparency,
-   vibrancy). JellyRS recreates the *material itself* for real (see
+   vibrancy). Koi recreates the *material itself* for real (see
    `references/liquid-glass-material.md` — this is not an approximation, it's the
    actual reverse-engineered shader math, running via `egui_glow`'s raw-GL access
    inside egui's own render pass). But window-chrome specifics that depend on the

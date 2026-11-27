@@ -1,6 +1,6 @@
 /* TopBar — frameless window chrome: nav, search, window controls. */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const { Input, IconButton } = NS;
   const Icon = ({ n, s = 18 }) => <i data-lucide={n} style={{ width: s, height: s }} />;
 

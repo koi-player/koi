@@ -1,6 +1,6 @@
 //! Wire DTOs for the Jellyfin API.
 //!
-//! Hand-written serde structs modelling only the fields JellyRS uses; serde
+//! Hand-written serde structs modelling only the fields Koi uses; serde
 //! ignores unknown fields, so we don't transcribe the whole spec (`docs/03 §3.3`).
 //! Server-optional fields are `Option`. JSON keys are `PascalCase`.
 
@@ -80,7 +80,7 @@ impl std::fmt::Debug for QuickConnectResult {
     }
 }
 
-/// `UserDto` — a Jellyfin user, modelling only the fields JellyRS uses. Returned
+/// `UserDto` — a Jellyfin user, modelling only the fields Koi uses. Returned
 /// by `GET /Users/Me` and embedded in [`AuthenticationResult`].
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -103,6 +103,51 @@ pub struct UserDto {
 pub(crate) struct QueryResult {
     #[serde(default)]
     pub(crate) items: Vec<BaseItemDto>,
+}
+
+/// `GET /MediaSegments/{itemId}`'s answer.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub(crate) struct SegmentList {
+    #[serde(default)]
+    pub(crate) items: Vec<MediaSegmentDto>,
+}
+
+/// What part of a video a [`MediaSegmentDto`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum SegmentKind {
+    Intro,
+    Outro,
+    Recap,
+    Preview,
+    Commercial,
+    /// `Unknown`, or a kind added after this client.
+    #[serde(other)]
+    Unknown,
+}
+
+/// One part of a video the server knows (`MediaSegmentDto`, Jellyfin 10.10
+/// and later): an intro, the credits, a recap… — from whichever provider
+/// found it (Intro Skipper, chapter names, EDL files).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+#[non_exhaustive]
+pub struct MediaSegmentDto {
+    #[serde(rename = "Type")]
+    pub kind: SegmentKind,
+    pub start_ticks: i64,
+    pub end_ticks: i64,
+}
+
+impl MediaSegmentDto {
+    /// A segment for tests and the dev preview.
+    pub fn new(kind: SegmentKind, start_ticks: i64, end_ticks: i64) -> Self {
+        Self {
+            kind,
+            start_ticks,
+            end_ticks,
+        }
+    }
 }
 
 /// What narrows an item query beyond its words and kinds — `GET /Items`'s
@@ -172,7 +217,7 @@ pub struct FilterOptions {
 }
 
 /// A library item — a movie, series, episode, or a user view/library — as
-/// returned by the browse endpoints. Models only the fields JellyRS renders;
+/// returned by the browse endpoints. Models only the fields Koi renders;
 /// serde ignores the rest (`docs/03 §3.3`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -413,7 +458,7 @@ pub struct RemoteTrailerDto {
 }
 
 /// Cache-busting image tags for an item, keyed by image kind. Only the kinds
-/// JellyRS uses are modelled.
+/// Koi uses are modelled.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 #[non_exhaustive]
@@ -444,7 +489,7 @@ pub struct UserItemDataDto {
     pub is_favorite: bool,
 }
 
-/// The kinds of item image JellyRS requests from
+/// The kinds of item image Koi requests from
 /// `GET /Items/{id}/Images/{type}` (`docs/04`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ImageType {

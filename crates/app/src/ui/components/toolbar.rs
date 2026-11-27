@@ -39,7 +39,7 @@ impl Toolbar {
     /// right.
     pub(crate) fn show<R>(self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         let id = ui.scope_id().with(("toolbar", self.name));
-        let memory = Id::unique(("jellyrs.ui.toolbar", id));
+        let memory = Id::unique(("koi.ui.toolbar", id));
         let origin = ui.cursor().min;
         // The glass goes under its controls, so it has to be drawn first —
         // from the size they had on the frame before.

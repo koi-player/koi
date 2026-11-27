@@ -14,7 +14,7 @@ use crate::ui::label;
 use crate::ui::material::{self, Glass, Liquid};
 use crate::ui::popup::{self, List, Rows};
 use crate::ui::state::{self, Interaction};
-use crate::ui::tokens::{Size, color, text};
+use crate::ui::tokens::{Size, chip, color, text};
 use crate::widgets::icon::{self, lucide};
 
 /// Gap between the label and the chevrons.
@@ -35,6 +35,8 @@ pub(crate) struct Select<'a> {
     /// Shorter names for the button, one per option (the list shows
     /// `options` in full).
     short: Option<&'a [&'a str]>,
+    /// A glyph before the words, inside the capsule: what is being chosen.
+    icon: Option<char>,
 }
 
 impl<'a> Select<'a> {
@@ -45,7 +47,20 @@ impl<'a> Select<'a> {
             label,
             size: Size::default(),
             short: None,
+            icon: None,
         }
+    }
+
+    /// A leading icon inside it (a Lucide glyph) — the audio or subtitles
+    /// mark — so it reads as one chip rather than a glyph beside a button.
+    pub(crate) fn icon(mut self, icon: char) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Room the leading icon takes before the words.
+    fn lead(&self) -> f32 {
+        self.icon.map_or(0.0, |_| self.size.icon() + chip::GAP)
     }
 
     /// Names the options shortly on the button — "English Atmos" — while
@@ -64,7 +79,11 @@ impl<'a> Select<'a> {
     /// How wide it will be — for a row that lays out what fits before it
     /// adds it.
     pub(crate) fn width(&self, ui: &egui::Ui) -> f32 {
-        self.words_width(ui) + CHEVRON_GAP + self.size.icon() + 2.0 * self.size.pad_x()
+        self.lead()
+            + self.words_width(ui)
+            + CHEVRON_GAP
+            + self.size.icon()
+            + 2.0 * self.size.pad_x()
     }
 
     /// As wide as its widest option on the button, so it does not change
@@ -103,6 +122,8 @@ impl Widget for Select<'_> {
         let list = List {
             rows: Rows::Words(self.options),
             checked: Some(*self.selected),
+            // The current row's words land over the button's.
+            lead: Some(self.size.pad_x() + self.lead()),
         };
         if let Some(chosen) = popup::show(ui, id, rect, &list)
             && chosen != *self.selected
@@ -131,10 +152,29 @@ impl Widget for Select<'_> {
             let body = Liquid::new(Glass::Standard).paint(ui, id, rect, &ix);
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
-            let ink = color::TEXT.gamma_multiply(ix.opacity());
+            // The list opens over the control, with the current choice's
+            // words exactly over these: they go as it arrives, or the two
+            // would show through each other.
+            // (Gone by the time the list is a third of the way there, so
+            // the two are never both half-seen.)
+            let uncovered = 1.0 - popup::ramp(popup::shown(&ctx, id), 0.0, 0.3);
+            let ink = color::TEXT.gamma_multiply(ix.opacity() * uncovered);
+            let left = body.rect.left() + self.size.pad_x();
+            if let Some(glyph) = self.icon {
+                // Stays while the list is open: the list covers the words,
+                // not what the control is for.
+                label::draw(
+                    painter,
+                    egui::pos2(left, body.rect.center().y),
+                    Align2::LEFT_CENTER,
+                    &glyph.to_string(),
+                    icon::font(chevron),
+                    color::TEXT_SECONDARY.gamma_multiply(ix.opacity()),
+                );
+            }
             label::draw(
                 painter,
-                egui::pos2(body.rect.left() + self.size.pad_x(), body.rect.center().y),
+                egui::pos2(left + self.lead(), body.rect.center().y),
                 Align2::LEFT_CENTER,
                 &label::fit(ui, current, &font, widest),
                 font.clone(),
@@ -146,7 +186,7 @@ impl Widget for Select<'_> {
                 Align2::RIGHT_CENTER,
                 &lucide::CHEVRONS_UP_DOWN.to_string(),
                 icon::font(chevron),
-                color::TEXT_SECONDARY.gamma_multiply(ix.opacity()),
+                color::TEXT_SECONDARY.gamma_multiply(ix.opacity() * uncovered),
             );
         }
 

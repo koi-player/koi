@@ -1,4 +1,4 @@
-# Feature 0015 — Discord Rich Presence, and joining a watch-along from Discord
+# Feature 0020 — Discord Rich Presence, and joining a watch-along from Discord
 
 - **Status:** In progress
 - **Milestone:** presence alongside M2 playback; joining after [0010 — Watch together](0010-watch-together.md)
@@ -8,7 +8,7 @@
 ## Goal
 
 1. **Presence:** while the player is open, the user's Discord profile says "Watching *Dune*", with the year or `S2 · E1`, and the time left counting down. "Paused" when paused. Gone when the player closes or the app quits.
-2. **Joining (later):** when the user is in a watch-together group, friends see **Join** on that presence in Discord. Pressing it opens JellyRS and puts them in the same SyncPlay group.
+2. **Joining (later):** when the user is in a watch-together group, friends see **Join** on that presence in Discord. Pressing it opens Koi and puts them in the same SyncPlay group.
 
 ## Scope
 
@@ -26,7 +26,7 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 
 **Activity fields used:**
 - `type: 3` shows "Watching".
-- `status_display_type: 2` makes the member list show the `details` line, so people see "Watching Dune" instead of "Watching JellyRS".
+- `status_display_type: 2` makes the member list show the `details` line, so people see "Watching Dune" instead of "Watching Koi".
 - `details` and `state` must each be 2–128 characters.
 - `timestamps.start` and `timestamps.end` are in Unix milliseconds. With both set, Discord shows the time left. The docs don't promise a progress bar; recent clients draw one for Watching.
 - `assets.large_image` is a key of an image uploaded to the application, or an external `https` URL.
@@ -35,7 +35,7 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 **Joining a watch-along (how invites work):** Discord says invites are "powered entirely by Rich Presence".
 - The activity carries `party {id, size: [current, max]}` and `secrets.join`. Discord then shows **Ask to join** and lets members **Invite** from the chat's + menu.
 - The secret goes only to someone a party member accepts. Discord starts their copy of the app through a registered launch command and sends it an `ACTIVITY_JOIN` event with the secret. The app has to `SUBSCRIBE` to `ACTIVITY_JOIN` (and `ACTIVITY_JOIN_REQUEST` for Ask to Join) after connecting.
-- The old `discord-rpc` library registered the launch command as a URL protocol, `discord-<application id>://`, under `HKCU\Software\Classes` on Windows (a `.desktop` file on Linux, and `RegisterURL` on macOS). The Social SDK's `RegisterLaunchCommand` does the same. A friend therefore needs JellyRS installed and started at least once.
+- The old `discord-rpc` library registered the launch command as a URL protocol, `discord-<application id>://`, under `HKCU\Software\Classes` on Windows (a `.desktop` file on Linux, and `RegisterURL` on macOS). The Social SDK's `RegisterLaunchCommand` does the same. A friend therefore needs Koi installed and started at least once.
 - A cold start holds the join for 180 s.
 - **Unverified:** whether join over plain IPC still works in 2026 (the IPC docs list the commands and events but recommend the Social SDK). Custom buttons are known not to show alongside join secrets.
 
@@ -45,7 +45,7 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 - `discord.rs`: one tokio task owns the IPC connection (ADR-0006). If Discord isn't there, it tries again every 15 s, quietly. The UI hands it the newest `Watching` through a `watch` channel. A change is only a change when the title, subtitle, play/pause, or the clock moves by more than 2 s, so a film playing normally sends nothing. Updates are at least 2 s apart.
 - `discord/ipc.rs` handles frames and connecting; `discord/activity.rs` turns `Watching` into Discord's JSON (pure, tested).
 - `app.rs` (`JellyrsApp::watching`) builds `Watching` every frame from the open player: the item's card title and subtitle, plus `player::playback()`.
-- Config: a `[discord]` table with `enabled` (default on) and `client_id` (empty means JellyRS's own application). `JELLYRS_DISCORD_CLIENT_ID` overrides it for one run. Scenario runs never show presence.
+- Config: a `[discord]` table with `enabled` (default on) and `client_id` (empty means Koi's own application). `KOI_DISCORD_CLIENT_ID` overrides it for one run. Scenario runs never show presence.
 
 **Joining (next, after 0010):**
 - When in a SyncPlay group, set:
@@ -67,9 +67,9 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 - [x] "Watching" activity from the open player, with the time left and Paused.
 - [x] Config `[discord]` (`enabled`, `client_id`), env override; off in scenarios.
 - [x] Tests: frame encoding, activity JSON, change detection (6).
-- [x] JellyRS application registered by the owner (ID `1575144366723309588`, in `DISCORD_CLIENT_ID`). Icon asset `jellyrs`: owner to confirm it is uploaded.
+- [x] Koi application registered by the owner (ID `1575144366723309588`, in `DISCORD_CLIENT_ID`). Icon asset `koi`: owner to confirm it is uploaded.
 - [x] The poster as the picture (`[discord] posters`, on by default; only for an `https` server), the app icon as the small badge. `api::Client::public_image_url` builds the URL without the token.
-- [x] Invite test switch (`JELLYRS_DISCORD_INVITE_TEST=1`, `discord/invite_test.rs`): a dummy party and secret, subscribing to join, join-request and invite events, auto-accepting Ask to Join, logging all of it; launch protocol registered under `HKCU`. `JELLYRS_DISCORD_PIPE=N` picks Discord's socket N (a second Discord on the same PC).
+- [x] Invite test switch (`KOI_DISCORD_INVITE_TEST=1`, `discord/invite_test.rs`): a dummy party and secret, subscribing to join, join-request and invite events, auto-accepting Ask to Join, logging all of it; launch protocol registered under `HKCU`. `KOI_DISCORD_PIPE=N` picks Discord's socket N (a second Discord on the same PC).
 - [ ] Run the invite test (see "Invite test").
 - [ ] Verify live with Discord running: shows, counts down, Paused, clears on close and on quit.
 - [ ] Settings page switch (when Settings exists).
@@ -86,18 +86,18 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 
 Needs two Discord accounts. Either two PCs, or one PC with Discord and Discord Canary (or PTB) signed in to different accounts. Canary usually takes socket 1.
 
-1. **Host:** start JellyRS with `JELLYRS_DISCORD_INVITE_TEST=1`, and play something. Account A's profile should show "Watching …", with a party ("1 of 4").
-2. **Friend:** start a second JellyRS with `JELLYRS_DISCORD_INVITE_TEST=1` and `JELLYRS_DISCORD_PIPE=1`, so it talks to account B's Discord.
+1. **Host:** start Koi with `KOI_DISCORD_INVITE_TEST=1`, and play something. Account A's profile should show "Watching …", with a party ("1 of 4").
+2. **Friend:** start a second Koi with `KOI_DISCORD_INVITE_TEST=1` and `KOI_DISCORD_PIPE=1`, so it talks to account B's Discord.
 3. Try each:
-   - **Invite:** in a DM with B, A uses + → "Invite to Watch JellyRS". B presses Join.
+   - **Invite:** in a DM with B, A uses + → "Invite to Watch Koi". B presses Join.
    - **Ask to Join:** B opens A's profile and asks to join.
-4. Read the log (`%LOCALAPPDATA%\JellyRS\JellyRS\cache\logs\jellyrs.log`, lines with `discord invite test`):
+4. Read the log (`%LOCALAPPDATA%\Koi\Koi\cache\logs\koi.log`, lines with `discord invite test`):
    - `JOIN received … round_trip=true` on the friend's side means joining over IPC works end to end.
    - An `ERROR` answer to `SUBSCRIBE` or `SEND_ACTIVITY_JOIN_INVITE` means IPC doesn't allow it, and the Social SDK is the way.
 
 ## Verification
 
-6 unit tests (`cargo test -p jellyrs discord`); `cargo check` clean. **Not yet seen in Discord**: it needs an application ID.
+6 unit tests (`cargo test -p koi discord`); `cargo check` clean. **Not yet seen in Discord**: it needs an application ID.
 
 ## Resume here 👈
 

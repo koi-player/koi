@@ -7,7 +7,7 @@
 
 ## Context
 
-JellyRS has several significant choices that are either contested, hard to reverse, or will be made once and forgotten (then re-litigated months later because nobody wrote down *why*). The planning docs capture the *current* plan, but they get edited in place — they don't preserve the reasoning at the moment of a decision, or the alternatives that were rejected.
+Koi has several significant choices that are either contested, hard to reverse, or will be made once and forgotten (then re-litigated months later because nobody wrote down *why*). The planning docs capture the *current* plan, but they get edited in place — they don't preserve the reasoning at the moment of a decision, or the alternatives that were rejected.
 
 We want a lightweight, durable way to record "we chose X over Y because Z, knowing the trade-offs."
 

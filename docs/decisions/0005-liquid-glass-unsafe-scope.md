@@ -43,7 +43,7 @@ sanctioned use once that crate exists.
   existing (unsafe) raw-GL escape hatch already does directly, in one window,
   with no fork to maintain.
 - **A second OS window / sibling window compositing the glass over the main
-  window** — prototyped in the `jellyrs-gpui-spike` phase (real OS blur via
+  window** — prototyped in the `koi-gpui-spike` phase (real OS blur via
   Acrylic). Rejected: the user wants the glass genuinely baked into the one
   window, not a second window/layer on top of it — the whole reason this
   landed on `egui_glow::CallbackFn` instead.

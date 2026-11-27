@@ -1,7 +1,7 @@
 # Typography — matching Apple's type system without SF Pro
 
 **Hard constraint, restated:** SF Pro (and SF Compact / SF Mono / New York) are licensed
-by Apple for use *on Apple platforms only*. JellyRS is a Windows-native Rust/egui app
+by Apple for use *on Apple platforms only*. Koi is a Windows-native Rust/egui app
 and **must not bundle SF Pro**, even though it's freely downloadable from Apple's Fonts
 page. Everything below is about reproducing the *system* — scale, weight hierarchy,
 tracking behavior — with a font we are legally allowed to ship in our binary/assets.
@@ -26,7 +26,7 @@ bundle a weight + point size + leading (line height). The system computes everyt
 automatically from this table instead of apps hardcoding font sizes; that's the key
 behavior to copy, not just the numbers.
 
-### macOS values (what matters most for JellyRS — it's a desktop app)
+### macOS values (what matters most for Koi — it's a desktop app)
 
 | Style | Default weight | Size (pt) | Line height (pt) | "Emphasized" weight variant |
 |---|---|---|---|---|
@@ -42,7 +42,7 @@ behavior to copy, not just the numbers.
 | Caption 1 | Regular | 10 | 13 | Medium |
 | Caption 2 | Medium | 10 | 13 | Semibold |
 
-### iOS/iPadOS values (for reference — useful if JellyRS ever gets a tablet-ish layout,
+### iOS/iPadOS values (for reference — useful if Koi ever gets a tablet-ish layout,
 and because a lot of design inspiration/screenshots you'll be copying are iOS, not Mac)
 
 At the default ("Large"/100%) Dynamic Type size:
@@ -63,7 +63,7 @@ At the default ("Large"/100%) Dynamic Type size:
 
 Note the two platforms are **not the same numbers** — macOS sizes are noticeably
 smaller/denser than iOS at every step (e.g. Body is 13pt on Mac vs 17pt on iOS). Because
-JellyRS is a Mac-idiom-adjacent desktop app, **use the macOS column as the base scale**,
+Koi is a Mac-idiom-adjacent desktop app, **use the macOS column as the base scale**,
 not the iOS one, even though most "Apple design" blog posts/screenshots you'll find
 online are iOS-flavored.
 
@@ -89,7 +89,7 @@ Apple's Mac behavior, just a fixed scale.
 - **Callout** — slightly de-emphasized body text, used for secondary-but-still-prose
   content (alert messages, longer secondary descriptions).
 - **Subheadline** — secondary/supporting line under a Headline or Body row (e.g. a
-  list row's subtitle — in JellyRS terms, a season/episode's secondary line under its
+  list row's subtitle — in Koi terms, a season/episode's secondary line under its
   title).
 - **Footnote** — metadata, captions-under-content, fine print, legal text.
 - **Caption 1 / 2** — smallest text: timestamps, badge labels, tertiary metadata,
@@ -97,7 +97,7 @@ Apple's Mac behavior, just a fixed scale.
   practice (same size on Mac, but the "emphasized" variant climbs to Semibold vs
   Medium, so it reads as a step up in weight).
 
-Practical mapping for JellyRS: Large Title → page/library title; Title 2/3 → row/section
+Practical mapping for Koi: Large Title → page/library title; Title 2/3 → row/section
 group headers ("Continue Watching", "Recently Added"); Headline → item titles inside a
 card or list row; Subheadline → metadata line under an item title (year, runtime);
 Footnote/Caption → overlays on poster art, progress/time remaining, sidebar secondary
@@ -129,7 +129,7 @@ documented, not just inferred:
   Bold — a one-step bump, not maxed out.
 - Guidance also says to **minimize the number of distinct typefaces** in an interface —
   mixing many faces obscures the weight/size hierarchy rather than reinforcing it. For
-  JellyRS this argues for **one family across the whole UI** (base font + its weights),
+  Koi this argues for **one family across the whole UI** (base font + its weights),
   not a second "display" face for headings.
 
 **Implication for the egui scale:** when you define `TextStyle`-equivalents in Rust,
@@ -160,7 +160,7 @@ size** for SF Pro, applied automatically by the system font renderer:
   does it per-size automatically. Manual tracking adjustment is only relevant when
   you're building static mockups/images that won't pass through the live text engine.
 
-**Implication for JellyRS:** since we are *not* using SF Pro, we don't get this curve
+**Implication for Koi:** since we are *not* using SF Pro, we don't get this curve
 for free from the OS. If we want the "Apple feel" at small sizes, our chosen font
 should either (a) already apply sensible tracking via its own OpenType metrics/features,
 or (b) we apply a small manual negative tracking (roughly −1% to −2%) in the 15–22pt
@@ -233,7 +233,7 @@ specifically for interface use — plus how they're licensed for bundling.
 - Visually it's more humanist/neutral-grotesque with slightly more character (ink
   traps, more distinctive numerals) than Inter — reads less "neutral-system," more
   "designed." Good fallback if Inter ever feels too close to being an obvious SF Pro
-  stand-in, or if we want JellyRS to have slightly more personality than a pure Apple
+  stand-in, or if we want Koi to have slightly more personality than a pure Apple
   clone.
 
 ### Also surfaced in research, lower priority
@@ -256,10 +256,10 @@ specifically for interface use — plus how they're licensed for bundling.
 
 Bundle **Inter** (variable font, or static Regular/Medium/Semibold/Bold weights) as the
 single app-wide family, OFL license file shipped alongside it in `assets/fonts/` (or
-wherever JellyRS's font loading expects it — check `crates/app` for the egui font
+wherever Koi's font loading expects it — check `crates/app` for the egui font
 loading setup, likely in `widgets.rs`/`shell.rs` per the design-system doc 15), and keep
 IBM Plex Sans noted as the fallback if Inter's shapes don't read well once actually
-rendered on screen at JellyRS's real sizes.
+rendered on screen at Koi's real sizes.
 
 **Sources:** Inter project repository/license (`github.com/rsms/inter`), Font Squirrel
 license pages for Inter and IBM Plex, Debian's `fonts-ibm-plex` copyright file, IBM's
@@ -287,10 +287,10 @@ source):
 - Symbols are meant to **convey a concept or stand in for an object**, especially
   inline within or directly beside text — not purely decorative.
 
-**Implication for JellyRS (sidebar/toolbar icon+label pairs):** we are not using SF
+**Implication for Koi (sidebar/toolbar icon+label pairs):** we are not using SF
 Symbols (different licensing situation, same Apple-platform restriction as SF Pro —
 out of scope for this doc but worth flagging: SF Symbols is also Apple-platform-only).
-Whatever icon set JellyRS uses instead (check `docs/15-DESIGN-SYSTEM.md` /
+Whatever icon set Koi uses instead (check `docs/15-DESIGN-SYSTEM.md` /
 `design/SKILL.md` for the chosen icon approach), apply the *same rule*: pick/configure
 icon weight to match the adjacent label's weight (e.g. a sidebar row at Body/Regular
 weight should use a Regular-stroke icon, not a bold glyph), and manually verify

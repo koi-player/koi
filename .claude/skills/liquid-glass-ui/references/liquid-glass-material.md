@@ -5,6 +5,12 @@ file is the "why" and "what's sourced vs. not" behind that code — read the cod
 itself for the actual current implementation; this won't be kept byte-for-byte in
 sync with it forever.
 
+> **Corrected 2026-11-27 — read [docs/17](../../../../docs/17-LIQUID-GLASS-RESEARCH-2026-11-26.md) first.** Parts of this file are out of date:
+> - **The numbers are ours, not Apple's.** The structure (distance field, bend along the edge, face colour adjustment, two highlights, bleed) follows what was read out of Apple's system; the constants below called "reverse-engineered" (`MaxLuma`, the highlight clamp, the min-side/200pt scaling, the face values, the Clear column) appear in no source (docs/17 §17.5).
+> - **Steps 2, 3, 4 and 6 of the pipeline were replaced** (docs/17 §17.10): the edge's exact direction is used for both the bend and the highlight (no smoothed gradient, no separate radial one); there is one refraction band (the outer one never ran); colours part at the edge on every pane, blue bent furthest (`tokens::liquid::DISPERSION`); frost is nine weighted reads, not one mip read.
+> - The exact direction is safe only because the band is never wider than the corner radius. Keep that limit if you touch the profile (docs/13 L-0005).
+> - **"What it actually is" below describes per-panel capture, which is gone** (ADR-0010, docs/17 §17.11): all glass reads one window-sized picture of the frame (`widgets/glass/backdrop.rs`), copied into once per group of panels that have nothing drawn under them in between (`widgets/glass/plan.rs`), with blur levels drawn by a dual-filter downsample rather than `glGenerateMipmap`. The chrome's darkening and the edge hairline are in the shader. Never read that picture outside the area copied for the panel.
+
 ## What it actually is
 
 A real-time GPU material rendered via `egui_glow::CallbackFn` — a raw-OpenGL
@@ -143,7 +149,7 @@ actually looks on *this* app's content, the same way this decision was made.
   defined fill (opaque black), never `Slice(None)`.
 
 (Full lesson entries with dates: `docs/13-LESSONS-LEARNED.md` L-0005/L-0006/L-0007
-in the JellyRS repo.)
+in the Koi repo.)
 
 ## Sources
 

@@ -1,6 +1,6 @@
 # 09 — Project Rules
 
-How we *work* on JellyRS: the process rules, as distinct from the code style rules in [doc 06](06-RUST-GUIDELINES.md). These keep the project coherent and the history clean even as a solo or small effort.
+How we *work* on Koi: the process rules, as distinct from the code style rules in [doc 06](06-RUST-GUIDELINES.md). These keep the project coherent and the history clean even as a solo or small effort.
 
 > The working directory is **not yet a git repository.** These rules apply from the moment it is initialised (an early M0 step). Nothing here has been set up yet.
 
@@ -64,7 +64,7 @@ A change/feature is **Done** when *all* hold:
 - [ ] New public library items have doc comments ([doc 06 §6.9](06-RUST-GUIDELINES.md)).
 - [ ] Pure logic added/changed has unit tests.
 - [ ] No secrets logged; errors are user-presentable at the UI boundary.
-- [ ] **Nothing new waits on the UI thread** ([ADR-0006](decisions/0006-ui-thread-never-waits.md)): anything that can block starts with `ui_thread::must_not_block`, and for a change that touches the UI, images or playback, the standard scenario (`cargo run -p jellyrs --profile perf -- --scenario perf-standard`, [doc 14 §14.7](14-DEV-ENVIRONMENT.md)) passes: 0 rule violations, no error lines, late frames within its per-segment limits.
+- [ ] **Nothing new waits on the UI thread** ([ADR-0006](decisions/0006-ui-thread-never-waits.md)): anything that can block starts with `ui_thread::must_not_block`, and for a change that touches the UI, images or playback, the standard scenario (`cargo run -p koi --profile perf -- --scenario perf-standard`, [doc 14 §14.7](14-DEV-ENVIRONMENT.md)) passes: 0 rule violations, no error lines, late frames within its per-segment limits.
 - [ ] **UI changes are tested through the harness** ([doc 12 §12.10](12-TESTING.md)): new interactive widgets name themselves (`widget_info`), behaviour has a headless test, and a changed screenshot was looked at before being accepted.
 - [ ] The **feature file** in [`features/`](../features/) is updated (status, decision log, **Resume here** note), and `features/STATUS.md` reflects it.
 - [ ] Relevant `docs/` updated (roadmap checkbox, API notes, or an ADR).

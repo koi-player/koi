@@ -1,6 +1,6 @@
 /* LibraryScreen — filterable poster grid (also used for search results). */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const { Badge, Tag, PosterCard } = NS;
   const Icon = ({ n, s = 16 }) => <i data-lucide={n} style={{ width: s, height: s }} />;
 

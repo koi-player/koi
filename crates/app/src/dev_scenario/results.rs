@@ -31,7 +31,10 @@ pub(super) const PERF_FILE: &str = "perf.json";
 pub(crate) const LOG_FILE: &str = "app.log";
 /// How every summary starts — also how a results directory is recognised
 /// as ours before anything in it is replaced.
-const SUMMARY_HEADING: &str = "JellyRS scenario";
+const SUMMARY_HEADING: &str = "Koi scenario";
+/// How summaries started before the app was renamed (features/0018): a
+/// results directory from then is ours too, and may be replaced.
+const OLD_SUMMARY_HEADING: &str = "JellyRS scenario";
 
 /// How long past a step's own time limit the watchdog waits before deciding
 /// the UI thread is stuck rather than slow.
@@ -183,8 +186,9 @@ fn prepare_dir(dir: &Path) -> Result<(), String> {
     if entries.is_empty() {
         return Ok(());
     }
-    let ours = std::fs::read_to_string(dir.join(SUMMARY_FILE))
-        .is_ok_and(|summary| summary.starts_with(SUMMARY_HEADING));
+    let ours = std::fs::read_to_string(dir.join(SUMMARY_FILE)).is_ok_and(|summary| {
+        summary.starts_with(SUMMARY_HEADING) || summary.starts_with(OLD_SUMMARY_HEADING)
+    });
     let only_results = entries.iter().all(|path| {
         path.is_file()
             && path
@@ -267,20 +271,58 @@ fn watchdog(shared: &Shared) {
         if deadline == 0 || unix_ms(SystemTime::now()) < deadline {
             continue;
         }
+        let stacks = save_stacks(&shared.out_dir);
         let summary = format!(
             "{SUMMARY_HEADING}: HUNG (exit code {EXIT_HUNG})\n\n\
              The app stopped producing frames: the step marked `...` below was still running \
              {}s after its own time limit, so the watchdog ended the process. The UI thread \
              was most likely blocked (ADR-0006) or the app deadlocked. The last lines of \
-             {LOG_FILE} in this directory say what it was doing.\n\n{}",
+             {LOG_FILE} in this directory say what it was doing. {stacks}\n\n{}",
             HUNG_GRACE.as_secs(),
             shared.progress(),
         );
         let _ = std::fs::write(shared.out_dir.join(SUMMARY_FILE), summary);
-        eprintln!("jellyrs: scenario hung; see {}", shared.out_dir.display());
+        eprintln!("koi: scenario hung; see {}", shared.out_dir.display());
         std::process::exit(EXIT_HUNG);
     }
 }
+
+/// Where a hung app's threads were stuck: `gdb` (MinGW's, on `PATH` with
+/// the toolchain — docs/14) attaches to this process and writes every
+/// thread's stack to [`STACKS_FILE`]. Returns a sentence for the summary.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "runs on the scenario-watchdog thread, after the UI thread has stopped"
+)]
+fn save_stacks(dir: &Path) -> String {
+    let mut command = std::process::Command::new("gdb");
+    command.args([
+        "-batch",
+        "-p",
+        &std::process::id().to_string(),
+        "-ex",
+        "set pagination off",
+        "-ex",
+        "thread apply all bt 40",
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        /// `CREATE_NO_WINDOW`: no console window for the debugger.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    match command.output() {
+        Ok(out) if out.status.success() || !out.stdout.is_empty() => {
+            let _ = std::fs::write(dir.join(STACKS_FILE), [out.stdout, out.stderr].concat());
+            format!("Every thread's stack when it was ended is in {STACKS_FILE}.")
+        }
+        Ok(_) | Err(_) => format!("(No {STACKS_FILE}: gdb could not be run.)"),
+    }
+}
+
+/// Where the watchdog writes a hung app's thread stacks.
+const STACKS_FILE: &str = "stacks.txt";
 
 impl Finisher {
     /// Call once the event loop has returned (so the app, and with it the
@@ -312,7 +354,7 @@ impl Finisher {
         drop(jobs);
         let _ = writer.join();
         eprintln!(
-            "jellyrs: scenario {} — results in {}",
+            "koi: scenario {} — results in {}",
             match exit_code {
                 EXIT_PASS => "passed",
                 EXIT_FAIL => "FAILED",
@@ -613,7 +655,7 @@ pub(super) fn one_line(fields: &str) -> String {
 /// Which build this is, in the terms docs/14 §14.7 uses — because a number
 /// from anything but `perf` is not a performance measurement.
 fn build_description() -> String {
-    match env!("JELLYRS_PROFILE") {
+    match env!("KOI_PROFILE") {
         "perf" => "perf (optimized, dev tools kept) — performance numbers count".to_owned(),
         "debug" => "dev (our crates unoptimized) — NOT a performance measurement; \
                     use --profile perf for that"
@@ -705,12 +747,12 @@ mod tests {
             late_limits: &|_| None,
             log: &[],
             screenshots: &[],
-            app_log: Path::new("jellyrs.log"),
+            app_log: Path::new("koi.log"),
         };
 
         let text = summary(&report);
 
-        assert!(text.starts_with("JellyRS scenario: demo — FAIL (exit code 1)"));
+        assert!(text.starts_with("Koi scenario: demo — FAIL (exit code 1)"));
         assert!(text.contains("    2  FAIL   "));
         assert!(text.contains("-> no clickable widget called \"Play\""));
         assert!(text.contains("    3  skipped"));

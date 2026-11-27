@@ -8,12 +8,31 @@
 //! the [`Body`] the control ended up with, so the component can place its
 //! label on it.
 //!
-//! **Glass is clear unless told otherwise.** How frosted the standard glass
-//! is, is one app-wide setting ([`set_glassiness`], `0.0` = clear — the
-//! default, and what Apple's own controls look like — to `1.0` = frosted).
-//! A component uses [`Glass::Standard`] and follows the setting; one that
-//! needs a particular glass for its job (a panel of text needs frost to
-//! stay readable, a lens must be clear) asks for it by name.
+//! **One rule for how frosted anything is.** There is one app-wide glass
+//! setting ([`set_glassiness`], `0.0` = clear — the default — to `1.0` =
+//! frosted; the Settings page has the slider), and every surface has a
+//! **floor**: the least frost it ever has. The setting moves each surface
+//! between its floor and fully frosted:
+//!
+//! ```text
+//! frost = floor + (1 − floor) × setting
+//! ```
+//!
+//! | Role | Floor | What it is for |
+//! | --- | --- | --- |
+//! | [`Glass::Standard`] | `0.0` | A control. Seen by its edge and its light, so it can be perfectly clear. |
+//! | [`Glass::Panel`] | `0.8` | What floats with words on it: a list, a popover, a dialog, a sidebar. |
+//! | [`Glass::Bar`] | `0.8` | The app's chrome, and anything whose words must read over artwork. Also darkened. |
+//! | [`Glass::Frosted`] | — | Always fully frosted. |
+//! | [`Glass::Clear`] | — | Always clear: a lens. |
+//!
+//! This is how Apple's own glass behaves under its Clear/Tinted setting:
+//! the setting is one dial, but a bar or a menu never becomes as clear as
+//! a small control, because each kind of surface keeps what it needs to
+//! stay legible. Everything else about the glass — blur, colour
+//! adjustment, tint, bleed — follows from the frost through one function
+//! (`glass::style_from_intensity`); a role never sets those itself. The
+//! floors are `tokens::liquid::{CONTROL,PANEL,BAR}_FROST`.
 //!
 //! **Hovering never moves anything.** Under the pointer the glass changes
 //! its reflection and refraction — the rim nearest the pointer lights up,
@@ -23,19 +42,21 @@
 //! Components choose a material by role ([`Glass`]); a screen never passes a
 //! glass style (ADR-0009).
 
-use eframe::egui::{self, Color32, Id, Painter, Rect, Stroke, StrokeKind, Vec2};
+pub(crate) mod system;
+
+use eframe::egui::{self, Color32, Id, Painter, Rect, Stroke, Vec2};
 
 use super::motion;
 use super::state::Interaction;
 use super::tokens::{color, liquid};
 use crate::widgets::glass::{self, GlassShape, GlassStyle};
+use crate::widgets::shapes;
 
 /// A radius larger than any control: gives a capsule.
 pub(crate) const CAPSULE: f32 = f32::INFINITY;
 
-/// Room kept around a glass panel so its body can grow and stretch, and its
-/// shadow can fall, without the capture texture behind it being reallocated
-/// every frame.
+/// Room kept around a glass panel for its body to grow and stretch into
+/// under a press, and for its shadow to fall in.
 const PANEL_PAD: f32 = 12.0;
 
 /// Which glass a surface is made of.
@@ -80,32 +101,35 @@ impl Glass {
         }
     }
 
-    fn style(self, ctx: &egui::Context) -> GlassStyle {
-        // Clear means clear: no colour of the glass's own. The frosted
-        // variant keeps its faint cool tint, and the standard glass takes
-        // it on as the setting moves toward frosted.
+    /// The least frost this glass ever has, however clear the app's glass
+    /// setting — `None` for the two that do not follow the setting at all.
+    ///
+    /// This is the one rule for how frosted anything is (see the module
+    /// doc): the setting moves every surface between its own floor and
+    /// fully frosted. A control's floor is clear; what carries words over
+    /// other things has a floor high enough to keep them readable.
+    #[must_use]
+    pub(crate) fn least_frost(self) -> Option<f32> {
         match self {
-            Self::Standard => {
-                let frost = glassiness(ctx);
-                let mut style = glass::style_from_intensity(frost);
-                style.tint.3 = glass::regular_style().tint.3 * frost;
-                style
-            }
-            Self::Frosted => glass::regular_style(),
-            Self::Clear => {
-                let mut style = glass::clear_style();
-                style.tint.3 = 0.0;
-                style
-            }
-            Self::Panel => {
-                let frost = liquid::PANEL_FROST + (1.0 - liquid::PANEL_FROST) * glassiness(ctx);
-                glass::style_from_intensity(frost)
-            }
-            Self::Bar => {
-                let frost = liquid::BAR_FROST + (1.0 - liquid::BAR_FROST) * glassiness(ctx);
-                glass::style_from_intensity(frost)
-            }
+            Self::Standard => Some(liquid::CONTROL_FROST),
+            Self::Panel => Some(liquid::PANEL_FROST),
+            Self::Bar => Some(liquid::BAR_FROST),
+            Self::Frosted | Self::Clear => None,
         }
+    }
+
+    /// How frosted this glass is right now, `0.0` clear to `1.0` frosted.
+    #[must_use]
+    pub(crate) fn frost(self, ctx: &egui::Context) -> f32 {
+        match (self, self.least_frost()) {
+            (Self::Clear, _) => 0.0,
+            (_, Some(floor)) => floor + (1.0 - floor) * frost(ctx),
+            (_, None) => 1.0,
+        }
+    }
+
+    fn style(self, ctx: &egui::Context) -> GlassStyle {
+        glass::style_from_intensity(self.frost(ctx))
     }
 }
 
@@ -126,10 +150,16 @@ struct Settings {
     mode: Mode,
     /// `0.0` clear … `1.0` frosted.
     glassiness: f32,
+    /// How far colours part at the edge of glass, in place of
+    /// [`liquid::DISPERSION`] — a dev override, for setting it by eye.
+    dispersion: Option<f32>,
+    /// How much corners are smoothed, in place of
+    /// [`liquid::CORNER_SMOOTHING`] — a dev override, for comparing.
+    corners: Option<f32>,
 }
 
 fn settings_id() -> Id {
-    Id::unique("jellyrs.ui.material")
+    Id::unique("koi.ui.material")
 }
 
 fn settings(ctx: &egui::Context) -> Settings {
@@ -156,10 +186,10 @@ pub(crate) fn chosen_mode(ctx: &egui::Context) -> Mode {
 }
 
 /// How glass is being drawn: the chosen mode, or flat if the shader failed
-/// to initialise on this machine.
+/// to initialise on this machine or the system is using a contrast theme.
 #[must_use]
 pub(crate) fn mode(ctx: &egui::Context) -> Mode {
-    if glass::init_failed() {
+    if glass::init_failed() || system::contrast() {
         return Mode::Flat;
     }
     settings(ctx).mode
@@ -172,10 +202,94 @@ pub(crate) fn set_glassiness(ctx: &egui::Context, glassiness: f32) {
     update(ctx, |s| s.glassiness = glassiness.clamp(0.0, 1.0));
 }
 
-/// How frosted the standard glass is, `0.0..=1.0`.
+/// How frosted the standard glass is set to be, `0.0..=1.0`.
 #[must_use]
 pub(crate) fn glassiness(ctx: &egui::Context) -> f32 {
     settings(ctx).glassiness
+}
+
+/// How frosted the standard glass is drawn: as set — or fully, if the
+/// system has transparency effects switched off.
+fn frost(ctx: &egui::Context) -> f32 {
+    if system::transparency() {
+        glassiness(ctx)
+    } else {
+        1.0
+    }
+}
+
+/// Overrides how far colours part at the edge of glass (`None`: the token
+/// again). A dev control: the amount is a look, and is set by eye.
+#[cfg_attr(
+    not(debug_assertions),
+    allow(
+        dead_code,
+        reason = "set from the dev menu, which a release build has not got"
+    )
+)]
+pub(crate) fn set_dispersion(ctx: &egui::Context, dispersion: Option<f32>) {
+    update(ctx, |s| {
+        s.dispersion = dispersion.map(|d| d.clamp(0.0, 1.0));
+    });
+}
+
+/// The override set with [`set_dispersion`], if any.
+#[cfg_attr(
+    not(debug_assertions),
+    allow(
+        dead_code,
+        reason = "read by the dev menu, which a release build has not got"
+    )
+)]
+#[must_use]
+pub(crate) fn dispersion_override(ctx: &egui::Context) -> Option<f32> {
+    settings(ctx).dispersion
+}
+
+/// Overrides how much corners are smoothed (`None`: the token again). A
+/// dev control, for comparing continuous corners with plain ones.
+#[cfg_attr(
+    not(debug_assertions),
+    allow(
+        dead_code,
+        reason = "set from the dev menu, which a release build has not got"
+    )
+)]
+pub(crate) fn set_corner_smoothing(ctx: &egui::Context, smoothing: Option<f32>) {
+    update(ctx, |s| {
+        s.corners = smoothing.map(|c| c.clamp(0.0, 1.0));
+    });
+}
+
+/// The override set with [`set_corner_smoothing`], if any.
+#[cfg_attr(
+    not(debug_assertions),
+    allow(
+        dead_code,
+        reason = "read by the dev menu, which a release build has not got"
+    )
+)]
+#[must_use]
+pub(crate) fn corner_smoothing_override(ctx: &egui::Context) -> Option<f32> {
+    settings(ctx).corners
+}
+
+/// How much the corners of glass — and of whatever follows a piece of
+/// glass's edge — are smoothed into its sides (`widgets::shapes::corner`).
+#[must_use]
+pub(crate) fn corner_smoothing(ctx: &egui::Context) -> f32 {
+    settings(ctx).corners.unwrap_or(liquid::CORNER_SMOOTHING)
+}
+
+/// How far colours part at the edge of a pane of glass — or, more, of a
+/// lens.
+fn dispersion(ctx: &egui::Context, lens: bool) -> f32 {
+    let pane = settings(ctx).dispersion.unwrap_or(liquid::DISPERSION);
+    if lens {
+        (pane * liquid::LENS_DISPERSION / liquid::DISPERSION).min(1.0)
+    } else {
+        pane
+    }
 }
 
 /// Where a control's body ended up after the material shaped it.
@@ -235,16 +349,10 @@ pub(crate) fn deform(rect: Rect, ix: &Interaction, elasticity: f32) -> Rect {
     Rect::from_center_size(rect.center() + lean, Vec2::new(size.x * sx, size.y * sy))
 }
 
-/// The area a glass panel captures and draws into for a control at `rect`:
-/// the control plus [`PANEL_PAD`], with its size rounded up to a step. The
-/// capture texture is as big as this area, so rounding means a control that
-/// is growing or stretching a little each frame reallocates it a few times
-/// in all rather than every frame.
+/// The area a glass panel draws into for a control at `rect`: the control
+/// plus [`PANEL_PAD`].
 fn panel_for(rect: Rect) -> Rect {
-    const STEP: f32 = 16.0;
-    let size = rect.size() + Vec2::splat(2.0 * PANEL_PAD);
-    let stepped = Vec2::new((size.x / STEP).ceil() * STEP, (size.y / STEP).ceil() * STEP);
-    Rect::from_center_size(rect.center(), stepped)
+    rect.expand(PANEL_PAD)
 }
 
 /// A liquid surface to draw. Build one, then [`paint`](Self::paint) it.
@@ -258,7 +366,8 @@ pub(crate) struct Liquid {
     tint: Option<Color32>,
     lens: Option<f32>,
     shadow: f32,
-    room: Vec2,
+    rim: Option<f32>,
+    dim: f32,
 }
 
 impl Liquid {
@@ -272,8 +381,18 @@ impl Liquid {
             tint: None,
             lens: None,
             shadow: 0.0,
-            room: Vec2::ZERO,
+            rim: None,
+            dim: 0.0,
         }
+    }
+
+    /// Darkens what is seen through the glass by this much more (`0.0` =
+    /// not at all), so that words on it read. The light on the glass is
+    /// not darkened. (The app's chrome, [`Glass::Bar`], is darkened
+    /// already.)
+    pub(crate) fn dim(mut self, amount: f32) -> Self {
+        self.dim = amount;
+        self
     }
 
     /// Corner radius in points ([`CAPSULE`] for a capsule).
@@ -313,15 +432,10 @@ impl Liquid {
         self
     }
 
-    /// Captures and draws into an area at least `size` big, however small
-    /// the surface is on this frame — for one that is changing size a lot,
-    /// frame after frame (a bar opening into a panel). The capture texture
-    /// is as big as that area, and giving the GPU a new one each time the
-    /// surface grows a step costs far more than capturing a little extra
-    /// for the length of the change. Pass the largest size it will reach,
-    /// and only while it is changing.
-    pub(crate) fn room(mut self, size: Vec2) -> Self {
-        self.room = size;
+    /// How bright the hairline of light along the edge is, in place of the
+    /// material's own ([`liquid::RIM_LINE`] for a pane, none for a lens).
+    pub(crate) fn rim(mut self, strength: f32) -> Self {
+        self.rim = Some(strength);
         self
     }
 
@@ -354,8 +468,8 @@ impl Liquid {
         // Refraction and reflection: what hovering changes.
         let lensing = appear
             * (1.0 + liquid::HOVER_REFRACTION * ix.hover + liquid::HOLD_REFRACTION * ix.hold);
-        style.inner_refraction_px = style.inner_refraction_px.min(most) * lensing;
-        style.outer_refraction_px = style.outer_refraction_px.min(most) * lensing;
+        style.refraction_px = style.refraction_px.min(most) * lensing;
+        style.dispersion = dispersion(ctx, self.lens.is_some());
         style.spec_intensity *=
             appear * (1.0 + liquid::HOVER_SPECULAR * ix.hover + liquid::PRESS_SPECULAR * press);
         style.bleed_amount *= appear;
@@ -376,12 +490,29 @@ impl Liquid {
         }
         style.shadow = self.shadow * appear.min(1.0);
         style.shadow_blur = liquid::SHADOW_BLUR;
+        // The hairline of light along the edge: what makes clear glass
+        // seen at all on a dark page.
+        let rim = self.rim.unwrap_or(if self.lens.is_some() {
+            0.0
+        } else {
+            liquid::RIM_LINE
+        });
+        style.rim_line = rim * appear.min(1.0);
+        // The chrome is darkened, so the words on it read.
+        let of_its_kind = if self.glass == Glass::Bar {
+            liquid::BAR_DIM
+        } else {
+            0.0
+        };
+        style.dim = (of_its_kind + self.dim).clamp(0.0, 1.0) * appear.min(1.0);
         style
     }
 
     /// Draws the surface for the control `id` occupying `rect`, answering
-    /// `ix`, and returns where its body is.
-    pub(crate) fn paint(self, ui: &mut egui::Ui, id: Id, rect: Rect, ix: &Interaction) -> Body {
+    /// `ix`, and returns where its body is. (`id` named the control's own
+    /// capture of what is behind it; glass now shares one picture of the
+    /// frame, ADR-0010, and the name is not used.)
+    pub(crate) fn paint(self, ui: &mut egui::Ui, _id: Id, rect: Rect, ix: &Interaction) -> Body {
         let ctx = ui.ctx().clone();
         let body_rect = deform(rect, ix, motion::elasticity(&ctx));
         let radius = self
@@ -397,10 +528,7 @@ impl Liquid {
         // would be gone a moment before its body.
         let opacity = (self.opacity * ix.opacity() * ui.opacity()).clamp(0.0, 1.0);
         let appear = self.appear.clamp(0.0, 1.15);
-        let panel = panel_for(Rect::from_center_size(
-            rect.center(),
-            rect.size().max(self.room),
-        ));
+        let panel = panel_for(rect);
         if opacity <= 0.003 || appear <= 0.003 || !ui.is_rect_visible(panel) {
             return body;
         }
@@ -421,38 +549,18 @@ impl Liquid {
             style.tint = (r, g, b, 0.62);
         }
 
+        // The darkening of the chrome and the hairline of light along the
+        // edge are the shader's too: nothing is laid over the glass.
         glass::glass_panel(
             ui,
-            id,
             panel,
             GlassShape {
                 half: body_rect.size() * 0.5,
                 radius,
+                smoothing: corner_smoothing(&ctx),
             },
             style,
         );
-        if self.glass == Glass::Bar {
-            // Darkened inside the rim, so the words on it read.
-            ui.painter().rect_filled(
-                body.rect.shrink(1.0),
-                (body.radius - 1.0).max(0.0),
-                Color32::from_black_alpha(to_u8(
-                    255.0 * liquid::BAR_DIM * appear.min(1.0) * opacity,
-                )),
-            );
-        }
-        if self.lens.is_none() {
-            // The hairline of light along the edge.
-            ui.painter().rect_stroke(
-                body.rect,
-                body.radius,
-                Stroke::new(
-                    1.0,
-                    Color32::WHITE.gamma_multiply(liquid::RIM_LINE * appear.min(1.0) * opacity),
-                ),
-                StrokeKind::Inside,
-            );
-        }
         body
     }
 }
@@ -504,12 +612,48 @@ fn paint_flat(
     } else {
         Color32::from_white_alpha(to_u8(f32::from(color::FLAT_FILL.a()) + lift))
     };
-    painter.rect_filled(body.rect, body.radius, fill.gamma_multiply(opacity));
-    painter.rect_stroke(
+    let smoothing = corner_smoothing(painter.ctx());
+    shapes::fill_smooth_rect(
+        painter,
         body.rect,
         body.radius,
+        smoothing,
+        fill.gamma_multiply(opacity),
+    );
+    edge_line(
+        painter,
+        body,
         Stroke::new(1.0, color::FLAT_RIM.gamma_multiply(opacity)),
-        StrokeKind::Inside,
+        Edge::Inside,
+    );
+}
+
+/// Which side of a body's edge a line along it is drawn on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Edge {
+    Inside,
+    Outside,
+}
+
+/// Draws a line along a body's edge — its own edge, corners and all, as
+/// the glass has them. Whatever outlines a piece of glass (the focus ring,
+/// an error's red line, the flat stand-in's rim) is drawn with this, so it
+/// sits on the glass's edge at the corners too.
+pub(crate) fn edge_line(painter: &Painter, body: Body, stroke: Stroke, side: Edge) {
+    if stroke.width <= 0.0 || stroke.color == Color32::TRANSPARENT {
+        return;
+    }
+    // The line is centred on an outline half its width in or out.
+    let grow = match side {
+        Edge::Inside => -stroke.width * 0.5,
+        Edge::Outside => stroke.width * 0.5,
+    };
+    shapes::stroke_smooth_rect(
+        painter,
+        body.rect.expand(grow),
+        (body.radius + grow).max(0.0),
+        corner_smoothing(painter.ctx()),
+        stroke,
     );
 }
 
@@ -586,22 +730,14 @@ pub(crate) fn knob_lens(
     // Its caller already grew it for the press: the lens is told where the
     // pointer is, not that it is pressed a second time.
     let lens_ix = Interaction { press: 0.0, ..*ix };
+    // The bright edge is what makes a clear lens read as glass.
     body = Liquid::new(Glass::Clear)
         .radius(radius)
         .lens(liquid::LENS_MAGNIFY)
         .shadow(liquid::LENS_SHADOW)
+        .rim(liquid::LENS_RIM)
         .appear(lifted)
         .paint(ui, id, rect, &lens_ix);
-    // The bright edge that makes a clear lens read as glass.
-    ui.painter().rect_stroke(
-        body.rect,
-        body.radius,
-        Stroke::new(
-            1.0,
-            Color32::WHITE.gamma_multiply(liquid::LENS_RIM * lifted * ix.opacity()),
-        ),
-        StrokeKind::Inside,
-    );
     body
 }
 
@@ -612,14 +748,14 @@ pub(crate) fn focus_ring(painter: &Painter, body: Body, focus: f32) {
     if focus <= 0.01 {
         return;
     }
-    painter.rect_stroke(
-        body.rect,
-        body.radius,
+    edge_line(
+        painter,
+        body,
         Stroke::new(
             liquid::FOCUS_RING_WIDTH,
             color::FOCUS_RING.gamma_multiply(focus.clamp(0.0, 1.0)),
         ),
-        StrokeKind::Outside,
+        Edge::Outside,
     );
 }
 
@@ -734,7 +870,7 @@ mod tests {
                 "radius {radius}: band {band}"
             );
             assert!(band < radius, "radius {radius}: the middle is flat");
-            assert!(style.inner_refraction_px <= band * liquid::BEND_PER_BEVEL + 1e-4);
+            assert!(style.refraction_px <= band * liquid::BEND_PER_BEVEL + 1e-4);
             assert!(
                 style.tint.3.abs() < f32::EPSILON,
                 "clear glass has no colour"
@@ -748,7 +884,7 @@ mod tests {
             .shadow(liquid::LENS_SHADOW)
             .optics(&ctx, 12.0, 1.0, &rest);
         assert!((lens.bevel_scale - liquid::LENS_BEVEL).abs() < f32::EPSILON);
-        assert!(lens.inner_refraction_px <= 12.0 * liquid::LENS_BEVEL * liquid::LENS_BEND + 1e-4);
+        assert!(lens.refraction_px <= 12.0 * liquid::LENS_BEVEL * liquid::LENS_BEND + 1e-4);
         assert!(lens.magnify > 1.0 && lens.shadow > 0.0);
         assert!(lens.flood.abs() < f32::EPSILON);
     }
@@ -773,6 +909,97 @@ mod tests {
             stage.glass.is_empty(),
             "no glass left behind its faded label"
         );
+    }
+
+    /// The one rule (the module doc): the setting moves every surface
+    /// between its own floor and fully frosted, and nothing about a
+    /// surface's glass is set anywhere but from that.
+    #[test]
+    fn every_surface_goes_from_its_own_floor_to_frosted_with_the_setting() {
+        let ctx = egui::Context::default();
+        for glass in Glass::ALL {
+            set_glassiness(&ctx, 0.0);
+            let least = glass.frost(&ctx);
+            set_glassiness(&ctx, 0.5);
+            let half = glass.frost(&ctx);
+            set_glassiness(&ctx, 1.0);
+            let most = glass.frost(&ctx);
+            match glass.least_frost() {
+                Some(floor) => {
+                    assert!(
+                        (least - floor).abs() < 1e-6,
+                        "{glass:?} starts at its floor"
+                    );
+                    assert!((most - 1.0).abs() < 1e-6, "{glass:?} ends frosted");
+                    assert!(
+                        (half - (floor + (1.0 - floor) * 0.5)).abs() < 1e-6,
+                        "{glass:?} in between"
+                    );
+                }
+                None => assert!(
+                    (least - most).abs() < f32::EPSILON,
+                    "{glass:?} does not follow the setting"
+                ),
+            }
+            // Its glass is that amount of frost and nothing else.
+            let style = glass.style(&ctx);
+            let same = glass::style_from_intensity(most);
+            assert!((style.blur_lod - same.blur_lod).abs() < 1e-6);
+            assert!((style.tint.3 - same.tint.3).abs() < 1e-6);
+        }
+        // What carries words is never as clear as a control.
+        assert!(Glass::Standard.least_frost() < Glass::Panel.least_frost());
+        assert!(Glass::Panel.least_frost() <= Glass::Bar.least_frost());
+    }
+
+    /// The rule for anyone adding a screen (AGENTS.md §4): glass is drawn
+    /// by the material, by role. Nothing else calls the shader or makes up
+    /// a glass style, and a screen does not pick the two fixed glasses.
+    #[test]
+    fn only_the_material_draws_glass_and_screens_name_roles_that_follow_the_setting() {
+        fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).expect("a source directory") {
+                let path = entry.expect("a directory entry").path();
+                if path.is_dir() {
+                    sources(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    out.push(path);
+                }
+            }
+        }
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        sources(&src, &mut files);
+        assert!(files.len() > 50, "the app's sources were found");
+        for path in files {
+            let name = path
+                .strip_prefix(&src)
+                .expect("under src")
+                .to_string_lossy()
+                .replace('\\', "/");
+            let text = std::fs::read_to_string(&path).expect("a readable source file");
+            let the_glass_itself = name.starts_with("widgets/glass") || name == "ui/material.rs";
+            if !the_glass_itself {
+                for shader_only in ["glass_panel(", "GlassStyle", "style_from_intensity("] {
+                    assert!(
+                        !text.contains(shader_only),
+                        "{name} uses `{shader_only}`: draw glass with `ui::material::Liquid`"
+                    );
+                }
+            }
+            let a_screen = !name.starts_with("ui/")
+                && !name.starts_with("widgets/")
+                && !name.starts_with("dev_");
+            if a_screen {
+                for fixed in ["Glass::Frosted", "Glass::Clear"] {
+                    assert!(
+                        !text.contains(fixed),
+                        "{name} names `{fixed}`: a screen uses Standard, Panel or Bar, \
+                         which follow the user's glass setting"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
