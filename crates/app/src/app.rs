@@ -319,7 +319,10 @@ impl KoiApp {
                     &card.art_id,
                     api::ImageType::Primary,
                     card.image_tag.as_deref(),
-                    512,
+                    // 512 looked pixelated in Discord (owner, 2026-11-27),
+                    // though the server sent a sharp 512×768: Discord fits
+                    // the poster into a square and resizes it itself.
+                    1024,
                 )
             });
         let clock = match crate::player::playback() {
