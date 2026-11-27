@@ -117,6 +117,13 @@ impl Shell {
         self.libraries = libraries;
     }
 
+    /// The signed-in user's picture, handed over — to the splash, when
+    /// switching accounts, so it can show the face being left
+    /// (features/0021).
+    pub(crate) fn take_avatar(&mut self) -> Avatar {
+        std::mem::take(&mut self.avatar)
+    }
+
     /// The signed-in user's picture, on its way.
     pub(crate) fn set_avatar(&mut self, avatar: Avatar) {
         self.avatar = avatar;

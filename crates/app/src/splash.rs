@@ -123,6 +123,29 @@ pub(crate) struct Splash {
     avatar: Avatar,
     /// When the avatar first showed, on the motion clock.
     avatar_at: Option<f64>,
+    /// Switching accounts (features/0021): the account being left — its
+    /// face, and the words shown until the badge turns over to the new
+    /// one; and when it turned (on the motion clock).
+    leaving: Option<Leaving>,
+    flip_at: Option<f64>,
+    /// The new account's initial, for a badge with no picture to turn to.
+    initial: Option<String>,
+}
+
+/// The account being left, while switching (features/0021).
+#[derive(Debug)]
+struct Leaving {
+    avatar: Avatar,
+    initial: String,
+    name: String,
+}
+
+/// What the badge shows on one side.
+#[derive(Clone, Copy)]
+enum Face<'a> {
+    Picture(TextureId, Vec2),
+    Initial(&'a str),
+    Film,
 }
 
 impl Splash {
@@ -170,6 +193,37 @@ impl Splash {
             greeting: None,
             avatar: Avatar::default(),
             avatar_at: None,
+            leaving: None,
+            flip_at: None,
+            initial: None,
+        }
+    }
+
+    /// The splash for switching accounts in this window (features/0021):
+    /// the badge shows the account being left — `avatar`, or the initial of
+    /// `name` — then turns over to `to_name`'s once it is known, and the
+    /// splash goes on as at a start, over the wall in `posters`.
+    pub(crate) fn switching(
+        avatar: Avatar,
+        name: &str,
+        to_name: &str,
+        posters: Posters,
+        ctx: &egui::Context,
+    ) -> Self {
+        if motion::policy(ctx) == Policy::Off {
+            return Self::skipped();
+        }
+        Self {
+            posters,
+            // Starting up is behind it: it shows signing in, then loading.
+            shown: 1,
+            leaving: Some(Leaving {
+                avatar,
+                initial: initial_of(name),
+                name: name.to_owned(),
+            }),
+            initial: Some(initial_of(to_name)),
+            ..Self::fresh()
         }
     }
 
@@ -273,10 +327,29 @@ impl Splash {
         // stays a moment before the splash ends — it used to arrive just as
         // the ending began, popping in and straight out.
         let avatar = self.avatar.take_in(ctx);
+        // Switching: the picture of the account being left, too — the bar
+        // may not have had it in yet.
+        if let Some(leaving) = &mut self.leaving {
+            let _ = leaving.avatar.take_in(ctx);
+        }
         if avatar.is_some() && self.avatar_at.is_none() {
             self.avatar_at = Some(now);
         }
-        let avatar_settled = !self.avatar.pending()
+        // Switching: once the new face is known (or known to be none), and
+        // the old one has been seen a moment, the badge turns over.
+        if self.leaving.is_some()
+            && self.flip_at.is_none()
+            && self.greeting.is_some()
+            && !self.avatar.pending()
+            && elapsed >= splash::FLIP_AFTER
+        {
+            self.flip_at = Some(now);
+        }
+        let flip = self.flip_at.map(|at| seconds(now - at) / splash::FLIP);
+        let flipped = flip.is_some_and(|flip| flip >= 1.0);
+        let avatar_settled = flipped || self.leaving.is_none();
+        let avatar_settled = avatar_settled
+            && !self.avatar.pending()
             && self
                 .avatar_at
                 .is_none_or(|at| seconds(now - at) >= splash::AVATAR_HOLD);
@@ -328,6 +401,15 @@ impl Splash {
             wall_drift: self.drift_from + elapsed,
             greeting: self.greeting.clone(),
             avatar,
+            leaving: self.leaving.as_ref().map(|leaving| {
+                (
+                    leaving.avatar.picture(),
+                    leaving.initial.clone(),
+                    leaving.name.clone(),
+                )
+            }),
+            flip,
+            initial: self.initial.clone(),
         };
         // Its own layer above everything, drawn from its very first frame.
         // (An `egui::Area` is not: the first time one appears it is laid
@@ -483,6 +565,12 @@ struct Scene {
     /// their avatar (texture and size), once it has arrived.
     greeting: Option<String>,
     avatar: Option<(TextureId, Vec2)>,
+    /// Switching accounts: the account being left (its picture, initial
+    /// and name); how far the badge has turned over (0 to 1, once it has
+    /// started); and the new account's initial.
+    leaving: Option<(Option<(TextureId, Vec2)>, String, String)>,
+    flip: Option<f32>,
+    initial: Option<String>,
 }
 
 impl Scene {
@@ -588,12 +676,33 @@ impl Scene {
     }
 
     /// The round glass badge at the column's top: a film icon until the
-    /// user's avatar has arrived, which then pops in over it.
+    /// user's avatar has arrived, which then pops in over it. Switching
+    /// accounts, it shows the account being left and turns over to the new
+    /// one.
     fn badge(&self, ui: &mut egui::Ui, rect: Rect, opacity: f32) {
         let body = Liquid::new(Glass::Standard)
             .radius(CAPSULE)
             .opacity(opacity)
             .paint(ui, self.id.with("badge"), rect, &Interaction::rest());
+        if let Some((picture, initial, _)) = &self.leaving {
+            let old = picture.map_or(Face::Initial(initial), |(t, s)| Face::Picture(t, s));
+            let new = match (self.avatar, &self.initial) {
+                (Some((t, s)), _) => Face::Picture(t, s),
+                (None, Some(initial)) => Face::Initial(initial),
+                (None, None) => Face::Film,
+            };
+            // A card turning on its upright axis: the old face narrows to
+            // an edge, then the new one widens from it.
+            let turned = self.flip.unwrap_or(0.0).clamp(0.0, 1.0);
+            let width = (std::f32::consts::PI * turned).cos();
+            let (face, width) = if turned < 0.5 {
+                (old, width)
+            } else {
+                (new, -width)
+            };
+            face_in(ui.painter(), body.rect, face, width, opacity);
+            return;
+        }
         let arrived = self.avatar.map_or(0.0, |_| {
             motion::animate_from(ui.ctx(), self.id.with("avatar"), 0.0, 1.0, Preset::Bouncy)
                 .max(0.0)
@@ -622,8 +731,22 @@ impl Scene {
     }
 
     /// The title — the app's name, until the greeting takes its place —
-    /// and the step under way, in words.
+    /// and the step under way, in words. Switching accounts, the name of
+    /// the account being left, until the badge has turned halfway.
     fn words(&self, ui: &egui::Ui, place: Place, opacity: f32) {
+        let before_turn = self.flip.is_none_or(|flip| flip < 0.5);
+        if let (Some((_, _, name)), true) = (&self.leaving, before_turn) {
+            let _ = label::draw(
+                ui.painter(),
+                place.title,
+                Align2::CENTER_CENTER,
+                name,
+                text::title(),
+                color::TEXT.gamma_multiply(opacity),
+            );
+            self.step_and_logo(ui, place, opacity);
+            return;
+        }
         let painter = ui.painter();
         let greeted = motion::animate(
             ui.ctx(),
@@ -632,6 +755,22 @@ impl Scene {
             Preset::Fade,
         )
         .clamp(0.0, 1.0);
+        if let Some(greeting) = &self.greeting {
+            let _ = label::draw(
+                painter,
+                place.title,
+                Align2::CENTER_CENTER,
+                greeting,
+                text::title(),
+                color::TEXT.gamma_multiply(opacity * greeted),
+            );
+        }
+        self.step_and_logo(ui, place, opacity);
+    }
+
+    /// The logo at the column's top and the step under way, in words.
+    fn step_and_logo(&self, ui: &egui::Ui, place: Place, opacity: f32) {
+        let painter = ui.painter();
         // The logo, at the column's top, on a `Ui` of its own so it — its
         // glass too — fades with the rest.
         let mut logo = egui::Ui::new(
@@ -643,16 +782,6 @@ impl Scene {
         );
         logo.set_opacity(opacity);
         crate::brand::koi(&mut logo, place.logo);
-        if let Some(greeting) = &self.greeting {
-            let _ = label::draw(
-                painter,
-                place.title,
-                Align2::CENTER_CENTER,
-                greeting,
-                text::title(),
-                color::TEXT.gamma_multiply(opacity * greeted),
-            );
-        }
         let step = STEPS
             .get(usize::from(self.shown))
             .copied()
@@ -686,6 +815,58 @@ fn dim_behind(painter: &egui::Painter, column: Rect, opacity: f32) {
         mesh.add_triangle(0, 1 + spoke, 1 + (spoke + 1) % SPOKES);
     }
     painter.add(mesh);
+}
+
+/// One side of the switching badge, inside the glass's rim, squeezed to
+/// `width` (1: full, 0: edge-on) as the card turns.
+fn face_in(painter: &egui::Painter, glass: Rect, face: Face<'_>, width: f32, opacity: f32) {
+    let width = width.clamp(0.0, 1.0);
+    if width <= 0.001 {
+        return;
+    }
+    let side = glass.width() - 2.0 * splash::AVATAR_INSET;
+    let disc = Rect::from_center_size(glass.center(), Vec2::new(side * width, side));
+    match face {
+        Face::Picture(texture, size) => {
+            painter.add(
+                egui::epaint::RectShape::filled(
+                    disc,
+                    egui::CornerRadius::same(255),
+                    Color32::WHITE.gamma_multiply(opacity),
+                )
+                .with_texture(texture, middle_square(size)),
+            );
+        }
+        Face::Initial(initial) => {
+            // On the glass itself, squeezed with the card: drawn at its width.
+            let font = egui::FontId::new(text::title().size * width.max(0.2), text::title().family);
+            label::draw_centred_ink(
+                painter,
+                glass.center(),
+                initial,
+                font,
+                color::TEXT.gamma_multiply(opacity),
+            );
+        }
+        Face::Film => {
+            label::draw_centred_ink(
+                painter,
+                glass.center(),
+                &lucide::FILM.to_string(),
+                icon::font(setup::BADGE_ICON * width.max(0.2)),
+                color::TEXT.gamma_multiply(opacity),
+            );
+        }
+    }
+}
+
+/// A name's initial, in capitals.
+fn initial_of(name: &str) -> String {
+    name.trim()
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_default()
 }
 
 /// The middle square of a picture `size` big, as texture coordinates — so
@@ -999,6 +1180,34 @@ mod tests {
         });
         ui_test::settle(&mut harness, 0.55);
         ui_test::snapshot(&mut harness, "splash_after_sign_in");
+    }
+
+    /// Switching accounts (features/0021): the badge shows the account
+    /// being left and its name, then turns over to the new one — here
+    /// without a picture, so its initial — and the greeting.
+    #[test]
+    fn switching_turns_the_badge_from_the_old_account_to_the_new() {
+        use crate::ui_test;
+        let mut harness = ui_test::harness([1100.0, 720.0], None::<Splash>, |ui, it| {
+            let ctx = ui.ctx().clone();
+            it.get_or_insert_with(|| {
+                let pictures: Vec<_> = (0..12).map(|n| poster(n * 20)).collect();
+                let mut it = Splash::switching(
+                    Avatar::ready(avatar_picture()),
+                    "Martijn",
+                    "TestUser",
+                    Posters::from_pictures(&ctx, &pictures),
+                    &ctx,
+                );
+                it.greet("Welcome back, TestUser".to_owned(), Avatar::default());
+                it
+            })
+            .show(&ctx, 1);
+        });
+        ui_test::settle(&mut harness, 0.4);
+        ui_test::snapshot(&mut harness, "splash_switching_from");
+        ui_test::settle(&mut harness, splash::FLIP_AFTER + splash::FLIP);
+        ui_test::snapshot(&mut harness, "splash_switching_to");
     }
 
     /// An avatar arriving late is waited for, and shown for a moment

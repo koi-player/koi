@@ -57,6 +57,25 @@ pub(crate) fn draw(
     rect
 }
 
+/// Draws `text` — a letter, an icon — with its *ink* centred on `centre`,
+/// not its line box: a capital centred by its line box sits low, by the
+/// room the line keeps for descenders ("g", "y") it doesn't have.
+pub(crate) fn draw_centred_ink(
+    painter: &Painter,
+    centre: Pos2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+) {
+    let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
+    let ink = if galley.mesh_bounds.is_positive() {
+        galley.mesh_bounds.center()
+    } else {
+        galley.rect.center()
+    };
+    painter.galley(centre - ink.to_vec2(), galley, color);
+}
+
 /// Text in the layout flow, each line in a line box of the height the
 /// tokens give its size ([`text::line_height`]).
 pub(crate) fn show(

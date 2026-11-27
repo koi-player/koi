@@ -8,9 +8,13 @@ use eframe::egui::{self, TextureId, Vec2};
 
 use crate::config::Account;
 use crate::splash::avatar::Avatar;
-use crate::ui::components::{AvatarButton, Badge, Button, ButtonKind, Dialog, IconButton, ListRow};
-use crate::ui::tokens::{Size, list, space};
+use crate::ui::components::{AvatarButton, Badge, Button, ButtonKind, Dialog, IconButton};
+use crate::ui::label;
+use crate::ui::tokens::{Size, color, space, text};
 use crate::widgets::icon::lucide;
+
+/// A row's height: room for the avatar, and air round it.
+const ROW_HEIGHT: f32 = 52.0;
 
 /// The dialog's title — also how the tests find it.
 pub(crate) const TITLE: &str = "Accounts";
@@ -88,7 +92,7 @@ impl AccountsDialog {
 
         let buttons = [("Add account", ButtonKind::Plain), ("Done", ButtonKind::Tinted)];
         #[allow(clippy::cast_precision_loss, reason = "a handful of rows")]
-        let height = sorted.len() as f32 * (list::ROW_TALL + space::XS);
+        let height = space::M + sorted.len() as f32 * (ROW_HEIGHT + space::XS);
         let mut chosen = None;
         let pictures = &self.pictures;
         let confirming = &mut self.confirming;
@@ -96,6 +100,7 @@ impl AccountsDialog {
             .message("Switch to an account, or sign one out without switching to it.")
             .buttons(&buttons)
             .show_with(ui, &mut self.open, height, |ui| {
+                ui.add_space(space::M);
                 for account in &sorted {
                     let current = Some(account.id.as_str()) == active;
                     if let Some(choice) = row(ui, account, current, pictures, confirming, now) {
@@ -112,7 +117,7 @@ impl AccountsDialog {
 }
 
 /// One account's row: its picture, its name, its server and when it was
-/// last used, and what can be done with it.
+/// last used, and what can be done with it — all on one centre line.
 fn row(
     ui: &mut egui::Ui,
     account: &Account,
@@ -134,49 +139,88 @@ fn row(
     let subtitle = format!("{server} · {used}");
     let switch_label = format!("Switch to {}", account.user_name);
     let sign_out_label = format!("Sign out {}", account.user_name);
-    ui.horizontal(|ui| {
-        let avatar = ui.add(
-            AvatarButton::new(&account.user_name, &switch_label)
-                .picture(pictures.get(&account.id).copied())
-                .size(Size::Medium),
-        );
-        if avatar.clicked() && !current {
-            chosen = Some(Choice::Switch(account.id.clone()));
+
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), ROW_HEIGHT),
+        egui::Sense::hover(),
+    );
+    let middle = rect.center().y;
+    let side = Size::Medium.height();
+
+    // The picture (or initial), at the start.
+    let avatar_rect = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + side * 0.5, middle),
+        Vec2::splat(side),
+    );
+    let avatar = ui.put(
+        avatar_rect,
+        AvatarButton::new(&account.user_name, &switch_label)
+            .picture(pictures.get(&account.id).copied())
+            .size(Size::Medium),
+    );
+    if avatar.clicked() && !current {
+        chosen = Some(Choice::Switch(account.id.clone()));
+    }
+
+    // The controls, at the end, centred on the same line.
+    let mut controls = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    if confirming.as_deref() == Some(account.id.as_str()) {
+        let sure = Button::new("Sign out")
+            .icon(lucide::LOG_OUT)
+            .kind(ButtonKind::Tinted)
+            .size(Size::Small);
+        if controls.add(sure).clicked() {
+            *confirming = None;
+            chosen = Some(Choice::SignOut(account.id.clone()));
         }
-        ListRow::new(&account.user_name)
-            .subtitle(&subtitle)
-            .show_with(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if confirming.as_deref() == Some(account.id.as_str()) {
-                        let sure = Button::new("Sign out")
-                            .icon(lucide::LOG_OUT)
-                            .kind(ButtonKind::Tinted)
-                            .size(Size::Small);
-                        if ui.add(sure).clicked() {
-                            *confirming = None;
-                            chosen = Some(Choice::SignOut(account.id.clone()));
-                        }
-                    } else if ui
-                        .add(
-                            IconButton::new(lucide::LOG_OUT, &sign_out_label)
-                                .plain()
-                                .size(Size::Small),
-                        )
-                        .clicked()
-                    {
-                        *confirming = Some(account.id.clone());
-                    }
-                    if current {
-                        ui.add(Badge::new("Current"));
-                    } else if ui
-                        .add(Button::new("Switch").kind(ButtonKind::Plain).size(Size::Small))
-                        .clicked()
-                    {
-                        chosen = Some(Choice::Switch(account.id.clone()));
-                    }
-                });
-            });
-    });
+    } else if controls
+        .add(
+            IconButton::new(lucide::LOG_OUT, &sign_out_label)
+                .plain()
+                .size(Size::Small),
+        )
+        .clicked()
+    {
+        *confirming = Some(account.id.clone());
+    }
+    controls.add_space(space::S);
+    if current {
+        controls.add(Badge::new("Current"));
+    } else if controls
+        .add(Button::new("Switch").kind(ButtonKind::Plain).size(Size::Small))
+        .clicked()
+    {
+        chosen = Some(Choice::Switch(account.id.clone()));
+    }
+    let controls_left = controls.min_rect().left();
+
+    // The words, between: the name just above the line, the server and
+    // "last used" just below it.
+    let left = avatar_rect.right() + space::M;
+    let room = (controls_left - space::M - left).max(0.0);
+    let painter = ui.painter();
+    let name = label::fit(ui, &account.user_name, &text::body(), room);
+    let _ = label::draw(
+        painter,
+        egui::pos2(left, middle + 1.0),
+        egui::Align2::LEFT_BOTTOM,
+        &name,
+        text::body(),
+        color::TEXT,
+    );
+    let subtitle = label::fit(ui, &subtitle, &text::caption(), room);
+    let _ = label::draw(
+        painter,
+        egui::pos2(left, middle + 2.0),
+        egui::Align2::LEFT_TOP,
+        &subtitle,
+        text::caption(),
+        color::TEXT_SECONDARY,
+    );
     chosen
 }
 
@@ -199,6 +243,41 @@ fn last_used(now: i64, at: Option<i64>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn account(id: &str, name: &str, last_used: i64) -> Account {
+        Account {
+            id: id.to_owned(),
+            server_url: "https://jellyfin.example.com/".to_owned(),
+            server_name: Some("Goofy".to_owned()),
+            user_id: id.to_owned(),
+            user_name: name.to_owned(),
+            avatar_tag: None,
+            last_used: Some(last_used),
+        }
+    }
+
+    /// The dialog with two accounts, and the bar's avatar with an initial —
+    /// how both look, compared with the stored pictures.
+    #[test]
+    fn the_dialog_and_an_initials_avatar_look_right() {
+        let accounts = vec![account("a", "Martijn", 1_000), account("b", "TestUser", 400)];
+        let dialog = AccountsDialog {
+            open: true,
+            ..AccountsDialog::default()
+        };
+        let mut harness = crate::ui_test::harness([900.0, 560.0], dialog, move |ui, dialog| {
+            let _ = ui.put(
+                egui::Rect::from_min_size(
+                    egui::pos2(20.0, 20.0),
+                    egui::Vec2::splat(crate::ui::tokens::tab_bar::CONTROLS.height()),
+                ),
+                AvatarButton::new("TestUser", "Account").size(crate::ui::tokens::tab_bar::CONTROLS),
+            );
+            let _ = dialog.show(ui, &accounts, Some("a"), 1_000);
+        });
+        crate::ui_test::settle(&mut harness, 1.0);
+        crate::ui_test::snapshot(&mut harness, "accounts_dialog");
+    }
 
     #[test]
     fn last_used_reads_like_a_person_would_say_it() {

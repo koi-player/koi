@@ -551,7 +551,9 @@ impl KoiApp {
                 crate::player::fullscreen::set(&self.egui_ctx, false);
             }
             Act::Pause => crate::player::toggle_pause(),
-            Act::Seek { to, exact } => crate::player::seek(to, exact),
+            Act::Seek { to, exact } => {
+                crate::player::seek(to, exact);
+            }
             Act::Volume(volume) => {
                 let volume = volume.clamp(0.0, 100.0);
                 crate::player::set_volume(volume);
@@ -818,13 +820,47 @@ impl KoiApp {
     /// Switches this window to the saved account `id` (features/0021).
     fn switch_account(&mut self, id: &str) {
         let already = self.config.active.as_deref() == Some(id);
-        if already || !self.config.accounts.iter().any(|account| account.id == id) {
+        let Some(to) = self
+            .config
+            .accounts
+            .iter()
+            .find(|account| account.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        if already {
             return;
         }
+        // The splash comes back, showing the account being left — its
+        // picture, taken from the bar before it goes — and turns over to
+        // the new one (owner, 2026-11-28).
+        let from_name = self
+            .config
+            .active_account()
+            .map_or_default(|account| account.user_name.clone());
+        let from_avatar = self.shell.take_avatar();
         self.leave_session();
         self.config.set_active(id);
         self.persist
             .save_config(&self.config, &self.paths.config_file);
+        let posters = Posters::load(&self.runtime, &self.paths.cache_dir, &self.egui_ctx);
+        self.splash = Splash::switching(
+            from_avatar,
+            &from_name,
+            &to.user_name,
+            posters,
+            &self.egui_ctx,
+        );
+        let avatar = Avatar::load(
+            &self.runtime,
+            &self.paths.shared_cache_dir,
+            None,
+            &to.user_id,
+            to.avatar_tag.as_deref(),
+            &self.egui_ctx,
+        );
+        self.splash.greet(greeting(&to.user_name, false), avatar);
         self.restore_active();
     }
 

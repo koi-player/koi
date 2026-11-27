@@ -211,7 +211,11 @@ impl Client {
         let (stream, _) = tokio_tungstenite::connect_async(request)
             .await
             .map_err(|error| match error {
-                tungstenite::Error::Http(response) if response.status() == 401 => {
+                // 403 too: the token's session was ended — signed out
+                // elsewhere (features/0021). Retrying can't help.
+                tungstenite::Error::Http(response)
+                    if matches!(response.status().as_u16(), 401 | 403) =>
+                {
                     Error::Unauthorized
                 }
                 other => socket_error(other),

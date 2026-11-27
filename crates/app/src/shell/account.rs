@@ -74,12 +74,8 @@ pub(crate) fn show(
     let side = crate::ui::tokens::tab_bar::CONTROLS.height();
     let rect = Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
     let mut child = ui.new_child(UiBuilder::new().id_salt("shell-account").max_rect(rect));
-    // The button opens into its menu: it goes as the menu takes its place
-    // (by how much of the menu there was a frame ago: the button's name is
-    // not known until it has been drawn).
-    let covered = egui::Id::unique("shell-account: how much of its menu is there");
-    let was_shown = ui.data(|d| d.get_temp::<f32>(covered)).unwrap_or(0.0);
-    child.set_opacity(1.0 - popup::ramp(was_shown, 0.0, 0.3));
+    // The button stays while its menu is open (owner, 2026-11-28): it used
+    // to fade as the menu took its place, which read as the avatar going.
     let response = child.add(
         AvatarButton::new(name, LABEL)
             .picture(picture)
@@ -101,10 +97,6 @@ pub(crate) fn show(
         lead: None,
     };
     let chosen = popup::show(&child, id, response.rect, &list);
-    // Asked before the write below, not inside it: asking reads egui's
-    // memory, and reading it while it is held for writing never returns.
-    let now_shown = popup::shown(&ctx, id);
-    ui.data_mut(|d| d.insert_temp(covered, now_shown));
     let arrow = !was_open
         && response.has_focus()
         && ui.input(|i| i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::ArrowUp));

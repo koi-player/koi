@@ -162,6 +162,14 @@ impl Avatar {
         }
     }
 
+    /// The picture, if it has been taken in — without taking anything
+    /// new in.
+    pub(crate) fn picture(&self) -> Option<(TextureId, Vec2)> {
+        self.texture
+            .as_ref()
+            .map(|texture| (texture.id(), texture.size_vec2()))
+    }
+
     /// Whether the picture is on screen already.
     pub(crate) fn shown(&self) -> bool {
         self.texture.is_some()

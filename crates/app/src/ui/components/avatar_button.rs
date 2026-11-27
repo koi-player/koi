@@ -5,7 +5,7 @@
 //! differs.
 
 use eframe::egui::{
-    self, Align2, Color32, CursorIcon, Rect, Response, Role, TextureId, Vec2, Widget, WidgetInfo,
+    self, Color32, CursorIcon, Rect, Response, Role, TextureId, Vec2, Widget, WidgetInfo,
 };
 
 use crate::ui::label;
@@ -93,10 +93,10 @@ impl Widget for AvatarButton<'_> {
                     .with_texture(texture, crate::splash::middle_square(size)),
                 );
             } else {
-                label::draw(
+                // Centred by its ink: by its line box, a capital sat low.
+                label::draw_centred_ink(
                     painter,
                     body.rect.center(),
-                    Align2::CENTER_CENTER,
                     &initial(self.name),
                     text::control(self.size.text()),
                     color::TEXT.gamma_multiply(opacity),

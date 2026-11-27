@@ -419,6 +419,11 @@ pub(crate) mod splash {
     /// the splash may end, in seconds — so it never pops in and straight
     /// out again.
     pub(crate) const AVATAR_HOLD: f32 = 0.8;
+    /// Switching accounts (features/0021): how long the account being left
+    /// shows in the badge before it turns over, and how long the turn
+    /// takes — the old face shrinking to an edge, the new one opening out.
+    pub(crate) const FLIP_AFTER: f32 = 0.6;
+    pub(crate) const FLIP: f32 = 0.6;
     pub(crate) const AVATAR_PX: u32 = 112;
     /// The cards when there is no poster for them — the first start, or
     /// after signing out: greys, a few shades apart, so that the wall has
