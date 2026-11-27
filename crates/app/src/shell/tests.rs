@@ -558,6 +558,10 @@ fn the_detail_page_plays_opens_the_trailer_and_goes_back() {
     assert_eq!(page_name(&harness), nav::HOME);
 }
 
+/// Settings' place among the account menu's choices, signed in alone:
+/// after Add account and New window (features/0021).
+const SETTINGS_ROW: usize = 2;
+
 /// Opens the account menu from the keyboard and chooses its `row`th row
 /// (counting only rows, not the separator).
 fn choose_from_account_menu(harness: &mut egui_kittest::Harness<'_, State>, row: usize) {
@@ -582,7 +586,7 @@ fn the_account_menu_opens_settings_and_asks_to_sign_out_or_switch() {
     harness.step();
 
     // Alone on Koi: Add account, New window, Settings, Sign out.
-    choose_from_account_menu(&mut harness, 2);
+    choose_from_account_menu(&mut harness, SETTINGS_ROW);
     assert_eq!(page_name(&harness), "Settings");
     harness
         .get_by_role_and_label(Role::Button, BACK_LABEL)
@@ -633,7 +637,7 @@ fn a_right_click_on_the_search_button_opens_the_page() {
 fn the_glass_slider_frosts_the_glass_and_asks_for_it_to_be_kept() {
     let mut harness = shell(WINDOW);
     harness.step();
-    choose_from_account_menu(&mut harness, 0);
+    choose_from_account_menu(&mut harness, SETTINGS_ROW);
     assert_eq!(page_name(&harness), "Settings");
     assert!(crate::ui::material::glassiness(&harness.ctx).abs() < f32::EPSILON);
     harness
@@ -659,7 +663,7 @@ fn the_glass_slider_frosts_the_glass_and_asks_for_it_to_be_kept() {
 fn the_setting_swaps_what_the_search_button_opens() {
     let mut harness = shell(WINDOW);
     harness.step();
-    choose_from_account_menu(&mut harness, 0);
+    choose_from_account_menu(&mut harness, SETTINGS_ROW);
     assert_eq!(page_name(&harness), "Settings");
     ui_test::snapshot(&mut harness, "settings_page");
     let choice = harness

@@ -68,7 +68,8 @@ impl Choice {
         if row < others {
             return Some(Self::Switch(row));
         }
-        let fixed = row - others - usize::from(others > 0);
+        // The separator after the accounts (if any) is no choice.
+        let fixed = row.checked_sub(others + usize::from(others > 0))?;
         match fixed {
             0 => Some(Self::Add),
             1 => Some(Self::NewWindow),
