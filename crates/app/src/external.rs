@@ -61,10 +61,8 @@ pub(crate) fn open_window(runtime: &Handle, window: u32, account: Option<String>
         };
         let mut command = std::process::Command::new(exe);
         command.env(crate::config::WINDOW_VAR, window.to_string());
-        match &account {
-            Some(account) => command.env(crate::config::ACCOUNT_VAR, account),
-            None => command.env_remove(crate::config::ACCOUNT_VAR),
-        };
+        // Empty: no other account to be, so the window opens on sign-in.
+        command.env(crate::config::ACCOUNT_VAR, account.unwrap_or_default());
         match command.spawn() {
             Ok(_) => tracing::info!(window, "opened another Koi window"),
             Err(error) => tracing::warn!(%error, "couldn't open another Koi window"),

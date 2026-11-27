@@ -77,7 +77,8 @@ impl Config {
     /// takes the saved accounts from the main window's — not their tokens,
     /// which are shared through the credential store under the same ids —
     /// and has a device id of its own, so the server sees another device.
-    /// Each start, it signs in as `account` if that is one of them.
+    /// Each start, it signs in as `account` if that is one of them, or
+    /// opens on sign-in if `account` is empty.
     pub(crate) fn for_window(mut self, main: Option<&Config>, account: Option<&str>) -> Self {
         if self.accounts.is_empty()
             && let Some(main) = main
@@ -85,8 +86,11 @@ impl Config {
             self.accounts.clone_from(&main.accounts);
             self.active.clone_from(&main.active);
         }
-        if let Some(account) = account {
-            self.set_active(account);
+        match account {
+            // Opened with no other account to be: on sign-in.
+            Some("") => self.active = None,
+            Some(account) => self.set_active(account),
+            None => {}
         }
         self
     }
@@ -614,6 +618,8 @@ mod tests {
         later.remove_account(&alice);
         let again = later.for_window(Some(&main), None);
         assert_eq!(again.accounts.len(), 1, "not refilled from the main window");
+        // Opened with no other account to be: on sign-in.
+        assert_eq!(again.for_window(Some(&main), Some("")).active, None);
         assert_eq!(next_window(None), 2);
         assert_eq!(next_window(Some(2)), 3);
     }

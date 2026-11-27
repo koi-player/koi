@@ -608,8 +608,12 @@ impl KoiApp {
             let server = account.server_url.clone();
             let id = account.id.clone();
             self.spawn(tasks::restore(server, id, self.base_auth()));
-        } else {
+        } else if self.config.accounts.is_empty() {
             self.screen = Screen::Setup(Box::new(Setup::new()));
+        } else {
+            // Saved accounts, none chosen (a new window, features/0021):
+            // signing in again, not a first welcome.
+            self.screen = Screen::Setup(Box::new(Setup::signed_out()));
         }
     }
 
