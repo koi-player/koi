@@ -26,5 +26,5 @@ pub use error::{Error, Result};
 pub use models::{
     AuthenticationResult, BaseItemDto, BaseItemPerson, ChapterInfo, FilterOptions, ImageTags,
     ImageType, ItemFilter, MediaSourceInfo, MediaStreamDto, NameIdPair, PublicSystemInfo,
-    QuickConnectResult, Sort, SortBy, UserDto, UserItemDataDto,
+    QuickConnectResult, Sort, SortBy, TrickplayInfo, UserDto, UserItemDataDto,
 };

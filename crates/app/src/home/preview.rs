@@ -218,6 +218,8 @@ pub(crate) fn item(id: &str) -> Option<api::BaseItemDto> {
     serde_json::from_value(serde_json::json!({
         "Id": id,
         "Type": "Movie",
+        // 1h 52m, as its card says.
+        "RunTimeTicks": 67_200_000_000_i64,
         "Taglines": ["Some signals are meant to be lost."],
         "Studios": [{ "Name": "Northlight Pictures" }],
         "UserData": { "PlaybackPositionTicks": resume },

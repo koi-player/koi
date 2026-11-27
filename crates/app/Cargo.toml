@@ -17,6 +17,9 @@ egui_glow.workspace = true
 glow.workspace = true
 image.workspace = true
 libmpv2.workspace = true
+# The window's handle, for the player's own full screen (player/fullscreen.rs).
+# Already built for eframe; no new code.
+raw-window-handle = "0.6.2"
 thiserror.workspace = true
 windows-sys.workspace = true
 serde.workspace = true

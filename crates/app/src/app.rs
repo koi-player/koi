@@ -23,7 +23,7 @@ use crate::splash::posters::Posters;
 use crate::tasks;
 use crate::ui::components::{ButtonKind, Dialog};
 
-const CLIENT_NAME: &str = "JellyRS";
+pub(crate) const CLIENT_NAME: &str = "JellyRS";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// What every `egui::Context` of ours needs before its first frame: the
@@ -80,6 +80,10 @@ fn start_motion(ctx: &egui::Context, configured: crate::ui::motion::Setting) {
 }
 
 /// The whole application state, owned by eframe.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "unrelated flags of separate parts of the app (home loading, a question open, the volume to save), not one state spread over bools"
+)]
 pub(crate) struct JellyrsApp {
     /// The tokio runtime's handle. The runtime itself stays in `main`,
     /// which shuts it down without waiting once the window has closed.
@@ -116,6 +120,12 @@ pub(crate) struct JellyrsApp {
     /// A search result to open as a detail card once its item is here: its
     /// id, title, and where it was on screen.
     pending_card: Option<(String, String, egui::Rect)>,
+    /// The player's volume changed and isn't saved yet: saved once the
+    /// pointer lets go, not on every step of a drag.
+    volume_unsaved: bool,
+    /// The item the player is open on and waiting to start, until its
+    /// details are here (`play`).
+    waiting_to_play: Option<String>,
     /// The Quick Connect request being waited on, if any — aborted when the
     /// user leaves that step (features/0011).
     quick_connect: Option<tokio::task::JoinHandle<()>>,
@@ -171,12 +181,16 @@ impl JellyrsApp {
             crate::splash::Splash::new(&runtime, &paths.cache_dir, &cc.egui_ctx)
         };
         let (events_tx, events_rx) = std::sync::mpsc::channel();
-        // Dev builds start muted and stay so until a scenario's `mute` step
-        // says otherwise: they are run over and over while testing, and
+        // Scenario runs start muted and stay so until a scenario's `mute`
+        // step says otherwise: they are run over and over, unattended, and
         // nobody wants a film's soundtrack each time. Remembered by the
-        // player and honoured when playback starts.
+        // player and honoured when playback starts. (Not every dev build:
+        // the perf build is also the one used to watch, and there a muted
+        // player that a volume change can't unmute is a bug.)
         #[cfg(debug_assertions)]
-        crate::player::force_mute(true);
+        if scenario.is_some() {
+            crate::player::force_mute(true);
+        }
         #[cfg(debug_assertions)]
         let gallery = crate::dev_gallery::Gallery::new(&paths.cache_dir, &cc.egui_ctx);
         #[cfg(debug_assertions)]
@@ -224,6 +238,8 @@ impl JellyrsApp {
             details: std::collections::HashMap::new(),
             series: std::collections::HashMap::new(),
             pending_card: None,
+            volume_unsaved: false,
+            waiting_to_play: None,
             quick_connect: None,
             #[cfg(debug_assertions)]
             perf,
@@ -251,8 +267,43 @@ impl JellyrsApp {
         app
     }
 
-    /// Starts `item_id` in the fullscreen player.
+    /// Opens the player on `item_id`. It starts once the item's own details
+    /// are here — where it was left off, the subtitles the server picks for
+    /// the user, its chapters and trickplay. An episode played from its
+    /// series' card has none of them yet, and started at its beginning with
+    /// no subtitles when it didn't wait for them.
     fn play(&mut self, item_id: String, title: String) {
+        if let Screen::Connected(view) = &mut self.screen {
+            view.playing = Some(NowPlaying {
+                item_id: item_id.clone(),
+                title,
+            });
+        }
+        if self.client.is_none() {
+            tracing::warn!("play requested with no active client; ignoring");
+            return;
+        }
+        self.waiting_to_play = Some(item_id);
+        self.load_item_showing();
+        self.start_when_ready();
+    }
+
+    /// Starts the item [`Self::play`] is waiting on, once its details are
+    /// here — or couldn't be had, when it starts with mpv's own choices.
+    fn start_when_ready(&mut self) {
+        let Some(item_id) = self.waiting_to_play.clone() else {
+            return;
+        };
+        if matches!(self.details.get(&item_id), Some(detail::State::Loading)) {
+            return;
+        }
+        self.waiting_to_play = None;
+        self.start_playing(&item_id);
+    }
+
+    /// Hands `item_id` to mpv, with its tracks and its starting point.
+    fn start_playing(&mut self, item_id: &str) {
+        let item_id = item_id.to_owned();
         if let Some(client) = &self.client {
             let url = client.direct_stream_url(&item_id);
             // The tracks chosen on the detail card, or the server's
@@ -277,11 +328,92 @@ impl JellyrsApp {
             pick.start = start.filter(|s| *s > 0.0).map(|s| format!("{s:.3}"));
             crate::player::load(&url, &pick);
             crate::player::commit_playback();
-        } else {
-            tracing::warn!("play requested with no active client; ignoring");
+            // The volume it was last left at.
+            crate::player::set_volume(self.config.volume.unwrap_or(100.0));
+            tracing::info!(
+                item_id,
+                details = found.is_some(),
+                start = pick.start.as_deref().unwrap_or("beginning"),
+                audio = pick.audio,
+                subtitle = pick.subtitle,
+                subtitle_file = pick.subtitle_file.is_some(),
+                "player: starting"
+            );
         }
-        if let Screen::Connected(view) = &mut self.screen {
-            view.playing = Some(NowPlaying { item_id, title });
+    }
+
+    /// Fetches the pictures a screen asked for while it was drawn (the
+    /// detail card's episodes, the player's trickplay).
+    fn fetch_wanted_images(&self) {
+        let wanted = crate::images::ImageStore::take_wanted(&self.egui_ctx);
+        if let Some(client) = &self.client {
+            for (key, tag) in wanted {
+                self.images
+                    .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
+            }
+        }
+    }
+
+    /// Once a frame. While the player is open its item's details (chapters,
+    /// tracks, trickplay) are fetched — the pages that otherwise do that
+    /// aren't drawn — and it starts once they are here. A changed volume is
+    /// saved once the pointer lets go.
+    fn player_housekeeping(&mut self, ui: &egui::Ui) {
+        if matches!(&self.screen, Screen::Connected(view) if view.playing.is_some()) {
+            self.load_item_showing();
+            self.start_when_ready();
+        }
+        if self.volume_unsaved && !ui.input(|i| i.pointer.any_down()) {
+            self.volume_unsaved = false;
+            self.persist
+                .save_config(&self.config, &self.paths.config_file);
+        }
+    }
+
+    /// Does what was done with the player's controls.
+    fn player_act(&mut self, act: crate::player_screen::Act) {
+        use crate::player_screen::Act;
+        match act {
+            Act::Close => {
+                self.waiting_to_play = None;
+                crate::player::stop();
+                if let Screen::Connected(view) = &mut self.screen {
+                    view.playing = None;
+                }
+                // Leaving the film leaves full screen too.
+                crate::player::fullscreen::set(&self.egui_ctx, false);
+            }
+            Act::Pause => crate::player::toggle_pause(),
+            Act::Seek { to, exact } => crate::player::seek(to, exact),
+            Act::Volume(volume) => {
+                let volume = volume.clamp(0.0, 100.0);
+                crate::player::set_volume(volume);
+                self.config.volume = Some(volume);
+                self.volume_unsaved = true;
+            }
+            Act::Mute(mute) => crate::player::set_mute(mute),
+            Act::Speed(speed) => crate::player::set_speed(speed),
+            Act::Fullscreen(on) => crate::player::fullscreen::set(&self.egui_ctx, on),
+            Act::Tracks(choice) => {
+                let Screen::Connected(view) = &self.screen else {
+                    return;
+                };
+                let Some(item_id) = view.playing.as_ref().map(|p| p.item_id.clone()) else {
+                    return;
+                };
+                crate::tracks::choose(&self.egui_ctx, &item_id, choice);
+                let (Some(client), Some(detail::State::Ready(found))) =
+                    (&self.client, self.details.get(&item_id))
+                else {
+                    return;
+                };
+                if let Some(streams) = &found.streams {
+                    let pick = streams.pick(choice, |source, index, format| {
+                        client.subtitle_url(&item_id, source, index, format)
+                    });
+                    crate::player::set_tracks(&pick);
+                }
+            }
         }
     }
 
@@ -840,15 +972,6 @@ impl JellyrsApp {
             }
             None => {}
         }
-        // Pictures a screen asked for while it was drawn (the detail card's
-        // episodes, say).
-        let wanted = crate::images::ImageStore::take_wanted(&self.egui_ctx);
-        if let Some(client) = &self.client {
-            for (key, tag) in wanted {
-                self.images
-                    .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
-            }
-        }
         if let Some(shell::Action::OpenCard { id, title }) = &asked {
             // From where the result was (the middle of the window, opened
             // from the keyboard), once the item is here.
@@ -937,10 +1060,14 @@ impl JellyrsApp {
     fn load_item_showing(&mut self) {
         // The page's item — or the detail card's on Home, for its tracks
         // and quality (features/0014).
-        let Some(id) = self
-            .shell
-            .item_showing()
-            .map(str::to_owned)
+        // While playing, the item playing: the player's chapters, tracks
+        // and trickplay come from it.
+        let playing = match &self.screen {
+            Screen::Connected(view) => view.playing.as_ref().map(|p| p.item_id.clone()),
+            _ => None,
+        };
+        let Some(id) = playing
+            .or_else(|| self.shell.item_showing().map(str::to_owned))
             .or_else(|| crate::home::zoom::item(&self.egui_ctx))
         else {
             return;
@@ -1057,7 +1184,8 @@ impl eframe::App for JellyrsApp {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        crate::player::fullscreen::remember_window(frame);
         // From here on this thread is "the UI thread" (ADR-0006).
         crate::ui_thread::claim();
         #[cfg(debug_assertions)]
@@ -1098,12 +1226,22 @@ impl eframe::App for JellyrsApp {
                 connecting_view(ui);
                 UiAction::None
             }
-            (false, Screen::Connected(view)) if view.playing.is_some() => player_view(ui, view),
+            (false, Screen::Connected(view)) if view.playing.is_some() => {
+                let details = &self.details;
+                view.playing
+                    .as_ref()
+                    .map(|now| {
+                        crate::player_screen::show(ui, now, details.get(&now.item_id), &self.images)
+                    })
+                    .filter(|acts| !acts.is_empty())
+                    .map_or(UiAction::None, UiAction::Player)
+            }
             (false, Screen::Connected(view)) => {
                 let name = view.account.user_name.clone();
                 self.signed_in_screen(ui, &name)
             }
         };
+        self.fetch_wanted_images();
 
         #[cfg(debug_assertions)]
         drop(screen_scope);
@@ -1134,21 +1272,14 @@ impl eframe::App for JellyrsApp {
                 self.asking = true;
             }
             UiAction::Play(item_id, title) => self.play(item_id, title),
-            UiAction::StopPlaying => {
-                // Closing the fullscreen player previously just switched the
-                // screen away while leaving the movie loaded (and possibly
-                // still playing) in the shared player underneath, so the
-                // close button seemed to do nothing — confirmed live via
-                // the diagnostic logs (a movie sitting
-                // loaded-but-paused for over a minute with nothing changing
-                // it). `stop` actually frees the player's one loaded slot.
-                crate::player::stop();
-                if let Screen::Connected(view) = &mut self.screen {
-                    view.playing = None;
+            UiAction::Player(acts) => {
+                for act in acts {
+                    self.player_act(act);
                 }
             }
             UiAction::None => {}
         }
+        self.player_housekeeping(ui);
 
         if matches!(self.screen, Screen::Connected(_)) {
             self.ask_leave(ui);
@@ -1180,51 +1311,4 @@ fn connecting_view(ui: &mut egui::Ui) {
         ui.add_space(8.0);
         ui.label("Connecting…");
     });
-}
-
-/// The names of the player view's two controls — what a screen reader says,
-/// and what the UI tests and scenarios find them by.
-pub(crate) const CLOSE_PLAYER_LABEL: &str = "Close player";
-pub(crate) const VIDEO_LABEL: &str = "Video";
-
-/// A minimal full-bleed player view (features/0005): the video fills the
-/// screen, a plain close button sits top-left, and the title shows next to
-/// it; clicking anywhere on the video toggles pause. Plain/unstyled for now,
-/// same as the rest of this reset UI.
-fn player_view(ui: &mut egui::Ui, view: &mut ConnectedView) -> UiAction {
-    let mut action = UiAction::None;
-    let rect = ui.max_rect();
-    crate::player::paint(ui, rect, 1.0);
-
-    let video_click = ui.interact(
-        rect,
-        ui.scope_id().with("player_video"),
-        egui::Sense::click(),
-    );
-    video_click.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VIDEO_LABEL));
-    if video_click.clicked() {
-        crate::player::toggle_pause();
-    }
-
-    let bar_rect = egui::Rect::from_min_size(rect.left_top(), egui::vec2(rect.width(), 48.0));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(bar_rect), |ui| {
-        ui.horizontal_centered(|ui| {
-            ui.add_space(12.0);
-            let close = ui.button("✕ Close");
-            // Its own name, not the button's text: "Close" alone is the
-            // detail card's control (`home::zoom::CLOSE`).
-            close.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, CLOSE_PLAYER_LABEL)
-            });
-            if close.clicked() {
-                action = UiAction::StopPlaying;
-            }
-            if let Some(playing) = &view.playing {
-                ui.add_space(12.0);
-                ui.label(egui::RichText::new(&playing.title).strong());
-            }
-        });
-    });
-
-    action
 }

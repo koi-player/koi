@@ -1,0 +1,39 @@
+# The player's controls (features/0015) with the preview data: the hero's
+# third film, part-watched, played (there is no video without a server —
+# its backdrop stands in); then its chapter strip, and its subtitles list.
+#
+#   cargo run -p jellyrs -- --scenario player
+#
+# Results: target/scenario-runs/player/ — read summary.txt first.
+
+description = "The player's controls, chapter strip and subtitles list"
+data = "preview"
+timeout_s = 60
+
+window.position = [-2400, 100]
+window.size = [1440, 900]
+
+expect.ui_thread_violations = 0
+expect.errors = 0
+
+steps = [
+  { do = "wait_for", condition = "home_loaded" },
+  { do = "wait", seconds = 1.0 },
+  { do = "click", label = "Slide 3" },
+  { do = "wait", seconds = 1.2 },
+  { do = "press_play" },
+  { do = "wait_for", condition = "player_open" },
+  { do = "wait", seconds = 1.5 },
+  { do = "screenshot", name = "controls" },
+  { do = "click", label = "Show total length" },
+  { do = "wait", seconds = 0.4 },
+  { do = "screenshot", name = "total" },
+  { do = "click", label = "Chapters" },
+  { do = "wait", seconds = 0.8 },
+  { do = "screenshot", name = "chapters" },
+  { do = "click", label = "Chapters" },
+  { do = "wait", seconds = 0.6 },
+  { do = "click", label = "Subtitles" },
+  { do = "wait", seconds = 0.6 },
+  { do = "screenshot", name = "subtitles" },
+]

@@ -472,7 +472,7 @@ fn keys(ctx: &egui::Context, list: &List<'_>, now: &mut State) -> Option<usize> 
 /// or closing, and handles its keys and clicks. Returns the row chosen on
 /// this frame; the list has then been closed.
 pub(crate) fn show(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Option<usize> {
-    show_arriving(ui, id, anchor, list, Preset::Pop)
+    show_placed(ui, id, anchor, list, Preset::Pop, true)
 }
 
 /// Like [`show`], arriving on `arrive` — [`Preset::PopQuick`] for a list
@@ -483,6 +483,24 @@ pub(crate) fn show_arriving(
     anchor: Rect,
     list: &List<'_>,
     arrive: Preset,
+) -> Option<usize> {
+    show_placed(ui, id, anchor, list, arrive, true)
+}
+
+/// Like [`show`], but a list with a ticked row still opens beside its
+/// anchor (below it, or above it where there is no room) rather than over
+/// it: for a button in a bar of controls the list must not cover.
+pub(crate) fn show_beside(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Option<usize> {
+    show_placed(ui, id, anchor, list, Preset::Pop, false)
+}
+
+fn show_placed(
+    ui: &egui::Ui,
+    id: Id,
+    anchor: Rect,
+    list: &List<'_>,
+    arrive: Preset,
+    over: bool,
 ) -> Option<usize> {
     let ctx = ui.ctx().clone();
     let mut now = state(&ctx, id);
@@ -514,7 +532,7 @@ pub(crate) fn show_arriving(
             .map_or(0.0, |row| layout.row_centre(row) - layout.size.y * 0.5)
             .clamp(0.0, most_scroll);
         let screen = ctx.content_rect();
-        let placed = match list.checked {
+        let placed = match list.checked.filter(|_| over) {
             Some(row) => place_over(
                 anchor,
                 layout.size,
