@@ -51,7 +51,8 @@ Stay signed in to several accounts, on one server or several, and switch between
 - [x] Sign out of this account only: its token and record go, and the next saved account takes over (otherwise sign-in).
 - [x] Windows: `KOI_WINDOW` folders (`Koi/windows/N` under the config and cache folders), `KOI_ACCOUNT`, the accounts copied on the first start (`Config::for_window`), a device id of its own, the title (`Koi (2) — Alex`), no Discord. Started by `external::open_window`.
 - [x] Tests: the menu's rows with and without other accounts (`shell/account.rs`), the shell's menu choices (`shell/tests.rs`), and a window's first and later starts (`config.rs`).
-- [ ] Try it: two windows as two users on the owner's server.
+- [x] Tried live (2026-11-28) on the owner's server: New window opened window 2 in its own folder with its own device id. With no other saved account, it opened on sign-in (after a fix: it first copied the same user). Signed in there as TestUser, both windows ran at once, each with its own live connection and Home.
+- [ ] Not tried live yet: switching accounts from the menu, Add account's Back, Sign out landing on the next account.
 
 ## Decision log
 
@@ -60,8 +61,8 @@ Stay signed in to several accounts, on one server or several, and switch between
 
 ## Resume here 👈
 
-Built (2026-11-28); not yet tried live. To try:
-1. In the main window, use the account menu's **Add account** and sign in as the second user.
-2. Choose **New window**. It opens signed in as the other account.
+Working live (2026-11-28): the main window is Martijn, window 2 is TestUser.
 
-Then watch together (features/0010, phase 3) can be tested between the two windows.
+Accounts are saved per window. TestUser was added in window 2, so the main window's menu doesn't list it. Add it there too to switch to it from the main window.
+
+Switching, Back and Sign out are built and unit-tested, but not tried live.
