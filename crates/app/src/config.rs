@@ -153,10 +153,10 @@ impl Default for Discord {
     }
 }
 
-/// JellyRS's own Discord application — empty until it is registered in
-/// Discord's developer portal (features/0015 "Resume here"). Its name is
-/// what Discord shows: "Watching JellyRS".
-const DISCORD_CLIENT_ID: &str = "";
+/// JellyRS's own Discord application (registered by the owner in Discord's
+/// developer portal, 2026-11-27). Its name is what Discord shows when the
+/// details line is not: "Watching JellyRS".
+const DISCORD_CLIENT_ID: &str = "1575144366723309588";
 
 impl Discord {
     /// The application to show as, if presence is on and there is one.
