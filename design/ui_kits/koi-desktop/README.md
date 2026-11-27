@@ -1,6 +1,6 @@
-# JellyRS Desktop — UI Kit
+# Koi Desktop — UI Kit
 
-An interactive, high-fidelity recreation of the JellyRS desktop client, composed entirely from the design system's own components and tokens.
+An interactive, high-fidelity recreation of the Koi desktop client, composed entirely from the design system's own components and tokens.
 
 ## Run it
 
@@ -29,4 +29,4 @@ Open `index.html`. It loads React + Babel + Lucide (CDN), the design-system bund
 | `PlayerScreen.js` | Video player surface. |
 | `app.js` | Navigation state machine + Player overlay. |
 
-Screens are plain-JS files containing JSX, loaded via `<script type="text/babel" src>` and exposed on `window.JRS_*`. They read design-system components from `window.JellyRSDesignSystem_4503c1`. Artwork is represented by deterministic gradient placeholders — drop real backdrop/poster URLs into `data.js` (and pass `src` to `PosterCard`) to use actual images.
+Screens are plain-JS files containing JSX, loaded via `<script type="text/babel" src>` and exposed on `window.JRS_*`. They read design-system components from `window.KoiDesignSystem_4503c1`. Artwork is represented by deterministic gradient placeholders — drop real backdrop/poster URLs into `data.js` (and pass `src` to `PosterCard`) to use actual images.

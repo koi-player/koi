@@ -1,4 +1,4 @@
-# JellyRS — Cargo workspace root.
+# Koi — Cargo workspace root.
 #
 # Layout & rationale: docs/02 §2.2 (crate layout) and docs/11 (code organization).
 # We start with the MVP 2-crate shortcut (`api` + `app`); `core`/`player`/`ui`
@@ -16,7 +16,7 @@ members = ["crates/api", "crates/app"]
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
-authors = ["JellyRS contributors"]
+authors = ["Koi contributors"]
 # No `rust-version` floor on purpose: we ride the newest stable toolchain
 # (docs/06 §6.1). License is a pending decision (docs/09 §9.1, docs/10 §10.6).
 
@@ -152,7 +152,7 @@ debug-assertions = false
 
 # An optimized build that keeps the debug-only dev tools (frame profiler,
 # automation, FPS readout — everything behind `cfg(debug_assertions)`):
-#   cargo build --profile perf      ->  target/perf/jellyrs.exe
+#   cargo build --profile perf      ->  target/perf/koi.exe
 # Debug builds exaggerate CPU-bound work by an order of magnitude, so a
 # performance question is answered with this profile, not `dev` (docs/14 §14.7).
 [profile.perf]

@@ -1,6 +1,6 @@
 /* DetailScreen — title page with backdrop, metadata, cast, related. */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const { Button, IconButton, Badge, Tag, Avatar, PosterCard, RatingStars } = NS;
   const Icon = ({ n, s = 18 }) => <i data-lucide={n} style={{ width: s, height: s }} />;
 
@@ -37,7 +37,7 @@
             </div>
             <div className="jrs-detail__rating">
               <RatingStars value={item.rating} outOf={10} showValue size="md" />
-              <span className="jrs-detail__rsrc">JellyRS community score</span>
+              <span className="jrs-detail__rsrc">Koi community score</span>
             </div>
             <div className="jrs-detail__tags">
               {genres.map((g) => <Tag key={g} onClick={() => {}}>{g}</Tag>)}

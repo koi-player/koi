@@ -3,7 +3,7 @@
 # left off (inside its made-up intro, so the skip button shows), its
 # episode list opened, another season chosen, and an episode of it played.
 #
-#   cargo run -p jellyrs -- --scenario episodes
+#   cargo run -p koi -- --scenario episodes
 #
 # Results: target/scenario-runs/episodes/ — read summary.txt first.
 

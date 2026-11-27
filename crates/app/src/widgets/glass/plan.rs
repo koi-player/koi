@@ -96,7 +96,7 @@ struct Registry {
 
 fn registry(ctx: &egui::Context) -> Arc<Mutex<Registry>> {
     ctx.data_mut(|d| {
-        d.get_temp_mut_or_default::<Arc<Mutex<Registry>>>(Id::unique("jellyrs.glass.plan"))
+        d.get_temp_mut_or_default::<Arc<Mutex<Registry>>>(Id::unique("koi.glass.plan"))
             .clone()
     })
 }

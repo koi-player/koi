@@ -1,5 +1,5 @@
 /* ============================================================
-   JellyRS — Spacing, Radii, Elevation, Blur & Motion
+   Koi — Spacing, Radii, Elevation, Blur & Motion
    "Jelly" physics: generous rounding + springy, overshooting easing.
    ============================================================ */
 
@@ -62,7 +62,7 @@
   --dur-slow:    400ms; /* @kind other */
   --dur-slower:  640ms; /* @kind other */
 
-  /* Springy overshoot — the signature JellyRS feel */
+  /* Springy overshoot — the signature Koi feel */
   --ease-jelly:  cubic-bezier(0.34, 1.56, 0.64, 1); /* @kind other */
   --ease-out:    cubic-bezier(0.16, 1, 0.30, 1); /* @kind other */
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* @kind other */

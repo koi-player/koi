@@ -3,7 +3,7 @@
 //! at, tried by hand and screenshot-tested. Dev builds only.
 //!
 //! - **F2** toggles it from any screen; it needs no server and no login.
-//! - `JELLYRS_DEV_GALLERY=1` starts the app in it; `JELLYRS_DEV_GALLERY=slider`
+//! - `KOI_DEV_GALLERY=1` starts the app in it; `KOI_DEV_GALLERY=slider`
 //!   also scrolls to that section.
 //!
 //! The bar at the top acts on the whole app, not only this page: set
@@ -84,12 +84,12 @@ fn material_controls(ui: &mut egui::Ui, ctx: &egui::Context) {
 }
 
 impl Gallery {
-    /// Reads `JELLYRS_DEV_GALLERY`: set at all, the gallery starts open; set
+    /// Reads `KOI_DEV_GALLERY`: set at all, the gallery starts open; set
     /// to a section's name, it also scrolls there. Loads the candidate
     /// typefaces from `<cache_dir>/font-candidates/` — call it while the app
     /// is being constructed, before the first frame (it reads files).
     pub(crate) fn new(cache_dir: &Path, ctx: &egui::Context) -> Self {
-        let requested = std::env::var("JELLYRS_DEV_GALLERY").ok();
+        let requested = std::env::var("KOI_DEV_GALLERY").ok();
         Self::with(ctx, Some(cache_dir), requested.as_deref())
     }
 
@@ -108,10 +108,10 @@ impl Gallery {
             demo: specimens::Demo::default(),
             lab: motion_lab::Lab::default(),
             typography: typography::Typography::new(ctx, fonts.as_deref()),
-            // `JELLYRS_GALLERY_BACKDROP=moving` starts on that backdrop — the
+            // `KOI_GALLERY_BACKDROP=moving` starts on that backdrop — the
             // moving one keeps the app drawing, which is what a benchmark of
             // steady animation needs.
-            backdrop_index: std::env::var("JELLYRS_GALLERY_BACKDROP")
+            backdrop_index: std::env::var("KOI_GALLERY_BACKDROP")
                 .ok()
                 .and_then(|wanted| {
                     backdrop::LABELS

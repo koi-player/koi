@@ -7,7 +7,7 @@
 
 ## Context
 
-JellyRS is meant to be built by AI agents. Until now an agent could compile it and run unit tests, but to *see* the UI or *click* it, it needed two PowerShell scripts (`tools/dev/`) that launched the app, appended JSON commands to a file the app tailed, resized the window with `SetWindowPos`, and parsed the log afterwards. Three things were wrong with that:
+Koi is meant to be built by AI agents. Until now an agent could compile it and run unit tests, but to *see* the UI or *click* it, it needed two PowerShell scripts (`tools/dev/`) that launched the app, appended JSON commands to a file the app tailed, resized the window with `SetWindowPos`, and parsed the log afterwards. Three things were wrong with that:
 
 - It was external tooling — a shell, Win32 P/Invoke, a second language — that every agent had to have, trust and understand. The owner's requirement is the opposite: **an agent runs a `cargo` command and reads the result with its own file and image tools.** Shell, PowerShell and Python scripts all count as external. A scenario file in the app's own data format does not.
 - The commands did not click anything. They changed application state directly (`open_card` set the selected card), because an earlier attempt at synthetic input had not worked. So the path a real click takes — hit-testing, hover, the widget's own `clicked()` — was never exercised.
@@ -25,7 +25,7 @@ Its only built-in renderer is wgpu. It is **not** used: we render with `egui_glo
 Tests live in the binary crate as unit tests (`#[cfg(test)]`), so they see private screens and state.
 
 **2. Scenarios: a runner inside the app (`dev_scenario`, dev-tools builds only).**
-`jellyrs --scenario <file>` runs a TOML scenario against the app's real window and exits with a pass/fail code, leaving `summary.txt`, `perf.json`, `app.log` and screenshots in one directory. It replaces the command file and both scripts.
+`koi --scenario <file>` runs a TOML scenario against the app's real window and exits with a pass/fail code, leaving `summary.txt`, `perf.json`, `app.log` and screenshots in one directory. It replaces the command file and both scripts.
 Its clicks are **real egui input**, injected in `eframe::App::raw_input_hook` — which runs before egui processes the frame's input, the one place where injected events go through hit-testing like any others — and aimed at widgets found **by name** in the accessibility tree, the same way the headless tier finds them. While a scenario runs, input from the real mouse and keyboard is dropped in the same hook.
 Resizing is an egui viewport command. Nothing involves the OS: no focus, no cursor movement, no window messages from outside.
 

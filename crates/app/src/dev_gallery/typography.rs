@@ -65,8 +65,8 @@ impl Typography {
     /// loads nothing from disk (tests).
     ///
     /// For screenshots and scenarios, two variables set the page's switches
-    /// for one run: `JELLYRS_CONTROL_FONT=Geist:medium` (typeface, then
-    /// weight) and `JELLYRS_TEXT=hinting=0,subpixel=0`.
+    /// for one run: `KOI_CONTROL_FONT=Geist:medium` (typeface, then
+    /// weight) and `KOI_TEXT=hinting=0,subpixel=0`.
     pub(super) fn new(ctx: &egui::Context, candidates: Option<&Path>) -> Self {
         let mut typefaces = vec![fonts::bundled()];
         if let Some(dir) = candidates {
@@ -75,7 +75,7 @@ impl Typography {
         }
         fonts::register(ctx, &typefaces);
 
-        if let Ok(wanted) = std::env::var("JELLYRS_CONTROL_FONT") {
+        if let Ok(wanted) = std::env::var("KOI_CONTROL_FONT") {
             let (name, weight) = wanted.split_once(':').unwrap_or((wanted.as_str(), ""));
             let weight = Weight::ALL
                 .into_iter()
@@ -83,7 +83,7 @@ impl Typography {
                 .unwrap_or(fonts::CONTROL_WEIGHT);
             fonts::use_for_controls(ctx, name.trim(), weight);
         }
-        if let Ok(wanted) = std::env::var("JELLYRS_TEXT") {
+        if let Ok(wanted) = std::env::var("KOI_TEXT") {
             let mut rendering = fonts::rendering(ctx);
             for part in wanted.split(',') {
                 match part.trim() {

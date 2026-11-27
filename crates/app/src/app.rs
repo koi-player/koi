@@ -23,7 +23,7 @@ use crate::splash::posters::Posters;
 use crate::tasks;
 use crate::ui::components::{ButtonKind, Dialog};
 
-pub(crate) const CLIENT_NAME: &str = "JellyRS";
+pub(crate) const CLIENT_NAME: &str = "Koi";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// What every `egui::Context` of ours needs before its first frame: the
@@ -46,9 +46,9 @@ pub(crate) fn prepare_context(ctx: &egui::Context) {
 }
 
 /// How frosted glass is by default: the configured amount (`0.0`, clear,
-/// unless the user changed it), or `JELLYRS_GLASS` for one run.
+/// unless the user changed it), or `KOI_GLASS` for one run.
 fn glassiness(configured: f32) -> f32 {
-    std::env::var("JELLYRS_GLASS")
+    std::env::var("KOI_GLASS")
         .ok()
         .and_then(|value| value.trim().parse::<f32>().ok())
         .unwrap_or(configured)
@@ -56,17 +56,17 @@ fn glassiness(configured: f32) -> f32 {
 
 /// Sets the motion policy up before the first frame: reads the operating
 /// system's animation setting, and applies the user's choice — the config
-/// file's, unless `JELLYRS_MOTION` overrides it for this run (ADR-0008).
+/// file's, unless `KOI_MOTION` overrides it for this run (ADR-0008).
 fn start_motion(ctx: &egui::Context, configured: crate::ui::motion::Setting) {
     use crate::ui::motion;
     motion::policy::refresh_system_setting();
-    let setting = std::env::var("JELLYRS_MOTION")
+    let setting = std::env::var("KOI_MOTION")
         .ok()
         .and_then(|value| motion::Setting::parse(&value))
         .unwrap_or(configured);
-    // `JELLYRS_MOTION_SPEED=0.2` runs every animation at a fifth of its
+    // `KOI_MOTION_SPEED=0.2` runs every animation at a fifth of its
     // speed for this run — for photographing one frame by frame.
-    let speed = std::env::var("JELLYRS_MOTION_SPEED")
+    let speed = std::env::var("KOI_MOTION_SPEED")
         .ok()
         .and_then(|value| value.trim().parse::<f32>().ok())
         .filter(|speed| speed.is_finite() && *speed > 0.0);
@@ -84,7 +84,7 @@ fn start_motion(ctx: &egui::Context, configured: crate::ui::motion::Setting) {
     clippy::struct_excessive_bools,
     reason = "unrelated flags of separate parts of the app (home loading, a question open, the volume to save), not one state spread over bools"
 )]
-pub(crate) struct JellyrsApp {
+pub(crate) struct KoiApp {
     /// The tokio runtime's handle. The runtime itself stays in `main`,
     /// which shuts it down without waiting once the window has closed.
     runtime: tokio::runtime::Handle,
@@ -157,7 +157,7 @@ pub(crate) struct JellyrsApp {
     splash: crate::splash::Splash,
 }
 
-impl JellyrsApp {
+impl KoiApp {
     /// Build the app and kick off a best-effort session restore if a previous
     /// server is on record (without blocking startup on the network).
     pub(crate) fn new(
@@ -172,11 +172,11 @@ impl JellyrsApp {
         start_motion(&cc.egui_ctx, config.motion);
         crate::ui::material::system::refresh(!config.glass_ignores_system);
         crate::ui::material::set_glassiness(&cc.egui_ctx, glassiness(config.glass_intensity));
-        // A scenario starts without the splash unless `JELLYRS_SPLASH` asks
+        // A scenario starts without the splash unless `KOI_SPLASH` asks
         // for it: it would cover the first seconds of every screenshot and
         // measurement.
         #[cfg(debug_assertions)]
-        let skip_splash = scenario.is_some() && std::env::var_os("JELLYRS_SPLASH").is_none();
+        let skip_splash = scenario.is_some() && std::env::var_os("KOI_SPLASH").is_none();
         #[cfg(not(debug_assertions))]
         let skip_splash = false;
         let splash = if skip_splash {
@@ -198,7 +198,7 @@ impl JellyrsApp {
         #[cfg(debug_assertions)]
         let gallery = crate::dev_gallery::Gallery::new(&paths.cache_dir, &cc.egui_ctx);
         #[cfg(debug_assertions)]
-        let preview = std::env::var("JELLYRS_DEV_PREVIEW_SHELL").is_ok()
+        let preview = std::env::var("KOI_DEV_PREVIEW_SHELL").is_ok()
             || scenario
                 .as_ref()
                 .is_some_and(crate::dev_scenario::Launch::preview_data);
@@ -261,7 +261,7 @@ impl JellyrsApp {
         // Dev-only: show the card screen with made-up items, bypassing
         // login/restore entirely, so the UI can be worked on and tested
         // without a Jellyfin server: a scenario with `data = "preview"`
-        // (`dev_scenario`), or the `JELLYRS_DEV_PREVIEW_SHELL` variable.
+        // (`dev_scenario`), or the `KOI_DEV_PREVIEW_SHELL` variable.
         #[cfg(debug_assertions)]
         if preview {
             app.apply_dev_preview(&cc.egui_ctx);
@@ -744,9 +744,9 @@ impl JellyrsApp {
         #[cfg(debug_assertions)]
         {
             self.home_arrived = true;
-            // `JELLYRS_DEV_PLAY=<item id>`: play that item once Home is here
+            // `KOI_DEV_PLAY=<item id>`: play that item once Home is here
             // — for reaching one item on the real server from a scenario.
-            if let Ok(id) = std::env::var("JELLYRS_DEV_PLAY")
+            if let Ok(id) = std::env::var("KOI_DEV_PLAY")
                 && !id.is_empty()
             {
                 self.play(id, "Dev play".to_owned());
@@ -994,7 +994,7 @@ fn prefetch_home(
     }
 }
 
-impl JellyrsApp {
+impl KoiApp {
     /// The splash covers everything else until the app has its first
     /// screen. It is told how many of its steps (`splash::STEPS`) are
     /// done: the app has started; a saved session is restored, or there
@@ -1025,7 +1025,7 @@ impl JellyrsApp {
     }
 }
 
-impl JellyrsApp {
+impl KoiApp {
     /// The signed-in pages, in the shell (features/0012–0014): Home; an
     /// item's detail page; a library is a placeholder for now.
     fn signed_in_screen(&mut self, ui: &mut egui::Ui, user_name: &str) -> UiAction {
@@ -1292,7 +1292,7 @@ impl JellyrsApp {
     }
 }
 
-impl eframe::App for JellyrsApp {
+impl eframe::App for KoiApp {
     /// While a scenario runs, this is where its clicks go in and the real
     /// mouse and keyboard are kept out — before egui has processed the
     /// frame's input, which is the only place either can be done.

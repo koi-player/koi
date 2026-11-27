@@ -3,7 +3,7 @@ name = "api"
 edition.workspace = true
 version.workspace = true
 authors.workspace = true
-description = "Jellyfin HTTP client adapter for JellyRS (DTOs, async reqwest client, MediaBrowser auth)."
+description = "Jellyfin HTTP client adapter for Koi (DTOs, async reqwest client, MediaBrowser auth)."
 
 [lints]
 workspace = true

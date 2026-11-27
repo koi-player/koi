@@ -118,7 +118,7 @@ impl<'a> Dialog<'a> {
         add: impl FnOnce(&mut egui::Ui),
     ) -> Option<usize> {
         let ctx = ui.ctx().clone();
-        let id = egui::Id::unique(("jellyrs.ui.dialog", self.title));
+        let id = egui::Id::unique(("koi.ui.dialog", self.title));
         if *open && ctx.input(|i| i.key_pressed(Key::Escape)) {
             *open = false;
         }

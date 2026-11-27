@@ -27,7 +27,7 @@
 //! Motion policy: under *reduced* nothing moves — a still drop, then a
 //! cross-fade to the app; under *off* there is no splash.
 //!
-//! `JELLYRS_SPLASH=off` skips it (the dev scripts set this); `=hold` keeps
+//! `KOI_SPLASH=off` skips it (the dev scripts set this); `=hold` keeps
 //! it loading for ever, for looking at it. In a dev build F4 shows it — as
 //! the signed-in user sees it — and sends it away.
 
@@ -50,11 +50,6 @@ use crate::widgets::icon::{self, lucide};
 use avatar::Avatar;
 use backdrop::Tone;
 use posters::{Posters, Wall};
-
-/// The app's name, as the splash shows it. A temporary working name.
-/// *Aurelia* is the moon jellyfish: a jelly
-/// that is as good as clear glass.
-pub(crate) const NAME: &str = "Aurelia";
 
 /// The steps of loading, in the order they finish, as the splash names
 /// them while each is under way.
@@ -102,7 +97,7 @@ pub(crate) struct Splash {
     phase: Phase,
     /// When it was first shown, on the motion clock.
     started: Option<f64>,
-    /// Kept up whatever the app says: `JELLYRS_SPLASH=hold`, or brought
+    /// Kept up whatever the app says: `KOI_SPLASH=hold`, or brought
     /// back by hand to be looked at.
     hold: bool,
     /// Sent away by hand: it goes now, whether or not the app is ready.
@@ -137,7 +132,7 @@ impl Splash {
         cache_dir: &std::path::Path,
         ctx: &egui::Context,
     ) -> Self {
-        let setting = std::env::var("JELLYRS_SPLASH").unwrap_or_default();
+        let setting = std::env::var("KOI_SPLASH").unwrap_or_default();
         if setting == "off" {
             return Self::skipped();
         }
@@ -151,7 +146,7 @@ impl Splash {
     }
 
     /// A splash that is over before it starts: nothing is ever drawn. What
-    /// `JELLYRS_SPLASH=off` gives, and what a scenario run starts with.
+    /// `KOI_SPLASH=off` gives, and what a scenario run starts with.
     pub(crate) fn skipped() -> Self {
         Self {
             phase: Phase::Done,
@@ -295,7 +290,7 @@ impl Splash {
         self.advance(now, elapsed, steps_done, moving, wall_full);
 
         // A splash brought back is a new one: its animations start afresh.
-        let id = Id::unique("jellyrs.splash").with(started.to_bits());
+        let id = Id::unique("koi.splash").with(started.to_bits());
         // How much of the splash is left: all of it, until it is leaving;
         // then it fades on the clock over `splash::FADE`.
         let faded = match self.phase {
@@ -408,12 +403,13 @@ impl Splash {
 }
 
 /// Where the splash's parts go, for a window `screen`: a column in the
-/// middle — the badge, the title, the step in words — and the loader under
-/// it. The column is always the same height, so nothing moves as its words
-/// change.
+/// middle — the logo, the badge, the greeting, the step in words — and the
+/// loader under it. The column is always the same height, so nothing moves
+/// as its words change.
 #[derive(Clone, Copy, Debug)]
 struct Place {
     column: Rect,
+    logo: Rect,
     badge: Rect,
     title: Pos2,
     step: Pos2,
@@ -425,9 +421,22 @@ impl Place {
         let title = text::line_height(text::title().size);
         let step = text::line_height(text::body().size);
         let loader = 2.0 * glass_loader::reach(splash::LOADER);
-        let height = setup::BADGE + space::M + title + space::XS + step + space::L + loader;
+        let height = splash::LOGO.y
+            + space::L
+            + setup::BADGE
+            + space::M
+            + title
+            + space::XS
+            + step
+            + space::L
+            + loader;
         let column = Rect::from_center_size(screen.center(), Vec2::new(setup::COLUMN, height));
         let mut y = column.top();
+        let logo = Rect::from_center_size(
+            egui::pos2(column.center().x, y + splash::LOGO.y * 0.5),
+            splash::LOGO,
+        );
+        y += splash::LOGO.y + space::L;
         let badge = Rect::from_center_size(
             egui::pos2(column.center().x, y + setup::BADGE * 0.5),
             Vec2::splat(setup::BADGE),
@@ -439,6 +448,7 @@ impl Place {
         y += step + space::L;
         Self {
             column,
+            logo,
             badge,
             title: title_at,
             step: step_at,
@@ -622,16 +632,17 @@ impl Scene {
             Preset::Fade,
         )
         .clamp(0.0, 1.0);
-        if greeted < 0.999 {
-            let _ = label::draw(
-                painter,
-                place.title,
-                Align2::CENTER_CENTER,
-                NAME,
-                text::title(),
-                color::TEXT.gamma_multiply(opacity * (1.0 - greeted)),
-            );
-        }
+        // The logo, at the column's top, on a `Ui` of its own so it — its
+        // glass too — fades with the rest.
+        let mut logo = egui::Ui::new(
+            ui.ctx().clone(),
+            self.id.with("logo"),
+            egui::UiBuilder::new()
+                .layer_id(ui.layer_id())
+                .max_rect(place.logo),
+        );
+        logo.set_opacity(opacity);
+        crate::brand::koi(&mut logo, place.logo);
         if let Some(greeting) = &self.greeting {
             let _ = label::draw(
                 painter,
@@ -768,9 +779,11 @@ mod tests {
     /// The column's parts are in order, inside it, and the loader under
     /// the words.
     #[test]
-    fn the_column_holds_badge_title_step_and_loader_in_order() {
+    fn the_column_holds_logo_badge_title_step_and_loader_in_order() {
         let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(1100.0, 720.0));
         let place = Place::of(screen);
+        assert!(place.logo.bottom() < place.badge.top());
+        assert!(place.column.contains_rect(place.logo));
         assert!(place.badge.bottom() < place.title.y);
         assert!(place.title.y < place.step.y);
         assert!(place.step.y < place.loader.y);
@@ -790,8 +803,8 @@ mod tests {
         assert_eq!(it.phase, Phase::Loading);
         assert_eq!(it.shown, 1);
         // The wall in colour, remembered for the glass; the badge's glass;
-        // and the loader's.
-        assert_eq!(stage.glass.len(), 3);
+        // the logo's lens; and the loader's.
+        assert_eq!(stage.glass.len(), 4);
 
         // Everything done: it opens, thins and is gone — and then draws
         // nothing.

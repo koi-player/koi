@@ -1,11 +1,11 @@
 ---
 name: liquid-glass-ui
-description: How to build JellyRS's UI as a genuinely Apple-native-feeling app — real Liquid Glass material (refraction/blur/specular, not a flat tint), Apple's navigation/window-chrome patterns, typography, iconography, color/materials, and spacing — adapted for a Windows-native egui app with no Apple assets available. Load this before touching crates/app/src/shell.rs, home.rs, theme.rs, motion.rs, or widgets/glass.rs, before designing any new screen/chrome, and whenever the user asks for something to "look like Apple/macOS/iPadOS/Liquid Glass" or asks why the UI looks "ugly" or "wrong" for this direction. Supersedes the old "jelly"/grape-violet design system (docs/15, design/) — do not default back to it.
+description: How to build Koi's UI as a genuinely Apple-native-feeling app — real Liquid Glass material (refraction/blur/specular, not a flat tint), Apple's navigation/window-chrome patterns, typography, iconography, color/materials, and spacing — adapted for a Windows-native egui app with no Apple assets available. Load this before touching crates/app/src/shell.rs, home.rs, theme.rs, motion.rs, or widgets/glass.rs, before designing any new screen/chrome, and whenever the user asks for something to "look like Apple/macOS/iPadOS/Liquid Glass" or asks why the UI looks "ugly" or "wrong" for this direction. Supersedes the old "jelly"/grape-violet design system (docs/15, design/) — do not default back to it.
 ---
 
-# Liquid Glass UI — building JellyRS as a genuinely Apple-native app
+# Liquid Glass UI — building Koi as a genuinely Apple-native app
 
-JellyRS dropped its original "jelly" (grape/violet, custom motion) design language.
+Koi dropped its original "jelly" (grape/violet, custom motion) design language.
 The direction now is: **this should look and feel like a real Apple app** — macOS
 Tahoe / iPadOS style navigation and chrome, Liquid Glass material, Apple's
 typography/iconography/spacing conventions — *recreated* for a Windows-native
@@ -38,7 +38,7 @@ Two hard constraints shape everything here, and ignoring them is the most likely
 way to waste a session:
 
 1. **No Apple assets are available or licensable.** SF Pro and SF Symbols are
-   Apple-platform-only under Apple's license — JellyRS is a Windows-native Rust
+   Apple-platform-only under Apple's license — Koi is a Windows-native Rust
    app, not built with Apple's SDKs, so it cannot bundle or render the literal
    fonts/symbol font Apple ships. Every typography/iconography reference below is
    about matching the *system* (scale, weights, metrics, visual language) with
@@ -49,7 +49,7 @@ way to waste a session:
 2. **No real compositor.** Apple's actual Liquid Glass is a system-level material
    with access to window-manager-level backdrop content, real multi-pass GPU
    compositing, and OS-level window chrome (traffic lights, titlebar transparency,
-   vibrancy). JellyRS recreates the *material itself* for real (see
+   vibrancy). Koi recreates the *material itself* for real (see
    `references/liquid-glass-material.md` — this is not an approximation, it's the
    actual reverse-engineered shader math, running via `egui_glow`'s raw-GL access
    inside egui's own render pass). But window-chrome specifics that depend on the

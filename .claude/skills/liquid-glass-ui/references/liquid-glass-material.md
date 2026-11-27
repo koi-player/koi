@@ -149,7 +149,7 @@ actually looks on *this* app's content, the same way this decision was made.
   defined fill (opaque black), never `Slice(None)`.
 
 (Full lesson entries with dates: `docs/13-LESSONS-LEARNED.md` L-0005/L-0006/L-0007
-in the JellyRS repo.)
+in the Koi repo.)
 
 ## Sources
 

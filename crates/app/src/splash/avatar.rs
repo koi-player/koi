@@ -227,7 +227,7 @@ mod tests {
     /// can't reach outside the folder; clearing removes it.
     #[test]
     fn what_is_saved_is_read_back_and_clearing_removes_it() {
-        let dir = std::env::temp_dir().join(format!("jellyrs-avatar-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("koi-avatar-{}", std::process::id()));
         let file = file_for(&dir, "../user 1", "tag/../2");
         assert!(file.starts_with(dir.join(FOLDER)));
         assert_eq!(

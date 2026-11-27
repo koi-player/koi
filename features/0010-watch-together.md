@@ -103,7 +103,7 @@ Read from the source: server `jellyfin` master @ `6b786b3` and `release-10.11.z`
 
 ### Layer 2: only if needed
 
-If measurements show SyncPlay's wait-for-everyone design itself is too slow, add a small server plugin with our own protocol: the person who acts goes first and the others follow within about 100 ms. Use it only when every member runs JellyRS; otherwise fall back to SyncPlay.
+If measurements show SyncPlay's wait-for-everyone design itself is too slow, add a small server plugin with our own protocol: the person who acts goes first and the others follow within about 100 ms. Use it only when every member runs Koi; otherwise fall back to SyncPlay.
 
 - Crates/modules touched: `api` (SyncPlay endpoints, the server WebSocket, time sync), `app` (SyncPlay owner thread, state machine, player hooks, UI).
 - Endpoints: SyncPlay group endpoints (new/join/leave, pause/unpause, seek, buffering/ready, queue), the server time endpoint, the WebSocket for group commands. **Exact names to be confirmed from the 10.11 OpenAPI spec.**
@@ -118,8 +118,8 @@ If measurements show SyncPlay's wait-for-everyone design itself is too slow, add
 - [ ] Player hooks: true "ready" detection, timed actions, speed-based drift correction.
 - [ ] Automatic recovery from a stuck group.
 - [ ] UI: start, join, leave, member list, "who did what".
-- [ ] Measure with two JellyRS clients over the internet: pause-to-pause delay, seek-to-resume time, drift over a full film, and how often recovery runs.
-- [ ] Test a mixed group (JellyRS plus web or JMP).
+- [ ] Measure with two Koi clients over the internet: pause-to-pause delay, seek-to-resume time, drift over a full film, and how often recovery runs.
+- [ ] Test a mixed group (Koi plus web or JMP).
 - [ ] Docs: docs/04 (SyncPlay), docs/05 (timed actions, speed correction).
 
 ## Targets (to confirm once measured)

@@ -98,7 +98,7 @@ The full feature catalogue, prioritised and mapped to the milestones in [doc 07]
 | --- | --- | --- | --- |
 | WebSocket connection (`/socket`) | P3 | M5 | keep-alive handling |
 | Be a cast target ("play on this device") | P3 | M5 | listen for `Play`/`Playstate`/`GeneralCommand`; advertise `/Sessions/Capabilities/Full` |
-| Control other sessions from JellyRS | P3 | post-v1 | `/Sessions/{id}/Playing` etc. |
+| Control other sessions from Koi | P3 | post-v1 | `/Sessions/{id}/Playing` etc. |
 
 ## G. Explicitly NOT planned (see [doc 01 §1.7](01-VISION-AND-SCOPE.md))
 
@@ -121,7 +121,7 @@ These are large enough to warrant an [ADR](10-CONSIDERATIONS-AND-DECISIONS.md) b
 
 ## Feature count sanity check
 
-The Jellyfin spec exposes 315 endpoints across 61 tags. JellyRS v1 deliberately uses **~25–30** of them (listed in [doc 04 §4.10](04-JELLYFIN-API.md)). The gap is the point: we are a focused consumer client, not a port of the server's entire surface.
+The Jellyfin spec exposes 315 endpoints across 61 tags. Koi v1 deliberately uses **~25–30** of them (listed in [doc 04 §4.10](04-JELLYFIN-API.md)). The gap is the point: we are a focused consumer client, not a port of the server's entire surface.
 
 ---
 

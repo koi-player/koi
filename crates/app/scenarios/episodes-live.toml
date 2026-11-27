@@ -1,5 +1,5 @@
 # The episode list over a real, colourful episode (features/0017). Start it
-# with JELLYRS_DEV_PLAY=<an episode's id>.
+# with KOI_DEV_PLAY=<an episode's id>.
 description = "The episode list over a playing episode"
 timeout_s = 90
 

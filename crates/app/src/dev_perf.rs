@@ -185,7 +185,7 @@ pub(crate) struct Frame {
     /// Running number since launch (not reset by `perf_reset`).
     pub(crate) seq: u64,
     /// When the frame began, relative to launch and as wall-clock time (to
-    /// line a frame up with `jellyrs.log` or a test driver's own clock).
+    /// line a frame up with `koi.log` or a test driver's own clock).
     pub(crate) at: Duration,
     pub(crate) unix_ms: u64,
     /// From this frame beginning to the next one beginning.
@@ -246,7 +246,7 @@ struct OpenFrame {
 /// when the app keeps up and longer when it doesn't — and the smallest such
 /// average ever seen is the display's. (An earlier version took the fast end
 /// of individual gaps instead and "found" a 200Hz display on a 144Hz one.)
-/// `JELLYRS_DEV_REFRESH_HZ` overrides it.
+/// `KOI_DEV_REFRESH_HZ` overrides it.
 struct Refresh {
     run_frames: u32,
     run_total_ms: f32,
@@ -260,7 +260,7 @@ impl Refresh {
     const FALLBACK_MS: f32 = 1000.0 / 60.0;
 
     fn new() -> Self {
-        let forced_ms = std::env::var("JELLYRS_DEV_REFRESH_HZ")
+        let forced_ms = std::env::var("KOI_DEV_REFRESH_HZ")
             .ok()
             .and_then(|hz| hz.trim().parse::<f32>().ok())
             .filter(|hz| *hz > 1.0)
@@ -382,7 +382,7 @@ pub(crate) struct OverlayLayout {
     pub(crate) at: Option<egui::Pos2>,
 }
 
-/// Lives on `JellyrsApp` for the whole run.
+/// Lives on `KoiApp` for the whole run.
 pub(crate) struct Perf {
     launched: Instant,
     next_seq: u64,

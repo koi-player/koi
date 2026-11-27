@@ -8,7 +8,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn client(server: &MockServer) -> Client {
-    let auth = AuthContext::new("JellyRS", "Test Device", "device-id", "0.1.0")
+    let auth = AuthContext::new("Koi", "Test Device", "device-id", "0.1.0")
         .with_token(AccessToken::new("token".to_owned()));
     Client::new(&server.uri(), auth).unwrap()
 }

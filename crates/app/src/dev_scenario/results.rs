@@ -31,7 +31,10 @@ pub(super) const PERF_FILE: &str = "perf.json";
 pub(crate) const LOG_FILE: &str = "app.log";
 /// How every summary starts — also how a results directory is recognised
 /// as ours before anything in it is replaced.
-const SUMMARY_HEADING: &str = "JellyRS scenario";
+const SUMMARY_HEADING: &str = "Koi scenario";
+/// How summaries started before the app was renamed (features/0018): a
+/// results directory from then is ours too, and may be replaced.
+const OLD_SUMMARY_HEADING: &str = "JellyRS scenario";
 
 /// How long past a step's own time limit the watchdog waits before deciding
 /// the UI thread is stuck rather than slow.
@@ -183,8 +186,9 @@ fn prepare_dir(dir: &Path) -> Result<(), String> {
     if entries.is_empty() {
         return Ok(());
     }
-    let ours = std::fs::read_to_string(dir.join(SUMMARY_FILE))
-        .is_ok_and(|summary| summary.starts_with(SUMMARY_HEADING));
+    let ours = std::fs::read_to_string(dir.join(SUMMARY_FILE)).is_ok_and(|summary| {
+        summary.starts_with(SUMMARY_HEADING) || summary.starts_with(OLD_SUMMARY_HEADING)
+    });
     let only_results = entries.iter().all(|path| {
         path.is_file()
             && path
@@ -278,7 +282,7 @@ fn watchdog(shared: &Shared) {
             shared.progress(),
         );
         let _ = std::fs::write(shared.out_dir.join(SUMMARY_FILE), summary);
-        eprintln!("jellyrs: scenario hung; see {}", shared.out_dir.display());
+        eprintln!("koi: scenario hung; see {}", shared.out_dir.display());
         std::process::exit(EXIT_HUNG);
     }
 }
@@ -350,7 +354,7 @@ impl Finisher {
         drop(jobs);
         let _ = writer.join();
         eprintln!(
-            "jellyrs: scenario {} — results in {}",
+            "koi: scenario {} — results in {}",
             match exit_code {
                 EXIT_PASS => "passed",
                 EXIT_FAIL => "FAILED",
@@ -651,7 +655,7 @@ pub(super) fn one_line(fields: &str) -> String {
 /// Which build this is, in the terms docs/14 §14.7 uses — because a number
 /// from anything but `perf` is not a performance measurement.
 fn build_description() -> String {
-    match env!("JELLYRS_PROFILE") {
+    match env!("KOI_PROFILE") {
         "perf" => "perf (optimized, dev tools kept) — performance numbers count".to_owned(),
         "debug" => "dev (our crates unoptimized) — NOT a performance measurement; \
                     use --profile perf for that"
@@ -743,12 +747,12 @@ mod tests {
             late_limits: &|_| None,
             log: &[],
             screenshots: &[],
-            app_log: Path::new("jellyrs.log"),
+            app_log: Path::new("koi.log"),
         };
 
         let text = summary(&report);
 
-        assert!(text.starts_with("JellyRS scenario: demo — FAIL (exit code 1)"));
+        assert!(text.starts_with("Koi scenario: demo — FAIL (exit code 1)"));
         assert!(text.contains("    2  FAIL   "));
         assert!(text.contains("-> no clickable widget called \"Play\""));
         assert!(text.contains("    3  skipped"));

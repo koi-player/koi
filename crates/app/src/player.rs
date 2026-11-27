@@ -201,11 +201,11 @@ impl PlayerState {
             // …without pausing there: the app's own paused state would no
             // longer match mpv's, and a seek back plays on by itself.
             init.set_option("keep-open-pause", "no")?;
-            // Debug-only: `JELLYRS_MPV_LOG=<file>` makes mpv write its own
+            // Debug-only: `KOI_MPV_LOG=<file>` makes mpv write its own
             // verbose log there — the only way to see what mpv itself is
             // doing (or waiting for) when a stream won't start.
             #[cfg(debug_assertions)]
-            if let Ok(path) = std::env::var("JELLYRS_MPV_LOG") {
+            if let Ok(path) = std::env::var("KOI_MPV_LOG") {
                 init.set_option("log-file", path)?;
                 init.set_option("msg-level", "all=v")?;
             }
@@ -564,7 +564,7 @@ pub(crate) fn stop() {
 }
 
 /// Debug-only: a standing mute that outlives `commit_playback`. Dev builds
-/// switch it on at startup (`JellyrsApp::new` says why: automated testing
+/// switch it on at startup (`KoiApp::new` says why: automated testing
 /// shouldn't play real movie audio through the speakers), and a
 /// scenario's `mute` step can lift it. Remembered rather than re-applied every frame: while it is
 /// set, `commit_playback` starts playback muted instead of unmuting.

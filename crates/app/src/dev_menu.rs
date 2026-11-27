@@ -7,7 +7,7 @@
 //!   costs.
 //! - **Art loading** — hold art (placeholders only), placeholders on/off,
 //!   slow fetch, reload art; counts of pictures loading, shown and failed
-//!   (`images::DevArt`). `JELLYRS_ART` wins for a run (`dev_loading`).
+//!   (`images::DevArt`). `KOI_ART` wins for a run (`dev_loading`).
 //! - **Frame readout** (the F3 meter) — what it shows; and where it is,
 //!   which is set by dragging it.
 //!
@@ -114,7 +114,7 @@ impl DevMenu {
     /// The menu with `remembered` settings (as loaded) and the cache folder
     /// to save them in — or, with `None` (a scenario run), the defaults,
     /// saving nothing. Puts them into effect: the glass override, the art
-    /// loading (unless `JELLYRS_ART` says otherwise), the readout.
+    /// loading (unless `KOI_ART` says otherwise), the readout.
     pub(crate) fn new(
         remembered: Option<(DevSettings, &Path)>,
         images: &ImageStore,
@@ -127,23 +127,22 @@ impl DevMenu {
         if let Some(art) = crate::dev_loading::from_env() {
             settings.set_art(art);
         }
-        // `JELLYRS_GLASS_MODE=flat` draws glass flat for one run: the
+        // `KOI_GLASS_MODE=flat` draws glass flat for one run: the
         // baseline a measurement of the material is set against.
-        if std::env::var("JELLYRS_GLASS_MODE").is_ok_and(|v| v.trim().eq_ignore_ascii_case("flat"))
-        {
+        if std::env::var("KOI_GLASS_MODE").is_ok_and(|v| v.trim().eq_ignore_ascii_case("flat")) {
             settings.glass_off = true;
         }
-        // `JELLYRS_GLASS_DISPERSION=0.4` sets how far colours part at the
+        // `KOI_GLASS_DISPERSION=0.4` sets how far colours part at the
         // edge of glass, for one run.
-        if let Some(dispersion) = std::env::var("JELLYRS_GLASS_DISPERSION")
+        if let Some(dispersion) = std::env::var("KOI_GLASS_DISPERSION")
             .ok()
             .and_then(|v| v.trim().parse::<f32>().ok())
         {
             settings.dispersion = Some(dispersion.clamp(0.0, 1.0));
         }
-        // `JELLYRS_GLASS_CORNERS=0` draws glass with plain circular corners
+        // `KOI_GLASS_CORNERS=0` draws glass with plain circular corners
         // for one run (any amount of smoothing up to 1).
-        if let Some(corners) = std::env::var("JELLYRS_GLASS_CORNERS")
+        if let Some(corners) = std::env::var("KOI_GLASS_CORNERS")
             .ok()
             .and_then(|v| v.trim().parse::<f32>().ok())
         {

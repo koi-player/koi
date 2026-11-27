@@ -258,8 +258,8 @@ The owner's questions after reading the above: can the maths be optimised furthe
 - **Frost is no longer pixelated** (A8, the box-filter half). It was one read of a coarse mip level, which shows the square blocks the level is made of. It is now nine reads of the level above, spread over the same distance and weighted 1-2-1 each way (`seenThrough`) — close to a true Gaussian of the same width. Before and after, enlarged, over the gallery's busy backdrop: hard-edged squares before, a soft blur after. The mip levels are still built per panel and still from gamma-encoded pixels; the shared pyramid of §17.7 remains the real answer, for cost and for the last of the crawl under a moving page.
 - **Brightness uses the Rec. 709 weights** (A6).
 - **The result is blended over the picture** instead of being mixed with a second read of the capture. A pixel of clear glass now costs one texture read, not two; a pixel outside the shape costs none.
-- **Colour fringes (chromatic aberration)** on every pane and lens, in the physical order — blue bent further than red. `tokens::liquid::DISPERSION` (0.5) and `LENS_DISPERSION` (0.8) say how far they part at the rim, as a part of the bend; the parting then fades across the edge band as `(1 − depth)²`. That fade is deliberately gentler than the bend's own, which is nearly gone a quarter of the way in — with a strictly proportional split the fringe was one pixel wide and could not be seen at any strength. It costs two more reads (of the blur, on frosted glass), only in the band, and only where the colours part by a quarter of a pixel or more. **The numbers are a look, set by eye, and have been seen only in screenshots.** The dev menu (F1) has a slider for it, and `JELLYRS_GLASS_DISPERSION=<0…1>` sets it for one run.
-- **Two dev switches** (docs/14 §14.7): `JELLYRS_DEV_VSYNC=off` draws without waiting for the display; `JELLYRS_GLASS_MODE=flat` draws glass flat for a baseline.
+- **Colour fringes (chromatic aberration)** on every pane and lens, in the physical order — blue bent further than red. `tokens::liquid::DISPERSION` (0.5) and `LENS_DISPERSION` (0.8) say how far they part at the rim, as a part of the bend; the parting then fades across the edge band as `(1 − depth)²`. That fade is deliberately gentler than the bend's own, which is nearly gone a quarter of the way in — with a strictly proportional split the fringe was one pixel wide and could not be seen at any strength. It costs two more reads (of the blur, on frosted glass), only in the band, and only where the colours part by a quarter of a pixel or more. **The numbers are a look, set by eye, and have been seen only in screenshots.** The dev menu (F1) has a slider for it, and `KOI_GLASS_DISPERSION=<0…1>` sets it for one run.
+- **Two dev switches** (docs/14 §14.7): `KOI_DEV_VSYNC=off` draws without waiting for the display; `KOI_GLASS_MODE=flat` draws glass flat for a baseline.
 
 Not changed: the splash drops (A7's other half), the bar's dimming and the edge line (A5), linear-light blur (A8's other half), corners (A9).
 
@@ -273,7 +273,7 @@ Three things decide how much colour shows, and only the first was changed:
 
 ### The limit off: how far it goes
 
-Gallery stress page, 79 glass panels, 1440×900, `perf` build, `JELLYRS_DEV_VSYNC=off`, frames per second:
+Gallery stress page, 79 glass panels, 1440×900, `perf` build, `KOI_DEV_VSYNC=off`, frames per second:
 
 | | Old shader (two runs) | New shader (three runs) | New shader, capture reused |
 | --- | --- | --- | --- |
@@ -311,7 +311,7 @@ The owner: "implement all findings". This is what was built, what was tried and 
 
 Gallery stress page, 79 glass panels, 1440×900, `perf` build, RTX 3080.
 
-Uncapped (`JELLYRS_DEV_VSYNC=off`), frames per second:
+Uncapped (`KOI_DEV_VSYNC=off`), frames per second:
 
 | | Before (§17.10) | Shared picture (three runs) |
 | --- | --- | --- |
@@ -366,7 +366,7 @@ It was nearly this already — panels and bars had their floors — but the thre
 
 ### After that: continuous corners, who decides on Apple's side, and a check of every component
 
-**Continuous corners (A9) — done.** Glass panels now have corners that ease into their sides instead of turning all at once (`widgets::shapes::corner`, `tokens::liquid::CORNER_SMOOTHING` = 0.6, Figma's measurement of Apple's). The curve takes up 1.6 radii of each edge and is a superellipse whose power is chosen so that it passes through the circle's own point on the diagonal: the corner is as round as before, only softer where it meets the edge. It never takes more edge than there is, so a capsule stays the circle it is and the tab bar growing into the sidebar changes shape without a jump. What made this more than a shader change is that other things trace a panel's outline: the focus ring, a text field's red error line and the flat stand-in are now drawn along the same curve (`material::edge_line`), and the darkening of a clear floating panel, which used to be a rectangle laid over the glass, moved into the shader (`Liquid::dim`). The dev menu (F1) has a slider to compare (0 = plain circular corners); `JELLYRS_GLASS_CORNERS=0` does it for one run. Posters and cards keep their own, squarer, continuous corner (`shapes`' exponent 4.5): that is a different curve and was left alone.
+**Continuous corners (A9) — done.** Glass panels now have corners that ease into their sides instead of turning all at once (`widgets::shapes::corner`, `tokens::liquid::CORNER_SMOOTHING` = 0.6, Figma's measurement of Apple's). The curve takes up 1.6 radii of each edge and is a superellipse whose power is chosen so that it passes through the circle's own point on the diagonal: the corner is as round as before, only softer where it meets the edge. It never takes more edge than there is, so a capsule stays the circle it is and the tab bar growing into the sidebar changes shape without a jump. What made this more than a shader change is that other things trace a panel's outline: the focus ring, a text field's red error line and the flat stand-in are now drawn along the same curve (`material::edge_line`), and the darkening of a clear floating panel, which used to be a rectangle laid over the glass, moved into the shader (`Liquid::dim`). The dev menu (F1) has a slider to compare (0 = plain circular corners); `KOI_GLASS_CORNERS=0` does it for one run. Posters and cards keep their own, squarer, continuous corner (`shapes`' exponent 4.5): that is a different curve and was left alone.
 
 **Who decides how frosted a piece of glass is on Apple's platforms** — all three, in layers:
 
@@ -393,7 +393,7 @@ Nothing was found drawn wrong. Two things are matters of taste and have a contro
 
 ### Lists and the Home card: how they open and close
 
-The owner, after trying it: the lists of menus and selects "don't look perfect and feel a bit glitchy", "aren't pretty and don't feel Apple-like", and on the Home card "items move" where they should stay and be clipped. Each was photographed frame by frame in slow motion (`JELLYRS_MOTION_SPEED`) before and after.
+The owner, after trying it: the lists of menus and selects "don't look perfect and feel a bit glitchy", "aren't pretty and don't feel Apple-like", and on the Home card "items move" where they should stay and be clipped. Each was photographed frame by frame in slow motion (`KOI_MOTION_SPEED`) before and after.
 
 **What was wrong with the lists**
 
@@ -433,11 +433,11 @@ The numeric checks of §17.4 are plain arithmetic on the shader's own formulas (
 The cost figures: a scenario of `wait 2 s`, `segment "steady"`, `wait 6 s`, `screenshot`, with `data = "preview"` and a 1440×900 window, run as
 
 ```
-JELLYRS_DEV_GALLERY=stress JELLYRS_GALLERY_BACKDROP=moving JELLYRS_MOTION=full JELLYRS_GLASS=0|1
-target/perf/jellyrs.exe --scenario <file> --out <dir>
+KOI_DEV_GALLERY=stress KOI_GALLERY_BACKDROP=moving KOI_MOTION=full KOI_GLASS=0|1
+target/perf/koi.exe --scenario <file> --out <dir>
 ```
 
-and read from `perf.json` (`segments[steady].gpu_ms`, `active_fps`, the `glass` slice's call count). In a worktree the main checkout's `vendor/mpv` has to be on `PATH`, or the exe ends with `STATUS_DLL_NOT_FOUND`. The part-by-part runs needed a temporary environment switch in `glass.rs` (skip the capture / the blur levels / the draw / everything). The flat baseline is now `JELLYRS_GLASS_MODE=flat`, and `JELLYRS_DEV_VSYNC=off` takes the display's limit off (§17.10).
+and read from `perf.json` (`segments[steady].gpu_ms`, `active_fps`, the `glass` slice's call count). In a worktree the main checkout's `vendor/mpv` has to be on `PATH`, or the exe ends with `STATUS_DLL_NOT_FOUND`. The part-by-part runs needed a temporary environment switch in `glass.rs` (skip the capture / the blur levels / the draw / everything). The flat baseline is now `KOI_GLASS_MODE=flat`, and `KOI_DEV_VSYNC=off` takes the display's limit off (§17.10).
 
 ## Appendix B — sources
 

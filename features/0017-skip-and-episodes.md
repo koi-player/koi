@@ -36,12 +36,12 @@ Read from `intro-skipper/intro-skipper` branch `12.0` and `jellyfin/jellyfin` ma
 - **The episode list is at most half the window** each way, its rows compact (a 128-pt still, the synopsis cut to two lines — `episode_entry(…, compact)`).
 - **Seasons are a page of their own**, as a menu: the episodes page has a back button named for its season; the seasons page lists each with its episode count and how much is watched (a bar and a percentage, "Watched" when done, "Not out yet" for a season of upcoming episodes only — `Series::watched`). Escape goes back from the seasons before it closes the list.
 - **Bug: jumping to the last two minutes of The Nanny S1 E3 turned the picture black and broke the player** — docs/13 L-0032. The file's video ends ~3.5 min before its header says, and mpv's default `keep-open=no` unloaded it at the end, after which every seek was refused. Now `keep-open=yes` + `keep-open-pause=no`; the end is `eof-reached`, and at the end of an episode the button offers Next episode. Verified on the real file: the jump stays on the last frame with Next episode, and a jump back plays.
-- New dev tools: scenario step `seek` (`before_end`, `exact`), and `JELLYRS_DEV_PLAY=<item id>` (dev builds) to play one item from a scenario against the real server (`scenarios/seek-end.toml`).
+- New dev tools: scenario step `seek` (`before_end`, `exact`), and `KOI_DEV_PLAY=<item id>` (dev builds) to play one item from a scenario against the real server (`scenarios/seek-end.toml`).
 
 ### Round 3 (2026-11-27)
 
 - **The pages slide** as a menu's do (`Preset::Smooth`, a third of the panel's width, fading): the seasons come in from the left, the episodes go out to the right, and back.
-- **Contrast over the film:** the panel's glass is darkened (`Liquid::dim(0.7)`), and the quieter words, bars and empty stills on it are white let through (`color::ON_GLASS_SECONDARY` / `ON_GLASS_TRACK`) instead of fixed greys, which went muddy over colour. Checked over a bright My Hero Academia scene on the real server (`scenarios/episodes-live.toml`, with `JELLYRS_DEV_PLAY`).
+- **Contrast over the film:** the panel's glass is darkened (`Liquid::dim(0.7)`), and the quieter words, bars and empty stills on it are white let through (`color::ON_GLASS_SECONDARY` / `ON_GLASS_TRACK`) instead of fixed greys, which went muddy over colour. Checked over a bright My Hero Academia scene on the real server (`scenarios/episodes-live.toml`, with `KOI_DEV_PLAY`).
 
 ## Decision log
 

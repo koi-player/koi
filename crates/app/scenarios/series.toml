@@ -2,7 +2,7 @@
 # hero's second slide (a show) zoomed open, scrolled to its episodes, the
 # season list opened, then scrolled to the end.
 #
-#   cargo run -p jellyrs -- --scenario series
+#   cargo run -p koi -- --scenario series
 #
 # Results: target/scenario-runs/series/ — read summary.txt first.
 

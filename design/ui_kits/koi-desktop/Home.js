@@ -1,6 +1,6 @@
 /* Home — featured hero + media rows. */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const { Button, IconButton, Badge, PosterCard } = NS;
   const Icon = ({ n, s = 18 }) => <i data-lucide={n} style={{ width: s, height: s }} />;
 

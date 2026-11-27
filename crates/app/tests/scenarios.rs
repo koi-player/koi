@@ -3,8 +3,8 @@
 //! exit, and fails with the run's own `summary.txt` if it did not pass.
 //!
 //! ```text
-//! cargo test -p jellyrs --test scenarios -- --ignored smoke
-//! cargo test -p jellyrs --profile perf --test scenarios -- --ignored perf_standard
+//! cargo test -p koi --test scenarios -- --ignored smoke
+//! cargo test -p koi --profile perf --test scenarios -- --ignored perf_standard
 //! ```
 //!
 //! Both are `#[ignore]`d, so a plain `cargo test` never runs them: they
@@ -28,7 +28,7 @@ fn run(name: &str) {
     let results = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/scenario-runs")
         .join(name);
-    let status = match Command::new(env!("CARGO_BIN_EXE_jellyrs"))
+    let status = match Command::new(env!("CARGO_BIN_EXE_koi"))
         .args(["--scenario", name])
         .status()
     {
@@ -45,13 +45,13 @@ fn run(name: &str) {
 }
 
 #[test]
-#[ignore = "opens the app's window: cargo test -p jellyrs --test scenarios -- --ignored smoke"]
+#[ignore = "opens the app's window: cargo test -p koi --test scenarios -- --ignored smoke"]
 fn smoke() {
     run("smoke");
 }
 
 #[test]
-#[ignore = "needs the saved login, the real server and the perf profile: cargo test -p jellyrs --profile perf --test scenarios -- --ignored perf_standard"]
+#[ignore = "needs the saved login, the real server and the perf profile: cargo test -p koi --profile perf --test scenarios -- --ignored perf_standard"]
 fn perf_standard() {
     run("perf-standard");
 }

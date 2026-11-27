@@ -1,8 +1,8 @@
-/* @ds-bundle: {"format":3,"namespace":"JellyRSDesignSystem_4503c1","components":[{"name":"Avatar","sourcePath":"components/core/Avatar.jsx"},{"name":"Badge","sourcePath":"components/core/Badge.jsx"},{"name":"Button","sourcePath":"components/core/Button.jsx"},{"name":"IconButton","sourcePath":"components/core/IconButton.jsx"},{"name":"Spinner","sourcePath":"components/core/Spinner.jsx"},{"name":"Tag","sourcePath":"components/core/Tag.jsx"},{"name":"Input","sourcePath":"components/forms/Input.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"PlayProgress","sourcePath":"components/media/PlayProgress.jsx"},{"name":"PosterCard","sourcePath":"components/media/PosterCard.jsx"},{"name":"RatingStars","sourcePath":"components/media/RatingStars.jsx"}],"sourceHashes":{"components/core/Avatar.jsx":"ac5b509c6d2a","components/core/Badge.jsx":"e15bd690a3eb","components/core/Button.jsx":"ad945e6dd2b0","components/core/IconButton.jsx":"96cff21e817e","components/core/Spinner.jsx":"7517246a7c0b","components/core/Tag.jsx":"a7fe1646d4f1","components/forms/Input.jsx":"4ea74978703e","components/forms/Slider.jsx":"b1be2f2a05a9","components/forms/Switch.jsx":"a100c6667af7","components/media/PlayProgress.jsx":"6159acb603fa","components/media/PosterCard.jsx":"563030175902","components/media/RatingStars.jsx":"4ae0cfc9b08e","ui_kits/jellyrs-desktop/DetailScreen.js":"ef2b529c88a7","ui_kits/jellyrs-desktop/Home.js":"8c126b531579","ui_kits/jellyrs-desktop/LibraryScreen.js":"c8f6e0543327","ui_kits/jellyrs-desktop/PlayerScreen.js":"33059156ed8d","ui_kits/jellyrs-desktop/Sidebar.js":"ffd16bb92bc8","ui_kits/jellyrs-desktop/TopBar.js":"7171d32d5224","ui_kits/jellyrs-desktop/app.js":"2af109d78e6e","ui_kits/jellyrs-desktop/data.js":"5fdf9bc2459b"},"inlinedExternals":[],"unexposedExports":[]} */
+/* @ds-bundle: {"format":3,"namespace":"KoiDesignSystem_4503c1","components":[{"name":"Avatar","sourcePath":"components/core/Avatar.jsx"},{"name":"Badge","sourcePath":"components/core/Badge.jsx"},{"name":"Button","sourcePath":"components/core/Button.jsx"},{"name":"IconButton","sourcePath":"components/core/IconButton.jsx"},{"name":"Spinner","sourcePath":"components/core/Spinner.jsx"},{"name":"Tag","sourcePath":"components/core/Tag.jsx"},{"name":"Input","sourcePath":"components/forms/Input.jsx"},{"name":"Slider","sourcePath":"components/forms/Slider.jsx"},{"name":"Switch","sourcePath":"components/forms/Switch.jsx"},{"name":"PlayProgress","sourcePath":"components/media/PlayProgress.jsx"},{"name":"PosterCard","sourcePath":"components/media/PosterCard.jsx"},{"name":"RatingStars","sourcePath":"components/media/RatingStars.jsx"}],"sourceHashes":{"components/core/Avatar.jsx":"ac5b509c6d2a","components/core/Badge.jsx":"e15bd690a3eb","components/core/Button.jsx":"ad945e6dd2b0","components/core/IconButton.jsx":"96cff21e817e","components/core/Spinner.jsx":"7517246a7c0b","components/core/Tag.jsx":"a7fe1646d4f1","components/forms/Input.jsx":"4ea74978703e","components/forms/Slider.jsx":"b1be2f2a05a9","components/forms/Switch.jsx":"a100c6667af7","components/media/PlayProgress.jsx":"6159acb603fa","components/media/PosterCard.jsx":"563030175902","components/media/RatingStars.jsx":"4ae0cfc9b08e","ui_kits/koi-desktop/DetailScreen.js":"ef2b529c88a7","ui_kits/koi-desktop/Home.js":"8c126b531579","ui_kits/koi-desktop/LibraryScreen.js":"c8f6e0543327","ui_kits/koi-desktop/PlayerScreen.js":"33059156ed8d","ui_kits/koi-desktop/Sidebar.js":"ffd16bb92bc8","ui_kits/koi-desktop/TopBar.js":"7171d32d5224","ui_kits/koi-desktop/app.js":"2af109d78e6e","ui_kits/koi-desktop/data.js":"5fdf9bc2459b"},"inlinedExternals":[],"unexposedExports":[]} */
 
 (() => {
 
-const __ds_ns = (window.JellyRSDesignSystem_4503c1 = window.JellyRSDesignSystem_4503c1 || {});
+const __ds_ns = (window.KoiDesignSystem_4503c1 = window.KoiDesignSystem_4503c1 || {});
 
 const __ds_scope = {};
 
@@ -913,11 +913,11 @@ function RatingStars({
 Object.assign(__ds_scope, { RatingStars });
 })(); } catch (e) { __ds_ns.__errors.push({ path: "components/media/RatingStars.jsx", error: String((e && e.message) || e) }); }
 
-// ui_kits/jellyrs-desktop/DetailScreen.js
+// ui_kits/koi-desktop/DetailScreen.js
 try { (() => {
 /* DetailScreen — title page with backdrop, metadata, cast, related. */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const {
     Button,
     IconButton,
@@ -996,7 +996,7 @@ try { (() => {
       size: "md"
     }), /*#__PURE__*/React.createElement("span", {
       className: "jrs-detail__rsrc"
-    }, "JellyRS community score")), /*#__PURE__*/React.createElement("div", {
+    }, "Koi community score")), /*#__PURE__*/React.createElement("div", {
       className: "jrs-detail__tags"
     }, genres.map(g => /*#__PURE__*/React.createElement(Tag, {
       key: g,
@@ -1083,13 +1083,13 @@ try { (() => {
   }
   window.JRS_DetailScreen = DetailScreen;
 })();
-})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/jellyrs-desktop/DetailScreen.js", error: String((e && e.message) || e) }); }
+})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/koi-desktop/DetailScreen.js", error: String((e && e.message) || e) }); }
 
-// ui_kits/jellyrs-desktop/Home.js
+// ui_kits/koi-desktop/Home.js
 try { (() => {
 /* Home — featured hero + media rows. */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const {
     Button,
     IconButton,
@@ -1268,13 +1268,13 @@ try { (() => {
   }
   window.JRS_Home = Home;
 })();
-})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/jellyrs-desktop/Home.js", error: String((e && e.message) || e) }); }
+})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/koi-desktop/Home.js", error: String((e && e.message) || e) }); }
 
-// ui_kits/jellyrs-desktop/LibraryScreen.js
+// ui_kits/koi-desktop/LibraryScreen.js
 try { (() => {
 /* LibraryScreen — filterable poster grid (also used for search results). */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const {
     Badge,
     Tag,
@@ -1344,13 +1344,13 @@ try { (() => {
   }
   window.JRS_LibraryScreen = LibraryScreen;
 })();
-})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/jellyrs-desktop/LibraryScreen.js", error: String((e && e.message) || e) }); }
+})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/koi-desktop/LibraryScreen.js", error: String((e && e.message) || e) }); }
 
-// ui_kits/jellyrs-desktop/PlayerScreen.js
+// ui_kits/koi-desktop/PlayerScreen.js
 try { (() => {
 /* PlayerScreen — full-bleed video surface with glass transport controls. */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const {
     IconButton,
     Badge,
@@ -1527,13 +1527,13 @@ try { (() => {
   }
   window.JRS_PlayerScreen = PlayerScreen;
 })();
-})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/jellyrs-desktop/PlayerScreen.js", error: String((e && e.message) || e) }); }
+})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/koi-desktop/PlayerScreen.js", error: String((e && e.message) || e) }); }
 
-// ui_kits/jellyrs-desktop/Sidebar.js
+// ui_kits/koi-desktop/Sidebar.js
 try { (() => {
 /* Sidebar — primary navigation rail. */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const {
     Avatar
   } = NS;
@@ -1655,13 +1655,13 @@ try { (() => {
   }
   window.JRS_Sidebar = Sidebar;
 })();
-})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/jellyrs-desktop/Sidebar.js", error: String((e && e.message) || e) }); }
+})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/koi-desktop/Sidebar.js", error: String((e && e.message) || e) }); }
 
-// ui_kits/jellyrs-desktop/TopBar.js
+// ui_kits/koi-desktop/TopBar.js
 try { (() => {
 /* TopBar — frameless window chrome: nav, search, window controls. */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const {
     Input,
     IconButton
@@ -1756,9 +1756,9 @@ try { (() => {
   }
   window.JRS_TopBar = TopBar;
 })();
-})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/jellyrs-desktop/TopBar.js", error: String((e && e.message) || e) }); }
+})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/koi-desktop/TopBar.js", error: String((e && e.message) || e) }); }
 
-// ui_kits/jellyrs-desktop/app.js
+// ui_kits/koi-desktop/app.js
 try { (() => {
 /* App shell — navigation state machine across Home / Library / Detail + Player overlay. */
 (function () {
@@ -1896,11 +1896,11 @@ try { (() => {
   }
   ReactDOM.createRoot(document.getElementById('root')).render(/*#__PURE__*/React.createElement(App, null));
 })();
-})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/jellyrs-desktop/app.js", error: String((e && e.message) || e) }); }
+})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/koi-desktop/app.js", error: String((e && e.message) || e) }); }
 
-// ui_kits/jellyrs-desktop/data.js
+// ui_kits/koi-desktop/data.js
 try { (() => {
-/* JellyRS Desktop — mock library data (fictional sample content). */
+/* Koi Desktop — mock library data (fictional sample content). */
 window.JRS_DATA = function () {
   const featured = {
     id: 'dune2',
@@ -2065,7 +2065,7 @@ window.JRS_DATA = function () {
     cast
   };
 }();
-})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/jellyrs-desktop/data.js", error: String((e && e.message) || e) }); }
+})(); } catch (e) { __ds_ns.__errors.push({ path: "ui_kits/koi-desktop/data.js", error: String((e && e.message) || e) }); }
 
 __ds_ns.Avatar = __ds_scope.Avatar;
 

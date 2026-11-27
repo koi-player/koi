@@ -1,4 +1,4 @@
-//! Made-up home data for the dev preview (`JELLYRS_DEV_PREVIEW_SHELL`, a
+//! Made-up home data for the dev preview (`KOI_DEV_PREVIEW_SHELL`, a
 //! scenario's preview data): every part of Home filled, with generated
 //! pictures put straight into the image store, so the screen can be worked
 //! on without a server. Debug builds only.

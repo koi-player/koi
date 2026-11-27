@@ -7,7 +7,7 @@
 
 ## Context
 
-JellyRS needs to do networking (many small Jellyfin JSON calls + concurrent image downloads) from a synchronous, immediate-mode egui UI, with MPV handling the actual video stream. A planning iteration initially chose **no async runtime** (blocking `ureq` + std threads + channels) to minimize dependencies, reasoning that the workload is low-concurrency and MPV owns streaming.
+Koi needs to do networking (many small Jellyfin JSON calls + concurrent image downloads) from a synchronous, immediate-mode egui UI, with MPV handling the actual video stream. A planning iteration initially chose **no async runtime** (blocking `ureq` + std threads + channels) to minimize dependencies, reasoning that the workload is low-concurrency and MPV owns streaming.
 
 That decision was challenged: would "no runtime" cause problems as the app grows? Focused research (2026-06) produced these load-bearing findings:
 

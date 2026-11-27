@@ -25,15 +25,49 @@ pub(crate) struct AppPaths {
 }
 
 impl AppPaths {
-    /// Discover the per-OS config/cache locations for JellyRS.
+    /// Discover the per-OS config/cache locations for Koi.
     pub(crate) fn discover() -> Result<Self> {
-        let dirs = ProjectDirs::from("rs", "JellyRS", "JellyRS")
+        let dirs = ProjectDirs::from("rs", "Koi", "Koi")
             .context("could not determine a home directory for config/cache")?;
+        move_old_dirs(&dirs);
         Ok(Self {
             config_file: dirs.config_dir().join("config.toml"),
             log_dir: dirs.cache_dir().join("logs"),
             cache_dir: dirs.cache_dir().to_path_buf(),
         })
+    }
+}
+
+/// The app had another name before Koi (`JellyRS`): its config and cache
+/// folders are moved to Koi's the first time Koi starts (when Koi has none
+/// yet), so settings, accounts and caches carry over. A folder that can't
+/// be moved is left where it is and Koi starts fresh beside it. Runs in
+/// `main`, before the window exists.
+fn move_old_dirs(dirs: &ProjectDirs) {
+    let Some(old) = ProjectDirs::from("rs", "JellyRS", "JellyRS") else {
+        return;
+    };
+    for (from, to) in [
+        (old.config_dir(), dirs.config_dir()),
+        (old.cache_dir(), dirs.cache_dir()),
+    ] {
+        if !from.exists() || to.exists() {
+            continue;
+        }
+        if let Some(parent) = to.parent()
+            && let Err(error) = fs::create_dir_all(parent)
+        {
+            tracing::warn!(%error, "could not make a folder for the app's new name");
+            continue;
+        }
+        match fs::rename(from, to) {
+            Ok(()) => {
+                tracing::info!(from = %from.display(), to = %to.display(), "moved to the app's new name");
+            }
+            Err(error) => {
+                tracing::warn!(%error, from = %from.display(), "could not move to the app's new name");
+            }
+        }
     }
 }
 
@@ -114,7 +148,7 @@ pub(crate) struct Config {
     pub glass_ignores_system: bool,
     /// How much the app animates: `"system"` (follow the operating system's
     /// animation setting — the default), `"full"`, `"reduced"` or `"off"`
-    /// (ADR-0008). `JELLYRS_MOTION` overrides it for one run.
+    /// (ADR-0008). `KOI_MOTION` overrides it for one run.
     pub motion: crate::ui::motion::Setting,
     /// What the search button opens: the quick switcher (the default) or
     /// the search page. A right-click on it opens the other (features/0013).
@@ -308,7 +342,7 @@ impl Config {
 pub(crate) fn device_name() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "JellyRS Desktop".to_owned())
+        .unwrap_or_else(|_| "Koi Desktop".to_owned())
 }
 
 #[cfg(test)]
@@ -347,8 +381,7 @@ mod tests {
 
     /// A folder of its own for one test's config file.
     fn scratch(name: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("jellyrs-config-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("koi-config-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

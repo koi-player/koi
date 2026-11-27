@@ -1,4 +1,4 @@
-/* JellyRS Desktop — mock library data (fictional sample content). */
+/* Koi Desktop — mock library data (fictional sample content). */
 window.JRS_DATA = (function () {
   const featured = {
     id: 'dune2', title: 'Dune: Part Two', year: 2024, runtime: '2h 46m',

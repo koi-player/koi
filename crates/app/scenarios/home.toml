@@ -2,7 +2,7 @@
 # watching, a shelf per library; the zoom into the detail card. No server
 # needed.
 #
-#   cargo run -p jellyrs -- --scenario home
+#   cargo run -p koi -- --scenario home
 #
 # Results: target/scenario-runs/home/ — read summary.txt first.
 

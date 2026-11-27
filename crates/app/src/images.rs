@@ -125,7 +125,7 @@ struct Inner {
 }
 
 /// The dev tools' hold on art loading (F5 in a dev build, or
-/// `JELLYRS_ART`): see `crate::dev_loading`.
+/// `KOI_ART`): see `crate::dev_loading`.
 #[cfg(debug_assertions)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct DevArt {

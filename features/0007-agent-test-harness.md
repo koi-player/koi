@@ -7,15 +7,15 @@
 
 ## Goal
 
-An agent can build, test, look at and click JellyRS **with nothing but `cargo` and its own file and image tools** — no shell, PowerShell or Python script anywhere in the loop. Two tiers:
+An agent can build, test, look at and click Koi **with nothing but `cargo` and its own file and image tools** — no shell, PowerShell or Python script anywhere in the loop. Two tiers:
 
 1. **Headless tests** under `cargo test`: render a screen or component with no window on screen, find widgets by name, click and type, compare with stored screenshots.
 2. **Scenarios** in the running app (dev-tools builds): the app is started with a scenario file (data, not a script), runs it, writes its results to one directory and exits with a pass/fail exit code.
 
 ```
 cargo test                                                        # tier one (and everything else)
-cargo run -p jellyrs -- --scenario smoke                          # tier two, no server needed
-cargo run -p jellyrs --profile perf -- --scenario perf-standard   # the performance scenario
+cargo run -p koi -- --scenario smoke                          # tier two, no server needed
+cargo run -p koi --profile perf -- --scenario perf-standard   # the performance scenario
 ```
 
 ## Scope
@@ -33,7 +33,7 @@ cargo run -p jellyrs --profile perf -- --scenario perf-standard   # the performa
 - **And wgpu would draw the wrong picture.** An `egui::PaintCallback` holding an `egui_glow::CallbackFn` is skipped by any other renderer. The glass material and the video surface are exactly that — a wgpu "screenshot" of the detail card would silently have no glass in it.
 - **What was built instead** (`crates/app/src/ui_test/gl.rs`, test-only): a `TestRenderer` that paints with `egui_glow::Painter` — the app's own painter and shaders — into an offscreen framebuffer on a GL context owned by one hidden, never-shown window. It uses `glutin`, `glutin-winit` and `winit` directly, but eframe already compiles all three at the same versions and features, so they add **no** crate. Proof it renders the real thing: `crates/app/tests/snapshots/library_detail_open.png` shows the glass chips behind Play / Close / Add.
 - **Costs to know about:** a GPU with OpenGL is required to run the screenshot tests (fine here; a GPU-less CI runner would need Mesa); only Windows is wired up (winit's "event loop on any thread" switch is per platform); `unsafe` appears in six small blocks to create the context and make GL calls — test-only, recorded in [ADR-0007](../docs/decisions/0007-headless-ui-tests.md) as an exception to "unsafe only in `player`"; one product-code fix was needed (`widgets::glass` rebound framebuffer 0 after its readback instead of whatever was bound).
-- **Screenshot updates without a shell.** kittest's own switch is the `UPDATE_SNAPSHOTS` environment variable. Instead: a failing comparison leaves `<name>.new.png` and `<name>.diff.png`; `cargo test -p jellyrs accept_new_snapshots -- --ignored` promotes the new ones.
+- **Screenshot updates without a shell.** kittest's own switch is the `UPDATE_SNAPSHOTS` environment variable. Instead: a failing comparison leaves `<name>.new.png` and `<name>.diff.png`; `cargo test -p koi accept_new_snapshots -- --ignored` promotes the new ones.
 - **Result:** 4 tests against the card grid (2 with screenshots) run in 0.3s; three consecutive runs identical at kittest's default threshold.
 
 ## Spike 2 — can synthetic input really click widgets, without OS focus, by name?
@@ -71,9 +71,9 @@ Flow: `main` parses `--scenario` before anything else (a scenario that cannot ru
 - `dev_perf`: the report is returned as bytes instead of written by a thread nobody waits for; per-segment figures are available as plain data; each frame records its measured work; late frames are split into the app's own, the tool's, and the rest; unpaced runs are detected.
 - `ui_thread`: violations are counted, not only logged.
 - `main.rs`: `init_tracing` builds the subscriber from layers (file + stderr, the run's `app.log`, the warning/error counter).
-- `build.rs` passes the cargo profile's name to the crate (`JELLYRS_PROFILE`), so every summary says which build produced it.
+- `build.rs` passes the cargo profile's name to the crate (`KOI_PROFILE`), so every summary says which build produced it.
 - `dev_chrome`: one switch hiding the dev-only on-screen extras in tests and scenarios.
-- Removed: `dev_automation.rs`, `library::debug_apply_automation`, `tools/dev/jellyrs-dev.ps1`, `tools/dev/perf-run.ps1`, the unused `AppPaths::cache_dir`.
+- Removed: `dev_automation.rs`, `library::debug_apply_automation`, `tools/dev/koi-dev.ps1`, `tools/dev/perf-run.ps1`, the unused `AppPaths::cache_dir`.
 
 **New dependencies (all dev-only; [doc 03 §3.2, §3.8](../docs/03-TECH-STACK.md)):** `egui_kittest` 0.34.3 with `snapshot` — 15 crates, the whole cost of headless UI tests. `glutin`, `glutin-winit`, `winit` as direct dev-dependencies — already compiled by eframe, no new crate. Nothing was added to the shipped app.
 
@@ -86,7 +86,7 @@ Flow: `main` parses `--scenario` before anything else (a scenario that cannot ru
 - [x] Scenario runnable from an integration test (`crates/app/tests/scenarios.rs`, `#[ignore]`d)
 - [x] Port the standard performance scenario; run it on the `perf` profile
 - [x] Delete `tools/dev/*.ps1`; update docs/14 §14.7, docs/12, docs/03/06/09, AGENTS.md, ADR-0006's references
-- [x] Confirm `init_tracing`'s non-blocking writers put lines in `jellyrs.log`
+- [x] Confirm `init_tracing`'s non-blocking writers put lines in `koi.log`
 - [x] Tests (right-sized): scenario parsing and its error messages; widget lookup rules; input filtering; the summary's verdict; UTC formatting; screenshot orientation; log counting; violation counting; 4 headless card-grid tests
 - [x] `fmt` / `clippy -D warnings` / `test` green
 
@@ -146,12 +146,12 @@ Run 2 had a 657ms stall with 0.3ms of app work in the frame. A limit on those to
 **Checked, with the result:**
 
 - `cargo fmt --all --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test`: green — 61 tests pass, 3 are `#[ignore]`d on purpose (`accept_new_snapshots`, and the two live scenarios).
-- **Tier one:** the 4 card-grid tests pass headless in 0.3s, repeatedly. Looked at both stored screenshots: the grid, and the open detail card with its glass controls. Provoked a mismatch (swapped a stored PNG): the test failed naming `library_grid.new.png` / `.diff.png` and the accept command; `cargo test -p jellyrs accept_new_snapshots -- --ignored` restored a byte-identical file.
-- **Tier two, no server:** `cargo run -p jellyrs -- --scenario smoke` → exit 0, `summary.txt` + 3 screenshots; also through `cargo test -p jellyrs --test scenarios -- --ignored smoke`.
-- **Tier two, real server, `perf` build:** `cargo run -p jellyrs --profile perf -- --scenario perf-standard` → **exit 0**, five runs in a row with the final accounting; `playing.png` shows the film playing fullscreen. Zero rule violations in every run.
+- **Tier one:** the 4 card-grid tests pass headless in 0.3s, repeatedly. Looked at both stored screenshots: the grid, and the open detail card with its glass controls. Provoked a mismatch (swapped a stored PNG): the test failed naming `library_grid.new.png` / `.diff.png` and the accept command; `cargo test -p koi accept_new_snapshots -- --ignored` restored a byte-identical file.
+- **Tier two, no server:** `cargo run -p koi -- --scenario smoke` → exit 0, `summary.txt` + 3 screenshots; also through `cargo test -p koi --test scenarios -- --ignored smoke`.
+- **Tier two, real server, `perf` build:** `cargo run -p koi --profile perf -- --scenario perf-standard` → **exit 0**, five runs in a row with the final accounting; `playing.png` shows the film playing fullscreen. Zero rule violations in every run.
 - **Failure paths:** a step naming a widget that is not there → exit 1, `failure.png`, and a message listing what *was* clickable; an invalid scenario file → exit 2 with the TOML error in `summary.txt`; an unknown argument, a missing file → exit 2; `--out` pointing at a directory with other files in it → exit 2, directory untouched.
 - **Focus:** every summary reports "opened without being activated" and the window never had keyboard focus. In two runs the owner's mouse crossed the window (14 and 46 events): ignored, no effect on the steps.
-- **`init_tracing`'s non-blocking writers** (unverified since features/0006 "Round 10"): confirmed live — `jellyrs.log` in the cache directory receives the run's lines up to and including the last one before exit, and so does the run's own `app.log`.
+- **`init_tracing`'s non-blocking writers** (unverified since features/0006 "Round 10"): confirmed live — `koi.log` in the cache directory receives the run's lines up to and including the last one before exit, and so does the run's own `app.log`.
 
 **Not verified** (said plainly):
 
@@ -174,13 +174,13 @@ This branch and the UI foundation's were merged on `main`. The harness was writt
 - `RawInput` has no `modifiers` field any more: held modifier keys arrive as `Event::ModifiersChanged`, which `dev_scenario/input.rs` drops with the rest of the real input (not counted as an action). `Event::MouseWheel` gained `source`.
 - `WidgetType` is now `egui::Role`; `Id::new` for a global id is `Id::unique`.
 - `app::prepare_context` installs the UI foundation's fonts (`ui::fonts`), so a test frame is still styled like the app's; the headless harness forces full motion, whatever the machine's animation setting.
-- A scenario run starts **without the splash screen** (0008) unless `JELLYRS_SPLASH` is set.
+- A scenario run starts **without the splash screen** (0008) unless `KOI_SPLASH` is set.
 - `AppPaths::cache_dir` is back: the splash and the gallery use it.
 - The glass material was rewritten by 0008 and no longer binds a framebuffer of its own, so this branch's "restore what was bound" fix to it had nothing left to fix.
 - Both stored screenshots were looked at and re-accepted: the only differences were egui 0.37's own (the "Log out" button's corners and the size of the close glyph).
 - The two lessons this feature logged are **L-0017** and **L-0018** now (0008 had taken 12–16).
 
-**Checked after the merge:** `fmt`, `clippy -D warnings`, `cargo test` (180 tests, three runs), and `cargo run -p jellyrs -- --scenario smoke` — passed: a real click opened the card, three screenshots, window never focused, 0 UI-thread violations, 0 errors. **Not run after the merge:** `perf-standard` (needs the saved login, the real server and a `perf` build), so the scenario runner has not driven real playback on egui 0.37; and nothing in the gallery is covered by a scenario or a headless screenshot yet.
+**Checked after the merge:** `fmt`, `clippy -D warnings`, `cargo test` (180 tests, three runs), and `cargo run -p koi -- --scenario smoke` — passed: a real click opened the card, three screenshots, window never focused, 0 UI-thread violations, 0 errors. **Not run after the merge:** `perf-standard` (needs the saved login, the real server and a `perf` build), so the scenario runner has not driven real playback on egui 0.37; and nothing in the gallery is covered by a scenario or a headless screenshot yet.
 
 **Lost in the merge, on purpose:** 0008 had added a GPU check to the PowerShell scripts (`Test-JellyGpuQuiet`: warn, naming the program, when something else is using the graphics card — docs/13 L-0016). The scripts are deleted and the check was not rebuilt in the app.
 

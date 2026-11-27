@@ -59,7 +59,7 @@ Rule: *"use the grouped background colors... when you have a grouped table
 view; otherwise, use the system set."* Levels mean hierarchy depth, not
 brightness: primary = "the overall view," secondary = "grouping content...
 within the overall view," tertiary = "grouping content... within secondary
-elements." Maps naturally onto JellyRS's sidebar → content pane → detail
+elements." Maps naturally onto Koi's sidebar → content pane → detail
 panel structure.
 
 ### 1.3 macOS (AppKit) naming — the focus-dependent selection detail
@@ -69,7 +69,7 @@ macOS uses a larger, control-specific set rather than the three-level ladder:
 `textColor` (document body) vs. `labelColor` (UI labels), `controlBackgroundColor`
 ("background of a large interface element, such as a browser or table"),
 `windowBackgroundColor`, `separatorColor`, `gridColor`. One detail worth
-porting even though JellyRS is a single egui surface, not multi-`NSView`:
+porting even though Koi is a single egui surface, not multi-`NSView`:
 macOS distinguishes `selectedContentBackgroundColor` from
 `unemphasizedSelectedContentBackgroundColor` — **selection color depends on
 window/pane focus**. A selected row in a background/unfocused pane should
@@ -147,7 +147,7 @@ the material you choose, use vibrant colors on top of it"* — HIG shows a
 non-vibrant `systemGray3` label as illegible vs. a vibrant label as clear,
 over the identical material.
 
-### 2.2 Should JellyRS build vibrancy separately, or just use the real glass shader?
+### 2.2 Should Koi build vibrancy separately, or just use the real glass shader?
 
 **Recommendation: no separate vibrancy system. Use the existing glass shader
 for anything that sits over translucent content, and flat opacity-ladder
@@ -227,9 +227,9 @@ design lever: thickness trades contrast for context-retention. A dense
 text-heavy popover wants thick/regular; a poster-browsing overlay wants
 thin/ultraThin so artwork still reads through.
 
-### 3.3 What this means for JellyRS
+### 3.3 What this means for Koi
 
-JellyRS already has the hard part (a real refractive shader). What's missing
+Koi already has the hard part (a real refractive shader). What's missing
 is the **lighter** standard-material tier for content-layer surfaces that
 don't need full refraction — a details-panel background, a toast, a
 context-menu backing. These need no shader pass: a flat tint at a
@@ -269,11 +269,11 @@ HIG also ties accent breadth to content type: *"If your app features
 colorful backgrounds or visually rich content, prefer a monochromatic
 appearance for toolbars and tab bars... By contrast, in apps with primarily
 monochromatic content, choosing your brand color as the app accent color can
-be effective."* Directly relevant: JellyRS's content (posters, backdrops) is
+be effective."* Directly relevant: Koi's content (posters, backdrops) is
 exactly the "colorful background" case HIG says should push chrome *more*
 neutral, not less.
 
-### 4.2 Concretely, what changes from JellyRS's old approach
+### 4.2 Concretely, what changes from Koi's old approach
 
 Current state (`design/readme.md`, `docs/15-DESIGN-SYSTEM.md`,
 `crates/app/src/theme.rs`/`shell.rs`): `--violet-500 #7c5cff` is used broadly
@@ -298,7 +298,7 @@ Changes for an Apple-native rebuild:
 3. **Default state is monochrome** — built from neutral/label tokens.
    Sidebar nav items, inactive tabs, secondary buttons carry zero accent hue
    until they're the one emphasized thing on screen.
-4. Given JellyRS's content is exactly the "colorful background" case HIG
+4. Given Koi's content is exactly the "colorful background" case HIG
    names, **lean monochrome harder than a typical app** — reserve accent for
    arguably just the primary play/resume action and the single active-nav
    indicator.
@@ -310,7 +310,7 @@ Changes for an Apple-native rebuild:
 
 ---
 
-## 5. Dark mode as JellyRS's default
+## 5. Dark mode as Koi's default
 
 ### 5.1 Precedent
 
@@ -338,7 +338,7 @@ both color variants," not "must follow the system setting," because Liquid
 Glass needs both variants defined to do its own background adaptation
 correctly.
 
-- **Reasonable deviation:** defaulting dark given JellyRS's content type
+- **Reasonable deviation:** defaulting dark given Koi's content type
   (posters/backdrops/video — exactly the saturated-content case HIG's own
   principle addresses) has precedent and breaks no explicit rule. It departs
   from "always follow the system," but that's a departure Apple's own apps
@@ -371,7 +371,7 @@ correctly.
    §3.
 5. One accent token, applied to the primary action + one active-state cue +
    focus rings only; drop ambient glow; default chrome fully neutral —
-   especially given JellyRS's saturated content — §4.
+   especially given Koi's saturated content — §4.
 6. Default to dark, but define a light token set in the same semantic
    structure so a future "Match System" toggle is a palette swap, not a
    redesign — §5.

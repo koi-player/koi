@@ -9,7 +9,7 @@
 
 # Navigation & window chrome — macOS/iPadOS patterns and what survives on Windows
 
-Audience: a future JellyRS session redesigning `crates/app/src/shell.rs` (sidebar +
+Audience: a future Koi session redesigning `crates/app/src/shell.rs` (sidebar +
 top bar + content) to feel like a real Apple app. This file is about *structure and
 chrome conventions*, not the glass material itself (see
 `references/liquid-glass-material.md` for that).
@@ -63,11 +63,11 @@ Shape:
   macOS sidebars (Finder, System Settings, Mail) default somewhere in the
   **~180–280px** range, with a practical minimum around **~150–180px** before
   labels truncate badly, and no fixed max (user-resizable, often up to ~400px+).
-  JellyRS's existing **72px icon-only / 248px expanded** is consistent with this
+  Koi's existing **72px icon-only / 248px expanded** is consistent with this
   envelope — 248px sits centrally in that observed range, and 72px is a
   reasonable icon-rail width (comparable to the width Finder's sidebar icons +
   padding occupy). There's no single "Apple number" to cite here; treat the
-  current JellyRS values as a reasonable, not scripture-backed, choice.
+  current Koi values as a reasonable, not scripture-backed, choice.
 - **Icon-only collapsed sidebar**: this is **not** the standard macOS sidebar
   collapse behavior. On macOS, "collapse" normally means the sidebar
   **disappears entirely** (content goes full-width, a toolbar button brings it
@@ -78,7 +78,7 @@ Shape:
   real divergence from the Apple-native pattern, not a mistake — but it's worth
   being honest that "springs between icon-only and labeled" is more of an
   iPad/hybrid affordance than a literal macOS one. Decide deliberately whether
-  JellyRS wants the macOS behavior (full show/hide, toggled by a button, no
+  Koi wants the macOS behavior (full show/hide, toggled by a button, no
   partial-icon state) or keeps the current hybrid for its own reasons (e.g. it
   reads as more "alive"/animated, which fits the Liquid Glass motion language).
 
@@ -96,7 +96,7 @@ the single most important structural fact to get right, and it's well-documented
   bar across the top of the window, not two separate bars (one for sidebar, one
   for content). The traffic-light buttons sit at the far left of this same
   unified strip, inset into the sidebar portion of it.
-- **Implication for JellyRS's current layout** (a top "glass" bar that spans
+- **Implication for Koi's current layout** (a top "glass" bar that spans
   *the content region only*, not the sidebar): this is actually **not** the
   macOS pattern. A single glass toolbar strip that runs the *entire* window
   width (sidebar-left-edge to content-right-edge), with the sidebar's own list
@@ -115,7 +115,7 @@ the single most important structural fact to get right, and it's well-documented
   search field at top-right of the content area (Finder, System Settings both
   do the latter: search lives at the top-right, roughly where content begins,
   not glued to the sidebar).
-- **Synthesis**: JellyRS's current layout (search in the content-area top bar)
+- **Synthesis**: Koi's current layout (search in the content-area top bar)
   is directionally right by Apple convention — search is a content-scoped
   toolbar item, not a sidebar item. Keep it on the content side of the unified
   bar, right-aligned or near-right, not centered (centered search bars are
@@ -133,12 +133,12 @@ the single most important structural fact to get right, and it's well-documented
   labels (configurable per-app and per the user's "View → Toolbar" icon/text
   settings in AppKit apps — this is an actual macOS user preference, Appearance
   settings; not all apps expose it, but it is a real, user-facing system
-  convention worth knowing about even if JellyRS doesn't replicate the
+  convention worth knowing about even if Koi doesn't replicate the
   preference pane).
 - Typical toolbar content, left to right: sidebar toggle (leading) → back/forward
   navigation chevrons (when the app supports history, e.g. Finder, System
   Settings "<" ">" after you've navigated panes) → flexible space → item-specific
-  actions → search (trailing). JellyRS's existing nav-chevrons + settings icon
+  actions → search (trailing). Koi's existing nav-chevrons + settings icon
   + search in the top bar maps onto this convention reasonably well already —
   the main gap is the full-width unification noted above, not the item set.
 
@@ -156,14 +156,14 @@ the single most important structural fact to get right, and it's well-documented
   bar adaptive pattern).
 - iPadOS sidebars commonly default to **icon+label rows at a fixed width when
   expanded**, and can collapse to an icon-only rail in regular width via a
-  toolbar toggle — this is closer to what JellyRS's current icon-rail/expanded
-  toggle resembles than the macOS pattern is. So: if JellyRS's collapse-to-icons
+  toolbar toggle — this is closer to what Koi's current icon-rail/expanded
+  toggle resembles than the macOS pattern is. So: if Koi's collapse-to-icons
   behavior is kept deliberately (rather than switched to full macOS
   show/hide), frame it honestly in code comments/docs as "iPadOS-style
   adaptive sidebar, used because it suits a single-window desktop app with no
   multi-window/Slide-Over needs" rather than "macOS sidebar convention" — it
   isn't, quite.
-- Given JellyRS's stated target is desktop (Windows) first, iPadOS patterns are
+- Given Koi's stated target is desktop (Windows) first, iPadOS patterns are
   lower priority — don't chase tab-bar-at-bottom or Slide-Over behavior unless
   a tablet/touch form factor is actually planned.
 
@@ -230,7 +230,7 @@ the single most important structural fact to get right, and it's well-documented
   app" — it's the single fastest way to undermine the stated goal ("feels like
   a well-crafted native app," not "pixel-identical to macOS"). Windows users
   expect window controls top-right, rectangular, and — critically — **Snap
-  Layouts support**, which real traffic lights can't provide anyway. If JellyRS
+  Layouts support**, which real traffic lights can't provide anyway. If Koi
   goes undecorated/custom-drawn for the sake of titlebar-glass-blending (which
   is worth doing, see above), draw **Windows-idiomatic** custom window
   controls instead: minimize/maximize/close glyphs at top-right, ideally still
@@ -239,7 +239,7 @@ the single most important structural fact to get right, and it's well-documented
   can still trigger on hover of a custom maximize button if the app sets the
   correct `WM_NCHITTEST` region — this is a real, documented Windows 11
   behavior for custom-titlebar apps, e.g. covered in Microsoft's own "Title bar
-  customization" WinUI3/Win32 docs — worth doing if/when JellyRS goes fully
+  customization" WinUI3/Win32 docs — worth doing if/when Koi goes fully
   undecorated, flagged here as a forward-looking task, not yet implemented).
 
 ### Sidebar vs. content background differ ("vibrancy")
@@ -266,7 +266,7 @@ the single most important structural fact to get right, and it's well-documented
 
 ## 4. Summary table — what to keep, adapt, or drop
 
-| Convention | Apple source | Windows native equivalent? | Egui-approximable? | Verdict for JellyRS |
+| Convention | Apple source | Windows native equivalent? | Egui-approximable? | Verdict for Koi |
 |---|---|---|---|---|
 | Sidebar + content split view | HIG "Split views"; WWDC "Build a great Mac app" | No OS-level split-view chrome, but conceptually familiar (Explorer, VS Code, Settings all use it) | Yes — already built | **Keep**, it's genuinely cross-platform-legible |
 | Toolbar spans full window width (over sidebar + content) | HIG "Toolbars" | Windows titlebars already span full width | Yes | **Fix** — current content-only-width top bar should become full-width |
@@ -301,6 +301,6 @@ the single most important structural fact to get right, and it's well-documented
    that's everywhere reads as "trying too hard," not native (§3).
 6. Toolbar item order convention worth matching: sidebar-toggle (leading) →
    back/forward chevrons → flexible space → page-specific actions → search
-   (trailing). JellyRS's existing chevrons+search+settings-icon already follow
+   (trailing). Koi's existing chevrons+search+settings-icon already follow
    this shape reasonably well; just confirm left-to-right ordering matches once
    the bar goes full-width (§1).

@@ -63,7 +63,7 @@ proving the render path works end-to-end, not a vertical slice of UI only.
   pointers, since mpv manages its GL state separately from eframe's own.
 - **Why render API, not `wid`:** docs/05 names both; `wid` (handing mpv a
   native child HWND) was the one *previously proven* approach (in the earlier,
-  separate `jellyrs-gpui-spike` prototype). But this app's window is now
+  separate `koi-gpui-spike` prototype). But this app's window is now
   undecorated with custom hit-testing for dragging/Snap (features/0004) — a
   second child HWND for `wid` would fight that in ways the render API, which
   stays entirely inside this app's own GL context (same pattern as the glass
@@ -71,7 +71,7 @@ proving the render path works end-to-end, not a vertical slice of UI only.
   the previously-de-risked one, given a working pattern (`widgets::glass`)
   to model it on.
 - **Packaging shortcut (not the real story):** `vendor/mpv/libmpv.a` +
-  `libmpv-2.dll` were copied from the earlier `jellyrs-gpui-spike` prototype's
+  `libmpv-2.dll` were copied from the earlier `koi-gpui-spike` prototype's
   own vendored copy (itself sourced from a Jellyfin Media Player / `JF-Desktop`
   install already on this machine). `.cargo/config.toml` adds an `-L` search
   path to it (machine-specific, same reasoning as the existing linker pin —
@@ -112,12 +112,12 @@ proving the render path works end-to-end, not a vertical slice of UI only.
 
 - 2026-11-23 — Chose the render API over `wid` embedding — see Design/approach.
 - 2026-11-23 — Vendored `libmpv-2.dll`/`libmpv.a` from the earlier
-  `jellyrs-gpui-spike` prototype rather than fetching a fresh official build,
+  `koi-gpui-spike` prototype rather than fetching a fresh official build,
   to move fast; flagged explicitly as a shortcut, not the real packaging
   story (docs/05 §5.7 still stands as the thing to actually do later).
 - 2026-11-23 — **Debugging note, read before assuming this is broken**: while
   verifying, both this app and a completely separate, previously-confirmed-
-  working binary (`jellyrs-egui-spike`'s `egui_glow_spike.exe`) failed to
+  working binary (`koi-egui-spike`'s `egui_glow_spike.exe`) failed to
   render any content on the second monitor (one went solid black, the other
   solid white) — confirmed via two independent capture methods
   (`PrintWindow` and a raw `BitBlt` screen-region grab, ruling out the
@@ -135,7 +135,7 @@ proving the render path works end-to-end, not a vertical slice of UI only.
 
 ## Verification
 
-- `cargo fmt --check`, `cargo clippy -p jellyrs --all-targets --all-features
+- `cargo fmt --check`, `cargo clippy -p koi --all-targets --all-features
   -- -D warnings`, `cargo test --workspace` all green, including real linkage
   against `libmpv2`/`libmpv2-sys`/`windows-sys` and the vendored
   `libmpv-2.dll`/`libmpv.a` (confirms the FFI/type-level integration compiles
@@ -156,7 +156,7 @@ proving the render path works end-to-end, not a vertical slice of UI only.
 has not been visually confirmed to actually show a picture.** Before trusting
 this further:
 
-1. Run `jellyrs.exe` normally (no `JELLYRS_DEV_PREVIEW_SHELL`) against the
+1. Run `koi.exe` normally (no `KOI_DEV_PREVIEW_SHELL`) against the
    real server, sign in if needed, click a Home card or the hero's Play
    pill, and just look at the window — does video actually appear, and does
    clicking the video toggle pause?

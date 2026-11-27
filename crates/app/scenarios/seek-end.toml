@@ -1,5 +1,5 @@
-﻿# Investigation: jump near the end of an item on the real server. Start it
-# with JELLYRS_DEV_PLAY=<item id>.
+# Investigation: jump near the end of an item on the real server. Start it
+# with KOI_DEV_PLAY=<item id>.
 description = "Seek to two minutes before the end"
 timeout_s = 90
 

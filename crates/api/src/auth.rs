@@ -76,7 +76,7 @@ impl AuthContext {
     /// Create an unauthenticated context (no token yet) — the state used for the
     /// `AuthenticateByName` login call.
     ///
-    /// - `client`: the application name shown in the dashboard (e.g. `"JellyRS"`).
+    /// - `client`: the application name shown in the dashboard (e.g. `"Koi"`).
     /// - `device`: a human-readable device name (e.g. the host name).
     /// - `device_id`: the stable, persisted UUID identifying this install.
     /// - `version`: the application version.
@@ -148,7 +148,7 @@ mod tests {
 
     fn ctx() -> AuthContext {
         AuthContext::new(
-            "JellyRS",
+            "Koi",
             "Test Device",
             "11111111-2222-3333-4444-555555555555",
             "0.1.0",
@@ -160,7 +160,7 @@ mod tests {
         let header = ctx().header_value();
         assert_eq!(
             header,
-            "MediaBrowser Client=\"JellyRS\", Device=\"Test%20Device\", \
+            "MediaBrowser Client=\"Koi\", Device=\"Test%20Device\", \
              DeviceId=\"11111111-2222-3333-4444-555555555555\", Version=\"0.1.0\""
         );
         assert!(
@@ -184,7 +184,7 @@ mod tests {
     fn structural_characters_are_percent_encoded() {
         // A device name with a quote, comma and space must not break the
         // comma-separated, double-quoted parameter syntax.
-        let header = AuthContext::new("JellyRS", "a, b\"c", "dev-id", "0.1.0").header_value();
+        let header = AuthContext::new("Koi", "a, b\"c", "dev-id", "0.1.0").header_value();
         assert!(header.contains("Device=\"a%2C%20b%22c\""), "got: {header}");
         // The UUID hyphens stay literal (encodeURIComponent semantics).
         assert!(header.contains("DeviceId=\"dev-id\""), "got: {header}");

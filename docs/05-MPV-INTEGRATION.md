@@ -63,7 +63,7 @@ The `player` crate exposes something like: load(url, start_ticks), play/pause, s
 
 This is the playback coordinator in `core`, the bridge between [doc 04 §4.5](04-JELLYFIN-API.md) and the `Player`:
 
-| MPV signal | JellyRS reaction |
+| MPV signal | Koi reaction |
 | --- | --- |
 | `loadfile` succeeded, playback started | `POST /Sessions/Playing` (start), with `PlayMethod`, `PlaySessionId`, `PositionTicks` |
 | `time-pos` changed | throttle to **~every 10 s** → `POST /Sessions/Playing/Progress`; update scrubber UI every frame |

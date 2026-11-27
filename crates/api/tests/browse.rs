@@ -10,7 +10,7 @@ use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn auth() -> AuthContext {
-    AuthContext::new("JellyRS", "Test Device", "device-id", "0.1.0")
+    AuthContext::new("Koi", "Test Device", "device-id", "0.1.0")
 }
 
 fn client(server: &MockServer) -> Client {

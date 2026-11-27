@@ -855,7 +855,7 @@ mod tests {
     use super::*;
 
     fn client_with_token(token: Option<&str>) -> Client {
-        let mut auth = AuthContext::new("JellyRS", "test-device", "device-id".to_owned(), "0.0.0");
+        let mut auth = AuthContext::new("Koi", "test-device", "device-id".to_owned(), "0.0.0");
         if let Some(token) = token {
             auth.set_token(Some(AccessToken::new(token)));
         }

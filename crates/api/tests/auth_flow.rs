@@ -12,7 +12,7 @@ const AUTH_RESULT: &str = include_str!("fixtures/authentication_result.json");
 const USER_DTO: &str = include_str!("fixtures/user_dto.json");
 
 fn auth() -> AuthContext {
-    AuthContext::new("JellyRS", "Test Device", "device-id", "0.1.0")
+    AuthContext::new("Koi", "Test Device", "device-id", "0.1.0")
 }
 
 #[tokio::test]

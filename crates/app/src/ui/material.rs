@@ -159,7 +159,7 @@ struct Settings {
 }
 
 fn settings_id() -> Id {
-    Id::unique("jellyrs.ui.material")
+    Id::unique("koi.ui.material")
 }
 
 fn settings(ctx: &egui::Context) -> Settings {

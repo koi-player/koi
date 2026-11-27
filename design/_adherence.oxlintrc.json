@@ -19,7 +19,7 @@
               "components/core/**",
               "components/forms/**",
               "components/media/**",
-              "ui_kits/jellyrs-desktop/**"
+              "ui_kits/koi-desktop/**"
             ],
             "message": "Import design-system components from 'index.js', not component internals."
           }

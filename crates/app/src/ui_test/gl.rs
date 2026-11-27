@@ -388,7 +388,7 @@ mod context {
                 .build()
                 .map_err(|e| e.to_string())?;
             let attributes = Window::default_attributes()
-                .with_title("JellyRS headless UI tests")
+                .with_title("Koi headless UI tests")
                 .with_visible(false)
                 .with_inner_size(winit::dpi::PhysicalSize::new(64_u32, 64_u32));
             let (window, config) = DisplayBuilder::new()

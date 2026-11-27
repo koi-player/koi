@@ -403,6 +403,9 @@ pub(crate) mod splash {
     /// The loader under the splash's words: its drop's radius. (The splash
     /// is small and quiet.)
     pub(crate) const LOADER: f32 = 14.0;
+    /// The logo at the top of the splash's column, above the badge: the box
+    /// it is drawn in (its letters most of the height).
+    pub(crate) const LOGO: eframe::egui::Vec2 = eframe::egui::Vec2::new(300.0, 100.0);
     /// At the end, how long the loader's droplets take to go into its drop
     /// before it grows over the window, in seconds.
     pub(crate) const GATHER: f32 = 0.3;

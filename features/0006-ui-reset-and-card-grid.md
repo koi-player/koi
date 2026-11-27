@@ -916,7 +916,7 @@ stalls the UI thread for ~0.5s and would pollute them):
 
 **Found along the way, not fixed (separate, older bug):** on a fresh launch
 the first trailer load fails. mpv's own log (new debug option
-`JELLYRS_MPV_LOG=<file>`) shows the resolved googlevideo URL answering
+`KOI_MPV_LOG=<file>`) shows the resolved googlevideo URL answering
 `HTTP error 403` within 35ms of `loadfile`, despite `user-agent` having
 been set immediately before; mpv then falls back to its built-in
 `ytdl_hook`, which spends ~3s running `yt-dlp` on the URL and gives up
@@ -928,11 +928,11 @@ preview in today's runs either. Worth its own look: whether the
 be off for this player altogether.
 
 **New debug-only tooling from this round:**
-- `JELLYRS_DEV_NO_ACTIVATE=1` / `JELLYRS_DEV_WINDOW_POS=x,y` (`main.rs`) —
+- `KOI_DEV_NO_ACTIVATE=1` / `KOI_DEV_WINDOW_POS=x,y` (`main.rs`) —
   start the window without taking focus, on a chosen monitor. winit
   force-activates new windows itself, so this is the only reliable way; the
   earlier capture-focus/launch/restore-focus dance is no longer needed.
-- `JELLYRS_MPV_LOG=<file>` — mpv's own verbose log.
+- `KOI_MPV_LOG=<file>` — mpv's own verbose log.
 - The `fps` log line gained frame-gap and render-cost fields (reworked
   again in Round 8, which replaced `dev_fps` with a frame profiler).
 - Note for reading `app_fps`: an idle debug build logs ~11.9. That is
@@ -970,7 +970,7 @@ was added; say so if one is wanted.
   worst frames) and `toggle_pause`.
 - Slices recorded so far: `mpv_render`, `mpv_init`, `mpv_load`, `mpv_stop`,
   `mpv_control`, `mpv_query`, `ui_screen`, `screenshot`, `perf_dump`.
-- `tools/dev/jellyrs-dev.ps1` (launch inactive, send commands, resize
+- `tools/dev/koi-dev.ps1` (launch inactive, send commands, resize
   stress) and `tools/dev/perf-run.ps1` (the standard scenario, one command,
   one row per phase).
 - Screenshots are now read back on egui's topmost layer, so they include
@@ -1159,7 +1159,7 @@ frame woken from outside after a long sleep was being counted as a
 **Not verified / limits:**
 - The logging change (writer threads) was built, linted and tested but
   **not run live**: the owner was using the app when it went in. The next
-  launch exercises it; an empty `jellyrs.log` would be the symptom.
+  launch exercises it; an empty `koi.log` would be the symptom.
 - The persistence queue has a unit test for ordering and flush-on-drop, and
   the scenario ran with it (session restore works), but a fresh login and a
   logout were not exercised live in this round.

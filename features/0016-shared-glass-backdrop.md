@@ -35,7 +35,7 @@ The glass is drawn more accurately and costs a fraction of what it did: a screen
 - [x] Lists (menus, selects): the button opens into its list and the list closes back into it (`popup::morph`, Apple's `.snappy`); a second click in the same place closes it and presses nothing; frostier panels (`PANEL_FROST` 0.8) and a soft row highlight
 - [x] The Home card's words and buttons are laid out at the open card's size and carried with the card as one piece, clipped at its edges
 - [x] Every glass component checked in enlarged screenshots, the tab bar's change into a sidebar frame by frame (docs/17 §17.11)
-- [x] Dev switches: `JELLYRS_DEV_VSYNC=off`, `JELLYRS_GLASS_MODE=flat`, `JELLYRS_GLASS_DISPERSION`; the fringe slider in the dev menu
+- [x] Dev switches: `KOI_DEV_VSYNC=off`, `KOI_GLASS_MODE=flat`, `KOI_GLASS_DISPERSION`; the fringe slider in the dev menu
 - [x] Tests: the grouping (`plan`), areas and levels (`backdrop`), what a panel reads, the shader's numbers, frost at any scaling
 - [x] Docs: docs/17 §17.10–17.11, ADR-0010, docs/13 L-0030, docs/14 §14.7, the skill reference
 

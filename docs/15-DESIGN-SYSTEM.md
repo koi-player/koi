@@ -28,7 +28,7 @@ it, not a duplicate of its content.
 
 `design/` (the vendored Astra-based kit) is **no longer the design source for
 this app** — it predates the Liquid Glass direction and isn't kept in sync
-with it. Don't treat anything under it as current guidance for JellyRS's own
+with it. Don't treat anything under it as current guidance for Koi's own
 UI; features/0002 (the feature that built the dropped system) is marked
 superseded in `features/STATUS.md`.
 

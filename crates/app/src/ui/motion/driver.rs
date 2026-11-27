@@ -23,7 +23,7 @@ const STEP_SECONDS: f64 = 1.0 / 60.0;
 /// the user's choice once, the dev gallery and tests adjust the rest.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Settings {
-    /// The user's choice (config file, or `JELLYRS_MOTION`).
+    /// The user's choice (config file, or `KOI_MOTION`).
     pub(crate) setting: Setting,
     /// Overrides `setting` when set — the dev gallery's switch, and what a
     /// test uses so it never inherits the machine's own setting.
@@ -141,11 +141,11 @@ pub(crate) struct Presence {
 }
 
 fn settings_id() -> Id {
-    Id::unique("jellyrs.motion.settings")
+    Id::unique("koi.motion.settings")
 }
 
 fn clock_id() -> Id {
-    Id::unique("jellyrs.motion.clock")
+    Id::unique("koi.motion.clock")
 }
 
 /// The current settings.

@@ -9,7 +9,10 @@
 use anyhow::Result;
 use api::AccessToken;
 
-const SERVICE: &str = "JellyRS";
+const SERVICE: &str = "Koi";
+/// The app's name before it was Koi: tokens saved then are under it, and
+/// are moved to [`SERVICE`] the first time they are read.
+const OLD_SERVICE: &str = "JellyRS";
 /// The pre-multi-account fixed key; read only during one-time migration.
 const LEGACY_ACCOUNT: &str = "access-token";
 
@@ -21,12 +24,27 @@ fn read(account_id: &str) -> Option<AccessToken> {
     crate::ui_thread::must_not_block("reading the OS credential store");
     match entry(account_id).and_then(|e| e.get_password()) {
         Ok(secret) => Some(AccessToken::new(secret)),
-        Err(keyring::Error::NoEntry) => None,
+        Err(keyring::Error::NoEntry) => read_old(account_id),
         Err(error) => {
             tracing::warn!(%error, "could not read a token from the keychain");
             None
         }
     }
+}
+
+/// A token saved under the app's old name: moved to the new one (and the
+/// old entry removed), so signing in survives the rename.
+fn read_old(account_id: &str) -> Option<AccessToken> {
+    let old = keyring::Entry::new(OLD_SERVICE, account_id).ok()?;
+    let secret = old.get_password().ok()?;
+    match entry(account_id).and_then(|e| e.set_password(&secret)) {
+        Ok(()) => {
+            let _ = old.delete_credential();
+            tracing::info!("moved a saved sign-in to the app's new name");
+        }
+        Err(error) => tracing::warn!(%error, "could not move a saved sign-in to the new name"),
+    }
+    Some(AccessToken::new(secret))
 }
 
 /// Store `token` for the account keyed by `account_id`.

@@ -1,6 +1,6 @@
 /* Sidebar — primary navigation rail. */
 (function () {
-  const NS = window.JellyRSDesignSystem_4503c1;
+  const NS = window.KoiDesignSystem_4503c1;
   const { Avatar } = NS;
   const Icon = ({ n }) => <i data-lucide={n} style={{ width: 19, height: 19 }} />;
 

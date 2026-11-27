@@ -1,10 +1,10 @@
-# JellyRS
+# Koi
 
 A **native Rust desktop client for [Jellyfin](https://jellyfin.org/)**, using **MPV** (via `libmpv`) for video playback.
 
 > ### 🛠️ A vibe-coded experiment — high quality, but low expectations
 >
-> JellyRS is a personal playground: an experiment in **how far "vibe coding" can go** — how much of a real, non-trivial application can be designed and built primarily by an AI assistant, with **minimal hands-on intervention from me as a programmer**.
+> Koi is a personal playground: an experiment in **how far "vibe coding" can go** — how much of a real, non-trivial application can be designed and built primarily by an AI assistant, with **minimal hands-on intervention from me as a programmer**.
 >
 > **Quality is still the bar.** Vibe-coded does **not** mean sloppy. The architecture, [Rust guidelines](docs/06-RUST-GUIDELINES.md), and [testing standards](docs/12-TESTING.md) here are real and taken seriously, and decisions are made on their technical merits. The aim is genuinely good, idiomatic, well-tested code.
 >
@@ -22,7 +22,7 @@ A **native Rust desktop client for [Jellyfin](https://jellyfin.org/)**, using **
 
 ## What this is
 
-JellyRS is a from-scratch, native desktop client — *not* an Electron app, *not* an embedded web view. The UI is drawn in Rust; the video is decoded and rendered by MPV, the same engine the official Jellyfin Media Player uses under the hood. The goal is a fast, lightweight, "plays anything" client that direct-plays media without forcing the server to transcode.
+Koi is a from-scratch, native desktop client — *not* an Electron app, *not* an embedded web view. The UI is drawn in Rust; the video is decoded and rendered by MPV, the same engine the official Jellyfin Media Player uses under the hood. The goal is a fast, lightweight, "plays anything" client that direct-plays media without forcing the server to transcode.
 
 **Target platforms:** Windows, macOS, Linux (in that order of initial test priority for the author; all three are first-class goals).
 

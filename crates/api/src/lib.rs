@@ -1,4 +1,4 @@
-//! `api` — the Jellyfin HTTP client adapter for JellyRS.
+//! `api` — the Jellyfin HTTP client adapter for Koi.
 //!
 //! Owns the wire DTOs, the async [`reqwest`] client, and the
 //! `Authorization: MediaBrowser …` header that every request carries

@@ -2,7 +2,7 @@
 # third film, part-watched, played (there is no video without a server —
 # its backdrop stands in); then its chapter strip, and its subtitles list.
 #
-#   cargo run -p jellyrs -- --scenario player
+#   cargo run -p koi -- --scenario player
 #
 # Results: target/scenario-runs/player/ — read summary.txt first.
 

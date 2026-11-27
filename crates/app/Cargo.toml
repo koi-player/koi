@@ -1,9 +1,9 @@
 [package]
-name = "jellyrs"
+name = "koi"
 edition.workspace = true
 version.workspace = true
 authors.workspace = true
-description = "JellyRS — a native Rust desktop Jellyfin client."
+description = "Koi — a native Rust desktop Jellyfin client."
 
 [lints]
 workspace = true
