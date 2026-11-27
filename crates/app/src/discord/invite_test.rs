@@ -38,9 +38,15 @@ pub(super) fn subscriptions() -> Vec<Value> {
         .collect()
 }
 
-/// Adds the party and the dummy secret to an activity.
+/// Adds the party and the dummy secret to an activity. Also makes it
+/// "Playing" rather than "Watching": the first try (2026-11-27) showed
+/// "supports game invites" in Discord but offered no invite, and Discord's
+/// invites are a game feature. `instance` is what Discord's own SDK sent for
+/// a joinable session.
 pub(super) fn decorate(activity: &mut Value) {
     if activity.is_object() {
+        activity["type"] = json!(0);
+        activity["instance"] = json!(true);
         activity["party"] = json!({
             "id": format!("jellyrs-test-{}", std::process::id()),
             "size": [1, 4],
@@ -81,6 +87,15 @@ pub(super) fn on_frame(body: &Value) -> Option<Value> {
             tracing::info!(
                 from = %body["data"]["user"]["username"],
                 "discord invite test: INVITE received — this user was invited"
+            );
+            None
+        }
+        // What Discord kept of the activity: shows whether the party and the
+        // secret survived.
+        "" if cmd == "SET_ACTIVITY" => {
+            tracing::info!(
+                kept = %body["data"],
+                "discord invite test: SET_ACTIVITY answer"
             );
             None
         }
