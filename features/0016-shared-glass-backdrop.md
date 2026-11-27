@@ -1,6 +1,6 @@
 # Feature 0016 — Glass: accuracy fixes and the shared backdrop
 
-- **Status:** Done (not merged; not yet tried by the owner)
+- **Status:** Done (merged into `main` 2026-11-27)
 - **Milestone:** UI foundation (alongside [features/0008](0008-ui-foundation-and-motion.md))
 - **Owner / last worked by:** Claude on 2026-11-27
 - **Related docs:** [docs/17 — Liquid Glass research](../docs/17-LIQUID-GLASS-RESEARCH-2026-11-26.md) (the findings, §17.10–17.11 what was done), [ADR-0010](../docs/decisions/0010-shared-glass-backdrop.md), [docs/13 L-0030](../docs/13-LESSONS-LEARNED.md)
@@ -54,6 +54,6 @@ The glass is drawn more accurately and costs a fraction of what it did: a screen
 
 ## Resume here 👈
 
-Done and green, committed on its branch (`claude/liquid-glass-research-52f996`), **not merged into `main`, not pushed, and seen by the owner only in a preview build** — most of it was judged from screenshots.
+Done, green and **merged into `main` on 2026-11-27**. The owner tried it in a preview build; most of it was judged from screenshots.
 
 **`main` was merged into this branch on 2026-11-27** (the player, features/0015). What had to be reconciled: the player's lists open *beside* their button (`popup::show_beside`), this branch's open *out of* it — `popup/list.rs` now has one `How` (`FromButton`, `Beside`, `AtPointer`) that both go through, and a list beside its button unrolls from the edge next to it and never takes the button's place; `List` gained `lead`, which the player's lists leave `None`; this file was 0015 and is now 0016; this branch's two lessons are L-0030 and L-0031 (main's L-0028 and L-0029 keep their numbers). After the merge: 280 tests, clippy clean, the `player`, `home` and `smoke` scenarios pass, and the player's bars, chapter strip and subtitles list were looked at in screenshots with the shared backdrop — drawn right. If something looks wrong live, the first things to try are `tokens::liquid::DISPERSION` (the fringe; the dev menu has a slider), and the gallery's Material → Flat to tell a glass problem from a layout one. Not measured: integrated graphics, 4K, 200% scaling. The scenario runner's intermittent "stopped producing frames" (docs/17 §17.6) did not recur in the last thirty-odd runs; the owner was starting a game at the time, which is the likely cause (a game taking the graphics card stops a background window's frames), though that was not tested.
