@@ -582,6 +582,37 @@ pub(crate) fn force_mute(mute: bool) {
     }
 }
 
+/// Pauses (`true`) or plays the loaded item — for watch together, which
+/// says which (features/0010), where the controls only toggle.
+pub(crate) fn set_paused(paused: bool) {
+    let mut guard = lock_player();
+    let Some(PlayerStateCell(state)) = guard.as_mut() else {
+        return;
+    };
+    if state.loaded_url.is_none() || state.paused == paused {
+        return;
+    }
+    state.paused = paused;
+    state.control.send(Command::SetPause {
+        generation: state.generation,
+        paused,
+    });
+}
+
+/// Lets the loaded item be heard without starting it — a group's film
+/// waits, paused, for the group's start (features/0010).
+pub(crate) fn unmute_paused() {
+    with_control(|control| control.send(Command::SetMute(FORCE_MUTE.load(Ordering::Relaxed))));
+}
+
+/// The number of the last seek that has landed: [`seek`] returns each
+/// seek's.
+pub(crate) fn seek_landed() -> u64 {
+    lock_player()
+        .as_ref()
+        .map_or(0, |PlayerStateCell(state)| state.control.seek_landed())
+}
+
 /// Toggle play/pause on the currently loaded item, if any.
 pub(crate) fn toggle_pause() {
     let mut guard = lock_player();
@@ -609,22 +640,30 @@ pub(crate) fn playback() -> Option<(Playback, bool)> {
 
 /// Jumps to `seconds` in. `exact` for a click or a key; a drag along the
 /// bar asks for the nearest keyframe, which keeps up with the pointer.
-pub(crate) fn seek(seconds: f64, exact: bool) {
+/// Returns the seek's number, which [`seek_landed`] reaches once it has
+/// landed (0: nothing loaded).
+pub(crate) fn seek(seconds: f64, exact: bool) -> u64 {
     let guard = lock_player();
     let Some(PlayerStateCell(state)) = guard.as_ref() else {
-        return;
+        return 0;
     };
     if state.loaded_url.is_none() {
-        return;
+        return 0;
     }
     let seconds = seconds.max(0.0);
+    let number = SEEK_NUMBER.fetch_add(1, Ordering::Relaxed) + 1;
     state.control.assume_position(seconds);
     state.control.send(Command::Seek {
         generation: state.generation,
         seconds,
         exact,
+        number,
     });
+    number
 }
+
+/// Numbers the seeks: see [`seek`].
+static SEEK_NUMBER: AtomicU64 = AtomicU64::new(0);
 
 /// Sets the volume, 0–100, and unmutes.
 pub(crate) fn set_volume(volume: f64) {

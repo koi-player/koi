@@ -65,6 +65,8 @@ pub(super) enum Command {
         generation: u64,
         seconds: f64,
         exact: bool,
+        /// The seek's number: reported back as landed (`seek_landed`).
+        number: u64,
     },
     /// 0–100.
     SetVolume(f64),
@@ -127,6 +129,11 @@ impl Command {
 struct Shared {
     /// The newest generation the UI has asked for (a load or a stop).
     requested: AtomicU64,
+    /// The number of the last seek handed to mpv, and of the last one mpv
+    /// has finished — "playback restarted" after it (watch together,
+    /// features/0010: Ready only once a jump has landed).
+    seek_issued: AtomicU64,
+    seek_landed: AtomicU64,
     /// The generation whose first frame mpv has announced; 0 for none.
     ready: AtomicU64,
     /// The load most recently handed to mpv: its generation and URL, so an
@@ -181,6 +188,8 @@ impl Control {
     pub(super) fn start(mpv: &'static Mpv, ctx: egui::Context) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
             requested: AtomicU64::new(0),
+            seek_issued: AtomicU64::new(0),
+            seek_landed: AtomicU64::new(0),
             ready: AtomicU64::new(0),
             issued: Mutex::new(None),
             playback: Mutex::new(Playback {
@@ -205,6 +214,11 @@ impl Control {
     /// stale from this moment.
     pub(super) fn next_generation(&self) -> u64 {
         self.shared.requested.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// The number of the last seek mpv has finished.
+    pub(super) fn seek_landed(&self) -> u64 {
+        self.shared.seek_landed.load(Ordering::SeqCst)
     }
 
     /// Whether mpv has announced the first frame of `generation`.
@@ -263,13 +277,20 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
                 .and_then(|()| mpv.set_property("pause", false)),
             Command::SetPause { paused, .. } => mpv.set_property("pause", paused),
             Command::SetMute(mute) => mpv.set_property("mute", mute),
-            Command::Seek { seconds, exact, .. } => {
+            Command::Seek {
+                seconds,
+                exact,
+                number,
+                ..
+            } => {
                 let how = if exact {
                     "absolute+exact"
                 } else {
                     "absolute+keyframes"
                 };
-                mpv.command("seek", &[&format!("{seconds:.3}"), how])
+                let done = mpv.command("seek", &[&format!("{seconds:.3}"), how]);
+                shared.seek_issued.store(number, Ordering::SeqCst);
+                done
             }
             Command::SetVolume(volume) => mpv.set_property("volume", volume),
             Command::SetSpeed(speed) => mpv.set_property("speed", speed),
@@ -390,6 +411,10 @@ fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
             // "Playback (re)started": the first frame after a load (or a
             // seek) is there — mpv sends this for a paused stream too.
             Some(Ok(Event::PlaybackRestart)) => {
+                // Whatever seek was handed to mpv before this has landed.
+                shared
+                    .seek_landed
+                    .store(shared.seek_issued.load(Ordering::SeqCst), Ordering::SeqCst);
                 let playing = mpv.get_property::<String>("path").unwrap_or_default();
                 let issued = shared
                     .issued
