@@ -1,9 +1,9 @@
 # Feature 0010 — Watch together (SyncPlay, done properly)
 
-- **Status:** Planned
-- **Milestone:** after M2 playback, including progress reporting (see [docs/07-ROADMAP.md](../docs/07-ROADMAP.md)). Needs the server WebSocket.
-- **Owner / last worked by:** direction agreed with the owner on 2026-11-25; nothing built
-- **Related docs:** [docs/04](../docs/04-JELLYFIN-API.md) (API), [docs/05](../docs/05-MPV-INTEGRATION.md) (mpv), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits)
+- **Status:** In progress — design (2026-11-27); nothing built
+- **Milestone:** M2 playback, pulled forward by the owner (2026-11-27).
+- **Owner / last worked by:** Claude with the owner, 2026-11-27, branch `claude/watch-together`
+- **Related docs:** [docs/04](../docs/04-JELLYFIN-API.md) (API), [docs/05](../docs/05-MPV-INTEGRATION.md) (mpv), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0020](0020-discord-rich-presence.md) (Discord invites)
 
 ## Goal
 
@@ -15,13 +15,16 @@ This is a headline feature. Existing clients are bad at it. The owner and friend
 
 **In scope:**
 - Jellyfin's built-in **SyncPlay**, implemented properly, so friends on other clients (web, JMP, Android TV) can still join.
-- A one-button "Watch together" flow: start a group, invite, join.
+- **The server connection (WebSocket) at start-up.** SyncPlay needs it, and it also brings live watched-state and library changes for the whole app.
+- Start a group from the player, see who is in it, leave. Join a group from a list of the server's groups, or from Discord (features/0020).
 - Reliability first: an explicit state machine, automatic recovery, and tests that simulate bad timing.
 
 **Out of scope (for now):**
-- Our own sync protocol through a server plugin (layer 2 below). Revisit only if measurements show SyncPlay's design is the limit.
+- Our own sync protocol through a server plugin (layer 2 below).
 - Chat, reactions, voice.
-- Each member choosing their own quality or subtitles inside a group, beyond what SyncPlay allows.
+- Each member choosing their own quality or subtitles inside a group, beyond what SyncPlay allows. (Each member keeps their own audio and subtitle choice: SyncPlay doesn't share tracks.)
+- Group queues beyond the item being watched (shuffle, reorder). The next episode comes in phase 6.
+- Remote control from other devices (`Play`, `Playstate`, `GeneralCommand`). They arrive on the same socket and are easy to add later.
 
 ## Why existing clients feel broken (researched 2026-11-25)
 
@@ -69,58 +72,207 @@ Read from the source: server `jellyfin` master @ `6b786b3` and `release-10.11.z`
 - **Drop stale commands:** ignore commands for another playlist item, and drop stale duplicates by `When` and `EmittedAt`.
 - **Check and retry every request,** and show a failure in the UI.
 
-## Design / approach
+## The protocol, as read from the server (2026-11-27)
 
-### Reliability (most important)
+Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay, WebSocket and auth file is identical on master and `release-12.z`**, so this is v12, the owner's server. Differences on 10.11 are noted.
 
-- **One explicit state machine** for the group (idle, waiting, paused, playing), in its own module with no UI and no I/O, so every transition can be unit-tested.
-- **One owner thread** for SyncPlay. It holds the state, receives server messages and sends commands to the player. The UI only sends intentions and reads the state (ADR-0006).
-- **Report ready only when it's true:** mpv has finished the seek and has a frame ready at the target position, not when the seek command was sent.
-- **Scheduled actions are run at the server's time,** using a measured clock offset, not "when the message arrived".
-- **Automatic recovery:** if the group stays waiting longer than expected, or our position is off the group's by more than a threshold, resync on our own: re-report state, or ask the server for the group state and follow it. This does automatically what the owner now does by hand with pause and unpause.
-- **Log every SyncPlay message and state change** with timestamps, so a glitch from a real session can be replayed in a test.
+### Connection
 
-### Feel
+- **Socket:** any WebSocket upgrade with valid auth (`/socket` by convention).
+- **Auth:** the `Authorization: MediaBrowser Token=…, DeviceId=…, Client=…` header Koi already sends, or the `ApiKey` query. **The `api_key` query is refused on v12** (`EnableLegacyAuthorization` defaults to false; it was on in 10.11).
+- **One session:** the socket and every REST call must use the same token, `DeviceId` and `Client`. The server keys a session on app + device + user, and sends SyncPlay messages to that session's socket. No `/Sessions/Capabilities` call is needed for SyncPlay.
+- **Message format:** `{MessageType, Data, ServerId, MessageId}` from the server; `{MessageType, Data}` from us.
+- **Keep-alive:** on connecting, the server sends `ForceKeepAlive` with `Data = 60` (seconds).
+  - Only a client `{"MessageType":"KeepAlive"}` counts as a keep-alive.
+  - The server reminds a socket that has been quiet for 45 s, and drops it after 60 s.
+  - **On v12, a dropped socket ends the session, and with it the group membership.** So keep-alives must be reliable (we send one every 20 s), and a reconnect has to rejoin the group.
 
-- **Act locally at once:** pause and seek show on screen immediately. If the server decides otherwise, correct quietly.
-- **Scrubbing sends one seek** when the drag ends. While dragging, show thumbnail previews (Jellyfin trickplay images).
-- **A large buffer around the playhead** (mpv's back and forward cache), so most jumps need no network request.
-- **Drift correction by speed:** adjust playback speed by about 1–5 % to catch up, and only jump when far off. Never a visible skip for small errors.
-- **Clock sync** against the server's time endpoint, repeated during play, keeping the lowest-latency samples.
+### Requests (`/SyncPlay/…`, all POST unless noted)
+
+- **Group:**
+  - `New {GroupName}` returns `GroupInfoDto`.
+  - `Join {GroupId}`, `Leave`, `GET List`, `GET {id}`.
+- **Queue:**
+  - `SetNewQueue {PlayingQueue: [ItemId], PlayingItemPosition, StartPositionTicks}`.
+  - `SetPlaylistItem`, `NextItem` / `PreviousItem {PlaylistItemId}`, `Queue`, `RemoveFromPlaylist`, `MovePlaylistItem`, `SetRepeatMode`, `SetShuffleMode`.
+- **Playback:**
+  - `Unpause`, `Pause`, `Stop`, `Seek {PositionTicks}`.
+  - `Buffering` / `Ready {When, PositionTicks, IsPlaying, PlaylistItemId}`.
+  - `SetIgnoreWait {IgnoreWait}`.
+- **Clock:** `Ping {Ping: ms}`, and `GET /GetUtcTime`, which needs no auth and returns `{RequestReceptionTime, ResponseTransmissionTime}`.
+- **Who may:** the user's `SyncPlayAccess` is `CreateAndJoinGroups`, `JoinGroups` or `None`. Creating needs the first; listing and joining need either.
+- **Errors arrive on the socket,** not as HTTP errors: `NotInGroup`, `GroupDoesNotExist`, `LibraryAccessDenied`.
+
+### Messages from the server
+
+- **`SyncPlayCommand`:** `{GroupId, PlaylistItemId, When (UTC), PositionTicks, Command, EmittedAt}`. `Command` is `Unpause`, `Pause`, `Stop` or `Seek` (strings).
+- **`SyncPlayGroupUpdate`:** `{GroupId, Type, Data}`.
+
+| `Type` | `Data` |
+| --- | --- |
+| `GroupJoined` | `GroupInfoDto {GroupId, GroupName, State, Participants: [user name], LastUpdatedAt}` |
+| `UserJoined`, `UserLeft` | user name |
+| `GroupLeft` | group id |
+| `StateUpdate` | `{State: Idle/Waiting/Paused/Playing, Reason}` |
+| `PlayQueue` | `{Reason, Playlist: [{ItemId, PlaylistItemId}], PlayingItemIndex, StartPositionTicks, IsPlaying, …}` |
+| `NotInGroup`, `GroupDoesNotExist`, `LibraryAccessDenied` | (none) |
+
+`StartPositionTicks` already includes the time played since the group started, so a joiner can start at the right spot.
+
+### What the server does
+
+- **When it schedules things:** `When = now + max(2 × the highest member ping, 500 ms)`. On 10.11 the 500 ms floor is broken, so there is effectively none.
+- **Seek while playing:** the group goes to Waiting, sends Seek to everyone, marks everyone buffering, and waits for every Ready. Then it sends Unpause at a `When`.
+- **Checking a Ready:**
+  - The position is extrapolated: `PositionTicks + (now − When)`, ignoring that elapsed part if it is beyond ±2 s, or if not playing.
+  - Allowed off by **±500 ms**. v12 widens that to ±60 s for a member that is playing and didn't jump (catching up after buffering). 10.11 skips the check when `IsPlaying`.
+  - Too far off, and the member gets another Seek.
+  - A Ready for the wrong playlist item gets a PlayQueue.
+- **v12 wait timeout:** a group waiting 30 s for someone's Ready starts (or pauses) without them; the server checks every second. **10.11 has no timeout.**
+- **Joining while playing:**
+  - The group goes to Waiting, and the others get Pause.
+  - The joiner gets `GroupJoined`, then `PlayQueue` (with the current position).
+  - Once the joiner sends Ready, everyone gets Unpause.
+- **Buffering while playing:** everyone else is paused until that member sends Ready.
+
+### How the web client does it (for comparison, not to copy)
+
+- **Clock:** NTP-style offset from `/GetUtcTime`. It keeps the lowest-delay of the last 8 samples, sampling every 1 s for the first 3, then every 60 s, and sends `Ping = delay / 2`.
+- **A late `Unpause`:** it plays at once, then jumps to the extrapolated position.
+- **Drift correction is off by default.** When turned on: speed `1 + diff/1000` for 60 ms–3 s off; a jump at 400 ms or more.
+
+## Design
+
+### Pieces and threads (ADR-0006: the UI thread never waits)
+
+```
+                 ┌──────────── api crate ────────────┐
+                 │ socket.rs   WebSocket, typed msgs  │
+                 │ syncplay.rs REST requests, DTOs    │
+                 │ time.rs     /GetUtcTime            │
+                 └────────────────────────────────────┘
+                          ▲                ▲
+   server_events task ────┘                │
+   (connect, keep-alive, reconnect,        │
+    hands out messages)                    │
+        │ UserDataChanged / LibraryChanged │
+        │ / server restarting → UI events  │
+        │                                  │
+        │ SyncPlay messages                │
+        ▼                                  │
+   together task ── owns the group ────────┘
+   ├─ machine.rs  pure state machine (no I/O, no clock reads)
+   ├─ clock.rs    server-time offset, ping
+   └─ timers      runs scheduled commands at server time
+        │ player commands             ▲ player observations
+        ▼                             │ (seek done at X, buffering,
+   player (mpv control/events threads)   paused, position)
+        ▲
+   UI: intentions (pause, seek, leave…) → together task; reads a
+       snapshot (members, state, "Sam paused") to draw
+```
+
+- **`server_events`** starts after sign-in or a restored session, and stops on sign-out.
+  - It reconnects with backoff: 1 s, 2 s, 5 s, then every 10 s.
+  - It sends `KeepAlive` every 20 s, and at once when the server sends `ForceKeepAlive`.
+  - A reconnect while in a group triggers a rejoin (v12 dropped us from it).
+  - A new dependency: **`tokio-tungstenite`** with rustls, using the `ring` provider we already have. To be justified in docs/03; nothing in the tree speaks WebSocket.
+- **`together/machine.rs`** is the heart, and all of it is unit-tested.
+  - Inputs: server messages, player observations, the user's intentions, timer firings, and the current server time (always passed in, never read).
+  - Outputs: player commands (now, or at a time), server requests, and status for the UI.
+  - Group states: `Idle`, `Waiting`, `Paused`, `Playing`, mirroring the server. Our own sub-states: `Seeking { target, since }` and `Starting { at }`.
+- **`together` task:** one owner for the group. It runs the machine, owns the timers and the clock, and makes the REST calls. It checks and retries every request, and turns a failure into a status the UI shows.
+
+### The rules that fix what other clients get wrong
+
+1. **Ready only when it's true.** After a Seek command, send `Ready` only once mpv's `playback-restart` for *that* seek has come (numbered, like loads already are), with the position read at that moment. Never tie it to play/pause state changes. This was the owner's bug in JMP.
+2. **Every wait recovers on its own.**
+   - A seek that hasn't finished in 10 s: send `Ready` with the real position anyway, and let the server correct us.
+   - A group in Waiting for longer than 35 s: ask for the group state (`GET /SyncPlay/{id}`) and follow it. On 10.11, which has no server timeout, `SetIgnoreWait` for ourselves.
+   - No status is ever a frozen frame (see UI).
+3. **Scheduled commands run at server time,** using the measured clock offset.
+   - **Late Unpause:** play at once and jump to `PositionTicks + (serverNow − When)`.
+   - **Late Pause:** pause and jump to the group's position.
+4. **Drift correction is on by default.** Compare our position with the group's every second while playing.
+   - Under 50 ms: nothing.
+   - 50 ms–2 s: speed 0.95–1.05 until within 20 ms. (Never the web client's up-to-±100%; it is audible.)
+   - Over 2 s: a jump, then Ready.
+5. **One request per user action.** Scrubbing sends one Seek, when the drag ends. Arrow-key jumps within 400 ms fold into one.
+6. **Stale or duplicate commands are dropped:** another `PlaylistItemId`, or the same `(When, Command, PositionTicks)` again.
+7. **Act locally at once.**
+   - Pause pauses here immediately; the server's own Pause then lines us up.
+   - A jump moves the picture here at once. The server's Seek to the same spot is then already done, and we only report Ready.
+8. **The clock:**
+   - `/GetUtcTime` every 1 s for 5 samples, then every 30 s. Keep the lowest-delay sample of the last 8.
+   - Send `Ping` after each sample. The server uses the highest member ping to decide how far ahead to schedule.
+
+### Player hooks needed (`player.rs`, `player/control.rs`)
+
+- **Numbered seeks,** with the event "seek N finished at position X" taken from `PlaybackRestart`. Loads are already numbered this way.
+- **mpv's own pause state** (observe `pause`), next to the UI's record of what it asked for.
+- **`paused-for-cache`** is already observed. It becomes `Buffering` / `Ready` for the group.
+- **A "group mode"** in which `Act::Pause` / `Act::Seek` in `app.rs` go to the together task instead of straight to mpv. The local feel still applies (rule 7).
 
 ### UI
 
-- "Watch together" on the detail card and in the player: start a group, see who's in it, leave.
-- Show who paused or jumped ("Sam paused") so actions don't feel random.
-- Show who the group is waiting for, if anyone.
-- **Always show what's happening (owner, 2026-11-25).** Waiting is far less frustrating when you can see why. Every state where playback isn't running gets a clear, specific status, never a frozen frame:
-  - "Sam jumped to 1:02:10 · getting everyone ready…", then each member's status as they become ready ("Sam ✓ · Alex loading…").
-  - "Waiting for Alex (buffering)" with their progress if we have it.
-  - "Starting in 3… 2… 1" style feedback for a scheduled resume, so the moment playback starts isn't a surprise.
-  - "Reconnecting…" or "Resyncing…" when automatic recovery runs, so it reads as the app fixing things, not breaking.
-  - If something takes unusually long, say so and offer an action ("Alex is taking a while · Continue without Alex").
-- Statuses appear only after a short delay (about 200–300 ms), so fast actions don't flash a loader.
+- **Start:** in the player, a **Watch together** button. It creates a group (`<user>'s group`) and sets the queue to the playing item at its position.
+- **In a group:** member avatars on the player bar.
+- **Who did what:** "Sam paused" or "Sam jumped to 1:02:10", shown for 3 s. The server doesn't say who did it, so we infer it from `StateUpdate.Reason` and our own actions, and fall back to plain "Paused" / "Jumped to 1:02:10".
+- **Waiting:** a status that always says why. It appears after 250 ms, so fast actions don't flash it:
+  - "Getting everyone ready…" with each member as they are ready.
+  - "Waiting for Alex".
+  - "Starting…".
+  - "Reconnecting…" / "Resyncing…".
+  - After 10 s: "Alex is taking a while · Continue without them" (`SetIgnoreWait` for that wait).
+- **Join:** a "Watch together" list of the server's groups (`GET /SyncPlay/List`) somewhere reachable from Home, and Discord's Join (below).
+- **Leave:** a button in the player. Closing the player while in a group asks "Leave the group?".
+- **No permission** (`SyncPlayAccess: None`): no Watch together button. `JoinGroups` only: the join list, but no Start.
 
-### Layer 2: only if needed
+### Discord (features/0020)
 
-If measurements show SyncPlay's wait-for-everyone design itself is too slow, add a small server plugin with our own protocol: the person who acts goes first and the others follow within about 100 ms. Use it only when every member runs Koi; otherwise fall back to SyncPlay.
+- In a group, the presence becomes **Playing** with a public party, because invites only work for Playing (tested 2026-11-27).
+  - Party id: a hash of the group id.
+  - Size: `[members, max(10, members + 1)]`, since SyncPlay has no limit.
+  - Join secret: server address and group id.
+- Outside a group it stays Watching.
+- **Join from Discord:** Koi is signed in to that server → `Join`. Signed in elsewhere → "Sign in to *Server* to join Sam". Every member needs an account on the host's server; Discord can't change that.
 
-- Crates/modules touched: `api` (SyncPlay endpoints, the server WebSocket, time sync), `app` (SyncPlay owner thread, state machine, player hooks, UI).
-- Endpoints: SyncPlay group endpoints (new/join/leave, pause/unpause, seek, buffering/ready, queue), the server time endpoint, the WebSocket for group commands. **Exact names to be confirmed from the 10.11 OpenAPI spec.**
-- New dependencies: likely a WebSocket client (e.g. `tokio-tungstenite`). Justify against the dependency budget (docs/03) when the time comes.
+### Testing
 
-## Task checklist
+- **Unit tests on `machine.rs`:**
+  - seek while playing;
+  - seek while paused;
+  - late Unpause;
+  - a Ready that never comes;
+  - commands reordered or repeated;
+  - joining mid-film;
+  - another member buffering;
+  - the socket dropping during Waiting.
+  
+  Each test is a scripted timeline of messages and observations, with the expected commands and requests.
+- **`api` tests with `wiremock`** for the REST calls. The socket gets a small local test server (`tokio-tungstenite` can serve too).
+- **Two Koi on one PC as two users:** needs a dev setting for a separate data folder (config, device id, cache), e.g. `KOI_DATA_DIR`. Without it, both copies share one config and one device.
+- **Live:** two Koi over the internet, then Koi plus the web client.
+  - Measure: pause-to-pause delay, seek-to-resume time, drift over a whole film, and how often recovery runs.
+- **Every SyncPlay message and state change is logged with timestamps,** so a glitch from a real evening can be turned into a test.
 
-- [x] Research: server and web-client SyncPlay code read (2026-11-25); see "Why existing clients feel broken". Owner's server is v12.x.
-- [ ] Reproduce the owner's "jump, then glitches" bug with the desktop app and two clients, and capture the message sequence, to confirm client bug 1.
-- [ ] `api`: WebSocket connection, SyncPlay endpoints, time sync.
-- [ ] State machine module and unit tests, including delayed, reordered and missing messages.
-- [ ] Player hooks: true "ready" detection, timed actions, speed-based drift correction.
-- [ ] Automatic recovery from a stuck group.
-- [ ] UI: start, join, leave, member list, "who did what".
-- [ ] Measure with two Koi clients over the internet: pause-to-pause delay, seek-to-resume time, drift over a full film, and how often recovery runs.
-- [ ] Test a mixed group (Koi plus web or JMP).
-- [ ] Docs: docs/04 (SyncPlay), docs/05 (timed actions, speed correction).
+## Phases and task checklist
+
+- [x] Research: server and web-client code (2026-11-25); exact protocol from v12 source (2026-11-27).
+- [ ] **1. Server connection.**
+  - [ ] `api::socket`: WebSocket, `Authorization` header, typed messages.
+  - [ ] `server_events` task: start at sign-in or restore, keep-alive, reconnect, stop on sign-out.
+  - [ ] Deliver `UserDataChanged` and `LibraryChanged` to the UI; show a quiet notice when the server restarts.
+  - [ ] Dependency note in docs/03.
+- [ ] **2. SyncPlay core, no UI.**
+  - [ ] `api::syncplay` requests and DTOs, and `/GetUtcTime`.
+  - [ ] `together/clock.rs` and `together/machine.rs`, with the timeline tests above.
+- [ ] **3. Player hooks:** numbered seeks with "finished at X", mpv pause state, group mode for `Act`, speed-based drift correction.
+- [ ] **4. UI:** start, members, status line, join list, leave; permission handling.
+- [ ] **5. Testing setup and measurement:** `KOI_DATA_DIR`, two-client runs, the targets below, a mixed group with the web client.
+- [ ] **6. Next episode in a group** (the group queue, `NextItem`).
+- [ ] **7. Discord:** party, secret and Join (features/0020).
+- [ ] Docs: docs/04 (socket, SyncPlay), docs/05 (timed actions, speed correction), docs/03 (dependency).
 
 ## Targets (to confirm once measured)
 
@@ -129,15 +281,22 @@ If measurements show SyncPlay's wait-for-everyone design itself is too slow, add
 - Drift: within 50 ms after the first minute.
 - Never stuck: no state needs a manual pause and unpause to leave.
 
+### Layer 2: only if needed
+
+If measurements show SyncPlay's wait-for-everyone design itself is too slow, add a small server plugin with our own protocol, in which the person who acts goes first and the others follow within about 100 ms. Use it only when every member runs Koi; otherwise fall back to SyncPlay.
+
 ## Decision log
 
 - 2026-11-25 — Use SyncPlay, not a plugin, so friends on other clients can join (owner agreed). A plugin protocol is layer 2, only if measurements call for it.
 - 2026-11-25 — Reliability before features: getting stuck after a jump is the bug to beat (owner).
+- 2026-11-27 — Connect to the server's WebSocket at start-up, not only for watch-together (owner). It is the first phase.
+- 2026-11-27 — Target v12, the owner's server. Keep 10.11 working where it's cheap: our own wait watchdog, plus `SetIgnoreWait`.
+- 2026-11-27 — Drift correction on by default, by speed within ±5%.
 
 ## Verification
 
-Not built. Proven by the measurements in the checklist, and by the owner and friends using it for a whole film without anyone pausing to fix the group.
+Not built. Proven by the measurements above, and by the owner and friends using it for a whole film without anyone pausing to fix the group.
 
 ## Resume here 👈
 
-Design only; the code research is done and the owner's server is v12.x. Next: reproduce the stuck-after-jump bug with the desktop app and capture the server's messages, then start on the state machine and its tests (no server needed). Re-fetch sources from the commits named above if needed.
+The design is written (2026-11-27), on branch `claude/watch-together` (which carries the Discord work from features/0020). Next: the owner settles the open questions, then phase 1, the server connection.
