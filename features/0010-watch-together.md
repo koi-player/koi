@@ -308,6 +308,10 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
     - Only our own badge is exact. SyncPlay reports the group's state, not each member's, so the others show the group's.
     - The row stays up while someone is loading or the group waits.
   - **Closing the film stops it for the whole group** (`Request::Stop`). SyncPlay has no host, so anyone closing does it.
+  - **Player buttons:** Watch together and a Cast placeholder are glass buttons at the player's top right, mirroring Back. The members' row sits at the right, over the bar.
+  - **A notice at the top of the window** (`notice.rs`): a glass drop falls from the top edge and widens into a capsule with its words; it narrows and rises away when done. It shows:
+    - the group's states and happenings ("Getting ready…", "Waiting for everyone…", "Sam joined", "Paused", "Jumped to 1:02:10"), on any screen;
+    - messages from the server (in place of their dialog).
   - **The first live run, measured:**
     - pressing Play to playing (alone): about 2 s;
     - joining mid-film to both playing: about 2.8 s;

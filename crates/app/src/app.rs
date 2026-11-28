@@ -180,8 +180,7 @@ pub(crate) struct KoiApp {
     server_lost: bool,
     /// A message from the server's dashboard, showing: its title, its
     /// text, and when it goes by itself.
-    message: Option<(String, String, Option<std::time::Instant>)>,
-    message_open: bool,
+    message: Option<(String, String, std::time::Instant)>,
     /// The live connection to the server while signed in (features/0010).
     server_events: Option<crate::server_events::ServerEvents>,
     /// When to reload Home because the server said something changed;
@@ -308,7 +307,6 @@ impl KoiApp {
             hold_paused: false,
             server_lost: false,
             message: None,
-            message_open: false,
             updater,
         };
         // Dev-only: show the card screen with made-up items, bypassing
@@ -1045,16 +1043,16 @@ impl KoiApp {
                 timeout_ms,
             } => {
                 tracing::info!("server: a message to show");
-                let until = timeout_ms.map(|ms| {
-                    std::time::Instant::now() + std::time::Duration::from_millis(ms)
-                });
+                // Shown as a notice at the top, for as long as the sender
+                // said — or eight seconds.
+                let until = std::time::Instant::now()
+                    + std::time::Duration::from_millis(timeout_ms.unwrap_or(8_000));
                 let title = if header.is_empty() {
                     "Message from the server".to_owned()
                 } else {
                     header
                 };
                 self.message = Some((title, text, until));
-                self.message_open = true;
             }
         }
     }
@@ -1279,32 +1277,9 @@ impl KoiApp {
         let playing = view.playing.is_some();
         self.ask_leave(ui);
         self.accounts(ui);
-        self.group_status(ui);
-        self.server_message(ui);
         if !playing {
             self.updater.show(ui);
         }
-    }
-
-    /// A message from the server's dashboard, until it is closed or its
-    /// time is up.
-    fn server_message(&mut self, ui: &egui::Ui) {
-        let Some((title, text, until)) = &self.message else {
-            return;
-        };
-        if let Some(until) = until {
-            let now = std::time::Instant::now();
-            if now >= *until {
-                self.message_open = false;
-            } else {
-                ui.ctx().request_repaint_after(*until - now);
-            }
-        }
-        let buttons = [("OK", ButtonKind::Tinted)];
-        let _ = Dialog::new(title)
-            .message(text)
-            .buttons(&buttons)
-            .show(ui, &mut self.message_open);
     }
 
     /// Opens the accounts dialog, reading the shared list again: another
@@ -1907,6 +1882,7 @@ impl eframe::App for KoiApp {
         // this has to run even when no video is showing.
         crate::player::service(ui);
 
+        crate::notice::show(ui.ctx(), self.current_notice(ui.ctx()));
         self.show_splash(ui.ctx());
         #[cfg(debug_assertions)]
         self.dev_tools(ui.ctx());

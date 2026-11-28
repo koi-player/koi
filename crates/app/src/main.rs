@@ -36,6 +36,7 @@ mod external;
 mod home;
 mod images;
 mod media;
+mod notice;
 mod persist;
 mod player;
 mod player_screen;

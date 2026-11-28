@@ -222,34 +222,42 @@ impl KoiApp {
     }
 }
 
-/// A line about the group for the player, if there is one worth showing:
-/// what is being waited for, or what just happened.
-pub(crate) fn status_line(status: &crate::together::machine::Status, now: i64) -> Option<String> {
+/// The notice about the group, if there is one worth showing: what is
+/// being waited for, or what just happened (for three seconds).
+pub(crate) fn status_line(
+    status: &crate::together::machine::Status,
+    now: i64,
+) -> Option<crate::notice::Notice> {
+    use crate::widgets::icon::lucide;
+    let notice = |icon: char, words: String| Some(crate::notice::Notice { icon, words });
     if status.waiting_long {
-        return Some("Someone is taking a while · press play to go on without them".to_owned());
+        return notice(
+            lucide::HOURGLASS,
+            "Someone is taking a while · press play to go on without them".to_owned(),
+        );
     }
     if let Some(at) = status.starting_at
         && at > now
     {
-        return Some("Starting…".to_owned());
+        return notice(lucide::PLAY, "Starting…".to_owned());
     }
     if status.getting_ready {
-        return Some("Getting ready…".to_owned());
+        return notice(lucide::LOADER, "Getting ready…".to_owned());
     }
     if status.state == api::syncplay::GroupState::Waiting {
-        return Some("Waiting for everyone…".to_owned());
+        return notice(lucide::HOURGLASS, "Waiting for everyone…".to_owned());
     }
     let (event, at) = status.last_event.as_ref()?;
     if now - at > 3_000 {
         return None;
     }
-    Some(match event {
-        Event::Paused => "Paused".to_owned(),
-        Event::Resumed => "Playing".to_owned(),
-        Event::Jumped(ms) => format!("Jumped to {}", clock_time(*ms)),
-        Event::Joined(name) => format!("{name} joined"),
-        Event::Left(name) => format!("{name} left"),
-    })
+    match event {
+        Event::Paused => notice(lucide::PAUSE, "Paused".to_owned()),
+        Event::Resumed => notice(lucide::PLAY, "Playing".to_owned()),
+        Event::Jumped(ms) => notice(lucide::FAST_FORWARD, format!("Jumped to {}", clock_time(*ms))),
+        Event::Joined(name) => notice(lucide::USER_PLUS, format!("{name} joined")),
+        Event::Left(name) => notice(lucide::USER_MINUS, format!("{name} left")),
+    }
 }
 
 fn clock_time(ms: i64) -> String {
@@ -262,40 +270,30 @@ fn clock_time(ms: i64) -> String {
 }
 
 impl KoiApp {
-    /// Over the player, in a group: what is being waited for, or what just
-    /// happened.
-    pub(super) fn group_status(&self, ui: &egui::Ui) {
-        let Screen::Connected(view) = &self.screen else {
-            return;
-        };
-        if view.playing.is_none() {
-            return;
+    /// The notice to show at the top (`notice.rs`): a message from the
+    /// server first, then the group's.
+    pub(super) fn current_notice(&self, ctx: &egui::Context) -> Option<crate::notice::Notice> {
+        if let Some((title, text, until)) = &self.message {
+            let now = std::time::Instant::now();
+            if now < *until {
+                ctx.request_repaint_after(*until - now);
+                let words = if text.is_empty() {
+                    title.clone()
+                } else {
+                    format!("{title} · {text}")
+                };
+                return Some(crate::notice::Notice {
+                    icon: crate::widgets::icon::lucide::MESSAGE_SQUARE,
+                    words,
+                });
+            }
         }
-        let Some(status) = self.together.status() else {
-            return;
-        };
-        let Some(line) = status_line(&status, self.together.server_now()) else {
-            return;
-        };
-        let ctx = ui.ctx();
-        let painter = ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Foreground,
-            egui::Id::unique("together-status"),
-        ));
-        let top = ctx.content_rect().center_top() + egui::vec2(0.0, 24.0);
-        let font = crate::ui::tokens::text::body();
-        let galley = painter.layout_no_wrap(line, font, crate::ui::tokens::color::TEXT);
-        let pill = egui::Rect::from_center_size(
-            top + egui::vec2(0.0, galley.size().y * 0.5 + 8.0),
-            galley.size() + egui::vec2(28.0, 16.0),
-        );
-        painter.rect_filled(pill, pill.height() * 0.5, egui::Color32::from_black_alpha(170));
-        painter.galley(
-            pill.center() - galley.size() * 0.5,
-            galley,
-            crate::ui::tokens::color::TEXT,
-        );
-        ctx.request_repaint_after(Duration::from_millis(250));
+        let status = self.together.status()?;
+        let notice = status_line(&status, self.together.server_now());
+        if notice.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(250));
+        }
+        notice
     }
 }
 
