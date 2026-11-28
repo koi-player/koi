@@ -38,7 +38,7 @@ impl KoiApp {
     }
 
     /// Carries out the machine's orders.
-    fn group_run(&mut self, out: Vec<Output>) {
+    pub(super) fn group_run(&mut self, out: Vec<Output>) {
         for output in out {
             match output {
                 Output::Player(player) => self.group_player(player),

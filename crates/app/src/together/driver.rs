@@ -65,6 +65,17 @@ impl Together {
         out
     }
 
+    /// The user chose other tracks, which the player reports done as its
+    /// seek `number`.
+    pub(crate) fn tracks_changed(&mut self, number: u64) -> Vec<Output> {
+        if !self.in_group() || number == 0 {
+            return Vec::new();
+        }
+        let seek = self.machine.reserve();
+        self.seek_started(seek, number);
+        self.step(Input::Tracks { seek })
+    }
+
     /// The machine's seek `seek` was handed to the player as its seek
     /// `number`.
     pub(crate) fn seek_started(&mut self, seek: u64, number: u64) {

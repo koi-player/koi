@@ -71,6 +71,10 @@ pub(crate) enum Input {
     Play,
     /// The user jumped to `ms`.
     Seek(i64),
+    /// The user chose other subtitles or audio, which the player reports
+    /// done as seek `seek`: the group waits meanwhile (owner, 2026-11-28:
+    /// "it usually lags the player a bit").
+    Tracks { seek: u64 },
     /// The user leaves the group.
     Leave,
     /// The server connection is back (after a drop that, on v12, took us
@@ -214,6 +218,8 @@ struct Group {
     loaded: Option<String>,
     phase: Phase,
     pending: Option<Pending>,
+    /// A switch of tracks the group is waiting for: its seek number.
+    tracks: Option<u64>,
     /// The last command acted on: repeats are dropped.
     last_command: Option<(UnixMs, CommandKind, Option<i64>, String)>,
     anchor: Option<Anchor>,
@@ -289,6 +295,11 @@ impl Machine {
         deadlines.into_iter().min()
     }
 
+    /// A number for a seek the app starts itself ([`Input::Tracks`]).
+    pub(crate) fn reserve(&mut self) -> u64 {
+        self.id()
+    }
+
     fn id(&mut self) -> u64 {
         self.next_id += 1;
         self.next_id
@@ -344,6 +355,7 @@ impl Machine {
                 }
             }
             Input::Seek(to) => self.on_user_seek(now, to, &mut out),
+            Input::Tracks { seek } => self.on_tracks(now, seek, &mut out),
             Input::Leave => {
                 if self.group.take().is_some() {
                     out.push(Output::Player(Player::Speed(1.0)));
@@ -383,6 +395,7 @@ impl Machine {
                         loaded: None,
                         phase: Phase::Ready,
                         pending: None,
+                        tracks: None,
                         last_command: None,
                         anchor: None,
                         speed: 1.0,
@@ -486,12 +499,49 @@ impl Machine {
         }
     }
 
+    /// Other tracks while the group plays: a stall of our own making —
+    /// we stop, the group waits (Buffering at once, no grace), and when the
+    /// player has them we go on together as after any stall.
+    fn on_tracks(&mut self, now: UnixMs, seek: u64, out: &mut Vec<Output>) {
+        let local = self.local;
+        let Some(group) = &mut self.group else {
+            return;
+        };
+        if group.state != GroupState::Playing || group.phase != Phase::Ready {
+            return; // paused or getting ready: nothing to hold up
+        }
+        let position = local.map_or(0, |local| local.at(now));
+        group.tracks = Some(seek);
+        group.stalled_since.get_or_insert(now);
+        out.push(Output::Player(Player::Pause));
+        if !group.buffering_sent
+            && let Some(current) = &group.current
+        {
+            group.buffering_sent = true;
+            out.push(Output::Server(Request::Buffering(report(
+                now, position, true, current,
+            ))));
+        }
+        self.local = Some(Local {
+            position,
+            at: now,
+            playing: false,
+        });
+    }
+
     fn on_seek_done(&mut self, now: UnixMs, seek: u64, position: i64, out: &mut Vec<Output>) {
         self.local = Some(Local {
             position,
             at: now,
             playing: self.local.is_some_and(|local| local.playing),
         });
+        if let Some(group) = &mut self.group
+            && group.tracks == Some(seek)
+        {
+            group.tracks = None;
+            self.on_stalled(now, false, out);
+            return;
+        }
         let Some(group) = &mut self.group else {
             return;
         };

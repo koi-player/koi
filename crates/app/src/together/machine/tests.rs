@@ -378,6 +378,49 @@ fn pausing_behind_the_group_takes_the_group_back() {
     );
 }
 
+/// The owner (2026-11-28): choosing subtitles lags the player a moment.
+/// The group waits for it — Buffering at once, paused here — and goes on
+/// when the player has them, from where we stopped.
+#[test]
+fn choosing_subtitles_holds_the_group_until_the_player_has_them() {
+    let mut machine = playing_group(0);
+    machine.step(
+        20_000,
+        Input::Position {
+            position: 10_000,
+            playing: true,
+        },
+    );
+    let seek = machine.reserve();
+    let out = machine.step(20_000, Input::Tracks { seek });
+    assert!(out.contains(&Output::Player(Player::Pause)), "{out:?}");
+    assert!(out.contains(&Output::Server(Request::Buffering(Report {
+        when: 20_000,
+        position_ms: 10_000,
+        is_playing: true,
+        playlist_item_id: ENTRY.to_owned(),
+    }))));
+    assert!(machine.status(20_100).is_some_and(|s| s.stalled));
+    let out = machine.step(
+        20_800,
+        Input::SeekDone {
+            seek,
+            position: 10_000,
+        },
+    );
+    assert!(out.contains(&ready(20_800, 10_000, true)), "{out:?}");
+    assert!(out.contains(&Output::Player(Player::Play)), "{out:?}");
+    assert!(machine.status(20_900).is_some_and(|s| !s.stalled));
+
+    // Paused: nothing to hold up.
+    let mut machine = playing_group(0);
+    machine.step(20_000, command(CommandKind::Pause, 20_000, 10_000));
+    machine.step(20_000, Input::Tick);
+    machine.step(20_000, state(GroupState::Paused));
+    let seek = machine.reserve();
+    assert!(machine.step(20_100, Input::Tracks { seek }).is_empty());
+}
+
 #[test]
 fn a_reconnect_rejoins_and_a_long_wait_is_flagged() {
     let mut machine = playing_group(0);

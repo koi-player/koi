@@ -78,6 +78,9 @@ pub(super) enum Command {
     SetTracks {
         generation: u64,
         pick: super::PlayOptions,
+        /// Numbered like a seek: reported as landed (`seek_landed`) once
+        /// mpv has the new tracks — a subtitle file downloaded and added.
+        number: u64,
     },
     Stop,
 }
@@ -295,7 +298,14 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
             Command::SetVolume(volume) => mpv.set_property("volume", volume),
             Command::SetSpeed(speed) => mpv.set_property("speed", speed),
             Command::SetSubPos(pos) => mpv.set_property("sub-pos", pos),
-            Command::SetTracks { pick, .. } => set_tracks(mpv, &pick),
+            Command::SetTracks { pick, number, .. } => {
+                let done = set_tracks(mpv, &pick);
+                // `sub-add` returns once the file is in: the switch is done
+                // (an audio switch is quick; no restart event to wait for).
+                shared.seek_issued.fetch_max(number, Ordering::SeqCst);
+                shared.seek_landed.fetch_max(number, Ordering::SeqCst);
+                done
+            }
             Command::Stop => mpv.command("stop", &[]),
         };
         if let Err(error) = result {
@@ -414,7 +424,7 @@ fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
                 // Whatever seek was handed to mpv before this has landed.
                 shared
                     .seek_landed
-                    .store(shared.seek_issued.load(Ordering::SeqCst), Ordering::SeqCst);
+                    .fetch_max(shared.seek_issued.load(Ordering::SeqCst), Ordering::SeqCst);
                 let playing = mpv.get_property::<String>("path").unwrap_or_default();
                 let issued = shared
                     .issued

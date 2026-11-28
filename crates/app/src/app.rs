@@ -633,7 +633,11 @@ impl KoiApp {
                     let pick = streams.pick(choice, |source, index, format| {
                         client.subtitle_url(&item_id, source, index, format)
                     });
-                    crate::player::set_tracks(&pick);
+                    let number = crate::player::set_tracks(&pick);
+                    // In a group, the others wait while the player takes
+                    // them up (features/0010).
+                    let out = self.together.tracks_changed(number);
+                    self.group_run(out);
                 }
             }
         }

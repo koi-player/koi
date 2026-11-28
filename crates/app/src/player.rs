@@ -707,14 +707,17 @@ pub(crate) fn lift_subtitles(covered_from_foot: f32, height: f32) {
 }
 
 /// Switches the tracks of what is playing, without loading it again.
-pub(crate) fn set_tracks(pick: &PlayOptions) {
+/// Returns the switch's number, which [`seek_landed`] reaches once mpv has
+/// the new tracks (0: nothing loaded).
+pub(crate) fn set_tracks(pick: &PlayOptions) -> u64 {
     let mut guard = lock_player();
     let Some(PlayerStateCell(state)) = guard.as_mut() else {
-        return;
+        return 0;
     };
     if state.loaded_url.is_none() {
-        return;
+        return 0;
     }
+    let number = SEEK_NUMBER.fetch_add(1, Ordering::Relaxed) + 1;
     // Remembered as what is loaded, so a later `load` with the same choice
     // is not taken for a new one.
     state.loaded_pick = PlayOptions {
@@ -724,7 +727,9 @@ pub(crate) fn set_tracks(pick: &PlayOptions) {
     state.control.send(Command::SetTracks {
         generation: state.generation,
         pick: pick.clone(),
+        number,
     });
+    number
 }
 
 fn with_control(f: impl FnOnce(&Control)) {
