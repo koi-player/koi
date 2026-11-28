@@ -1045,15 +1045,18 @@ impl KoiApp {
                 timeout_ms,
             } => {
                 tracing::info!("server: a message to show");
-                // Shown as a notice at the top, for as long as the sender
-                // said — or eight seconds.
-                let until = std::time::Instant::now()
-                    + std::time::Duration::from_millis(timeout_ms.unwrap_or(8_000));
+                // Shown as a notice at the top, long enough to read it —
+                // 5 to 20 s by its length, or as long as the sender said
+                // if that is longer (still at most 20 s).
                 let title = if header.is_empty() {
                     "Message from the server".to_owned()
                 } else {
                     header
                 };
+                let reading = crate::notice::reading_time(&format!("{title} {text}"));
+                let asked = std::time::Duration::from_millis(timeout_ms.unwrap_or(0));
+                let until = std::time::Instant::now()
+                    + reading.max(asked).min(std::time::Duration::from_secs(20));
                 self.message = Some((title, text, until));
             }
         }

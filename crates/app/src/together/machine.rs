@@ -524,14 +524,27 @@ impl Machine {
         group.stalled_since = None;
         if group.buffering_sent {
             group.buffering_sent = false;
+            // Ready *and playing*, from here, now: v12 takes that at its
+            // word — it starts the others to match us, and sends us no
+            // Unpause unless we are ahead of them (then it sends one to
+            // everyone, which puts us right). So we play on from here at
+            // once, and this is the group's position from now on. (Seen
+            // 2026-11-28: jumping to where the group would have been
+            // without its pause left the one who stalled ~3 s ahead.)
+            let position = local.map_or(0, |local| local.at(now));
             if let Some(current) = &group.current {
-                let position = local.map_or(0, |local| local.at(now));
                 out.push(Output::Server(Request::Ready(report(
                     now, position, true, current,
                 ))));
             }
+            group.anchor = Some(Anchor { position, at: now });
+            out.push(Output::Player(Player::Play));
+            self.local = Some(Local {
+                position,
+                at: now,
+                playing: true,
+            });
         }
-        self.play_with_group(now, out);
     }
 
     /// The group plays on and we are standing still with nothing coming to

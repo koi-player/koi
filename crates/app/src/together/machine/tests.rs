@@ -313,7 +313,7 @@ fn a_real_stall_is_reported_and_a_blip_is_not() {
 /// changes only — Waiting, then Playing — and no Unpause for the one who
 /// stalled. Its player must start again, where the group is by now.
 #[test]
-fn after_a_stall_the_player_starts_again_where_the_group_is() {
+fn after_a_stall_the_player_plays_on_from_where_it_stopped() {
     let mut machine = playing_group(0);
     machine.step(20_000, Input::Stalled(true));
     machine.step(
@@ -325,13 +325,16 @@ fn after_a_stall_the_player_starts_again_where_the_group_is() {
     );
     machine.step(21_000, Input::Tick);
     machine.step(21_100, state(GroupState::Waiting));
+    // Ready and playing, from where it stalled — and it plays on from
+    // there at once: the server starts the others to match.
     let out = machine.step(23_000, Input::Stalled(false));
-    assert!(has_ready(&out));
-    // Still waiting for the group: not yet.
-    assert!(!out.contains(&Output::Player(Player::Play)), "{out:?}");
-    let out = machine.step(23_200, state(GroupState::Playing));
+    assert!(out.contains(&ready(23_000, 10_000, true)), "{out:?}");
     assert!(out.contains(&Output::Player(Player::Play)), "{out:?}");
-    assert_eq!(seeks(&out), [(13_200, 0)]);
+    assert!(seeks(&out).is_empty(), "jumped: {out:?}");
+    // The group playing again, with no command for us: nothing more —
+    // in particular no jump to where it would have been had it not paused.
+    let out = machine.step(23_200, state(GroupState::Playing));
+    assert!(seeks(&out).is_empty(), "jumped: {out:?}");
     assert!(machine.status(23_200).is_some_and(|s| !s.stalled));
 }
 
