@@ -102,11 +102,11 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
     );
     let opacity = fallen.clamp(0.0, 1.0);
     // Glossy whatever the glass setting: part-frosted so its words read,
-    // with a bright rim and a soft shadow (owner, 2026-11-28).
+    // with a bright rim (owner, 2026-11-28). No shadow: it was far too
+    // heavy.
     let _ = Liquid::new(Glass::Panel)
         .radius(CAPSULE)
         .rim(1.6)
-        .shadow(1.0)
         .opacity(opacity)
         .paint(&mut ui, id.with("glass"), capsule, &Interaction::rest());
 
