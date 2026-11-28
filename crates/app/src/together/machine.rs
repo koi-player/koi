@@ -47,6 +47,8 @@ const MAX_SPEED_CHANGE: f64 = 0.05;
 const SETTLE: i64 = 1_000;
 /// How close counts as "already there" for a seek.
 const NEAR: i64 = 500;
+/// Pausing this far behind the group takes the group back to us.
+const BEHIND: i64 = 1_000;
 
 /// Something that happened.
 #[derive(Debug, Clone, PartialEq)]
@@ -139,6 +141,8 @@ pub(crate) struct Status {
     pub(crate) state: GroupState,
     /// We are loading or seeking, so the group may be waiting for us.
     pub(crate) getting_ready: bool,
+    /// Our player ran out of data (the group may be waiting for us).
+    pub(crate) stalled: bool,
     /// The group has been waiting (for someone) longer than [`WAIT_LONG`].
     pub(crate) waiting_long: bool,
     /// A start is scheduled at this server time.
@@ -218,6 +222,9 @@ struct Group {
     buffering_sent: bool,
     /// A jump of the user's not yet sent: its target and when it was made.
     user_seek: Option<(i64, UnixMs)>,
+    /// We paused while behind the group and asked it back to where we are:
+    /// the group's Pause stops us here, not where it had got to.
+    rewind: Option<i64>,
     last_event: Option<(Event, UnixMs)>,
 }
 
@@ -242,6 +249,7 @@ impl Machine {
             members: group.members.clone(),
             state: group.state,
             getting_ready: group.phase != Phase::Ready,
+            stalled: group.stalled_since.is_some(),
             waiting_long: group.state == GroupState::Waiting && now - group.state_since > WAIT_LONG,
             starting_at: group
                 .pending
@@ -314,6 +322,20 @@ impl Machine {
                     }
                     out.push(Output::Player(Player::Pause));
                     out.push(Output::Server(Request::Pause));
+                    // Behind the group when pausing: the group comes back
+                    // to us rather than us jumping on past what we haven't
+                    // seen (owner, 2026-11-28).
+                    let here = self.local.map(|local| local.position);
+                    if let Some(group) = &mut self.group {
+                        let behind = group.anchor.zip(here).filter(|(anchor, here)| {
+                            anchor.position + (now - anchor.at).max(0) - here > BEHIND
+                        });
+                        group.anchor = None;
+                        if let Some((_, here)) = behind {
+                            group.rewind = Some(here);
+                            out.push(Output::Server(Request::Seek(here)));
+                        }
+                    }
                 }
             }
             Input::Play => {
@@ -367,6 +389,7 @@ impl Machine {
                         stalled_since: None,
                         buffering_sent: false,
                         user_seek: None,
+                        rewind: None,
                         last_event: None,
                     });
                 }
@@ -400,6 +423,9 @@ impl Machine {
                     group.state = state;
                     group.state_since = now;
                 }
+                // Playing again with no command for us (the server's way
+                // after someone's stall, seen 2026-11-28): go with it.
+                self.play_with_group(now, out);
             }
             GroupUpdate::Queue(queue) => self.on_queue(now, &queue, out),
             _ => {}
@@ -505,6 +531,40 @@ impl Machine {
                 ))));
             }
         }
+        self.play_with_group(now, out);
+    }
+
+    /// The group plays on and we are standing still with nothing coming to
+    /// start us — after our stall, which the server ends with no Unpause
+    /// for us (owner, 2026-11-28: "it never resumes and it desyncs"): play,
+    /// from where the group is by now.
+    fn play_with_group(&mut self, now: UnixMs, out: &mut Vec<Output>) {
+        let Some(group) = &mut self.group else {
+            return;
+        };
+        let Some(anchor) = group.anchor else {
+            return; // paused, or not started: a command will come
+        };
+        let still = self.local.is_some_and(|local| !local.playing);
+        if group.state != GroupState::Playing
+            || group.phase != Phase::Ready
+            || group.pending.is_some()
+            || group.stalled_since.is_some()
+            || !still
+        {
+            return;
+        }
+        let expected = anchor.position + (now - anchor.at).max(0);
+        out.push(Output::Player(Player::Play));
+        out.push(Output::Player(Player::Seek {
+            to: expected,
+            seek: 0,
+        }));
+        self.local = Some(Local {
+            position: expected,
+            at: now,
+            playing: true,
+        });
     }
 
     fn on_user_seek(&mut self, now: UnixMs, to: i64, out: &mut Vec<Output>) {

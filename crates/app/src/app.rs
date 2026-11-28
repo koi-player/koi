@@ -1032,7 +1032,8 @@ impl KoiApp {
                 }
             }
             Event::Disconnected => self.server_lost = true,
-            event @ (Event::SyncPlayCommand(_) | Event::SyncPlayUpdate(_) | Event::Clock { .. }) => {
+            event
+            @ (Event::SyncPlayCommand(_) | Event::SyncPlayUpdate(_) | Event::Clock { .. }) => {
                 self.group_event(event);
             }
             Event::ServerGoingAway => {
@@ -1893,8 +1894,7 @@ impl eframe::App for KoiApp {
         crate::player::service(ui);
 
         // Below the bar while it's there; at the window's top in the player.
-        let bar_shown =
-            matches!(&self.screen, Screen::Connected(view) if view.playing.is_none());
+        let bar_shown = matches!(&self.screen, Screen::Connected(view) if view.playing.is_none());
         let below = if bar_shown {
             crate::ui::tokens::tab_bar::MARGIN + crate::ui::tokens::tab_bar::HEIGHT
         } else {

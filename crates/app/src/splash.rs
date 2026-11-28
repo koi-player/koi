@@ -884,8 +884,12 @@ fn face_in(
     match face {
         Face::Picture(texture, size) => {
             painter.add(
-                egui::epaint::RectShape::filled(disc, egui::CornerRadius::same(255), lit(Color32::WHITE))
-                    .with_texture(texture, middle_square(size)),
+                egui::epaint::RectShape::filled(
+                    disc,
+                    egui::CornerRadius::same(255),
+                    lit(Color32::WHITE),
+                )
+                .with_texture(texture, middle_square(size)),
             );
         }
         Face::Initial(initial) => {

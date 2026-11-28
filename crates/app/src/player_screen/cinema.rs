@@ -75,12 +75,7 @@ pub(super) fn covered(ctx: &egui::Context) -> f32 {
 
 /// Draws the controls. Returns the floor of the column of floating things
 /// (`column.rs`): above the bar, or above what is open over it.
-pub(super) fn show(
-    ui: &mut egui::Ui,
-    rect: Rect,
-    shown: &Shown<'_>,
-    acts: &mut Vec<Act>,
-) -> f32 {
+pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, acts: &mut Vec<Act>) -> f32 {
     let sink = (1.0 - shown.seen) * SINK;
     fades(ui, rect, shown.seen);
     parts::begin_menus(ui.ctx());
@@ -99,7 +94,8 @@ pub(super) fn show(
         .animate_bool_with_time(episodes::open_id().with("seen"), list_open, 0.2);
     // The strip goes to the chapter playing each time it opens.
     if strip == 0.0 {
-        ui.ctx().data_mut(|d| d.insert_temp(strip_id().with("placed"), false));
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(strip_id().with("placed"), false));
     }
     if list > 0.0 {
         let room = Rect::from_min_max(
@@ -181,7 +177,10 @@ fn title(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, sink: f32, acts: &mut
 fn corner(ui: &mut egui::Ui, rect: Rect, back: Rect, shown: &Shown<'_>, acts: &mut Vec<Act>) {
     let side = back.width();
     let cast = Rect::from_min_size(
-        pos2(rect.right() - (back.left() - rect.left()) - side, back.top()),
+        pos2(
+            rect.right() - (back.left() - rect.left()) - side,
+            back.top(),
+        ),
         back.size(),
     );
     let together = cast.translate(egui::vec2(-(side + SPACING), 0.0));
@@ -440,7 +439,10 @@ fn chapter_strip(
     // Opened, it shows the chapter playing in the middle (owner,
     // 2026-11-28); from then on it stays where the user scrolls it.
     let placed_id = strip_id().with("placed");
-    let placed = ui.ctx().data(|d| d.get_temp::<bool>(placed_id)).unwrap_or(false);
+    let placed = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(placed_id))
+        .unwrap_or(false);
     let mut area = egui::ScrollArea::horizontal().id_salt("player-strip");
     if !placed && let Some(n) = current {
         ui.ctx().data_mut(|d| d.insert_temp(placed_id, true));
@@ -448,8 +450,7 @@ fn chapter_strip(
         let at = n as f32 * (STILL.x + 12.0) - (inner_rect.width() - STILL.x) * 0.5;
         area = area.horizontal_scroll_offset(at.max(0.0));
     }
-    area
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+    area.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
         .show(&mut inner, |ui| {
             #[allow(clippy::cast_possible_truncation, reason = "a few points")]
             let edge = (STRIP_PAD - STRIP_EDGE) as i8;

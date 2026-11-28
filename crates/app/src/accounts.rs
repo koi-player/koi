@@ -89,12 +89,10 @@ pub(crate) fn apply(path: &Path, change: &Change) -> Result<Vec<Account>> {
 /// `change`, on a list in memory.
 pub(crate) fn merge(accounts: &mut Vec<Account>, change: &Change) {
     match change {
-        Change::Upsert(account) => {
-            match accounts.iter_mut().find(|saved| saved.id == account.id) {
-                Some(saved) => *saved = account.clone(),
-                None => accounts.push(account.clone()),
-            }
-        }
+        Change::Upsert(account) => match accounts.iter_mut().find(|saved| saved.id == account.id) {
+            Some(saved) => *saved = account.clone(),
+            None => accounts.push(account.clone()),
+        },
         Change::Remove(id) => accounts.retain(|saved| &saved.id != id),
     }
 }

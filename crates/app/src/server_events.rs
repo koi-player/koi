@@ -21,6 +21,8 @@ use crate::session::{AppEvent, Sink};
 /// How often we send a keep-alive: a third of the server's 60 s timeout,
 /// so two can be lost without the server dropping us.
 const KEEP_ALIVE: Duration = Duration::from_secs(20);
+/// How often a dropped-on-purpose connection is looked at (dev menu).
+const DOWN_POLL: Duration = Duration::from_millis(250);
 
 /// Waits before each reconnect attempt; the last repeats.
 const BACKOFF: [Duration; 4] = [
@@ -95,6 +97,10 @@ async fn run(client: api::Client, sink: Sink) {
     let mut failures = 0usize;
     let mut last_error = String::new();
     loop {
+        // Dropped on purpose (dev menu): back once that is over.
+        while crate::dev_net::connection_down() {
+            tokio::time::sleep(DOWN_POLL).await;
+        }
         match client.open_socket().await {
             Ok((sender, receiver)) => {
                 tracing::info!("server: live connection open");
@@ -147,8 +153,13 @@ async fn session(
     let mut samples = 0u32;
     let clock = tokio::time::sleep(Duration::ZERO);
     tokio::pin!(clock);
+    let mut down = tokio::time::interval(DOWN_POLL);
     loop {
         tokio::select! {
+            _ = down.tick() => if crate::dev_net::connection_down() {
+                tracing::info!("server: live connection dropped on purpose (dev menu)");
+                return Ok(());
+            },
             _ = keep_alive.tick() => sender.send(ClientMessage::KeepAlive).await?,
             () = &mut clock => {
                 sample_clock(client, sink).await;

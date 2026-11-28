@@ -153,7 +153,7 @@ fn fire(
         CommandKind::Pause => {
             out.push(Output::Player(Player::Pause));
             let here = local.map_or(0, |local| local.at(now));
-            let stop_at = pending.position.unwrap_or(here);
+            let stop_at = group.rewind.take().or(pending.position).unwrap_or(here);
             if local.is_some() && (here - stop_at).abs() > DRIFT_DONE * 5 {
                 out.push(Output::Player(Player::Seek {
                     to: stop_at,

@@ -13,6 +13,8 @@ use crate::together::machine::{Event, Input, Output, Player, Request};
 
 /// A request that failed is tried once more after this.
 const RETRY: Duration = Duration::from_millis(500);
+/// The groups are asked for again this long after leaving one.
+const LIST_AFTER_LEAVE: Duration = Duration::from_millis(800);
 
 pub(crate) use crate::together_ui::Ask;
 
@@ -101,7 +103,10 @@ impl KoiApp {
         drop(self.runtime.spawn(async move {
             // A bad line on purpose (`dev_net`): lost, or late.
             if crate::dev_net::dropped() {
-                tracing::info!(?request, "together: a request dropped on purpose (dev menu)");
+                tracing::info!(
+                    ?request,
+                    "together: a request dropped on purpose (dev menu)"
+                );
                 return;
             }
             tokio::time::sleep(crate::dev_net::delay()).await;
@@ -212,10 +217,10 @@ impl KoiApp {
         };
         match ask {
             Ask::Start => {
-                let name = self
-                    .config
-                    .active_account()
-                    .map_or_else(|| "Watch together".to_owned(), |a| format!("{}'s group", a.user_name));
+                let name = self.config.active_account().map_or_else(
+                    || "Watch together".to_owned(),
+                    |a| format!("{}'s group", a.user_name),
+                );
                 // A film playing goes on, as the group's, from where it is
                 // (owner, 2026-11-28: starting a group used to stop it).
                 let playing = match &self.screen {
@@ -223,8 +228,9 @@ impl KoiApp {
                     _ => None,
                 };
                 #[allow(clippy::cast_possible_truncation, reason = "a position in ms")]
-                let at = crate::player::playback()
-                    .map_or(0, |(playback, _)| (playback.position * 1_000.0).round() as i64);
+                let at = crate::player::playback().map_or(0, |(playback, _)| {
+                    (playback.position * 1_000.0).round() as i64
+                });
                 drop(self.runtime.spawn(async move {
                     if let Err(error) = client.syncplay_new(&name).await {
                         tracing::warn!(%error, "together: couldn't start a group");
@@ -238,20 +244,31 @@ impl KoiApp {
                 }));
             }
             Ask::Join(id) => self.group_request(Request::Join(id)),
-            Ask::Leave => self.group_step(Input::Leave),
-            Ask::List => {
-                let sink = crate::session::Sink {
-                    events: self.events_tx.clone(),
-                    ctx: self.egui_ctx.clone(),
-                };
-                drop(self.runtime.spawn(async move {
-                    match client.syncplay_list().await {
-                        Ok(groups) => sink.send(AppEvent::Groups(groups)),
-                        Err(error) => tracing::warn!(%error, "together: couldn't list the groups"),
-                    }
-                }));
+            Ask::Leave => {
+                self.group_step(Input::Leave);
+                // The list as it was had us in it: asked again once the
+                // server has us out (owner, 2026-11-28: the group, or we
+                // in it, still showed).
+                self.groups.clear();
+                self.list_groups(client, LIST_AFTER_LEAVE);
             }
+            Ask::List => self.list_groups(client, Duration::ZERO),
         }
+    }
+
+    /// The server's groups, after `after`, into `self.groups`.
+    fn list_groups(&self, client: api::Client, after: Duration) {
+        let sink = crate::session::Sink {
+            events: self.events_tx.clone(),
+            ctx: self.egui_ctx.clone(),
+        };
+        drop(self.runtime.spawn(async move {
+            tokio::time::sleep(after).await;
+            match client.syncplay_list().await {
+                Ok(groups) => sink.send(AppEvent::Groups(groups)),
+                Err(error) => tracing::warn!(%error, "together: couldn't list the groups"),
+            }
+        }));
     }
 }
 
@@ -287,7 +304,10 @@ pub(crate) fn status_line(
     match event {
         Event::Paused => notice(lucide::PAUSE, "Paused".to_owned()),
         Event::Resumed => notice(lucide::PLAY, "Playing".to_owned()),
-        Event::Jumped(ms) => notice(lucide::FAST_FORWARD, format!("Jumped to {}", clock_time(*ms))),
+        Event::Jumped(ms) => notice(
+            lucide::FAST_FORWARD,
+            format!("Jumped to {}", clock_time(*ms)),
+        ),
         Event::Joined(name) => notice(lucide::USER_PLUS, format!("{name} joined")),
         Event::Left(name) => notice(lucide::USER_MINUS, format!("{name} left")),
     }
@@ -322,6 +342,14 @@ impl KoiApp {
             }
         }
         let status = self.together.status()?;
+        // The connection is gone: still in the group here, back in it
+        // once the connection is (`Input::Reconnected`).
+        if self.server_lost {
+            return Some(crate::notice::Notice {
+                icon: crate::widgets::icon::lucide::WIFI_OFF,
+                words: "Reconnecting…".to_owned(),
+            });
+        }
         let notice = status_line(&status, self.together.server_now());
         if notice.is_some() {
             ctx.request_repaint_after(Duration::from_millis(250));
@@ -343,14 +371,15 @@ impl KoiApp {
         names.sort();
         names.dedup();
         self.want_faces(&names);
-        let picture = |faces: &mut std::collections::HashMap<String, crate::splash::avatar::Avatar>,
-                       name: &str,
-                       ctx: &egui::Context| {
-            faces.get_mut(name).and_then(|face| {
-                let _ = face.take_in(ctx);
-                face.picture()
-            })
-        };
+        let picture =
+            |faces: &mut std::collections::HashMap<String, crate::splash::avatar::Avatar>,
+             name: &str,
+             ctx: &egui::Context| {
+                faces.get_mut(name).and_then(|face| {
+                    let _ = face.take_in(ctx);
+                    face.picture()
+                })
+            };
         let ctx = self.egui_ctx.clone();
         let me = self
             .config
@@ -385,10 +414,19 @@ impl KoiApp {
             api::syncplay::GroupState::Waiting => State::Waiting,
             api::syncplay::GroupState::Paused | api::syncplay::GroupState::Idle => State::Paused,
         };
-        // Ours is known exactly; the others only as the group is.
-        let mine = if status.getting_ready {
+        // Ours is known exactly; the others only as the group is. While
+        // the group waits for us, they are the ready ones (owner,
+        // 2026-11-28: the badge showed the other one stalling).
+        let ours_holds = status.getting_ready || status.stalled;
+        let waiting = status.state == api::syncplay::GroupState::Waiting;
+        let mine = if ours_holds {
             State::Loading
-        } else if status.state == api::syncplay::GroupState::Waiting {
+        } else if waiting {
+            State::Ready
+        } else {
+            group_state
+        };
+        let others = if waiting && ours_holds {
             State::Ready
         } else {
             group_state
@@ -399,7 +437,7 @@ impl KoiApp {
             .map(|name| Member {
                 name: name.clone(),
                 picture: picture(&mut self.faces, name, &ctx),
-                state: if *name == me { mine } else { group_state },
+                state: if *name == me { mine } else { others },
             })
             .collect();
         GroupView {
@@ -411,7 +449,10 @@ impl KoiApp {
     /// Starts loading the pictures of `names` not loaded yet: the server's
     /// users are looked up once, for their ids and picture tags.
     fn want_faces(&mut self, names: &[String]) {
-        let missing: Vec<&String> = names.iter().filter(|n| !self.faces.contains_key(*n)).collect();
+        let missing: Vec<&String> = names
+            .iter()
+            .filter(|n| !self.faces.contains_key(*n))
+            .collect();
         if missing.is_empty() {
             return;
         }
@@ -427,7 +468,9 @@ impl KoiApp {
                 drop(self.runtime.spawn(async move {
                     match client.users().await {
                         Ok(users) => sink.send(AppEvent::People(users)),
-                        Err(error) => tracing::warn!(%error, "together: couldn't look the users up"),
+                        Err(error) => {
+                            tracing::warn!(%error, "together: couldn't look the users up")
+                        }
                     }
                 }));
             }

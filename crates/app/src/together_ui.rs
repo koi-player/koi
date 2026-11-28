@@ -10,6 +10,7 @@ use eframe::egui::{self, Rect, Response, TextureId, Vec2};
 
 use crate::ui::components::{AvatarButton, Button, ButtonKind, IconButton, Popover, Tooltip};
 use crate::ui::label;
+use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::{Size, color, space, text};
 use crate::widgets::icon::{self, lucide};
 
@@ -17,6 +18,8 @@ use crate::widgets::icon::{self, lucide};
 pub(crate) const LABEL: &str = "Watch together";
 /// The plus that starts a group.
 pub(crate) const START_LABEL: &str = "Start a group";
+/// The button that leaves it.
+pub(crate) const LEAVE_LABEL: &str = "Leave the group";
 
 /// Where the popovers' buttons are, to close their popovers.
 fn anchors_id() -> egui::Id {
@@ -102,51 +105,58 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
     let heading_height = text::line_height(text::subheading().size);
     #[allow(clippy::cast_precision_loss, reason = "a handful of groups")]
     let body = match &view.group {
-        Some(_) => AVATAR + space::S + Size::Medium.height(),
+        Some(_) => AVATAR,
         None => view.joinable.len() as f32 * (AVATAR + space::S),
     };
-    let heading_height = match &view.group {
-        Some(_) => heading_height,
-        None => heading_height.max(Size::Medium.height()),
-    };
+    // Either way the heading carries a round glass button at its end.
+    let heading_height = heading_height.max(Size::Medium.height());
     let height = 2.0 * space::M + heading_height + space::S + body;
+    // Starting, joining or leaving changes what it holds: its height
+    // follows on a spring, and the new content fades in (owner,
+    // 2026-11-28: "now it just replaced the ui").
+    let ctx = ui.ctx().clone();
+    let height = motion::animate(
+        &ctx,
+        anchor.id.with("together-height"),
+        height,
+        Preset::Smooth,
+    );
+    let in_group = view.group.is_some();
+    let mode_id = anchor.id.with("together-mode");
+    let fade_id = anchor.id.with("together-fade");
+    if ctx
+        .data(|d| d.get_temp::<bool>(mode_id))
+        .is_some_and(|was| was != in_group)
+    {
+        motion::set(&ctx, fade_id, 0.0);
+    }
+    ctx.data_mut(|d| d.insert_temp(mode_id, in_group));
+    let fade = motion::animate(&ctx, fade_id, 1.0, Preset::Fade);
     let _ = Popover::new(Vec2::new(WIDTH, height)).show(ui, anchor, |ui| {
+        ui.set_opacity(fade);
         ui.spacing_mut().item_spacing = Vec2::new(space::S, space::S);
         if let Some((name, members)) = &view.group {
-            heading(ui, name);
-            avatar_row(ui, members, false);
-            if ui
-                .add(Button::new("Leave the group").icon(lucide::LOG_OUT).size(Size::Medium))
-                .clicked()
-            {
+            // The group's name, and a glass Leave at its end, like Start's
+            // plus (owner, 2026-11-28).
+            if heading_button(ui, name, lucide::LOG_OUT, LEAVE_LABEL) {
                 ask = Some(Ask::Leave);
             }
+            avatar_row(ui, members, false);
         } else {
             // The title, and a glass plus at its end to start a group
             // (owner, 2026-11-28).
-            ui.horizontal(|ui| {
-                // As tall as the plus, so the two share a centre line.
-                heading_in(
-                    ui,
-                    "Watch together",
-                    ui.available_width() - Size::Medium.height(),
-                    Size::Medium.height(),
-                );
-                let start = ui.add(
-                    IconButton::new(lucide::PLUS, START_LABEL)
-                        .glass(crate::ui::material::Glass::Standard)
-                        .size(Size::Medium),
-                );
-                Tooltip::new(START_LABEL).show(ui, &start);
-                if start.clicked() {
-                    ask = Some(Ask::Start);
-                }
-            });
+            if heading_button(ui, "Watch together", lucide::PLUS, START_LABEL) {
+                ask = Some(Ask::Start);
+            }
             for group in &view.joinable {
                 ui.horizontal(|ui| {
                     avatar_row(ui, &group.members, false);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let join = ui.add(Button::new("Join").kind(ButtonKind::Plain).size(Size::Small));
+                        let join = ui.add(
+                            Button::new("Join")
+                                .kind(ButtonKind::Plain)
+                                .size(Size::Small),
+                        );
                         Tooltip::new(&group.name).show(ui, &join);
                         if join.clicked() {
                             ask = Some(Ask::Join(group.id.clone()));
@@ -159,13 +169,25 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
     ask
 }
 
-fn heading(ui: &mut egui::Ui, words: &str) {
-    heading_in(
-        ui,
-        words,
-        ui.available_width(),
-        text::line_height(text::subheading().size),
-    );
+/// A heading with a round glass button at its end, sharing its centre
+/// line; whether the button was clicked.
+fn heading_button(ui: &mut egui::Ui, words: &str, icon: char, name: &str) -> bool {
+    ui.horizontal(|ui| {
+        heading_in(
+            ui,
+            words,
+            ui.available_width() - Size::Medium.height(),
+            Size::Medium.height(),
+        );
+        let button = ui.add(
+            IconButton::new(icon, name)
+                .glass(crate::ui::material::Glass::Standard)
+                .size(Size::Medium),
+        );
+        Tooltip::new(name).show(ui, &button);
+        button.clicked()
+    })
+    .inner
 }
 
 /// A heading `width` wide and `height` tall, its words centred on that
@@ -185,22 +207,73 @@ fn heading_in(ui: &mut egui::Ui, words: &str, width: f32, height: f32) {
 /// The members' pictures in a row, each named on hover; with `states`, each
 /// with a badge saying how it is doing.
 pub(crate) fn avatar_row(ui: &mut egui::Ui, members: &[Member], states: bool) {
+    let slots = slots(ui.ctx(), ui.scope_id().with("avatar-row"), members);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = -6.0;
-        for member in members {
-            let (rect, response) = ui.allocate_exact_size(Vec2::splat(AVATAR), egui::Sense::hover());
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for (member, shown) in &slots {
+            // Its slot opens and closes as it comes and goes; the picture
+            // fades with it, centred in the slot.
+            let slot = Vec2::new(shown.max(0.0) * (AVATAR - OVERLAP), AVATAR);
+            let (slot, _) = ui.allocate_exact_size(slot, egui::Sense::hover());
+            let rect = Rect::from_min_size(slot.left_top(), Vec2::splat(AVATAR))
+                .translate(Vec2::new((slot.width() - (AVATAR - OVERLAP)) * 0.5, 0.0));
             let mut place = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-            let _ = place.add(
+            place.set_opacity(shown.clamp(0.0, 1.0));
+            // The name on hover, on the picture itself: it is what takes
+            // the pointer (owner, 2026-11-28: no name showed).
+            let picture = place.add(
                 AvatarButton::new(&member.name, &member.name)
                     .picture(member.picture)
                     .size(Size::Medium),
             );
-            Tooltip::new(&member.name).show(ui, &response);
-            if states {
-                badge(ui, rect, member.state);
+            Tooltip::new(&member.name).show(ui, &picture);
+            if states && *shown > 0.5 {
+                badge(&place, rect, member.state);
             }
         }
     });
+}
+
+/// How much the pictures overlap.
+const OVERLAP: f32 = 6.0;
+
+/// The pictures of a row and how far each is shown — `0.0` gone, `1.0`
+/// there: one that joined grows in, one that left (kept here a moment)
+/// shrinks out.
+fn slots(ctx: &egui::Context, id: egui::Id, members: &[Member]) -> Vec<(Member, f32)> {
+    let seen_id = id.with("seen");
+    let before: Vec<Member> = ctx.data(|d| d.get_temp(seen_id)).unwrap_or_default();
+    let first = before.is_empty();
+    // Those still here, in order, then those just gone where they were.
+    let mut row: Vec<(Member, bool)> = members.iter().cloned().map(|m| (m, true)).collect();
+    for (i, gone) in before.iter().enumerate() {
+        if !members.iter().any(|m| m.name == gone.name) {
+            row.insert(i.min(row.len()), (gone.clone(), false));
+        }
+    }
+    let mut kept = Vec::new();
+    let mut out = Vec::new();
+    for (member, here) in row {
+        let key = id.with(("slot", &member.name));
+        // A row seen for the first time is simply there.
+        let from = if first { 1.0 } else { 0.0 };
+        let shown = motion::animate_from(
+            ctx,
+            key,
+            from,
+            if here { 1.0 } else { 0.0 },
+            if here { Preset::Bouncy } else { Preset::Smooth },
+        );
+        if !here && shown < 0.01 {
+            // Gone: next time it comes it grows in again.
+            motion::set(ctx, key, 0.0);
+            continue;
+        }
+        kept.push(member.clone());
+        out.push((member, shown));
+    }
+    ctx.data_mut(|d| d.insert_temp(seen_id, kept));
+    out
 }
 
 /// A small round badge at a picture's foot, saying how that member is
@@ -215,7 +288,11 @@ fn badge(ui: &egui::Ui, avatar: Rect, state: State) {
         State::Loading | State::Waiting => egui::Color32::from_rgb(255, 159, 10),
     };
     painter.circle_filled(centre, side * 0.5, fill);
-    painter.circle_stroke(centre, side * 0.5, egui::Stroke::new(1.5, egui::Color32::BLACK));
+    painter.circle_stroke(
+        centre,
+        side * 0.5,
+        egui::Stroke::new(1.5, egui::Color32::BLACK),
+    );
     match state {
         State::Loading => {
             // A turning arc.
@@ -227,7 +304,10 @@ fn badge(ui: &egui::Ui, avatar: Rect, state: State) {
                     centre + Vec2::new(a.cos(), a.sin()) * (side * 0.28)
                 })
                 .collect();
-            painter.add(egui::Shape::line(points, egui::Stroke::new(1.6, egui::Color32::WHITE)));
+            painter.add(egui::Shape::line(
+                points,
+                egui::Stroke::new(1.6, egui::Color32::WHITE),
+            ));
             ui.ctx().request_repaint();
         }
         state => {
@@ -261,13 +341,15 @@ pub(crate) fn player_row(
     let Some((_, members)) = &view.group else {
         return;
     };
-    let waiting = members.iter().any(|m| matches!(m.state, State::Loading | State::Waiting));
+    let waiting = members
+        .iter()
+        .any(|m| matches!(m.state, State::Loading | State::Waiting));
     let shown = if waiting { 1.0 } else { seen };
     if shown <= 0.01 {
         return;
     }
     #[allow(clippy::cast_precision_loss, reason = "a handful of members")]
-    let width = members.len() as f32 * (AVATAR - 6.0) + 6.0;
+    let width = members.len() as f32 * (AVATAR - OVERLAP) + OVERLAP;
     let Some(rect) = column.place(Vec2::new(width + 8.0, AVATAR)) else {
         return;
     };
@@ -326,7 +408,10 @@ mod tests {
             joinable: vec![Joinable {
                 id: "g1".to_owned(),
                 name: "Sam's group".to_owned(),
-                members: vec![member("Sam", State::Playing), member("Alex", State::Playing)],
+                members: vec![
+                    member("Sam", State::Playing),
+                    member("Alex", State::Playing),
+                ],
             }],
         };
         let mut harness = crate::ui_test::harness([700.0, 300.0], (), move |ui, ()| {

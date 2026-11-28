@@ -272,14 +272,16 @@ impl DevMenu {
                 let changed = ui
                     .add(egui::Slider::new(&mut delay, 0..=3_000).text("Delay to the server (ms)"))
                     .changed()
-                    | ui
-                        .add(egui::Slider::new(&mut lost, 0..=50).text("Messages lost (%)"))
+                    | ui.add(egui::Slider::new(&mut lost, 0..=50).text("Messages lost (%)"))
                         .changed();
                 if changed {
                     crate::dev_net::set(delay, lost);
                 }
                 if ui.button("Stall the player for 3 s").clicked() {
                     crate::dev_net::stall_for(3_000);
+                }
+                if ui.button("Drop the connection for 5 s").clicked() {
+                    crate::dev_net::drop_connection_for(5_000);
                 }
                 ui.label("This window only; not kept between runs.");
 

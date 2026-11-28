@@ -25,12 +25,10 @@ pub(crate) enum Choice {
 
 /// The menu's rows, each with what choosing it means (`None`: a separator).
 fn rows() -> Vec<(MenuItem<'static>, Option<Choice>)> {
-    let mut rows = vec![
-        (
-            MenuItem::new("Accounts…").icon(lucide::CIRCLE_USER),
-            Some(Choice::Accounts),
-        ),
-    ];
+    let mut rows = vec![(
+        MenuItem::new("Accounts…").icon(lucide::CIRCLE_USER),
+        Some(Choice::Accounts),
+    )];
     if cfg!(debug_assertions) {
         rows.push((
             MenuItem::new("New window").icon(lucide::APP_WINDOW),

@@ -90,7 +90,10 @@ impl AccountsDialog {
             )
         });
 
-        let buttons = [("Add account", ButtonKind::Plain), ("Done", ButtonKind::Tinted)];
+        let buttons = [
+            ("Add account", ButtonKind::Plain),
+            ("Done", ButtonKind::Tinted),
+        ];
         #[allow(clippy::cast_precision_loss, reason = "a handful of rows")]
         let height = space::M + sorted.len() as f32 * (ROW_HEIGHT + space::XS);
         let mut chosen = None;
@@ -191,7 +194,11 @@ fn row(
     if current {
         controls.add(Badge::new("Current"));
     } else if controls
-        .add(Button::new("Switch").kind(ButtonKind::Plain).size(Size::Small))
+        .add(
+            Button::new("Switch")
+                .kind(ButtonKind::Plain)
+                .size(Size::Small),
+        )
         .clicked()
     {
         chosen = Some(Choice::Switch(account.id.clone()));
@@ -260,7 +267,10 @@ mod tests {
     /// how both look, compared with the stored pictures.
     #[test]
     fn the_dialog_and_an_initials_avatar_look_right() {
-        let accounts = vec![account("a", "Martijn", 1_000), account("b", "TestUser", 400)];
+        let accounts = vec![
+            account("a", "Martijn", 1_000),
+            account("b", "TestUser", 400),
+        ];
         let dialog = AccountsDialog {
             open: true,
             ..AccountsDialog::default()

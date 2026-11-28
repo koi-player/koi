@@ -98,7 +98,10 @@ impl Config {
             return;
         }
         for account in missing {
-            crate::accounts::merge(&mut self.accounts, &crate::accounts::Change::Upsert(account));
+            crate::accounts::merge(
+                &mut self.accounts,
+                &crate::accounts::Change::Upsert(account),
+            );
         }
         if let Err(error) = crate::accounts::save(path, &self.accounts) {
             tracing::warn!(%error, "couldn't move the saved accounts to the shared file");

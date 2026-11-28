@@ -485,7 +485,11 @@ fn together_button(
 ) -> Option<crate::together_ui::Ask> {
     let side = tab_bar::CONTROLS.height();
     let rect = egui::Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
-    let mut child = ui.new_child(egui::UiBuilder::new().id_salt("shell-together").max_rect(rect));
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("shell-together")
+            .max_rect(rect),
+    );
     let response = child.add(
         crate::ui::components::IconButton::new(crate::widgets::icon::lucide::USERS, TOGETHER_LABEL)
             .size(tab_bar::CONTROLS)

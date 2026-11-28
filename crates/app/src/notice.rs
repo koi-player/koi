@@ -49,9 +49,13 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
 
     let font = text::body();
     let words_width = ctx.fonts_mut(|f| {
-        f.layout_no_wrap(shown.words.clone(), font.clone(), egui::Color32::PLACEHOLDER)
-            .size()
-            .x
+        f.layout_no_wrap(
+            shown.words.clone(),
+            font.clone(),
+            egui::Color32::PLACEHOLDER,
+        )
+        .size()
+        .x
     });
     let full = (PAD + ICON + 10.0 + words_width + PAD).max(DROP);
 
@@ -75,12 +79,21 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
         ctx,
         id.with("words"),
         if words_in { 1.0 } else { 0.0 },
-        if now.is_some() { Preset::Fade } else { Preset::Smooth },
+        if now.is_some() {
+            Preset::Fade
+        } else {
+            Preset::Smooth
+        },
     )
     .clamp(0.0, 1.0);
     let wide = now.is_some() && landed;
-    let width = motion::animate(ctx, id.with("width"), if wide { full } else { DROP }, Preset::Smooth)
-        .max(DROP * 0.6);
+    let width = motion::animate(
+        ctx,
+        id.with("width"),
+        if wide { full } else { DROP },
+        Preset::Smooth,
+    )
+    .max(DROP * 0.6);
     if fallen <= 0.001 && !here {
         ctx.data_mut(|d| d.remove::<Notice>(id.with("last")));
         return;
@@ -151,7 +164,8 @@ mod tests {
     #[test]
     fn a_notice_falls_as_a_drop_then_opens() {
         let mut harness = crate::ui_test::harness([700.0, 160.0], (), |ui, ()| {
-            ui.painter().rect_filled(ui.max_rect(), 0.0, egui::Color32::from_rgb(40, 60, 90));
+            ui.painter()
+                .rect_filled(ui.max_rect(), 0.0, egui::Color32::from_rgb(40, 60, 90));
             show(
                 ui.ctx(),
                 Some(Notice {
@@ -172,7 +186,8 @@ mod tests {
     #[test]
     fn a_notice_going_cuts_its_words_off() {
         let mut harness = crate::ui_test::harness([700.0, 160.0], true, |ui, showing| {
-            ui.painter().rect_filled(ui.max_rect(), 0.0, egui::Color32::from_rgb(40, 60, 90));
+            ui.painter()
+                .rect_filled(ui.max_rect(), 0.0, egui::Color32::from_rgb(40, 60, 90));
             let notice = showing.then(|| Notice {
                 icon: crate::widgets::icon::lucide::USER_PLUS,
                 words: "TestUser joined the group".to_owned(),

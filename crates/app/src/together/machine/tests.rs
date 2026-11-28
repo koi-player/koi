@@ -309,6 +309,72 @@ fn a_real_stall_is_reported_and_a_blip_is_not() {
     )));
 }
 
+/// The owner's bug (2026-11-28): the server answers a stall with state
+/// changes only — Waiting, then Playing — and no Unpause for the one who
+/// stalled. Its player must start again, where the group is by now.
+#[test]
+fn after_a_stall_the_player_starts_again_where_the_group_is() {
+    let mut machine = playing_group(0);
+    machine.step(20_000, Input::Stalled(true));
+    machine.step(
+        20_000,
+        Input::Position {
+            position: 10_000,
+            playing: false,
+        },
+    );
+    machine.step(21_000, Input::Tick);
+    machine.step(21_100, state(GroupState::Waiting));
+    let out = machine.step(23_000, Input::Stalled(false));
+    assert!(has_ready(&out));
+    // Still waiting for the group: not yet.
+    assert!(!out.contains(&Output::Player(Player::Play)), "{out:?}");
+    let out = machine.step(23_200, state(GroupState::Playing));
+    assert!(out.contains(&Output::Player(Player::Play)), "{out:?}");
+    assert_eq!(seeks(&out), [(13_200, 0)]);
+    assert!(machine.status(23_200).is_some_and(|s| !s.stalled));
+}
+
+/// The owner (2026-11-28): pausing while behind jumped the pauser on past
+/// what they hadn't seen. The group comes back to them instead.
+#[test]
+fn pausing_behind_the_group_takes_the_group_back() {
+    let mut machine = playing_group(0);
+    // The group is 20 s in; we are 15 s in.
+    machine.step(
+        30_000,
+        Input::Position {
+            position: 15_000,
+            playing: true,
+        },
+    );
+    let out = machine.step(30_000, Input::Pause);
+    assert!(out.contains(&Output::Server(Request::Pause)));
+    assert!(
+        out.contains(&Output::Server(Request::Seek(15_000))),
+        "{out:?}"
+    );
+    // The group's Pause, at its own position: we stay where we are.
+    let out = machine.step(30_400, command(CommandKind::Pause, 30_400, 20_400));
+    let out = [out, machine.step(30_400, Input::Tick)].concat();
+    assert!(seeks(&out).is_empty(), "jumped: {out:?}");
+
+    // Level with the group: no seek asked.
+    let mut machine = playing_group(0);
+    machine.step(
+        30_000,
+        Input::Position {
+            position: 19_800,
+            playing: true,
+        },
+    );
+    let out = machine.step(30_000, Input::Pause);
+    assert!(
+        !out.iter()
+            .any(|o| matches!(o, Output::Server(Request::Seek(_))))
+    );
+}
+
 #[test]
 fn a_reconnect_rejoins_and_a_long_wait_is_flagged() {
     let mut machine = playing_group(0);

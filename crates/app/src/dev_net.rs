@@ -17,6 +17,21 @@ static DELAY_MS: AtomicU32 = AtomicU32::new(0);
 static DROP_PERCENT: AtomicU32 = AtomicU32::new(0);
 /// Until when (Unix ms) the player is stalled.
 static STALL_UNTIL: AtomicI64 = AtomicI64::new(0);
+/// Until when (Unix ms) the live connection is down.
+static DOWN_UNTIL: AtomicI64 = AtomicI64::new(0);
+
+/// Whether the live connection is down on purpose now: it is closed, and
+/// not opened again until this ends — a dropped connection, which is not
+/// leaving the group (owner, 2026-11-28).
+pub(crate) fn connection_down() -> bool {
+    crate::together::clock::now_ms() < DOWN_UNTIL.load(Ordering::Relaxed)
+}
+
+/// The live connection drops for `ms` from now.
+#[cfg(debug_assertions)]
+pub(crate) fn drop_connection_for(ms: i64) {
+    DOWN_UNTIL.store(crate::together::clock::now_ms() + ms, Ordering::Relaxed);
+}
 
 /// How long each message or request is held up.
 pub(crate) fn delay() -> Duration {

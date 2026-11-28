@@ -72,7 +72,6 @@ impl Clock {
     pub(crate) fn to_server(&self, local: UnixMs) -> UnixMs {
         local + self.offset().unwrap_or(0)
     }
-
 }
 
 #[cfg(test)]

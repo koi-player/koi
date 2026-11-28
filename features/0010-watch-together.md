@@ -345,6 +345,9 @@ If measurements show SyncPlay's wait-for-everyone design itself is too slow, add
 - 2026-11-27 (owner) — A group is started from the nav bar at any time, before anything is picked; it is controlled from the nav bar and the player.
 - 2026-11-27 (owner) — The first version covers one film or episode; the next episode in a group comes later (phase 6).
 - 2026-11-27 (owner) — `tokio-tungstenite` approved for the server WebSocket.
+- 2026-11-28 — v12 ends a member's stall with **state updates only** (Waiting → Playing, no Unpause for the one who stalled; seen in the logs). The machine now plays on by itself when the group is Playing again and it is standing still with an anchor and nothing pending (`play_with_group`).
+- 2026-11-28 (owner asked; trade-off chosen here) — Pausing more than 1 s behind the group **takes the group back** to the pauser (Pause, then Seek to where they are) instead of jumping them past what they haven't seen. The others rewind that much.
+- 2026-11-28 — A dropped connection is not leaving: the group is kept, "Reconnecting…" shows, and it is rejoined on reconnect. Dev menu (F1): *Drop the connection for 5 s*.
 
 ## Verification
 

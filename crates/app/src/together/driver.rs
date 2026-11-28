@@ -43,7 +43,12 @@ impl Together {
     }
 
     /// One clock sample; the ping to report to the group, if in one.
-    pub(crate) fn clock_sample(&mut self, sent: i64, received: i64, server: ServerTime) -> Option<i64> {
+    pub(crate) fn clock_sample(
+        &mut self,
+        sent: i64,
+        received: i64,
+        server: ServerTime,
+    ) -> Option<i64> {
         self.clock.add(sent, received, server);
         self.in_group().then(|| self.clock.ping()).flatten()
     }
@@ -86,8 +91,10 @@ impl Together {
             out.extend(self.step(Input::Loaded { load, position }));
         }
         let landed = crate::player::seek_landed();
-        let (done, waiting): (Vec<_>, Vec<_>) =
-            self.seeks.drain(..).partition(|(_, number)| *number <= landed);
+        let (done, waiting): (Vec<_>, Vec<_>) = self
+            .seeks
+            .drain(..)
+            .partition(|(_, number)| *number <= landed);
         self.seeks = waiting;
         for (seek, _) in done {
             out.extend(self.step(Input::SeekDone { seek, position }));
