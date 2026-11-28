@@ -172,7 +172,12 @@ async fn session(
 /// One round trip to `GET /GetUtcTime`, for the group's clock.
 async fn sample_clock(client: &api::Client, sink: &Sink) {
     let sent = crate::together::clock::now_ms();
-    match client.server_time().await {
+    // A slow line on purpose (`dev_net`): half the delay each way.
+    let half = crate::dev_net::delay() / 2;
+    tokio::time::sleep(half).await;
+    let answer = client.server_time().await;
+    tokio::time::sleep(half).await;
+    match answer {
         Ok(server) => {
             let received = crate::together::clock::now_ms();
             sink.send(AppEvent::Server(Event::Clock {
@@ -183,6 +188,25 @@ async fn sample_clock(client: &api::Client, sink: &Sink) {
         }
         Err(error) => tracing::debug!(%error, "server: no clock sample"),
     }
+}
+
+/// A watch-together message to the app — late or lost on purpose when the
+/// dev menu says so (`dev_net`).
+fn deliver_late(sink: &Sink, event: Event) {
+    if crate::dev_net::dropped() {
+        tracing::info!("together: a message dropped on purpose (dev menu)");
+        return;
+    }
+    let delay = crate::dev_net::delay();
+    if delay.is_zero() {
+        sink.send(AppEvent::Server(event));
+        return;
+    }
+    let sink = sink.clone();
+    drop(tokio::spawn(async move {
+        tokio::time::sleep(delay).await;
+        sink.send(AppEvent::Server(event));
+    }));
 }
 
 fn handle(message: ServerMessage, sink: &Sink) {
@@ -216,11 +240,11 @@ fn handle(message: ServerMessage, sink: &Sink) {
         // Watch together (features/0010, phase 2) takes these over.
         ServerMessage::SyncPlayCommand(command) => {
             tracing::info!(?command.kind, when = command.when, position = ?command.position_ms, "together: command");
-            Event::SyncPlayCommand(command)
+            return deliver_late(sink, Event::SyncPlayCommand(command));
         }
         ServerMessage::SyncPlayGroupUpdate(update) => {
             tracing::info!(?update, "together: group update");
-            Event::SyncPlayUpdate(update)
+            return deliver_late(sink, Event::SyncPlayUpdate(update));
         }
         ServerMessage::UserChanged { deleted } => {
             tracing::info!(deleted, "server: the signed-in user was changed");

@@ -88,6 +88,12 @@ impl KoiApp {
             return;
         };
         drop(self.runtime.spawn(async move {
+            // A bad line on purpose (`dev_net`): lost, or late.
+            if crate::dev_net::dropped() {
+                tracing::info!(?request, "together: a request dropped on purpose (dev menu)");
+                return;
+            }
+            tokio::time::sleep(crate::dev_net::delay()).await;
             for attempt in 0..2 {
                 let result = match &request {
                     Request::Pause => client.syncplay_pause().await,

@@ -267,6 +267,23 @@ impl DevMenu {
                 ));
 
                 ui.separator();
+                ui.heading("Network (watch together)");
+                let (mut delay, mut lost) = crate::dev_net::settings();
+                let changed = ui
+                    .add(egui::Slider::new(&mut delay, 0..=3_000).text("Delay to the server (ms)"))
+                    .changed()
+                    | ui
+                        .add(egui::Slider::new(&mut lost, 0..=50).text("Messages lost (%)"))
+                        .changed();
+                if changed {
+                    crate::dev_net::set(delay, lost);
+                }
+                if ui.button("Stall the player for 3 s").clicked() {
+                    crate::dev_net::stall_for(3_000);
+                }
+                ui.label("This window only; not kept between runs.");
+
+                ui.separator();
                 ui.heading("Frame readout");
                 ui.horizontal(|ui| {
                     for (mode, words) in [

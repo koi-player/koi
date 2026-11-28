@@ -24,6 +24,8 @@ pub(crate) struct Together {
     /// The machine's seeks waiting to land: its number, and the player's.
     seeks: Vec<(u64, u64)>,
     stalled: bool,
+    /// Stalled on purpose by the dev menu (`dev_net`), as last seen.
+    dev_stalled: bool,
 }
 
 impl Together {
@@ -90,14 +92,22 @@ impl Together {
         for (seek, _) in done {
             out.extend(self.step(Input::SeekDone { seek, position }));
         }
+        // A stall on purpose (dev menu): the player stops as if it had run
+        // out of data; the group's start brings it back.
+        let dev_stalled = crate::dev_net::stalled();
+        if dev_stalled && !self.dev_stalled {
+            crate::player::set_paused(true);
+        }
+        self.dev_stalled = dev_stalled;
         if let Some((playback, paused)) = playback {
-            if playback.waiting != self.stalled {
-                self.stalled = playback.waiting;
-                out.extend(self.step(Input::Stalled(playback.waiting)));
+            let waiting = playback.waiting || dev_stalled;
+            if waiting != self.stalled {
+                self.stalled = waiting;
+                out.extend(self.step(Input::Stalled(waiting)));
             }
             out.extend(self.step(Input::Position {
                 position,
-                playing: !paused && !playback.waiting,
+                playing: !paused && !waiting,
             }));
         } else {
             out.extend(self.step(Input::Tick));

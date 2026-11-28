@@ -55,11 +55,11 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
     });
     let full = (PAD + ICON + 10.0 + words_width + PAD).max(DROP);
 
-    // First the drop falls and settles; only then does it widen. Going,
-    // it narrows first, then rises.
+    // First the drop falls and lands — the one bounce. Then it widens,
+    // smoothly, and the words fade in once there is room. Going, the words
+    // fade first, it narrows, and the drop rises away.
     let width_now = motion::current(ctx, id.with("width")).map_or(DROP, |(value, _)| value);
     let here = now.is_some() || width_now > DROP + 1.0;
-    // From above the window the first time: a drop falls in.
     let fallen = motion::animate_from(
         ctx,
         id.with("fall"),
@@ -67,8 +67,16 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
         if here { 1.0 } else { 0.0 },
         Preset::Bouncy,
     );
-    let wide = now.is_some() && fallen > 0.85;
-    let width = motion::animate(ctx, id.with("width"), if wide { full } else { DROP }, Preset::Bouncy)
+    let landed = fallen > 0.95;
+    let words = motion::animate(
+        ctx,
+        id.with("words"),
+        if now.is_some() && landed && width_now > full - 2.0 { 1.0 } else { 0.0 },
+        Preset::Fade,
+    )
+    .clamp(0.0, 1.0);
+    let wide = now.is_some() && landed;
+    let width = motion::animate(ctx, id.with("width"), if wide { full } else { DROP }, Preset::Smooth)
         .max(DROP * 0.6);
     if fallen <= 0.001 && !here {
         ctx.data_mut(|d| d.remove::<Notice>(id.with("last")));
@@ -79,7 +87,7 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
     let top = screen.top() - DROP + (below + HANG + DROP) * fallen;
     // A drop is a touch taller than wide while it falls, and round once it
     // has landed.
-    let stretch = 1.0 + 0.18 * (1.0 - fallen.clamp(0.0, 1.0));
+    let stretch = 1.0 + 0.15 * (1.0 - fallen.clamp(0.0, 1.0));
     let capsule = Rect::from_min_size(
         egui::pos2(screen.center().x - width * 0.5, top),
         Vec2::new(width, DROP * stretch),
@@ -93,15 +101,18 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
             .max_rect(screen),
     );
     let opacity = fallen.clamp(0.0, 1.0);
-    let _ = Liquid::new(Glass::Standard)
+    // Glossy whatever the glass setting: part-frosted so its words read,
+    // with a bright rim and a soft shadow (owner, 2026-11-28).
+    let _ = Liquid::new(Glass::Panel)
         .radius(CAPSULE)
+        .rim(1.6)
+        .shadow(1.0)
         .opacity(opacity)
         .paint(&mut ui, id.with("glass"), capsule, &Interaction::rest());
 
-    // The icon: in the middle of the drop, moving to the start as it
-    // widens; the words come in once there is room for them.
+    // The icon: in the middle of the drop, going to the start as it widens.
     let open = ((width - DROP) / (full - DROP).max(1.0)).clamp(0.0, 1.0);
-    let icon_x = capsule.center().x + (capsule.left() + PAD + ICON * 0.5 - capsule.center().x) * open;
+    let icon_x = capsule.left() + DROP * 0.5 + (PAD + ICON * 0.5 - DROP * 0.5) * open;
     let painter = ui.painter();
     label::draw_centred_ink(
         painter,
@@ -110,15 +121,14 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
         icon::font(ICON),
         color::TEXT.gamma_multiply(opacity),
     );
-    if open > 0.6 {
-        let words_opacity = ((open - 0.6) / 0.4).clamp(0.0, 1.0) * opacity;
+    if words > 0.01 {
         let _ = label::draw(
             painter,
             egui::pos2(capsule.left() + PAD + ICON + 10.0, capsule.center().y),
             Align2::LEFT_CENTER,
             &shown.words,
             font,
-            color::TEXT.gamma_multiply(words_opacity),
+            color::TEXT.gamma_multiply(words * opacity),
         );
     }
 }

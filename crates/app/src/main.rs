@@ -29,6 +29,7 @@ mod dev_chrome;
 mod dev_gallery;
 mod dev_loading;
 mod dev_menu;
+mod dev_net;
 mod dev_perf;
 mod dev_scenario;
 mod discord;

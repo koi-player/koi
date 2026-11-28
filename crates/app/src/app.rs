@@ -1747,6 +1747,15 @@ impl KoiApp {
                             .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
                     }
                 }
+                // Playing already with no title — a group's film, started
+                // before its details were here (features/0010): name it now.
+                if let Screen::Connected(view) = &mut self.screen
+                    && let Some(playing) = &mut view.playing
+                    && playing.item_id == id
+                    && playing.title.is_empty()
+                {
+                    playing.title.clone_from(&found.card.title);
+                }
                 detail::State::Ready(Box::new(found))
             }
             None => detail::State::Failed,
