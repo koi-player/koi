@@ -233,8 +233,13 @@ impl Client {
     /// `POST /Sessions/Capabilities/Full`: what this session can do, so the
     /// server lists it properly under its devices — with `icon_url` as its
     /// picture — and lets its dashboard use `commands` on it (e.g.
-    /// `DisplayMessage`, "Send message"). Remote control (`Play`,
-    /// `Playstate`) is not offered yet.
+    /// `DisplayMessage`, "Send message").
+    ///
+    /// `SupportsMediaControl` must be `true` for the dashboard to show the
+    /// session's controls, "Send message" among them: the server counts a
+    /// session as remote-controllable only then (`SessionInfo.cs`). It
+    /// also makes Koi a target other apps can send `Play`/`Playstate` to;
+    /// those are not handled yet and are ignored.
     ///
     /// # Errors
     /// The usual network and HTTP errors.
@@ -242,7 +247,7 @@ impl Client {
         let body = serde_json::json!({
             "PlayableMediaTypes": ["Video", "Audio"],
             "SupportedCommands": commands,
-            "SupportsMediaControl": false,
+            "SupportsMediaControl": true,
             "SupportsPersistentIdentifier": true,
             "IconUrl": icon_url,
         });

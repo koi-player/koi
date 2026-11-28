@@ -1882,7 +1882,15 @@ impl eframe::App for KoiApp {
         // this has to run even when no video is showing.
         crate::player::service(ui);
 
-        crate::notice::show(ui.ctx(), self.current_notice(ui.ctx()));
+        // Below the bar while it's there; at the window's top in the player.
+        let bar_shown =
+            matches!(&self.screen, Screen::Connected(view) if view.playing.is_none());
+        let below = if bar_shown {
+            crate::ui::tokens::tab_bar::MARGIN + crate::ui::tokens::tab_bar::HEIGHT
+        } else {
+            0.0
+        };
+        crate::notice::show(ui.ctx(), self.current_notice(ui.ctx()), below);
         self.show_splash(ui.ctx());
         #[cfg(debug_assertions)]
         self.dev_tools(ui.ctx());

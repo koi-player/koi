@@ -30,9 +30,11 @@ pub(crate) struct Notice {
     pub(crate) words: String,
 }
 
-/// Draws the notice: `now` is the one to show, if any. Call every frame,
-/// last, so it lies over everything.
-pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>) {
+/// Draws the notice: `now` is the one to show, if any; it hangs below
+/// `below` (the window's top, or the bar's foot when the bar is there, so
+/// it never covers the bar). Call every frame, last, so it lies over
+/// everything.
+pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
     let id = Id::unique("koi.notice");
     // The last notice shown: what narrows and rises away when there's none.
     let last: Option<Notice> = ctx.data(|d| d.get_temp(id.with("last")));
@@ -74,7 +76,7 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>) {
     }
 
     let screen = ctx.content_rect();
-    let top = screen.top() - DROP + (HANG + DROP) * fallen;
+    let top = screen.top() - DROP + (below + HANG + DROP) * fallen;
     // A drop is a touch taller than wide while it falls, and round once it
     // has landed.
     let stretch = 1.0 + 0.18 * (1.0 - fallen.clamp(0.0, 1.0));
@@ -137,6 +139,7 @@ mod tests {
                     icon: crate::widgets::icon::lucide::USER_PLUS,
                     words: "TestUser joined".to_owned(),
                 }),
+                0.0,
             );
         });
         crate::ui_test::settle(&mut harness, 0.15);
