@@ -132,7 +132,12 @@ fn fire(
             out.push(Output::Player(Player::Play));
             // Late: where the group is by now, not where it started.
             let target = start + late;
-            if seen.is_some_and(|local| (local.at(now) - target).abs() > SMALL_JUMP) {
+            let jump = if pending.smooth {
+                DRIFT_JUMP
+            } else {
+                SMALL_JUMP
+            };
+            if seen.is_some_and(|local| (local.at(now) - target).abs() > jump) {
                 out.push(Output::Player(Player::Seek {
                     to: target,
                     seek: 0,
@@ -154,6 +159,7 @@ fn fire(
             out.push(Output::Player(Player::Pause));
             let here = local.map_or(0, |local| local.at(now));
             let stop_at = group.rewind.take().or(pending.position).unwrap_or(here);
+            group.paused_at = stop_at;
             if local.is_some() && (here - stop_at).abs() > SMALL_JUMP {
                 out.push(Output::Player(Player::Seek {
                     to: stop_at,

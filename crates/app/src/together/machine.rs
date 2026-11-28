@@ -85,6 +85,12 @@ pub(crate) enum Input {
     Tracks { seek: u64 },
     /// The user leaves the group.
     Leave,
+    /// The user closed the film: the group goes on without us, and does
+    /// not wait for us, until we go back to it or it plays something else
+    /// (owner, 2026-11-28: closing no longer stops it for everyone).
+    Away,
+    /// Back to the group's film, where the group is now.
+    Back,
     /// The server connection is back (after a drop that, on v12, took us
     /// out of the group).
     Reconnected,
@@ -124,9 +130,9 @@ pub(crate) enum Request {
     Buffering(Report),
     Join(String),
     Leave,
-    /// Stop the group's film: whoever closes it closes it for everyone
-    /// (owner, 2026-11-28).
-    Stop,
+    /// Whether the group goes on without waiting for us (away from the
+    /// film).
+    IgnoreWait(bool),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -155,6 +161,8 @@ pub(crate) struct Status {
     pub(crate) getting_ready: bool,
     /// Our player ran out of data (the group may be waiting for us).
     pub(crate) stalled: bool,
+    /// We closed the group's film; it goes on without us.
+    pub(crate) away: bool,
     /// The group has been waiting (for someone) longer than [`WAIT_LONG`].
     pub(crate) waiting_long: bool,
     /// A start is scheduled at this server time.
@@ -185,6 +193,11 @@ struct Pending {
     at: UnixMs,
     kind: CommandKind,
     position: Option<i64>,
+    /// An Unpause that came before the Pause it follows was due, from the
+    /// same place (the server's way of letting someone join): we never
+    /// stopped, so we are a little ahead, and the speed correction takes
+    /// it up rather than a jump back (owner, 2026-11-28: "it still blips").
+    smooth: bool,
 }
 
 /// The group's position: `position` ms in at server time `at`, playing.
@@ -228,6 +241,12 @@ struct Group {
     pending: Option<Pending>,
     /// A switch of tracks the group is waiting for: its seek number.
     tracks: Option<u64>,
+    /// We closed the film; the group goes on without us.
+    away: bool,
+    /// Going back to the film: once loaded, join the group where it is.
+    rejoining: bool,
+    /// Where the group stopped, while it is not playing.
+    paused_at: i64,
     /// The last command acted on: repeats are dropped.
     last_command: Option<(UnixMs, CommandKind, Option<i64>, String)>,
     anchor: Option<Anchor>,
@@ -264,6 +283,7 @@ impl Machine {
             state: group.state,
             getting_ready: group.phase != Phase::Ready,
             stalled: group.stalled_since.is_some(),
+            away: group.away,
             waiting_long: group.state == GroupState::Waiting && now - group.state_since > WAIT_LONG,
             starting_at: group
                 .pending
@@ -371,6 +391,8 @@ impl Machine {
                     out.push(Output::Server(Request::Leave));
                 }
             }
+            Input::Away => self.on_away(now, &mut out),
+            Input::Back => self.on_back(now, &mut out),
             Input::Reconnected => {
                 if let Some(group) = &self.group {
                     out.push(Output::Server(Request::Join(group.id.clone())));
@@ -405,6 +427,9 @@ impl Machine {
                         phase: Phase::Ready,
                         pending: None,
                         tracks: None,
+                        away: false,
+                        rejoining: false,
+                        paused_at: 0,
                         last_command: None,
                         anchor: None,
                         speed: 1.0,
@@ -465,6 +490,14 @@ impl Machine {
             return;
         };
         group.current = Some(current.clone());
+        if group.away && group.loaded.as_deref() == Some(current.playlist_item_id.as_str()) {
+            return; // the film we closed: not ours until we go back
+        }
+        if group.away {
+            // Something else is played: we are in it again.
+            group.away = false;
+            out.push(Output::Server(Request::IgnoreWait(false)));
+        }
         if group.loaded.as_deref() == Some(current.playlist_item_id.as_str()) {
             // Ours already (the server resends it to a member that reported
             // the wrong item, or after a reconnect): say where we are.
@@ -527,6 +560,32 @@ impl Machine {
             return; // an older load, overtaken
         }
         group.phase = Phase::Ready;
+        // Back to a film the group is playing: in with it at once, where it
+        // is by now, rather than holding it up.
+        if std::mem::take(&mut group.rejoining)
+            && group.state == GroupState::Playing
+            && let Some(anchor) = group.anchor
+        {
+            let expected = anchor.position + (now - anchor.at).max(0);
+            out.push(Output::Player(Player::Play));
+            if (expected - position).abs() > SMALL_JUMP {
+                out.push(Output::Player(Player::Seek {
+                    to: expected,
+                    seek: 0,
+                }));
+            }
+            self.local = Some(Local {
+                position: expected,
+                at: now,
+                playing: true,
+            });
+            if let Some(current) = &group.current {
+                out.push(Output::Server(Request::Ready(report(
+                    now, expected, true, current,
+                ))));
+            }
+            return;
+        }
         self.local = Some(Local {
             position,
             at: now,
@@ -537,6 +596,56 @@ impl Machine {
                 now, position, false, current,
             ))));
         }
+    }
+
+    /// The film closed here: the group goes on, and doesn't wait for us.
+    fn on_away(&mut self, now: UnixMs, out: &mut Vec<Output>) {
+        let local = self.local.take();
+        let Some(group) = &mut self.group else {
+            return;
+        };
+        if group.away || group.loaded.is_none() {
+            return;
+        }
+        if group.anchor.is_none() {
+            group.paused_at = local.map_or(group.paused_at, |local| local.at(now));
+        }
+        group.away = true;
+        group.rejoining = false;
+        group.phase = Phase::Ready;
+        group.pending = None;
+        group.user_seek = None;
+        group.tracks = None;
+        group.stalled_since = None;
+        group.buffering_sent = false;
+        group.rewind = None;
+        group.speed = 1.0;
+        out.push(Output::Server(Request::IgnoreWait(true)));
+    }
+
+    /// Back to the group's film, where the group is now.
+    fn on_back(&mut self, now: UnixMs, out: &mut Vec<Output>) {
+        let load = self.next_id + 1;
+        let Some(group) = &mut self.group else {
+            return;
+        };
+        if !group.away {
+            return;
+        }
+        let Some(current) = group.current.clone() else {
+            return;
+        };
+        self.next_id = load;
+        let start = group_position(group, now);
+        group.away = false;
+        group.rejoining = true;
+        group.phase = Phase::Loading { load, start };
+        out.push(Output::Server(Request::IgnoreWait(false)));
+        out.push(Output::Player(Player::Load {
+            item_id: current.item_id,
+            start,
+            load,
+        }));
     }
 
     /// Other tracks while the group plays: a stall of our own making —
@@ -687,6 +796,14 @@ impl Machine {
         set_speed(group, 1.0, out);
         out.push(Output::Player(Player::Seek { to, seek }));
     }
+}
+
+/// Where the group is at `now`: carried on while it plays, where it
+/// stopped otherwise.
+fn group_position(group: &Group, now: UnixMs) -> i64 {
+    group.anchor.map_or(group.paused_at, |anchor| {
+        anchor.position + (now - anchor.at).max(0)
+    })
 }
 
 fn report(now: UnixMs, position: i64, is_playing: bool, current: &QueueItem) -> Report {

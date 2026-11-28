@@ -347,6 +347,8 @@ If measurements show SyncPlay's wait-for-everyone design itself is too slow, add
 - 2026-11-27 (owner) — `tokio-tungstenite` approved for the server WebSocket.
 - 2026-11-28 — v12 ends a member's stall with **state updates only** (Waiting → Playing, no Unpause for the one who stalled; seen in the logs). The machine now plays on by itself when the group is Playing again and it is standing still with an anchor and nothing pending (`play_with_group`).
 - 2026-11-28 (owner asked; trade-off chosen here) — Pausing more than 1 s behind the group **takes the group back** to the pauser (Pause, then Seek to where they are) instead of jumping them past what they haven't seen. The others rewind that much.
+- 2026-11-28 (owner) — Closing the film **no longer stops it for everyone** (reverses the earlier rule): the group goes on without waiting for us (`SetIgnoreWait`), its menu offers *Back to the film* (loads it where the group is, playing), and playing something else in the group brings us in again.
+- 2026-11-28 — Small offsets are taken up by speed, not a jump: under 0.3 s at a pause or start; and an Unpause that cancels a Pause not yet due (the server letting someone join) never jumps back. A group started over a playing film keeps playing (its queue is set ahead by the server's start delay).
 - 2026-11-28 — A dropped connection is not leaving: the group is kept, "Reconnecting…" shows, and it is rejoined on reconnect. Dev menu (F1): *Drop the connection for 5 s*.
 
 ## Verification

@@ -2,8 +2,8 @@
 
 use super::timing::set_speed;
 use super::{
-    Command, CommandKind, Event, Group, Local, Machine, NEAR, Output, Pending, Phase, Player,
-    Request, UnixMs, report,
+    Anchor, Command, CommandKind, Event, Group, Local, Machine, NEAR, Output, Pending, Phase,
+    Player, Request, UnixMs, report,
 };
 
 impl Machine {
@@ -32,6 +32,33 @@ impl Machine {
         }
         group.last_command = Some(key);
 
+        // Away from the film: only follow where the group is, for going
+        // back to it.
+        if group.away {
+            let at = command
+                .position_ms
+                .unwrap_or_else(|| super::group_position(group, now));
+            match command.kind {
+                CommandKind::Unpause => {
+                    group.anchor = Some(Anchor {
+                        position: at,
+                        at: command.when,
+                    });
+                }
+                CommandKind::Pause | CommandKind::Seek => {
+                    group.anchor = None;
+                    group.paused_at = at;
+                }
+                CommandKind::Stop => {
+                    group.anchor = None;
+                    group.loaded = None;
+                    group.away = false;
+                    out.push(Output::Server(Request::IgnoreWait(false)));
+                }
+            }
+            return;
+        }
+
         match command.kind {
             CommandKind::Seek => {
                 let target = command
@@ -42,10 +69,16 @@ impl Machine {
                 }
             }
             CommandKind::Unpause => {
+                let smooth = group.pending.is_some_and(|pending| {
+                    pending.kind == CommandKind::Pause
+                        && pending.at > now
+                        && pending.position == command.position_ms
+                });
                 group.pending = Some(Pending {
                     at: command.when,
                     kind: CommandKind::Unpause,
                     position: command.position_ms,
+                    smooth,
                 });
                 // Not where the group starts from: get there now, while
                 // paused, so the start is clean.
@@ -75,6 +108,7 @@ impl Machine {
                     at: command.when,
                     kind: CommandKind::Pause,
                     position: command.position_ms,
+                    smooth: false,
                 });
             }
             // Not a film the group started (a new group's first word is

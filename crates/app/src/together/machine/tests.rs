@@ -167,6 +167,76 @@ fn an_unpause_waits_for_its_time_and_a_late_one_catches_up() {
     assert_eq!(seeks(&out), [(5_800, 0)]);
 }
 
+/// The owner (2026-11-28): closing the film no longer stops it for
+/// everyone. The group goes on without waiting for us; going back loads it
+/// where the group is by then, playing.
+#[test]
+fn closing_the_film_leaves_it_to_the_group_and_going_back_rejoins_it() {
+    let mut machine = playing_group(0);
+    let out = machine.step(20_000, Input::Away);
+    assert_eq!(out, [Output::Server(Request::IgnoreWait(true))]);
+    assert!(machine.status(20_000).is_some_and(|s| s.away));
+    // The group pauses at 15 000 and starts again at 30 000: followed,
+    // not played.
+    let out = machine.step(25_000, command(CommandKind::Pause, 25_000, 15_000));
+    let out = [
+        out,
+        machine.step(30_000, command(CommandKind::Unpause, 30_000, 15_000)),
+    ]
+    .concat();
+    assert!(out.is_empty(), "{out:?}");
+    // Back at 34 000: the group is 19 000 in.
+    let out = machine.step(34_000, Input::Back);
+    assert!(out.contains(&Output::Server(Request::IgnoreWait(false))));
+    let Some(Output::Player(Player::Load {
+        start: 19_000,
+        load,
+        ..
+    })) = out.last().cloned()
+    else {
+        panic!("no load at 19 000: {out:?}");
+    };
+    // Loaded two seconds on: playing at once, from where the group is.
+    let out = machine.step(
+        36_000,
+        Input::Loaded {
+            load,
+            position: 19_000,
+        },
+    );
+    assert!(out.contains(&Output::Player(Player::Play)), "{out:?}");
+    assert_eq!(seeks(&out), [(21_000, 0)]);
+    assert!(out.contains(&ready(36_000, 21_000, true)));
+    assert!(machine.status(36_000).is_some_and(|s| !s.away));
+}
+
+/// The owner (2026-11-28): someone joining blipped everyone. The server
+/// pauses the group and starts it again from the same place before the
+/// pause is even due: we play on, and the speed takes up the difference.
+#[test]
+fn a_pause_cancelled_before_it_is_due_is_not_a_jump() {
+    let mut machine = playing_group(0);
+    machine.step(
+        19_900,
+        Input::Position {
+            position: 9_900,
+            playing: true,
+        },
+    );
+    machine.step(19_950, command(CommandKind::Pause, 20_000, 10_000));
+    machine.step(19_960, command(CommandKind::Unpause, 20_560, 10_000));
+    machine.step(
+        20_500,
+        Input::Position {
+            position: 10_500,
+            playing: true,
+        },
+    );
+    let out = machine.step(20_560, Input::Tick);
+    assert!(out.contains(&Output::Player(Player::Play)));
+    assert!(seeks(&out).is_empty(), "jumped back: {out:?}");
+}
+
 /// The owner (2026-11-28): starting a group over a film paused it and
 /// played it again a second later, with nobody else there. It plays on:
 /// ready where the group will start (the queue was set ahead), no pause,

@@ -48,6 +48,7 @@ impl KoiApp {
     }
 
     fn group_player(&mut self, player: Player) {
+        tracing::info!(?player, "together: player");
         match player {
             Player::Load { item_id, .. }
                 if matches!(&self.screen, Screen::Connected(view)
@@ -119,7 +120,7 @@ impl KoiApp {
                     Request::Buffering(report) => client.syncplay_buffering(report).await,
                     Request::Join(id) => client.syncplay_join(id).await,
                     Request::Leave => client.syncplay_leave().await,
-                    Request::Stop => client.syncplay_stop().await,
+                    Request::IgnoreWait(ignore) => client.syncplay_ignore_wait(*ignore).await,
                 };
                 match result {
                     Ok(()) => return,
@@ -174,10 +175,10 @@ impl KoiApp {
                 self.group_step(Input::Seek(ms));
                 true
             }
-            // Closing the film closes it for everyone (owner, 2026-11-28);
-            // this window closes it as usual.
+            // Closing the film closes it here only: the group goes on, and
+            // the group's menu offers to go back to it (owner, 2026-11-28).
             Act::Close => {
-                self.group_request(Request::Stop);
+                self.group_step(Input::Away);
                 crate::together_ui::close_popovers(&self.egui_ctx);
                 false
             }
@@ -247,6 +248,7 @@ impl KoiApp {
                 }));
             }
             Ask::Join(id) => self.group_request(Request::Join(id)),
+            Ask::Back => self.group_step(Input::Back),
             Ask::Leave => {
                 self.group_step(Input::Leave);
                 // The list as it was had us in it: asked again once the
@@ -410,6 +412,7 @@ impl KoiApp {
             return GroupView {
                 group: None,
                 joinable,
+                away: false,
             };
         };
         let group_state = match status.state {
@@ -422,7 +425,10 @@ impl KoiApp {
         // 2026-11-28: the badge showed the other one stalling).
         let ours_holds = status.getting_ready || status.stalled;
         let waiting = status.state == api::syncplay::GroupState::Waiting;
-        let mine = if ours_holds {
+        let mine = if status.away {
+            // Not watching: the film was closed here.
+            State::Paused
+        } else if ours_holds {
             State::Loading
         } else if waiting {
             State::Ready
@@ -446,6 +452,7 @@ impl KoiApp {
         GroupView {
             group: Some((status.name.clone(), members)),
             joinable: Vec::new(),
+            away: status.away,
         }
     }
 

@@ -42,6 +42,8 @@ pub(crate) enum Ask {
     Start,
     Join(String),
     Leave,
+    /// Back to the group's film, after closing it.
+    Back,
     /// The server's groups, again: the popover was opened.
     List,
 }
@@ -81,6 +83,8 @@ pub(crate) struct GroupView {
     pub(crate) group: Option<(String, Vec<Member>)>,
     /// The server's groups, when not in one.
     pub(crate) joinable: Vec<Joinable>,
+    /// We closed the group's film: offer to go back to it.
+    pub(crate) away: bool,
 }
 
 const WIDTH: f32 = 300.0;
@@ -105,6 +109,7 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
     let heading_height = text::line_height(text::subheading().size);
     #[allow(clippy::cast_precision_loss, reason = "a handful of groups")]
     let body = match &view.group {
+        Some(_) if view.away => AVATAR + space::S + Size::Medium.height(),
         Some(_) => AVATAR,
         None => view.joinable.len() as f32 * (AVATAR + space::S),
     };
@@ -142,6 +147,18 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
                 ask = Some(Ask::Leave);
             }
             avatar_row(ui, members, false);
+            // The film was closed here; the group plays on.
+            if view.away
+                && ui
+                    .add(
+                        Button::new("Back to the film")
+                            .icon(lucide::PLAY)
+                            .size(Size::Medium),
+                    )
+                    .clicked()
+            {
+                ask = Some(Ask::Back);
+            }
         } else {
             // The title, and a glass plus at its end to start a group
             // (owner, 2026-11-28).
@@ -385,6 +402,7 @@ mod tests {
                 ],
             )),
             joinable: Vec::new(),
+            away: false,
         };
         let mut harness = crate::ui_test::harness([700.0, 420.0], (), move |ui, ()| {
             let rect = Rect::from_min_size(egui::pos2(600.0, 20.0), Vec2::splat(44.0));
@@ -405,6 +423,7 @@ mod tests {
     fn the_popover_offers_a_plus_and_the_servers_groups() {
         let view = GroupView {
             group: None,
+            away: false,
             joinable: vec![Joinable {
                 id: "g1".to_owned(),
                 name: "Sam's group".to_owned(),
