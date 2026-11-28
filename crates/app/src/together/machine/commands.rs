@@ -49,8 +49,11 @@ impl Machine {
                 });
                 // Not where the group starts from: get there now, while
                 // paused, so the start is clean.
+                // (Not while playing into it: a kept film runs on into
+                // the start.)
                 if let (Some(position), Some(local), Phase::Ready) =
                     (command.position_ms, local, group.phase)
+                    && !local.playing
                     && command.when > now
                     && (local.at(now) - position).abs() > NEAR
                 {

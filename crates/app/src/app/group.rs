@@ -55,9 +55,9 @@ impl KoiApp {
                     && crate::player::video_ready() =>
             {
                 // Already playing here (a group started over it): kept, and
-                // paused until the group starts — its first frame is there,
-                // so it reports ready at once.
-                crate::player::set_paused(true);
+                // playing on into the group's start (`Input::Kept`).
+                let out = self.together.kept();
+                self.group_run(out);
             }
             Player::Load { item_id, start, .. } => {
                 // The group's item, where the group is, paused until the
@@ -227,15 +227,18 @@ impl KoiApp {
                     Screen::Connected(view) => view.playing.as_ref().map(|p| p.item_id.clone()),
                     _ => None,
                 };
-                #[allow(clippy::cast_possible_truncation, reason = "a position in ms")]
-                let at = crate::player::playback().map_or(0, |(playback, _)| {
-                    (playback.position * 1_000.0).round() as i64
-                });
+                let lead = self.together.start_lead();
                 drop(self.runtime.spawn(async move {
                     if let Err(error) = client.syncplay_new(&name).await {
                         tracing::warn!(%error, "together: couldn't start a group");
                         return;
                     }
+                    // Where the film will be when the group starts it: it
+                    // plays on meanwhile, so there is nothing to see.
+                    #[allow(clippy::cast_possible_truncation, reason = "a position in ms")]
+                    let at = crate::player::playback().map_or(0, |(playback, _)| {
+                        (playback.position * 1_000.0).round() as i64 + lead
+                    });
                     if let Some(item) = playing
                         && let Err(error) = client.syncplay_set_queue(&[item], 0, at).await
                     {

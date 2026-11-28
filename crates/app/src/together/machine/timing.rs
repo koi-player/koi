@@ -3,7 +3,7 @@
 use super::{
     Anchor, CommandKind, DRIFT_DONE, DRIFT_IGNORE, DRIFT_JUMP, Event, Group, GroupState, Local,
     MAX_SPEED_CHANGE, Machine, Output, Pending, Phase, Player, Request, SEEK_FOLD, SEEK_TIMEOUT,
-    SETTLE, STALL_GRACE, UnixMs, report, report_at,
+    SETTLE, SMALL_JUMP, STALL_GRACE, UnixMs, report, report_at,
 };
 
 impl Machine {
@@ -132,7 +132,7 @@ fn fire(
             out.push(Output::Player(Player::Play));
             // Late: where the group is by now, not where it started.
             let target = start + late;
-            if seen.is_some_and(|local| (local.at(now) - target).abs() > DRIFT_DONE * 5) {
+            if seen.is_some_and(|local| (local.at(now) - target).abs() > SMALL_JUMP) {
                 out.push(Output::Player(Player::Seek {
                     to: target,
                     seek: 0,
@@ -154,7 +154,7 @@ fn fire(
             out.push(Output::Player(Player::Pause));
             let here = local.map_or(0, |local| local.at(now));
             let stop_at = group.rewind.take().or(pending.position).unwrap_or(here);
-            if local.is_some() && (here - stop_at).abs() > DRIFT_DONE * 5 {
+            if local.is_some() && (here - stop_at).abs() > SMALL_JUMP {
                 out.push(Output::Player(Player::Seek {
                     to: stop_at,
                     seek: 0,

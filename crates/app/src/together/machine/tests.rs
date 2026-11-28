@@ -158,12 +158,49 @@ fn an_unpause_waits_for_its_time_and_a_late_one_catches_up() {
     assert!(out.contains(&Output::Player(Player::Play)));
     assert!(seeks(&out).is_empty(), "already in place: {out:?}");
 
-    // Late by 300 ms: play at once, and jump to where the group is now.
+    // Late by 800 ms: play at once, and jump to where the group is now.
+    // (Less than SMALL_JUMP late is taken up by speed, not a jump.)
     let mut machine = playing_group(0);
     machine.step(15_000, command(CommandKind::Pause, 15_000, 5_000));
-    let out = machine.step(30_300, command(CommandKind::Unpause, 30_000, 5_000));
+    let out = machine.step(30_800, command(CommandKind::Unpause, 30_000, 5_000));
     assert!(out.contains(&Output::Player(Player::Play)));
-    assert_eq!(seeks(&out), [(5_300, 0)]);
+    assert_eq!(seeks(&out), [(5_800, 0)]);
+}
+
+/// The owner (2026-11-28): starting a group over a film paused it and
+/// played it again a second later, with nobody else there. It plays on:
+/// ready where the group will start (the queue was set ahead), no pause,
+/// and no jump when the start comes.
+#[test]
+fn a_group_started_over_a_film_lets_it_play_on() {
+    let mut machine = Machine::default();
+    machine.step(0, joined());
+    // The queue starts 1 400 ms past where the film is now (10 000).
+    let out = machine.step(100, queue(11_400, false));
+    let Some(Output::Player(Player::Load { load, .. })) = out.first() else {
+        panic!("no load: {out:?}");
+    };
+    let load = *load;
+    let out = machine.step(
+        150,
+        Input::Kept {
+            load,
+            position: 10_050,
+        },
+    );
+    assert_eq!(out, [ready(150, 11_400, false)]);
+    let out = machine.step(200, command(CommandKind::Unpause, 1_500, 11_400));
+    assert!(out.is_empty(), "stopped or jumped: {out:?}");
+    machine.step(
+        1_450,
+        Input::Position {
+            position: 11_350,
+            playing: true,
+        },
+    );
+    let out = machine.step(1_500, Input::Tick);
+    assert!(seeks(&out).is_empty(), "jumped: {out:?}");
+    assert!(!out.contains(&Output::Player(Player::Pause)));
 }
 
 #[test]
