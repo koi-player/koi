@@ -206,10 +206,11 @@ fn badge(ui: &egui::Ui, avatar: Rect, state: State) {
     }
 }
 
-/// The members' pictures, with their states, at the player's bottom left —
-/// `left_bottom` is the row's bottom left corner; `seen` how far the
-/// player's controls are shown (the row stays while the group waits).
-pub(crate) fn player_row(ui: &mut egui::Ui, left_bottom: egui::Pos2, view: &GroupView, seen: f32) {
+/// The members' pictures, with their states, over the player's bar at
+/// the right — `right_bottom` is the row's bottom right corner; `seen` how
+/// far the player's controls are shown (the row stays while the group
+/// waits).
+pub(crate) fn player_row(ui: &mut egui::Ui, right_bottom: egui::Pos2, view: &GroupView, seen: f32) {
     let Some((_, members)) = &view.group else {
         return;
     };
@@ -220,7 +221,8 @@ pub(crate) fn player_row(ui: &mut egui::Ui, left_bottom: egui::Pos2, view: &Grou
     }
     #[allow(clippy::cast_precision_loss, reason = "a handful of members")]
     let width = members.len() as f32 * (AVATAR - 6.0) + 6.0;
-    let rect = Rect::from_min_size(left_bottom - Vec2::new(0.0, AVATAR), Vec2::new(width + 8.0, AVATAR));
+    let size = Vec2::new(width + 8.0, AVATAR);
+    let rect = Rect::from_min_size(right_bottom - size, size);
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     row.set_opacity(shown);
     avatar_row(&mut row, members, true);
@@ -260,7 +262,7 @@ mod tests {
             let anchor = child.add(IconButton::new(lucide::USERS, LABEL).selected(true));
             crate::ui::components::popover::set_open(ui.ctx(), anchor.id, true);
             let _ = popover(&child, &anchor, &view);
-            player_row(ui, egui::pos2(30.0, 390.0), &view, 1.0);
+            player_row(ui, egui::pos2(670.0, 390.0), &view, 1.0);
         });
         crate::ui_test::settle(&mut harness, 0.6);
         crate::ui_test::snapshot(&mut harness, "together_popover");

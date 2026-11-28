@@ -81,10 +81,10 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, acts: &mut 
     let pills_mid = rect.bottom() - PILLS + sink;
     let (bar, words_y) = bar_row(ui, rect, shown, pills_mid - BAR_ABOVE);
     left_pill(ui, rect, shown, pills_mid, acts);
-    // Who is watching, over the play pill (features/0010).
+    // Who is watching, at the right over the bar (features/0010).
     crate::together_ui::player_row(
         ui,
-        pos2(rect.left() + MARGIN, pills_mid - pill_h() * 0.5 - 12.0),
+        pos2(rect.right() - MARGIN, words_y - 12.0),
         shown.group,
         shown.seen,
     );
@@ -133,6 +133,7 @@ fn title(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, sink: f32, acts: &mut
     );
     let mut back_ui = ui.new_child(UiBuilder::new().max_rect(back));
     parts::close(&mut back_ui, Size::Large, true, acts);
+    corner(ui, rect, back, shown, acts);
     let title_x = back.right() + 14.0;
     let room = rect.width() * 0.5;
     let title = crate::ui::label::fit(ui, shown.title, &text::heading(), room);
@@ -155,6 +156,34 @@ fn title(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, sink: f32, acts: &mut
         );
     }
 }
+
+/// The top right, mirroring Back at the left: Cast (a placeholder for
+/// now) at the edge, and Watch together beside it, lit in a group and
+/// opening the group's popover (features/0010).
+fn corner(ui: &mut egui::Ui, rect: Rect, back: Rect, shown: &Shown<'_>, acts: &mut Vec<Act>) {
+    let side = back.width();
+    let cast = Rect::from_min_size(
+        pos2(rect.right() - (back.left() - rect.left()) - side, back.top()),
+        back.size(),
+    );
+    let together = cast.translate(egui::vec2(-(side + SPACING), 0.0));
+    let mut cast_ui = ui.new_child(UiBuilder::new().max_rect(cast));
+    let _ = parts::glass_button(&mut cast_ui, lucide::CAST, CAST_LABEL, Size::Large);
+    let mut together_ui = ui.new_child(UiBuilder::new().max_rect(together));
+    let response = together_ui.add(
+        IconButton::new(lucide::USERS, crate::together_ui::LABEL)
+            .glass(crate::ui::material::Glass::Standard)
+            .size(Size::Large)
+            .selected(shown.group.group.is_some()),
+    );
+    parts::tip(&together_ui, &response, crate::together_ui::LABEL);
+    if let Some(ask) = crate::together_ui::popover(&together_ui, &response, shown.group) {
+        acts.push(Act::Group(ask));
+    }
+}
+
+/// Cast's name: it does nothing yet.
+const CAST_LABEL: &str = "Cast (coming soon)";
 
 /// The bar on a glass capsule of its own, the window's width, with the time
 /// played and the time left at its ends — as Apple's player has it — and
@@ -262,7 +291,7 @@ fn right_pill(
     let has_episodes = shown.episode.is_some();
     #[allow(clippy::cast_precision_loss, reason = "a handful of buttons")]
     let buttons =
-        (5 + usize::from(has_audio) + usize::from(has_chapters) + usize::from(has_episodes)) as f32;
+        (4 + usize::from(has_audio) + usize::from(has_chapters) + usize::from(has_episodes)) as f32;
     let right_w = buttons * Size::Medium.height() + (buttons - 1.0) * SPACING + 2.0 * PILL_PAD;
     let right_pill = Rect::from_min_size(
         pos2(
@@ -326,16 +355,6 @@ fn right_pill(
                 ui.ctx().data_mut(|d| d.insert_temp(strip_id(), false));
             }
         }
-    }
-    // Watch together (features/0010): its popover, from here too.
-    let together = right.add(
-        IconButton::new(lucide::USERS, crate::together_ui::LABEL)
-            .plain()
-            .selected(shown.group.group.is_some()),
-    );
-    parts::tip(&right, &together, crate::together_ui::LABEL);
-    if let Some(ask) = crate::together_ui::popover(&right, &together, shown.group) {
-        acts.push(Act::Group(ask));
     }
     (strip_open && has_chapters, list_open && has_episodes)
 }
