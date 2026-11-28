@@ -32,6 +32,7 @@ impl KoiApp {
         self.group_run(out);
         self.group_view = self.group_view();
         self.shell.set_group(self.group_view.clone());
+        self.away_bar = self.away_bar(ctx);
         if let Some(wait) = self.together.wake_in() {
             ctx.request_repaint_after(wait);
         }
@@ -248,7 +249,6 @@ impl KoiApp {
                 }));
             }
             Ask::Join(id) => self.group_request(Request::Join(id)),
-            Ask::Back => self.group_step(Input::Back),
             Ask::Leave => {
                 self.group_step(Input::Leave);
                 // The list as it was had us in it: asked again once the
@@ -412,7 +412,6 @@ impl KoiApp {
             return GroupView {
                 group: None,
                 joinable,
-                away: false,
             };
         };
         let group_state = match status.state {
@@ -452,8 +451,57 @@ impl KoiApp {
         GroupView {
             group: Some((status.name.clone(), members)),
             joinable: Vec::new(),
-            away: status.away,
         }
+    }
+
+    /// The bar at the foot while the group's film plays on without us
+    /// (`together_bar.rs`): its details, and where the group is.
+    fn away_bar(&mut self, ctx: &egui::Context) -> Option<crate::together_bar::Away> {
+        let status = self.together.status()?;
+        if !status.away {
+            return None;
+        }
+        let item_id = status.item_id.clone()?;
+        let card = match self.details.get(&item_id) {
+            Some(crate::detail::State::Ready(found)) => Some(found.card.clone()),
+            Some(_) => None,
+            None => {
+                self.load_item(item_id.clone());
+                None
+            }
+        };
+        let poster = card.as_ref().and_then(|card| {
+            let key = crate::images::ImageKey::new(&card.art_id, api::ImageType::Primary, 120);
+            match self.images.texture(&key) {
+                Some(texture) => Some(texture.id()),
+                None => {
+                    if let Some(tag) = card.image_tag.clone() {
+                        crate::images::ImageStore::want(ctx, [(key, Some(tag))]);
+                    }
+                    None
+                }
+            }
+        });
+        let members = self
+            .group_view
+            .group
+            .as_ref()
+            .map(|(_, members)| members.clone())
+            .unwrap_or_default();
+        Some(crate::together_bar::Away {
+            title: card
+                .as_ref()
+                .map_or_else(|| "The group's film".to_owned(), |card| card.title.clone()),
+            group: status.name.clone(),
+            position: status.position,
+            length: card
+                .as_ref()
+                .and_then(|card| card.runtime_minutes)
+                .map(|minutes| i64::from(minutes) * 60_000),
+            playing: status.state == api::syncplay::GroupState::Playing,
+            poster,
+            members,
+        })
     }
 
     /// Starts loading the pictures of `names` not loaded yet: the server's

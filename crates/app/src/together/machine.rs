@@ -163,6 +163,10 @@ pub(crate) struct Status {
     pub(crate) stalled: bool,
     /// We closed the group's film; it goes on without us.
     pub(crate) away: bool,
+    /// Where the group is in its film now, in ms.
+    pub(crate) position: i64,
+    /// The group's film.
+    pub(crate) item_id: Option<String>,
     /// The group has been waiting (for someone) longer than [`WAIT_LONG`].
     pub(crate) waiting_long: bool,
     /// A start is scheduled at this server time.
@@ -284,6 +288,11 @@ impl Machine {
             getting_ready: group.phase != Phase::Ready,
             stalled: group.stalled_since.is_some(),
             away: group.away,
+            position: group_position(group, now),
+            item_id: group
+                .current
+                .as_ref()
+                .map(|current| current.item_id.clone()),
             waiting_long: group.state == GroupState::Waiting && now - group.state_since > WAIT_LONG,
             starting_at: group
                 .pending

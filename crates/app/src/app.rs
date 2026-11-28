@@ -178,6 +178,8 @@ pub(crate) struct KoiApp {
     /// The live connection dropped: a group must be rejoined when it is
     /// back (v12 ends the session with it).
     server_lost: bool,
+    /// The bar at the foot while the group's film plays on without us.
+    away_bar: Option<crate::together_bar::Away>,
     /// A message from the server's dashboard, showing: its title, its
     /// text, and when it goes by itself.
     message: Option<(String, String, std::time::Instant)>,
@@ -306,6 +308,7 @@ impl KoiApp {
             group_view: crate::together_ui::GroupView::default(),
             hold_paused: false,
             server_lost: false,
+            away_bar: None,
             message: None,
             updater,
         };
@@ -1908,6 +1911,11 @@ impl eframe::App for KoiApp {
             0.0
         };
         crate::notice::show(ui.ctx(), self.current_notice(ui.ctx()), below);
+        // The group's film playing on without us: where it is, and Rejoin.
+        let away = self.away_bar.clone().filter(|_| bar_shown);
+        if crate::together_bar::show(ui.ctx(), away.as_ref()) {
+            self.group_step(crate::together::machine::Input::Back);
+        }
         self.show_splash(ui.ctx());
         #[cfg(debug_assertions)]
         self.dev_tools(ui.ctx());
