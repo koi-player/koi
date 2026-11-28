@@ -14,16 +14,7 @@ use crate::together::machine::{Event, Input, Output, Player, Request};
 /// A request that failed is tried once more after this.
 const RETRY: Duration = Duration::from_millis(500);
 
-/// What the watch-together dialog asks for.
-#[derive(Debug, Clone)]
-pub(crate) enum Ask {
-    /// Start a group, and join it.
-    Start,
-    Join(String),
-    Leave,
-    /// The server's groups, for the dialog's list.
-    List,
-}
+pub(crate) use crate::together_ui::Ask;
 
 impl KoiApp {
     /// Hands `input` to the group machine and carries out what it orders.
@@ -37,6 +28,8 @@ impl KoiApp {
     pub(super) fn group_frame(&mut self, ctx: &egui::Context) {
         let out = self.together.watch_player();
         self.group_run(out);
+        self.group_view = self.group_view();
+        self.shell.set_group(self.group_view.clone());
         if let Some(wait) = self.together.wake_in() {
             ctx.request_repaint_after(wait);
         }
@@ -104,6 +97,7 @@ impl KoiApp {
                     Request::Buffering(report) => client.syncplay_buffering(report).await,
                     Request::Join(id) => client.syncplay_join(id).await,
                     Request::Leave => client.syncplay_leave().await,
+                    Request::Stop => client.syncplay_stop().await,
                 };
                 match result {
                     Ok(()) => return,
@@ -157,6 +151,12 @@ impl KoiApp {
                 let ms = (to * 1_000.0).round() as i64;
                 self.group_step(Input::Seek(ms));
                 true
+            }
+            // Closing the film closes it for everyone (owner, 2026-11-28);
+            // this window closes it as usual.
+            Act::Close => {
+                self.group_request(Request::Stop);
+                false
             }
             _ => false,
         }
@@ -262,58 +262,6 @@ fn clock_time(ms: i64) -> String {
 }
 
 impl KoiApp {
-    /// The watch-together dialog (a first, plain one; phase 4 gives it a
-    /// place in the bar): start a group or join one of the server's; in a
-    /// group, who is in it, and leave.
-    pub(super) fn together_dialog(&mut self, ui: &egui::Ui) {
-        use crate::ui::components::{Button, ButtonKind, Dialog};
-        use crate::ui::tokens::{Size, space};
-        let status = self.together.status();
-        let groups = &self.groups;
-        let rows = status.as_ref().map_or(groups.len() + 1, |status| status.members.len() + 2);
-        #[allow(clippy::cast_precision_loss, reason = "a handful of rows")]
-        let height = rows as f32 * (Size::Medium.height() + space::S);
-        let message = match &status {
-            Some(status) => format!("You're in {}.", status.name),
-            None => "Start a group, or join one. Whatever anyone in it plays, plays for everyone.".to_owned(),
-        };
-        let buttons = [("Close", ButtonKind::Plain)];
-        let mut ask = None;
-        let _ = Dialog::new("Watch together")
-            .message(&message)
-            .buttons(&buttons)
-            .show_with(ui, &mut self.together_open, height, |ui| {
-                if let Some(status) = &status {
-                    for member in &status.members {
-                        ui.label(egui::RichText::new(member).size(15.0));
-                    }
-                    ui.add_space(space::S);
-                    if ui.add(Button::new("Leave the group").size(Size::Medium)).clicked() {
-                        ask = Some(Ask::Leave);
-                    }
-                } else {
-                    if ui
-                        .add(Button::new("Start a group").kind(ButtonKind::Prominent).size(Size::Medium))
-                        .clicked()
-                    {
-                        ask = Some(Ask::Start);
-                    }
-                    for group in groups {
-                        ui.horizontal(|ui| {
-                            let label = format!("{} · {}", group.name, group.members.join(", "));
-                            ui.label(egui::RichText::new(label).size(15.0));
-                            if ui.add(Button::new("Join").size(Size::Small)).clicked() {
-                                ask = Some(Ask::Join(group.id.clone()));
-                            }
-                        });
-                    }
-                }
-            });
-        if let Some(ask) = ask {
-            self.group_ask(ask);
-        }
-    }
-
     /// Over the player, in a group: what is being waited for, or what just
     /// happened.
     pub(super) fn group_status(&self, ui: &egui::Ui) {
@@ -348,5 +296,125 @@ impl KoiApp {
             crate::ui::tokens::color::TEXT,
         );
         ctx.request_repaint_after(Duration::from_millis(250));
+    }
+}
+
+impl KoiApp {
+    /// Watch together as the screen shows it: the group and its members
+    /// with their pictures and states, or the server's groups.
+    pub(super) fn group_view(&mut self) -> crate::together_ui::GroupView {
+        use crate::together_ui::{GroupView, Joinable, Member, State};
+        let status = self.together.status();
+        let mut names: Vec<String> = match &status {
+            Some(status) => status.members.clone(),
+            None => self.groups.iter().flat_map(|g| g.members.clone()).collect(),
+        };
+        names.sort();
+        names.dedup();
+        self.want_faces(&names);
+        let picture = |faces: &mut std::collections::HashMap<String, crate::splash::avatar::Avatar>,
+                       name: &str,
+                       ctx: &egui::Context| {
+            faces.get_mut(name).and_then(|face| {
+                let _ = face.take_in(ctx);
+                face.picture()
+            })
+        };
+        let ctx = self.egui_ctx.clone();
+        let me = self
+            .config
+            .active_account()
+            .map(|a| a.user_name.clone())
+            .unwrap_or_default();
+        let Some(status) = status else {
+            let joinable = self
+                .groups
+                .iter()
+                .map(|group| Joinable {
+                    id: group.id.clone(),
+                    name: group.name.clone(),
+                    members: group
+                        .members
+                        .iter()
+                        .map(|name| Member {
+                            name: name.clone(),
+                            picture: picture(&mut self.faces, name, &ctx),
+                            state: State::Playing,
+                        })
+                        .collect(),
+                })
+                .collect();
+            return GroupView {
+                group: None,
+                joinable,
+            };
+        };
+        let group_state = match status.state {
+            api::syncplay::GroupState::Playing => State::Playing,
+            api::syncplay::GroupState::Waiting => State::Waiting,
+            api::syncplay::GroupState::Paused | api::syncplay::GroupState::Idle => State::Paused,
+        };
+        // Ours is known exactly; the others only as the group is.
+        let mine = if status.getting_ready {
+            State::Loading
+        } else if status.state == api::syncplay::GroupState::Waiting {
+            State::Ready
+        } else {
+            group_state
+        };
+        let members = status
+            .members
+            .iter()
+            .map(|name| Member {
+                name: name.clone(),
+                picture: picture(&mut self.faces, name, &ctx),
+                state: if *name == me { mine } else { group_state },
+            })
+            .collect();
+        GroupView {
+            group: Some((status.name.clone(), members)),
+            joinable: Vec::new(),
+        }
+    }
+
+    /// Starts loading the pictures of `names` not loaded yet: the server's
+    /// users are looked up once, for their ids and picture tags.
+    fn want_faces(&mut self, names: &[String]) {
+        let missing: Vec<&String> = names.iter().filter(|n| !self.faces.contains_key(*n)).collect();
+        if missing.is_empty() {
+            return;
+        }
+        if self.people.is_empty() {
+            if !self.people_asked
+                && let Some(client) = self.client.clone()
+            {
+                self.people_asked = true;
+                let sink = crate::session::Sink {
+                    events: self.events_tx.clone(),
+                    ctx: self.egui_ctx.clone(),
+                };
+                drop(self.runtime.spawn(async move {
+                    match client.users().await {
+                        Ok(users) => sink.send(AppEvent::People(users)),
+                        Err(error) => tracing::warn!(%error, "together: couldn't look the users up"),
+                    }
+                }));
+            }
+            return;
+        }
+        for name in missing {
+            let face = match self.people.get(name) {
+                Some((id, tag)) => crate::splash::avatar::Avatar::load(
+                    &self.runtime,
+                    &self.paths.shared_cache_dir,
+                    self.client.as_ref(),
+                    id,
+                    tag.as_deref(),
+                    &self.egui_ctx,
+                ),
+                None => crate::splash::avatar::Avatar::default(),
+            };
+            self.faces.insert(name.clone(), face);
+        }
     }
 }

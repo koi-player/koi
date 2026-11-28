@@ -58,8 +58,9 @@ pub(crate) enum Action {
     Leave(Leave),
     /// Open the accounts dialog (features/0021).
     Accounts,
-    /// Open the watch-together dialog (features/0010).
-    Together,
+    /// Something asked of watch together, from its popover
+    /// (features/0010).
+    Group(crate::together_ui::Ask),
     /// Open another Koi window, as another account (dev builds).
     NewWindow,
     /// Run this search and hand the answer to [`Shell::search_answer`].
@@ -109,8 +110,8 @@ pub(crate) struct Shell {
     /// The user's choices: what the search button opens, and the rest the
     /// settings page shows.
     prefs: Prefs,
-    /// In a watch-together group: the bar's button is lit (features/0010).
-    in_group: bool,
+    /// Watch together, as the popover shows it (features/0010).
+    group: crate::together_ui::GroupView,
 }
 
 impl Shell {
@@ -292,10 +293,10 @@ impl Shell {
         3.0 * tab_bar::CONTROLS.height() + 2.0 * space::S
     }
 
-    /// Whether this session is in a watch-together group: the bar's button
-    /// shows it (features/0010).
-    pub(crate) fn set_in_group(&mut self, in_group: bool) {
-        self.in_group = in_group;
+    /// Watch together as it is now, for the bar's button and its popover
+    /// (features/0010).
+    pub(crate) fn set_group(&mut self, group: crate::together_ui::GroupView) {
+        self.group = group;
     }
 
     /// Back on Alt+Left or the mouse's back button, and on Escape (with
@@ -413,7 +414,7 @@ impl Shell {
         let together = together_button(
             ui,
             search_right - Vec2::new(tab_bar::CONTROLS.height() + space::S, 0.0),
-            self.in_group,
+            &self.group,
         );
         let found = self.switcher.show(ui, search_right, images);
         self.history_keys(ui, account.open || page_had_keys);
@@ -451,8 +452,8 @@ impl Shell {
         if let Some(action) = page_shown.and_then(|shown| self.search_page_asked(shown)) {
             return Some(action);
         }
-        if together {
-            return Some(Action::Together);
+        if let Some(ask) = together {
+            return Some(Action::Group(ask));
         }
         self.account_action(account.choice?)
     }
@@ -472,22 +473,26 @@ impl Shell {
 }
 
 /// The Watch together button's name (features/0010).
-pub(crate) const TOGETHER_LABEL: &str = "Watch together";
+pub(crate) const TOGETHER_LABEL: &str = crate::together_ui::LABEL;
 
 /// The Watch together button, beside search, its right edge at `right`;
-/// lit while in a group. Whether it was pressed.
-fn together_button(ui: &mut egui::Ui, right: egui::Pos2, in_group: bool) -> bool {
+/// lit while in a group, and opening the group's popover. What was asked
+/// in it.
+fn together_button(
+    ui: &mut egui::Ui,
+    right: egui::Pos2,
+    group: &crate::together_ui::GroupView,
+) -> Option<crate::together_ui::Ask> {
     let side = tab_bar::CONTROLS.height();
     let rect = egui::Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
     let mut child = ui.new_child(egui::UiBuilder::new().id_salt("shell-together").max_rect(rect));
-    child
-        .add(
-            crate::ui::components::IconButton::new(crate::widgets::icon::lucide::USERS, TOGETHER_LABEL)
-                .size(tab_bar::CONTROLS)
-                .glass(crate::ui::material::Glass::Bar)
-                .selected(in_group),
-        )
-        .clicked()
+    let response = child.add(
+        crate::ui::components::IconButton::new(crate::widgets::icon::lucide::USERS, TOGETHER_LABEL)
+            .size(tab_bar::CONTROLS)
+            .glass(crate::ui::material::Glass::Bar)
+            .selected(group.group.is_some()),
+    );
+    crate::together_ui::popover(&child, &response, group)
 }
 
 /// The names of the ways back and forward.

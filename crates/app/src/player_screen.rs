@@ -40,8 +40,11 @@ const SKIP: f64 = 10.0;
 const VOLUME_STEP: f64 = 5.0;
 
 /// Something done with the controls, for the app to carry out.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
+    /// Something asked of watch together, from its popover
+    /// (features/0010).
+    Group(crate::together_ui::Ask),
     Close,
     Pause,
     Seek {
@@ -65,6 +68,9 @@ pub(crate) struct Extras<'a> {
     pub(crate) segments: &'a [Segment],
     pub(crate) series: Option<&'a Series>,
     pub(crate) skip: SkipMode,
+    /// Watch together, for its button and the members' row
+    /// (features/0010).
+    pub(crate) group: &'a crate::together_ui::GroupView,
 }
 
 /// Where playback is, as the controls show it.
@@ -102,6 +108,8 @@ pub(super) struct Shown<'a> {
     pub(super) fullscreen: bool,
     /// How far the controls are shown, 0–1.
     pub(super) seen: f32,
+    /// Watch together, for its button and the members' row.
+    pub(super) group: &'a crate::together_ui::GroupView,
     /// The series of the episode playing, and where in its episodes this
     /// one and the next are.
     pub(super) series: Option<&'a Series>,
@@ -177,6 +185,7 @@ pub(crate) fn show(
         trickplay: detail.and_then(|d| d.trickplay.as_ref()),
         fullscreen,
         seen,
+        group: extras.group,
         series,
         episode,
         next,

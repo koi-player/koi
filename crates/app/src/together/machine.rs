@@ -110,6 +110,9 @@ pub(crate) enum Request {
     Buffering(Report),
     Join(String),
     Leave,
+    /// Stop the group's film: whoever closes it closes it for everyone
+    /// (owner, 2026-11-28).
+    Stop,
 }
 
 #[derive(Debug, Clone, PartialEq)]

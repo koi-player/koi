@@ -164,10 +164,15 @@ pub(crate) struct KoiApp {
     /// The accounts dialog (features/0021).
     accounts_dialog: crate::accounts_dialog::AccountsDialog,
     /// Watch together (features/0010): the group machine, the server's
-    /// groups for the dialog, and whether that dialog is open.
+    /// groups for the popover, and the members' pictures — by user name,
+    /// from the server's users (looked up once).
     together: crate::together::driver::Together,
     groups: Vec<api::syncplay::GroupInfo>,
-    together_open: bool,
+    faces: std::collections::HashMap<String, Avatar>,
+    people: std::collections::HashMap<String, (String, Option<String>)>,
+    people_asked: bool,
+    /// What the screen shows of watch together, built each frame.
+    group_view: crate::together_ui::GroupView,
     /// The next item started stays paused, unmuted: the group starts it.
     hold_paused: bool,
     /// The live connection dropped: a group must be rejoined when it is
@@ -296,7 +301,10 @@ impl KoiApp {
             accounts_dialog: crate::accounts_dialog::AccountsDialog::default(),
             together: crate::together::driver::Together::default(),
             groups: Vec::new(),
-            together_open: false,
+            faces: std::collections::HashMap::new(),
+            people: std::collections::HashMap::new(),
+            people_asked: false,
+            group_view: crate::together_ui::GroupView::default(),
             hold_paused: false,
             server_lost: false,
             message: None,
@@ -576,6 +584,7 @@ impl KoiApp {
             return;
         }
         match act {
+            Act::Group(ask) => self.group_ask(ask),
             Act::Close => {
                 self.waiting_to_play = None;
                 crate::player::stop();
@@ -839,6 +848,9 @@ impl KoiApp {
         // The group was this session's; the new one isn't in it.
         self.together = crate::together::driver::Together::default();
         self.groups.clear();
+        self.faces.clear();
+        self.people.clear();
+        self.people_asked = false;
     }
 
     /// Signs in as the active account with its saved token, as at start-up
@@ -975,6 +987,12 @@ impl KoiApp {
             AppEvent::Server(event) => self.on_server_event(event),
             AppEvent::Accounts(accounts) => self.config.accounts = accounts,
             AppEvent::Groups(groups) => self.groups = groups,
+            AppEvent::People(users) => {
+                self.people = users
+                    .into_iter()
+                    .filter_map(|user| Some((user.name?, (user.id?, user.primary_image_tag))))
+                    .collect();
+            }
         }
     }
 
@@ -1261,7 +1279,6 @@ impl KoiApp {
         let playing = view.playing.is_some();
         self.ask_leave(ui);
         self.accounts(ui);
-        self.together_dialog(ui);
         self.group_status(ui);
         self.server_message(ui);
         if !playing {
@@ -1501,8 +1518,8 @@ impl KoiApp {
             (&self.home, &self.images, &self.details, &self.series);
         let zoom = self.config.item_view == crate::config::ItemView::Card;
         self.shell
-            .set_quiet(self.asking || self.accounts_dialog.open || self.together_open);
-        self.shell.set_in_group(self.together.in_group());
+            .set_quiet(self.asking || self.accounts_dialog.open);
+
         let asked = self
             .shell
             .show(ui, user_name, images, |ui, page| match page {
@@ -1563,7 +1580,7 @@ impl KoiApp {
             Some(shell::Action::OpenCard { .. }) | None => action,
             Some(shell::Action::Leave(leave)) => UiAction::Leave(leave),
             Some(shell::Action::Accounts) => UiAction::OpenAccounts,
-            Some(shell::Action::Together) => UiAction::OpenTogether,
+            Some(shell::Action::Group(ask)) => UiAction::Group(ask),
             Some(shell::Action::NewWindow) => UiAction::NewWindow,
             Some(shell::Action::Search(request)) => UiAction::Search(request),
             Some(shell::Action::Play { id, title }) => UiAction::Play(id, title),
@@ -1829,7 +1846,8 @@ impl eframe::App for KoiApp {
                 .as_ref()
                 .map(|now| {
                     let known = (&self.details, &self.series, &self.segments);
-                    let (found, extras) = player_extras(known, self.config.skip, &now.item_id);
+                    let (found, extras) =
+                        player_extras(known, self.config.skip, &now.item_id, &self.group_view);
                     crate::player_screen::show(ui, now, found, &self.images, extras)
                 })
                 .filter(|acts| !acts.is_empty())
@@ -1870,10 +1888,7 @@ impl eframe::App for KoiApp {
                 self.asking = true;
             }
             UiAction::OpenAccounts => self.open_accounts(),
-            UiAction::OpenTogether => {
-                self.together_open = true;
-                self.group_ask(group::Ask::List);
-            }
+            UiAction::Group(ask) => self.group_ask(ask),
             UiAction::NewWindow => self.new_window(),
             UiAction::Play(item_id, title) => self.play(item_id, title),
             UiAction::Player(acts) => {
@@ -1918,6 +1933,7 @@ fn player_extras<'a>(
     ),
     skip: crate::segments::SkipMode,
     item_id: &str,
+    group: &'a crate::together_ui::GroupView,
 ) -> (Option<&'a detail::State>, crate::player_screen::Extras<'a>) {
     let found = details.get(item_id);
     let series = match found {
@@ -1936,6 +1952,7 @@ fn player_extras<'a>(
             .unwrap_or(&[]),
         series,
         skip,
+        group,
     };
     (found, extras)
 }

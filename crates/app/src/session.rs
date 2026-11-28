@@ -65,6 +65,8 @@ pub(crate) enum AppEvent {
     Accounts(Vec<crate::config::Account>),
     /// The server's watch-together groups (features/0010).
     Groups(Vec<api::syncplay::GroupInfo>),
+    /// The server's users, for putting faces to a group's names.
+    People(Vec<api::UserDto>),
     /// Login or restore succeeded. The token is carried back for the UI thread to
     /// persist; its `Debug` is redacted, so logging an `AppEvent` is safe.
     Connected {
@@ -121,8 +123,8 @@ pub(crate) enum UiAction {
     Leave(crate::shell::Leave),
     /// Open the accounts dialog (features/0021).
     OpenAccounts,
-    /// Open the watch-together dialog (features/0010).
-    OpenTogether,
+    /// Something asked of watch together (features/0010).
+    Group(crate::together_ui::Ask),
     /// Open another Koi window (dev builds).
     NewWindow,
     /// Run the quick switcher's search.

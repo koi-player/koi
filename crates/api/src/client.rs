@@ -285,6 +285,22 @@ impl Client {
         let response = self.request(Method::GET, "/Users/Me").send().await?;
         read_json(response).await
     }
+
+    /// The server's users this user may see, with their pictures — for
+    /// putting faces to the names a watch-together group lists
+    /// (features/0010). `GET /Users` for an administrator; anyone else gets
+    /// `GET /Users/Public`, the users shown on the server's sign-in page.
+    ///
+    /// # Errors
+    /// The usual network, HTTP and decode errors (of `/Users/Public`).
+    pub async fn users(&self) -> Result<Vec<UserDto>> {
+        let all = self.request(Method::GET, "/Users").send().await?;
+        if all.status().is_success() {
+            return read_json(all).await;
+        }
+        let public = self.request(Method::GET, "/Users/Public").send().await?;
+        read_json(public).await
+    }
 }
 
 /// Browse endpoints that feed the home screen (`docs/04`). Each is best-effort

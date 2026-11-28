@@ -301,6 +301,18 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
   - **A Watch together button in the bar, beside search** (owner, 2026-11-28), lit while in a group. It opens a plain dialog: start a group (`<user>'s group`), join one of the server's, or see who's in yours and leave.
   - **A status line over the player:** "Getting ready…", "Waiting for everyone…", "Starting…", "Paused", "Jumped to 1:02:10", "Sam joined".
   - **A reconnect rejoins the group.**
+- [x] **Owner's feedback after the first live run** (2026-11-28):
+  - **Popover:** the group opens as a popover from the bar's button and from a new one in the player (`together_ui.rs`), not a dialog.
+  - **Members as pictures,** with the name on hover. Pictures come from looking the server's users up by name (`api::Client::users`: `/Users` for an admin, otherwise `/Users/Public`), loaded once per name.
+  - **Over the player's play pill:** the members' pictures, each with a state badge (ready ✓, loading, playing, paused, waiting).
+    - Only our own badge is exact. SyncPlay reports the group's state, not each member's, so the others show the group's.
+    - The row stays up while someone is loading or the group waits.
+  - **Closing the film stops it for the whole group** (`Request::Stop`). SyncPlay has no host, so anyone closing does it.
+  - **The first live run, measured:**
+    - pressing Play to playing (alone): about 2 s;
+    - joining mid-film to both playing: about 2.8 s;
+    - pause and play: all members get the same command, to the millisecond.
+    - **Open issue:** the server schedules starts 1.35 s ahead, twice the highest reported ping (about 675 ms), where a real round trip is far shorter. Likely a clock sample that included opening a connection. To fix, so starts and jumps don't wait about a second longer than needed.
 - [ ] **4. UI:** start, members, status line, join list, leave; permission handling.
 - [ ] **5. Testing setup and measurement:** `KOI_DATA_DIR`, two-client runs, the targets below, a mixed group with the web client.
 - [ ] **6. Next episode in a group** (the group queue, `NextItem`).

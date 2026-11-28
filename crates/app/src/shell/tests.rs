@@ -590,7 +590,11 @@ fn the_watch_together_button_asks_for_watch_together() {
         .get_by_role_and_label(Role::Button, super::TOGETHER_LABEL)
         .click();
     harness.step();
-    assert_eq!(harness.state().asked, Some(Action::Together));
+    // Its popover opens, and the server's groups are asked for.
+    assert_eq!(
+        harness.state().asked,
+        Some(Action::Group(crate::together_ui::Ask::List))
+    );
 }
 
 #[test]

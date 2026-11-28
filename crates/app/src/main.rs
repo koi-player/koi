@@ -49,6 +49,7 @@ mod shell;
 mod splash;
 mod tasks;
 mod together;
+mod together_ui;
 mod tracks;
 mod trickplay;
 mod ui;
