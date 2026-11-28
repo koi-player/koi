@@ -584,6 +584,7 @@ impl KoiApp {
         match act {
             Act::Group(ask) => self.group_ask(ask),
             Act::Close => {
+                crate::together_ui::close_popovers(&self.egui_ctx);
                 self.waiting_to_play = None;
                 crate::player::stop();
                 if let Screen::Connected(view) = &mut self.screen {

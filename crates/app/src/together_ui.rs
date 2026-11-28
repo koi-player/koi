@@ -8,13 +8,29 @@
 
 use eframe::egui::{self, Rect, Response, TextureId, Vec2};
 
-use crate::ui::components::{AvatarButton, Button, ButtonKind, Popover, Tooltip};
+use crate::ui::components::{AvatarButton, Button, ButtonKind, IconButton, Popover, Tooltip};
 use crate::ui::label;
 use crate::ui::tokens::{Size, color, space, text};
 use crate::widgets::icon::{self, lucide};
 
 /// The button's name, in the bar and in the player.
 pub(crate) const LABEL: &str = "Watch together";
+/// The plus that starts a group.
+pub(crate) const START_LABEL: &str = "Start a group";
+
+/// Where the popovers' buttons are, to close their popovers.
+fn anchors_id() -> egui::Id {
+    egui::Id::unique("together-popover-anchors")
+}
+
+/// Closes the watch-together popovers — when the player closes, so one
+/// isn't found still open next time (owner, 2026-11-28).
+pub(crate) fn close_popovers(ctx: &egui::Context) {
+    let anchors: Vec<egui::Id> = ctx.data(|d| d.get_temp(anchors_id())).unwrap_or_default();
+    for anchor in anchors {
+        crate::ui::components::popover::set_open(ctx, anchor, false);
+    }
+}
 
 /// What the user asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +88,12 @@ const AVATAR: f32 = 36.0;
 /// join.
 pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Option<Ask> {
     let mut ask = None;
+    ui.ctx().data_mut(|d| {
+        let anchors: &mut Vec<egui::Id> = d.get_temp_mut_or_default(anchors_id());
+        if !anchors.contains(&anchor.id) {
+            anchors.push(anchor.id);
+        }
+    });
     if anchor.clicked() && !crate::ui::components::popover::is_open(ui.ctx(), anchor.id) {
         ask = Some(Ask::List);
     }
@@ -81,7 +103,11 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
     #[allow(clippy::cast_precision_loss, reason = "a handful of groups")]
     let body = match &view.group {
         Some(_) => AVATAR + space::S + Size::Medium.height(),
-        None => Size::Medium.height() + view.joinable.len() as f32 * (AVATAR + space::S),
+        None => view.joinable.len() as f32 * (AVATAR + space::S),
+    };
+    let heading_height = match &view.group {
+        Some(_) => heading_height,
+        None => heading_height.max(Size::Medium.height()),
     };
     let height = 2.0 * space::M + heading_height + space::S + body;
     let _ = Popover::new(Vec2::new(WIDTH, height)).show(ui, anchor, |ui| {
@@ -96,18 +122,26 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
                 ask = Some(Ask::Leave);
             }
         } else {
-            heading(ui, "Watch together");
-            if ui
-                .add(
-                    Button::new("Start a group")
-                        .icon(lucide::PLUS)
-                        .kind(ButtonKind::Prominent)
+            // The title, and a glass plus at its end to start a group
+            // (owner, 2026-11-28).
+            ui.horizontal(|ui| {
+                // As tall as the plus, so the two share a centre line.
+                heading_in(
+                    ui,
+                    "Watch together",
+                    ui.available_width() - Size::Medium.height(),
+                    Size::Medium.height(),
+                );
+                let start = ui.add(
+                    IconButton::new(lucide::PLUS, START_LABEL)
+                        .glass(crate::ui::material::Glass::Standard)
                         .size(Size::Medium),
-                )
-                .clicked()
-            {
-                ask = Some(Ask::Start);
-            }
+                );
+                Tooltip::new(START_LABEL).show(ui, &start);
+                if start.clicked() {
+                    ask = Some(Ask::Start);
+                }
+            });
             for group in &view.joinable {
                 ui.horizontal(|ui| {
                     avatar_row(ui, &group.members, false);
@@ -126,10 +160,18 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
 }
 
 fn heading(ui: &mut egui::Ui, words: &str) {
-    let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), text::line_height(text::subheading().size)),
-        egui::Sense::hover(),
+    heading_in(
+        ui,
+        words,
+        ui.available_width(),
+        text::line_height(text::subheading().size),
     );
+}
+
+/// A heading `width` wide and `height` tall, its words centred on that
+/// height.
+fn heading_in(ui: &mut egui::Ui, words: &str, width: f32, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width.max(0.0), height), egui::Sense::hover());
     let _ = label::draw(
         ui.painter(),
         rect.left_center(),
@@ -273,5 +315,28 @@ mod tests {
         });
         crate::ui_test::settle(&mut harness, 0.6);
         crate::ui_test::snapshot(&mut harness, "together_popover");
+    }
+
+    /// Not in a group: the title with a glass plus to start one, and the
+    /// server's groups to join.
+    #[test]
+    fn the_popover_offers_a_plus_and_the_servers_groups() {
+        let view = GroupView {
+            group: None,
+            joinable: vec![Joinable {
+                id: "g1".to_owned(),
+                name: "Sam's group".to_owned(),
+                members: vec![member("Sam", State::Playing), member("Alex", State::Playing)],
+            }],
+        };
+        let mut harness = crate::ui_test::harness([700.0, 300.0], (), move |ui, ()| {
+            let rect = Rect::from_min_size(egui::pos2(600.0, 20.0), Vec2::splat(44.0));
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+            let anchor = child.add(IconButton::new(lucide::USERS, LABEL));
+            crate::ui::components::popover::set_open(ui.ctx(), anchor.id, true);
+            let _ = popover(&child, &anchor, &view);
+        });
+        crate::ui_test::settle(&mut harness, 0.6);
+        crate::ui_test::snapshot(&mut harness, "together_popover_start");
     }
 }

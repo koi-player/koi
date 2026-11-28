@@ -68,11 +68,14 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
         Preset::Bouncy,
     );
     let landed = fallen > 0.95;
+    // In: once the capsule is wide. Out: at once, but on the slow fade,
+    // so the narrowing edge visibly cuts them off as they go.
+    let words_in = now.is_some() && landed && width_now > full - 2.0;
     let words = motion::animate(
         ctx,
         id.with("words"),
-        if now.is_some() && landed && width_now > full - 2.0 { 1.0 } else { 0.0 },
-        Preset::Fade,
+        if words_in { 1.0 } else { 0.0 },
+        if now.is_some() { Preset::Fade } else { Preset::Smooth },
     )
     .clamp(0.0, 1.0);
     let wide = now.is_some() && landed;
@@ -121,8 +124,15 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
         color::TEXT.gamma_multiply(opacity),
     );
     if words > 0.01 {
+        // Inside the capsule only: as it narrows away, its right edge cuts
+        // the words off while they fade (owner, 2026-11-28).
+        let inside = Rect::from_min_max(
+            capsule.min,
+            egui::pos2(capsule.right() - PAD * 0.5, capsule.bottom()),
+        );
+        let painter = painter.with_clip_rect(inside.intersect(painter.clip_rect()));
         let _ = label::draw(
-            painter,
+            &painter,
             egui::pos2(capsule.left() + PAD + ICON + 10.0, capsule.center().y),
             Align2::LEFT_CENTER,
             &shown.words,
@@ -155,5 +165,23 @@ mod tests {
         crate::ui_test::snapshot(&mut harness, "notice_falling");
         crate::ui_test::settle(&mut harness, 1.2);
         crate::ui_test::snapshot(&mut harness, "notice_open");
+    }
+
+    /// Going, the capsule narrows and its edge cuts the words off as they
+    /// fade — a moment of that, as a picture.
+    #[test]
+    fn a_notice_going_cuts_its_words_off() {
+        let mut harness = crate::ui_test::harness([700.0, 160.0], true, |ui, showing| {
+            ui.painter().rect_filled(ui.max_rect(), 0.0, egui::Color32::from_rgb(40, 60, 90));
+            let notice = showing.then(|| Notice {
+                icon: crate::widgets::icon::lucide::USER_PLUS,
+                words: "TestUser joined the group".to_owned(),
+            });
+            show(ui.ctx(), notice, 0.0);
+        });
+        crate::ui_test::settle(&mut harness, 1.5);
+        *harness.state_mut() = false;
+        crate::ui_test::settle(&mut harness, 0.12);
+        crate::ui_test::snapshot(&mut harness, "notice_going");
     }
 }

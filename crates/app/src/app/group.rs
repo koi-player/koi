@@ -47,6 +47,16 @@ impl KoiApp {
 
     fn group_player(&mut self, player: Player) {
         match player {
+            Player::Load { item_id, .. }
+                if matches!(&self.screen, Screen::Connected(view)
+                    if view.playing.as_ref().is_some_and(|p| p.item_id == item_id))
+                    && crate::player::video_ready() =>
+            {
+                // Already playing here (a group started over it): kept, and
+                // paused until the group starts — its first frame is there,
+                // so it reports ready at once.
+                crate::player::set_paused(true);
+            }
             Player::Load { item_id, start, .. } => {
                 // The group's item, where the group is, paused until the
                 // group starts.
@@ -65,6 +75,7 @@ impl KoiApp {
             }
             Player::Speed(speed) => crate::player::set_speed(speed),
             Player::Stop => {
+                crate::together_ui::close_popovers(&self.egui_ctx);
                 crate::player::stop();
                 if let Screen::Connected(view) = &mut self.screen {
                     view.playing = None;
@@ -162,6 +173,7 @@ impl KoiApp {
             // this window closes it as usual.
             Act::Close => {
                 self.group_request(Request::Stop);
+                crate::together_ui::close_popovers(&self.egui_ctx);
                 false
             }
             _ => false,
@@ -204,9 +216,24 @@ impl KoiApp {
                     .config
                     .active_account()
                     .map_or_else(|| "Watch together".to_owned(), |a| format!("{}'s group", a.user_name));
+                // A film playing goes on, as the group's, from where it is
+                // (owner, 2026-11-28: starting a group used to stop it).
+                let playing = match &self.screen {
+                    Screen::Connected(view) => view.playing.as_ref().map(|p| p.item_id.clone()),
+                    _ => None,
+                };
+                #[allow(clippy::cast_possible_truncation, reason = "a position in ms")]
+                let at = crate::player::playback()
+                    .map_or(0, |(playback, _)| (playback.position * 1_000.0).round() as i64);
                 drop(self.runtime.spawn(async move {
                     if let Err(error) = client.syncplay_new(&name).await {
                         tracing::warn!(%error, "together: couldn't start a group");
+                        return;
+                    }
+                    if let Some(item) = playing
+                        && let Err(error) = client.syncplay_set_queue(&[item], 0, at).await
+                    {
+                        tracing::warn!(%error, "together: couldn't make the film the group's");
                     }
                 }));
             }

@@ -335,3 +335,16 @@ fn a_reconnect_rejoins_and_a_long_wait_is_flagged() {
         [Output::Server(Request::Unpause)]
     );
 }
+
+/// A new group's first word is Stop: it must not close a film the group
+/// didn't start (owner, 2026-11-28: starting a group stopped your film).
+#[test]
+fn a_new_groups_stop_leaves_a_film_it_did_not_start() {
+    let mut machine = Machine::default();
+    machine.step(0, joined());
+    assert_eq!(machine.step(10, command(CommandKind::Stop, 10, 0)), []);
+    // Once the group has a film of its own, Stop stops it.
+    let mut machine = playing_group(0);
+    let out = machine.step(20_000, command(CommandKind::Stop, 20_000, 5_000));
+    assert!(out.contains(&Output::Player(Player::Stop)));
+}
