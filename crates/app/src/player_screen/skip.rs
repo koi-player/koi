@@ -11,7 +11,7 @@
 
 use eframe::egui::{self, Align, Color32, Key, Layout, Rect, UiBuilder, pos2};
 
-use super::{Act, Extras, Shown, cinema};
+use super::{Act, Extras, Shown};
 use crate::segments::{self, Offer, SkipMode};
 use crate::ui::components::{Button, ButtonKind};
 use crate::ui::motion::{self, Preset};
@@ -33,7 +33,7 @@ const TIMER_FILL: u8 = 26;
 
 pub(super) fn show(
     ui: &mut egui::Ui,
-    rect: Rect,
+    column: &mut super::column::Column,
     shown: &Shown<'_>,
     item_id: &str,
     extras: Extras<'_>,
@@ -94,15 +94,12 @@ pub(super) fn show(
         && !super::parts::menu_open(&ctx)
         && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::S));
 
-    let foot = egui::lerp(
-        rect.bottom() - cinema::MARGIN..=cinema::above_bar(rect, shown.seen),
-        shown.seen,
-    ) + (1.0 - progress) * RISE;
-    let height = Size::Large.height();
-    let place = Rect::from_min_max(
-        pos2(rect.right() - cinema::MARGIN - ROOM, foot - height),
-        pos2(rect.right() - cinema::MARGIN, foot),
-    );
+    // Its place in the column over the picture (`column.rs`); none left,
+    // not shown. It rises the last few points as it arrives.
+    let Some(place) = column.place(egui::vec2(ROOM, Size::Large.height())) else {
+        return;
+    };
+    let place = place.translate(egui::vec2(0.0, (1.0 - progress) * RISE));
     let mut child = ui.new_child(
         UiBuilder::new()
             .id_salt("player-skip")

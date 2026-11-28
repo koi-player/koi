@@ -73,7 +73,14 @@ pub(super) fn covered(ctx: &egui::Context) -> f32 {
     if open { bar + strip_h + 4.0 } else { bar }
 }
 
-pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, acts: &mut Vec<Act>) {
+/// Draws the controls. Returns the floor of the column of floating things
+/// (`column.rs`): above the bar, or above what is open over it.
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    shown: &Shown<'_>,
+    acts: &mut Vec<Act>,
+) -> f32 {
     let sink = (1.0 - shown.seen) * SINK;
     fades(ui, rect, shown.seen);
     parts::begin_menus(ui.ctx());
@@ -90,16 +97,6 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, acts: &mut 
     let list = ui
         .ctx()
         .animate_bool_with_time(episodes::open_id().with("seen"), list_open, 0.2);
-    // Who is watching, at the right over the bar (features/0010) — not
-    // while the chapters or the episodes are open over it.
-    if strip == 0.0 && list == 0.0 {
-        crate::together_ui::player_row(
-            ui,
-            pos2(rect.right() - MARGIN, words_y - 12.0),
-            shown.group,
-            shown.seen,
-        );
-    }
     // The strip goes to the chapter playing each time it opens.
     if strip == 0.0 {
         ui.ctx().data_mut(|d| d.insert_temp(strip_id().with("placed"), false));
@@ -130,6 +127,20 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, acts: &mut 
         let x = parts::track_x(bar, shown, t);
         parts::preview(ui, shown, t, x, words_y - 10.0);
     }
+    // The column starts above whatever is open over the bar: nothing at
+    // all beside the episode list, above the chapter strip while it is up.
+    let strip_top = words_y - 18.0 - (STILL.y + STRIP_WORDS + STRIP_BAR + 2.0 * STRIP_PAD) - 8.0;
+    if list > 0.0 {
+        rect.top()
+    } else {
+        egui::lerp(floor(rect, shown.seen)..=strip_top, strip.clamp(0.0, 1.0))
+    }
+}
+
+/// The column's floor with nothing open over the bar: just above it while
+/// the controls show, at the window's foot while they are hidden.
+pub(super) fn floor(rect: Rect, seen: f32) -> f32 {
+    egui::lerp(rect.bottom() - MARGIN..=above_bar(rect, seen), seen)
 }
 
 /// Back and the title (with its subtitle line), top left.

@@ -206,11 +206,16 @@ fn badge(ui: &egui::Ui, avatar: Rect, state: State) {
     }
 }
 
-/// The members' pictures, with their states, over the player's bar at
-/// the right — `right_bottom` is the row's bottom right corner; `seen` how
-/// far the player's controls are shown (the row stays while the group
-/// waits).
-pub(crate) fn player_row(ui: &mut egui::Ui, right_bottom: egui::Pos2, view: &GroupView, seen: f32) {
+/// The members' pictures, with their states, over the player at the
+/// right — in its place in the player's column (`player_screen/column.rs`),
+/// so it never overlaps Skip intro or anything else; `seen` is how far the
+/// player's controls are shown (the row stays while the group waits).
+pub(crate) fn player_row(
+    ui: &mut egui::Ui,
+    column: &mut crate::player_screen::column::Column,
+    view: &GroupView,
+    seen: f32,
+) {
     let Some((_, members)) = &view.group else {
         return;
     };
@@ -221,8 +226,9 @@ pub(crate) fn player_row(ui: &mut egui::Ui, right_bottom: egui::Pos2, view: &Gro
     }
     #[allow(clippy::cast_precision_loss, reason = "a handful of members")]
     let width = members.len() as f32 * (AVATAR - 6.0) + 6.0;
-    let size = Vec2::new(width + 8.0, AVATAR);
-    let rect = Rect::from_min_size(right_bottom - size, size);
+    let Some(rect) = column.place(Vec2::new(width + 8.0, AVATAR)) else {
+        return;
+    };
     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     row.set_opacity(shown);
     avatar_row(&mut row, members, true);
@@ -262,7 +268,8 @@ mod tests {
             let anchor = child.add(IconButton::new(lucide::USERS, LABEL).selected(true));
             crate::ui::components::popover::set_open(ui.ctx(), anchor.id, true);
             let _ = popover(&child, &anchor, &view);
-            player_row(ui, egui::pos2(670.0, 390.0), &view, 1.0);
+            let mut column = crate::player_screen::column::Column::new(670.0, 390.0, 0.0);
+            player_row(ui, &mut column, &view, 1.0);
         });
         crate::ui_test::settle(&mut harness, 0.6);
         crate::ui_test::snapshot(&mut harness, "together_popover");

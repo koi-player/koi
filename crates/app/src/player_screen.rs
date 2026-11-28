@@ -13,6 +13,7 @@
 //! what was done ([`Act`]) and the app does it.
 
 mod cinema;
+pub(crate) mod column;
 mod episodes;
 mod parts;
 mod skip;
@@ -199,6 +200,7 @@ pub(crate) fn show(
     }
     // Before the controls: a key is the player's, not the focused button's.
     keys(ui, &shown, &mut acts);
+    let mut floor = cinema::floor(rect, 0.0);
     if seen > 0.0 {
         let mut over = ui.new_child(
             egui::UiBuilder::new()
@@ -206,14 +208,22 @@ pub(crate) fn show(
                 .id_salt("player-controls"),
         );
         over.set_opacity(seen);
-        cinema::show(&mut over, rect, &shown, &mut acts);
+        floor = cinema::show(&mut over, rect, &shown, &mut acts);
     }
+    // What floats over the right of the picture takes its place in one
+    // column, from the floor up: it can't overlap (`column.rs`).
+    let mut column = column::Column::new(
+        rect.right() - cinema::MARGIN,
+        floor,
+        rect.top() + cinema::MARGIN + crate::ui::tokens::Size::Large.height() + 16.0,
+    );
     // Over the video whether or not the controls are: an intro is skipped
     // without first waking them.
-    // Not while the episode list is open: it would sit on the list.
-    if (crate::player::playback().is_some() || cfg!(debug_assertions)) && !episodes::is_open(&ctx) {
-        skip::show(ui, rect, &shown, &playing.item_id, extras, &mut acts);
+    if crate::player::playback().is_some() || cfg!(debug_assertions) {
+        skip::show(ui, &mut column, &shown, &playing.item_id, extras, &mut acts);
     }
+    // Who is watching (features/0010).
+    crate::together_ui::player_row(ui, &mut column, shown.group, shown.seen);
     // The subtitles move above the controls in one step as they begin to
     // come, and back down once they have gone. Not along with the fade:
     // mpv draws subtitles once per video frame, so a quarter-second fade is

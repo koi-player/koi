@@ -101,12 +101,11 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
             .max_rect(screen),
     );
     let opacity = fallen.clamp(0.0, 1.0);
-    // Glossy whatever the glass setting: part-frosted so its words read,
-    // with a bright rim (owner, 2026-11-28). No shadow: it was far too
-    // heavy.
-    let _ = Liquid::new(Glass::Panel)
+    // The bar's own glass (owner, 2026-11-28): frosted and darkened so its
+    // words read over anything, with the bar's shadow.
+    let _ = Liquid::new(Glass::Bar)
         .radius(CAPSULE)
-        .rim(1.6)
+        .shadow(crate::ui::tokens::tab_bar::SHADOW)
         .opacity(opacity)
         .paint(&mut ui, id.with("glass"), capsule, &Interaction::rest());
 
