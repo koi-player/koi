@@ -3,6 +3,8 @@ name = "koi-player"
 edition.workspace = true
 version.workspace = true
 authors.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Koi's video engine: libmpv through its render API, driven from control and events threads."
 
 [lints]

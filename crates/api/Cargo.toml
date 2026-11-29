@@ -3,6 +3,8 @@ name = "api"
 edition.workspace = true
 version.workspace = true
 authors.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Jellyfin HTTP client adapter for Koi (DTOs, async reqwest client, MediaBrowser auth)."
 
 [lints]

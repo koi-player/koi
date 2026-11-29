@@ -1,3 +1,7 @@
+Koi is free software, licensed under the GNU General Public License, version 3
+or (at your option) any later version - see LICENSE.txt. Its source code is at
+https://github.com/koi-player/koi (each release under its own tag).
+
 Koi includes the following third-party software.
 
 libmpv (libmpv-2.dll)

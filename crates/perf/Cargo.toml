@@ -3,6 +3,8 @@ name = "koi-perf"
 edition.workspace = true
 version.workspace = true
 authors.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Timing hooks the UI and the player report their work through, for the app's frame profiler."
 
 [lints]

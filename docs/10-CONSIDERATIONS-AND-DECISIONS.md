@@ -21,13 +21,9 @@ The server-address probing is built (`api/src/server_url.rs`: https first, then 
 - If one is added, make it explicit, per server and visibly scary, ideally pinning that one certificate — never a global "skip TLS checks".
 - One address per server for now. Different LAN and WAN addresses for the same server are a real annoyance users will hit later.
 
-## 10.3 🟡 Licensing — before any public release
+## 10.3 ✅ Licensing — decided
 
-There is no license file yet, and the repo is already on GitHub (`koi-player/koi`).
-
-- **libmpv is LGPL-2.1**, and the FFmpeg inside it may be LGPL or GPL depending on the build ([doc 05 §5.1](05-MPV-INTEGRATION.md)). The installer ships a prebuilt libmpv ([features/0019](../features/0019-releases-installer-updates.md)); which licence that build carries has to be checked.
-- An open-source Koi under a copyleft-compatible license (GPL-3.0, or MPL/LGPL) is straightforward; shipping libmpv as a replaceable DLL keeps the LGPL obligations simple either way.
-- **Record the choice as an ADR**, and add `cargo deny` to CI to catch incompatible transitive licenses ([doc 09 §9.5](09-PROJECT-RULES.md)).
+GPL-3.0-or-later ([ADR-0013](decisions/0013-license.md)). The shipped libmpv build is GPL-2.0-or-later, so the program Koi distributes is GPL either way. Still to do: `cargo deny` in CI with an allow-list of GPL-3.0-compatible licences ([doc 09 §9.10](09-PROJECT-RULES.md)).
 
 ## 10.4 🟡 Packaging beyond Windows
 
@@ -73,6 +69,7 @@ What was an open question in planning and has been settled since. The reasoning 
 
 | Question | Decision | Where |
 | --- | --- | --- |
+| Licence | **GPL-3.0-or-later**: the shipped libmpv is GPL anyway, and it matches Jellyfin and its clients. | [ADR-0013](decisions/0013-license.md) |
 | Does egui + glow + libmpv's render API hold up? (the make-or-break) | **Yes.** mpv renders into egui's own GL context on the UI thread; `video-timing-offset=0` stops `render()` waiting for the frame's display time; mpv's client API is called from a control thread only. egui stays; the gtk4 fallback is not needed. No ADR was written; an ADR recording it is still owed (§10.11). | [doc 05](05-MPV-INTEGRATION.md), [features/0005](../features/0005-player-mvp.md), [features/0015](../features/0015-player.md), [docs/13 L-0009, L-0010](13-LESSONS-LEARNED.md) |
 | Where does state live? | One owned app struct (`KoiApp`); results come back over a channel drained each frame; screens borrow state and return actions; navigation is a route plus a back/forward history (`shell/nav.rs`). | [doc 02 §2.3–2.4](02-ARCHITECTURE.md), [ADR-0006](decisions/0006-ui-thread-never-waits.md) |
 | Async runtime | **Tokio + `reqwest`**, trimmed features, rustls. | [ADR-0002](decisions/0002-async-runtime.md) |

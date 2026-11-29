@@ -244,5 +244,11 @@ spacing and usage. The letters are set in Nunito.
   (SIL Open Font License), [JetBrains Mono](https://www.jetbrains.com/lp/mono/),
   and [Lucide](https://lucide.dev/) icons.
 
-Koi isn't affiliated with the Jellyfin project. No licence has been chosen
-for Koi's own code yet.
+Koi isn't affiliated with the Jellyfin project.
+
+## Licence
+
+Koi is free software under the [GNU General Public License v3.0 or later](LICENSE)
+([ADR-0013](docs/decisions/0013-license.md)). The Windows installer also ships
+libmpv (GPL-2.0-or-later) and the fonts and icons above under their own
+licences, listed in `packaging/windows/THIRD-PARTY-NOTICES.txt`.

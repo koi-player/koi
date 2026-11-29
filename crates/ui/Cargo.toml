@@ -3,6 +3,8 @@ name = "koi-ui"
 edition.workspace = true
 version.workspace = true
 authors.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Koi's design system: tokens, motion, the Liquid Glass material and shader, fonts, icons and components."
 
 [lints]

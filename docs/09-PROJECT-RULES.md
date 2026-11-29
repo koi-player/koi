@@ -8,7 +8,7 @@ How we *work* on Koi: the process rules, as distinct from the code style rules i
 - **Published on GitHub as `koi-player/koi`** (an organisation, not a personal account). Commits, the remote and anything published carry the project's own identity — **never the owner's personal name or personal account**, in commits, docs, code comments or release notes. The local folder is `C:\Users\Gebruiker\Projects\koi`.
 - **Commit `Cargo.lock`** — this is an application, not a library.
 - **`.gitignore`** covers `target/`, editor and OS files, and native libraries: `vendor/` (the dev copy of libmpv) and any `libmpv*` binary are never committed. CI and the installer fetch libmpv themselves (`.github/actions/libmpv`).
-- **No license file yet** — the choice is still open ([doc 10 §10.3](10-CONSIDERATIONS-AND-DECISIONS.md)); it must be settled before a public release. The LGPL libmpv linkage informs it.
+- **Licence: GPL-3.0-or-later** ([ADR-0013](decisions/0013-license.md)), in `LICENSE` and every crate's manifest. Contributions come in under the same licence.
 - The docs in `docs/` are **living documents** — update them when reality changes, in the same change that changes it.
 
 ## 9.2 Branching
@@ -52,7 +52,7 @@ The full checks:
 
 **Releases** (`.github/workflows/release.yml`, [features/0019](../features/0019-releases-installer-updates.md)): pushing a version tag builds the Windows installer with libmpv inside and publishes a GitHub release; run by hand, it builds the installer without releasing.
 
-**Not set up yet:** `cargo deny` (advisories and licenses — wanted before a public release, because of the libmpv linkage); macOS and Linux builds (M4).
+**Not set up yet:** `cargo deny` (advisories and licenses — wanted before a public release, with an allow-list of GPL-3.0-compatible licences); macOS and Linux builds (M4).
 
 - **No merging on red.** Never disable a check to get a merge through; fix the cause.
 
@@ -101,7 +101,7 @@ A change/feature is **Done** when *all* hold:
 
 - A new dependency gets a one-line justification in the change (role, maintenance, license) and a comment in the workspace `Cargo.toml` where it is declared.
 - **New deps must respect the [dependency budget](03-TECH-STACK.md#38-dependency-budget--what-each-major-choice-costs)** — feature-trim heavy crates (`tokio`/`reqwest` with `default-features = false`) and prefer what is already in the build.
-- Watch licenses, given the LGPL libmpv linkage ([doc 10 §10.3](10-CONSIDERATIONS-AND-DECISIONS.md)); `cargo deny` is to be added before a public release (§9.5).
+- Watch licenses, given the GPL licence and the shipped GPL libmpv (ADR-0013) ([doc 10 §10.3](10-CONSIDERATIONS-AND-DECISIONS.md)); `cargo deny` is to be added before a public release (§9.5).
 - **Stay current (a standing goal):** bump the toolchain (`rust-toolchain.toml`) and run `cargo update` regularly; upgrade the load-bearing crates (`egui`/`eframe`, `libmpv2`, `reqwest`, `tokio`) promptly; adopt new editions and newly-stabilised features ([doc 06 §6.1](06-RUST-GUIDELINES.md)). When a newer idiom replaces an old one, **refactor existing code to it** (§9.12).
 
 ## 9.11 Documentation upkeep

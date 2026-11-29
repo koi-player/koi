@@ -17,8 +17,10 @@ members = ["crates/api", "crates/app", "crates/perf", "crates/player", "crates/u
 edition = "2024"
 version = "0.1.0"
 authors = ["Koi contributors"]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/koi-player/koi"
 # No `rust-version` floor on purpose: we ride the newest stable toolchain
-# (docs/06 §6.1). License is a pending decision (docs/09 §9.1, docs/10 §10.6).
+# (docs/06 §6.1). License: GPL-3.0-or-later (ADR-0013).
 
 [workspace.dependencies]
 # --- shared runtime deps (added as the code that needs them lands) ---

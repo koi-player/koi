@@ -3,6 +3,8 @@ name = "koi"
 edition.workspace = true
 version.workspace = true
 authors.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Koi — a native Rust desktop Jellyfin client."
 
 [lints]
