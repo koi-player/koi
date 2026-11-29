@@ -32,7 +32,7 @@ These are settled. If you think one is wrong, write an [ADR](docs/decisions/) pr
 - **Use the `Authorization` header**, never `X-Emby-Authorization` (breaks on 10.11.x).
 - **The UI thread never waits on anything** — network, disk, the OS, a subprocess, mpv's client API, or a lock a background thread holds while it works. Async I/O goes to a Tokio task, blocking/CPU one-shots to `spawn_blocking`, ordered stateful work to one owner thread + a channel; GL and mpv's `render()` stay on the UI thread but must be work, not waiting. Every function that can block starts with `ui_thread::must_not_block`, Clippy flags the std calls that wait, and the standard scenario (`cargo run -p koi --profile perf -- --scenario perf-standard`) must report 0 violations. "Put it on a thread" is *not* the rule — understand the wait first. ([ADR-0006](docs/decisions/0006-ui-thread-never-waits.md), [doc 06 §6.4](docs/06-RUST-GUIDELINES.md))
 - **Minimize dependencies.** Every new crate needs a one-line justification in the PR and must respect the [dependency budget](docs/03-TECH-STACK.md#38-dependency-budget--what-each-major-choice-costs).
-- **Layered crates, dependency arrows point inward to `core`** (which depends on nothing of ours). ([doc 02](docs/02-ARCHITECTURE.md), [doc 11](docs/11-CODE-ORGANIZATION.md))
+- **Five crates, arrows point down:** `app` → `api`, `koi-ui`, `koi-player` → `koi-perf`. The design system (`koi-ui`) knows nothing of Jellyfin, the player or the screens; the engine (`koi-player`) knows nothing of the UI. No `core` crate or port traits until a second implementation needs one. ([doc 02](docs/02-ARCHITECTURE.md), [ADR-0012](docs/decisions/0012-crate-layout.md))
 
 ## 3. The per-feature workflow (IMPORTANT — how we hand off)
 
@@ -48,7 +48,7 @@ A feature is not "done" because it compiles — see the Definition of Done below
 
 - Files stay small: `module.rs` + `module/` dirs, **never `mod.rs`**; group by cohesion; ~300–500 lines is a split *smell*. ([doc 11](docs/11-CODE-ORGANIZATION.md))
 - Errors: `thiserror` in libs, `anyhow` only in `app`. **No `unwrap`/`expect`/`panic!`** in non-test code (justified `expect` with a reason is the rare exception). ([doc 06](docs/06-RUST-GUIDELINES.md))
-- `unsafe` only in `player` (the MPV FFI), each block with a `// SAFETY:` comment.
+- `unsafe` only where a C or OS interface needs it — the mpv FFI (`koi-player`), the glass shader and two system queries (`koi-ui`, ADR-0005), the dev tools' GPU timers — each block with a `// SAFETY:` comment.
 - The UI thread never waits (ADR-0006 — see §2); never log secrets; redact tokens in `Debug`.
 - Performance claims come from the `perf` build (`cargo build --profile perf`), never a debug build ([doc 14 §14.7](docs/14-DEV-ENVIRONMENT.md), [docs/13 L-0011](docs/13-LESSONS-LEARNED.md)).
 - Tests are **useful, not bloated** — test behavior/logic, not the type system; a behavior gets a *small* set of tests, not 20. Mock HTTP with **`wiremock`** (async; gold standard for reqwest). ([doc 12](docs/12-TESTING.md))

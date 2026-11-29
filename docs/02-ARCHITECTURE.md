@@ -1,156 +1,120 @@
 # 02 — Architecture
 
-This document describes the intended structure of the codebase, the boundaries between its parts, and the cross-cutting concern that shapes everything: how a synchronous immediate-mode UI, an async runtime doing network I/O, and a C video library coexist.
+How the code is put together as it stands: the crates, what each owns, the threads things run on, and how the synchronous UI, the async network work and the video library talk to each other. File and module conventions are in [11 — Code Organization](11-CODE-ORGANIZATION.md); the crate layout's decision record is [ADR-0012](decisions/0012-crate-layout.md).
 
-> Nothing here is built yet. This is the target. The [Roadmap](07-ROADMAP.md) describes which parts exist at which milestone. Detailed module/file/crate conventions live in [11 — Code Organization](11-CODE-ORGANIZATION.md).
+## 2.1 The crates
 
-## 2.1 Layering (the mental model)
-
-We use a **layered / ports-and-adapters ("hexagonal")** shape. The key idea: a **dependency-free core** of domain types and pure logic, with the outside world (the Jellyfin server, MPV, the GUI) plugged in through **traits ("ports")**. Dependencies point **inward** toward `core`.
+A Cargo workspace of five crates. Each arrow is a dependency; nothing points back up.
 
 ```
-        ┌──────────────────────────────────────────────┐
-        │  app (bin)  — wiring, runtime, channels, eframe │   depends on all
-        ├───────────────┬───────────────┬────────────────┤
-        │   ui (egui)    │   api (HTTP)   │  player (mpv)  │   adapters
-        │                │  implements    │  implements    │
-        │                │  core::Server  │  core::Player  │
-        ├────────────────┴───────────────┴────────────────┤
-        │  core — domain types, pure logic, PORT TRAITS     │   depends on NOTHING of ours
-        │  (Item, Session, Ticks, playback state machine,   │   (no egui, no mpv, no http)
-        │   trait Server, trait Player)                     │
-        └───────────────────────────────────────────────────┘
+                 ┌──────────────────────────────────────┐
+                 │ app (bin "koi")                       │  screens, watch together, accounts,
+                 │                                       │  wiring, the runtime, dev tools
+                 └──┬──────────────┬──────────────┬──────┘
+                    │              │              │
+            ┌───────▼──────┐ ┌─────▼───────┐ ┌────▼────────┐
+            │ api           │ │ koi-ui      │ │ koi-player  │
+            │ Jellyfin      │ │ design      │ │ libmpv      │
+            │ client        │ │ system      │ │ engine      │
+            └───────────────┘ └─────┬───────┘ └────┬────────┘
+                                    └──────┬────────┘
+                                     ┌─────▼──────┐
+                                     │ koi-perf    │  timing hooks
+                                     └────────────┘
 ```
 
-**The golden rule:** `core` depends on none of our other crates and on no GUI/MPV/HTTP crate. `api` and `player` are *adapters* that depend on `core` and implement its port traits. `ui` and `app` sit on top. **Lower layers never depend on `ui`.** Because these are separate crates, this isn't a convention we hope to follow — **the compiler enforces it** (a forbidden dependency simply isn't in that crate's `Cargo.toml`, so it won't build).
+| Crate | Folder | Owns | Never touches |
+| --- | --- | --- | --- |
+| **`api`** | `crates/api` | The Jellyfin client: the `Authorization: MediaBrowser …` header, the `reqwest` client, the wire types, the server WebSocket (`socket`), SyncPlay requests and messages (`syncplay`), playback reports (`playstate`), releases. | egui, mpv, the app |
+| **`koi-ui`** | `crates/ui` | The design system: tokens, motion, the Liquid Glass material and its shader, fonts, icons, popups, the components ([features/0008](../features/0008-ui-foundation-and-motion.md), ADR-0008/0009/0010). | Jellyfin, the player, any screen |
+| **`koi-player`** | `crates/player` | The video engine: libmpv driven through its render API into egui's GL context, its control and events threads, the video surface, full screen ([doc 05](05-MPV-INTEGRATION.md)). | Jellyfin, the UI components, any screen |
+| **`koi-perf`** | `crates/perf` | Timing hooks (`scope`, `add`) that `koi-ui` and `koi-player` report their work through. | everything |
+| **`app`** (package `koi`) | `crates/app` | Everything that is Koi itself: setup and sign-in, the shell, Home, the detail page, the player's screen, watch together, accounts and windows, Discord, notices, config and secrets, the runtime and the UI ↔ runtime bridge, and the dev tools (scenarios, gallery, profiler, dev menu). | — |
 
-Why this matters concretely: it's what makes the [testing strategy](12-TESTING.md) possible. The playback-reporting state machine in `core` is tested against a *fake* `Server`/`Player`, with no network and no MPV. The `api` mapping is tested with a mock HTTP server and JSON fixtures. Neither needs a GUI.
+**What the boundaries are for.** The compiler enforces them: `koi-ui` cannot reach into a screen, and `koi-player` cannot reach into the UI, because the dependency simply isn't there. That keeps the components reusable and the engine small. It also keeps the build fast: editing a screen recompiles only `app` (a dev build went from 44 s to 14 s when the split was made).
 
-## 2.2 Crate layout (Cargo workspace)
+**Inside the libraries, paths keep their old names.** The app imports the crates' modules at its root (`use koi_ui::{ui, widgets}; use koi_player::player;`), so code in the app still writes `crate::ui::…`, `crate::widgets::…` and `crate::player::…`.
 
-A **workspace** so the layer boundaries are compiler-enforced. Crates are added as milestones reach them (see "MVP shortcut").
+**What is deliberately not a crate:**
+- **A "core" with port traits** (`Server`, `Player`) for every outside thing. Each has exactly one implementation, and the logic worth testing without a network or mpv is tested as plain modules: the watch-together machine (`together/machine.rs`), the playback-report tracker (`playstate.rs`), track picking (`tracks.rs`). A trait earns its place when there is a second implementation.
+- **The player's screen** (`player_screen/`): it is built from the app's state — series and episodes, item details, track choices, intro markers, the watch-together members — so it belongs with the app. The engine is the crate.
+- **The dev tools**: they drive and inspect the app's own state everywhere.
 
-```
-Koi/                      (workspace root)
-├── Cargo.toml                ([workspace], resolver "3", shared [workspace.dependencies] & [workspace.lints])
-├── crates/
-│   ├── core/                 lib: domain types, pure logic, port traits. ZERO of our deps; no egui/mpv/http.
-│   ├── api/                  lib: Jellyfin HTTP client (reqwest, async) + serde DTOs + auth; implements core::Server.
-│   ├── player/               lib: MPV wrapper over libmpv2; implements core::Player. Confines all `unsafe`.
-│   ├── ui/                   lib: egui views/widgets/router. No I/O of its own.
-│   └── app/                  bin: the application — eframe entry, wiring, the tokio runtime, channels, tracing.
-├── features/                 per-feature handoff docs (see AGENTS.md)
-└── docs/                     these documents
-```
+**When to split again.** When a part of `app` gains a clean boundary and a reason: it rebuilds too often for what it is, or something outside the app needs it (for example types shared with the Koi Enhanced server plugin, ADR-0011, if that ever becomes Rust). Not before.
 
-### Crate responsibilities
+## 2.2 Where things live in `app`
 
-- **`core`** — Domain types (`ItemId`, `Ticks`, `Item`, `Session`, `PlaybackState`…), the **playback-reporting state machine** and other pure logic (tick math, resume calculation, DirectPlay-vs-Transcode decision), and the **port traits**: `Server` (authenticate, list views, fetch items, report playback) and `Player` (load/play/pause/seek/observe). Port traits are `async` where the implementation is I/O-bound (`#[async_trait]` or native async-fn-in-trait). **No serde wire formats, no egui, no MPV, no HTTP.** This crate could be reused by a CLI or TUI. It is where most unit tests live.
-- **`api`** — The adapter for Jellyfin. Owns the `Authorization: MediaBrowser …` header builder, the **serde DTOs** for the wire, the async HTTP client (**`reqwest`**), and the mapping between wire DTOs and `core` domain types. **Implements `core::Server`.** Depends on `core`. No GUI, no MPV.
-- **`player`** — The adapter for video. A thin, safe, toolkit-agnostic wrapper over `libmpv2` (commands, property observation, the render-context glue). **Implements `core::Player`.** **All `unsafe` in the project lives here** ([doc 06 §6.6](06-RUST-GUIDELINES.md)). Depends on `core`.
-- **`ui`** — egui views (login, library grid, item detail, player overlay, settings), reusable widgets (poster card, async image), the screen router. Organized by **feature** (a `library/`, `player/`, `settings/` module each owning its views + view-state — [doc 11](11-CODE-ORGANIZATION.md)). Reads app state, emits **commands**; performs no I/O itself and stays **synchronous** — it only ever *polls* for results.
-- **`app`** — The binary. Sets up `tracing`, the eframe window (glow backend), the **tokio runtime + channels** (§2.4), constructs the concrete `api`/`player` adapters and injects them where `core` expects the port traits. Smallest crate; it's wiring.
+The biggest parts of `crates/app/src`, by what they do:
 
-### MVP shortcut (respecting "start simple")
+| Area | Modules |
+| --- | --- |
+| Start-up and wiring | `main.rs`, `app.rs` (+ `app/`), `session.rs` (the UI ↔ runtime messages), `tasks.rs` (network work), `ui_thread.rs` (ADR-0006's guard) |
+| Signing in | `setup.rs` (+ `setup/`), `splash.rs` (+ `splash/`), `accounts.rs`, `accounts_dialog.rs`, `config.rs`, `secrets.rs`, `persist.rs` |
+| Browsing | `shell.rs` (+ `shell/`: tab bar, search, history), `home.rs` (+ `home/`), `detail.rs`, `series.rs`, `media.rs`, `images.rs`, `blurhash.rs` |
+| Watching | `player_screen.rs` (+ `player_screen/`), `tracks.rs`, `segments.rs`, `trickplay.rs`, `playstate.rs`, `about.rs` |
+| Watch together | `server_events.rs` (the live connection), `together.rs` (+ `together/`: clock, machine, driver), `together_ui.rs`, `together_bar.rs`, `notice.rs` |
+| Elsewhere | `discord.rs` (+ `discord/`), `update.rs`, `external.rs`, `brand.rs` |
+| Dev builds only | `dev_scenario`, `dev_gallery`, `dev_perf`, `dev_menu`, `dev_net`, `ui_test` (the headless test harness) |
 
-For **M0–M1** we do not need five crates. Start with:
+## 2.3 The threads
 
-- `api` (lib) — worth isolating from day one, and
-- `app` (bin) — containing UI and the little logic there is, as modules.
+1. **The UI thread** — eframe's loop. egui is immediate mode: every frame redraws everything from the app's state. This thread owns the OpenGL context, so it also draws the video (mpv's `render()`) and the glass. **It never waits** — on the network, the disk, the OS, a subprocess, mpv's client API, or a lock another thread holds while it works ([ADR-0006](decisions/0006-ui-thread-never-waits.md)). `ui_thread::must_not_block` trips if it does, Clippy flags the standard library calls that wait, and the `perf-standard` scenario counts violations.
+2. **The Tokio runtime** — background threads, owned by `app`. All network work runs here as tasks: requests, image downloads (bounded by a semaphore), the server WebSocket, playback reports. CPU work such as decoding pictures goes to `spawn_blocking`.
+3. **The player's threads** — `koi-player` runs a control thread that sends mpv its commands and an events thread that reads mpv's events, so the UI thread never calls mpv's client API ([docs/13 L-0010](13-LESSONS-LEARNED.md)). Loads and seeks are numbered, so stale ones are dropped and the app can ask "has seek N landed?".
+4. **libmpv's own threads** — decoding and playback, managed by mpv.
 
-Introduce **`core` and its port traits at M2**, exactly when the playback coordinator appears and we want to test it without MPV/network — that's when the traits *earn their place*. Split out `player` at M2 and `ui` when `app` strains. The layout above is the destination, reached by refactoring. Premature crate-splitting is its own over-engineering ([doc 11 §when-to-split](11-CODE-ORGANIZATION.md)).
+Other ordered side effects get one owner thread and a channel too: config and credential writes (`persist.rs`), log output.
 
-## 2.3 The execution contexts
+## 2.4 The UI ↔ runtime bridge
 
-There are three kinds of execution:
+1. A user action becomes an **intent**: the UI spawns a task on the runtime (with a clone of the `api` client and a sender), or pushes a command the app turns into one. The UI never calls the network or mpv directly.
+2. The task does its work and **sends the result back** as an `AppEvent` over a channel (`session.rs`), then calls `egui::Context::request_repaint()` so the idle UI wakes.
+3. At the start of every frame the app **drains** the channel without waiting and updates its state.
 
-1. **The UI thread** — eframe's main loop. egui is *immediate mode*: every frame it re-emits the entire UI from current state. This thread owns the **OpenGL context** and therefore **must** own the MPV render context (GL calls happen on the GL thread). It must **never block** on I/O and stays **synchronous** (no `.await` in render code — it only polls channels/promises).
-2. **The tokio runtime** — a multi-threaded async executor running on its own background thread(s), owned by `app`. It runs all network I/O (`reqwest`), image fetching, the playback-reporting tasks, and (later) the WebSocket. CPU-heavy work (image decode) is offloaded with `spawn_blocking` (or `rayon`).
-3. **libmpv's internal threads** — MPV decodes/manages playback on its own threads; we interact through its C client API (commands + property observation) and the render callback. We don't manage these.
+State is one owned app struct (`KoiApp`); screens borrow what they show and return actions. Data that loads is modelled as a state (`Loading`, `Ready`, `Failed`) and each state is drawn. Fetched items and decoded pictures are cached by id, so going back does not fetch again.
 
-Later, the WebSocket for remote control runs as a **tokio task** (`tokio-tungstenite`), not a separate hand-managed thread.
+The same pattern carries the server's live connection: `server_events.rs` reads the WebSocket on the runtime and sends typed events (library changes, SyncPlay commands and group updates, dashboard messages) to the UI thread, where the watch-together machine (pure, quick) decides what the player and the server should do next.
 
-### Why an async runtime (and why Tokio)
-
-This was reconsidered carefully (it had briefly been "no runtime"; see [doc 10 §10.13](10-CONSIDERATIONS-AND-DECISIONS.md) and [ADR-0002](decisions/0002-async-runtime.md)). The reasoning:
-
-- **A runtime adds no architectural layer we'd otherwise avoid.** egui is synchronous, so background work — blocking *or* async — must run off the UI thread and return via a channel + `request_repaint()`. **That bridge is mandatory either way.** The only question is what executes behind it: blocking calls on a thread pool, or async tasks on a runtime. Async tasks give us **first-class cancellation** (`JoinSet`/`AbortHandle`/`CancellationToken`) for a fast-navigating media UI, which OS threads can't cleanly offer (you can't abort a blocking socket read).
-- **The HTTP ecosystem is async.** `reqwest` (the mature, batteries-included client) is Tokio-based; the credible WebSocket client (`tokio-tungstenite`) is too. "Async without Tokio" has no ergonomic HTTP client (`surf` is unmaintained; `smol` has none first-party). So committing to a runtime means Tokio.
-- **The cost is negligible here.** Tokio's "heavy" reputation comes from serverless/embedded contexts. This app already links egui (wgpu/glow) and libmpv2 (a large C lib); Tokio + reqwest-rustls is a rounding error in binary size and compile time. We still **minimize**: `tokio` and `reqwest` with `default-features = false` and only the features we use.
-- **It's the validated egui stack.** Rerun — the canonical large egui app — ships tokio + reqwest + poll-promise.
-
-## 2.4 The UI ↔ runtime bridge (intents & events)
-
-The pattern (the idiomatic egui + tokio approach):
-
-1. In response to a user action, the UI dispatches an **intent** — spawning a tokio task (holding a clone of the `api` client and a result sender) or pushing a `Command` the `app` layer turns into a task. The UI does **not** call the network or MPV synchronously.
-2. The task runs on the runtime, does the async request, and **delivers the result back** over a channel (`tokio::sync::mpsc`/`watch`, or `std::sync::mpsc`) — or wraps the whole thing in a `poll_promise::Promise`.
-3. It then calls **`egui::Context::request_repaint()`** so the otherwise-idle UI wakes and renders.
-4. At the top of each frame, the UI does **non-blocking** `try_recv()` (or `promise.ready()`) to drain completed results and update state.
-
-**Concurrency & cancellation:**
-- **Cancellation is the main reason we chose a runtime:** keep a `tokio_util::sync::CancellationToken` (or a `JoinSet`) per screen; on navigation, cancel/abort in-flight work so it doesn't update stale UI. This is the capability the threads-only model couldn't cleanly match.
-- **Concurrent image loads** are spawned tasks bounded by a `tokio::sync::Semaphore` (so a 100-poster grid doesn't hammer the server), not a hand-managed thread pool.
-- **CPU-bound work** (image decode/resize, possibly keyring access if it blocks) uses `spawn_blocking` so it never stalls the async runtime. `rayon` is an option for parallel decode — never for network I/O.
-- Optional ergonomic helper: `poll-promise` (with its `tokio` feature) for one-shot loads like a detail panel.
-
-**State-management stance:**
-- **Single owned app-state struct**, not a god-object of widgets. View functions *borrow* slices of it. Logic does **not** live in the `App` impl or in `update()` — it lives in `core`.
-- Model async data explicitly as a state machine: `NotLoaded → Loading → Loaded(T) | Failed(Error)`. The UI renders each variant (skeleton, spinner, content, error-with-retry) — directly serving "fail loudly" from [doc 01](01-VISION-AND-SCOPE.md).
-- The intent/event flow is one-directional (Elm-ish). Keep an in-memory **cache** of fetched items and decoded image textures, keyed by id, so navigating back doesn't refetch.
-- **Confine async to the I/O/data layer.** The egui render code stays synchronous and only polls — this preserves most of the debuggability that a threads-only design would have given, and avoids "async coloring" spreading into UI code.
-
-### MPV events back to the UI
-
-`libmpv2` exposes MPV's event queue. **It is read on a dedicated events thread, never the UI thread** ([ADR-0006](decisions/0006-ui-thread-never-waits.md)): that thread feeds position/pause/eof changes to the playback coordinator as messages, which updates UI state (scrubber) and triggers Jellyfin progress-report tasks on the runtime. Property *observation* (`time-pos`, `duration`, `pause`, `eof-reached`) is the mechanism — never a per-frame property read, which is a synchronous call into MPV and can freeze the window for 200ms ([docs/13 L-0010](13-LESSONS-LEARNED.md)). Commands go the other way through a control thread (`player/control.rs`). See [doc 05](05-MPV-INTEGRATION.md).
-
-## 2.5 Data flow: "user plays a movie" (end to end)
-
-This single flow touches every layer and is the M2 integration test:
+## 2.5 Playing a film, end to end
 
 ```
-UI: click Play on item {id}  ── intent ─▶ tokio task
-                                            │
-task (async reqwest, via api → core::Server):│
-   1. POST /Items/{id}/PlaybackInfo  with permissive DeviceProfile
-   2. choose MediaSource; get PlaySessionId; decide DirectPlay vs Transcode   (core logic)
-   3. build stream URL: /Videos/{id}/stream?static=true&mediaSourceId=…&playSessionId=…&api_key=…
-        │  send Event::PlaybackResolved(url, resumeTicks)  + request_repaint()
-        ▼
-UI thread → player: queue "load <url>, seek to resumeTicks" to the mpv control thread (never a direct mpv call)
-        │  property changes (time-pos, pause, eof) arrive from the mpv events thread as messages
-        ▼
-core playback coordinator decides reports → spawn task: POST /Sessions/Playing[/Progress|/Stopped]
-        ▼
-UI: render video (MPV render context) + overlay transport controls; scrubber follows time-pos
+UI: Play on item {id}
+  │  (in a watch-together group: the group's queue is set instead, and the
+  │   server's queue update starts it here and everywhere)
+  ▼
+app: the item's details are loaded (tracks, resume point) → the stream URL
+     (/Videos/{id}/stream?static=true…) and the chosen tracks
+  ▼
+koi-player: load → the control thread tells mpv; the events thread reports
+     the first frame, seeks landing, position, pause, the end
+  ▼
+UI thread, every frame: mpv renders into egui's GL context; the player screen
+     draws the controls on glass; playstate.rs decides what to report
+  ▼
+runtime: POST /Sessions/Playing, /Progress (every 10 s and at once on a pause,
+     a play or a jump), /Stopped (the resume point)
 ```
 
-Ticks are in **100-nanosecond units** (1 s = 10,000,000 ticks). See [doc 04 §4.5](04-JELLYFIN-API.md).
+Not yet built: `POST /Items/{id}/PlaybackInfo` with a device profile (the server's choice of stream and a play-session id) and the transcoding fallback ([doc 04 §4.5](04-JELLYFIN-API.md)).
 
-## 2.6 Cross-cutting concerns
+## 2.6 Cross-cutting
 
-- **Configuration & paths** — `directories` crate for per-OS config/cache/data dirs (`ProjectDirs`). Config is a small TOML file (server URL, last user, playback prefs). Never hand-roll `%APPDATA%`/`~/.config`.
-- **Secrets** — the access token is a credential; store it in the OS keychain via the `keyring` ecosystem, **not** in TOML. (Note the keyring v4 split — [doc 03](03-TECH-STACK.md).) If keychain access blocks, do it via `spawn_blocking`. Non-secret session metadata (server URL, user id, device id) lives in config.
-- **Device identity** — generate a UUID **once on first run and persist it** as the stable `DeviceId`. Reusing it keeps server-side sessions and resume continuity intact; regenerating orphans sessions.
-- **Logging** — `tracing` + `tracing-subscriber`; spans around tasks and playback (`tracing` is async-aware — instrument the tasks). A `--verbose` flag and a log file in the cache dir.
-- **Errors** — `thiserror` for typed errors in `core`/`api`/`player`; `anyhow` only at the `app` top level. Errors carry enough context to show the user a real message ([doc 06 §6.3](06-RUST-GUIDELINES.md)).
-- **Image loading** — fetch on the runtime (`reqwest`), decode with `image` via `spawn_blocking`, upload as an egui texture, and **cache** decoded thumbnails (memory + a disk cache in the cache dir). Posters dominate the home/library screens; this path must not jank.
+- **Paths and config** — `directories` for the per-OS folders; a small TOML config per window, accounts shared across windows in `accounts.toml` (features/0021).
+- **Secrets** — access tokens in the OS keychain (`keyring`, [ADR-0004](decisions/0004-keyring-crate.md)), never in a file; written off the UI thread.
+- **Device identity** — a UUID made once per window and kept, so the server sees the same device each time.
+- **Logging** — `tracing`, written by a background writer to the cache folder.
+- **Errors** — `thiserror` in the libraries, `anyhow` only in the app; errors carry enough to show the user what went wrong ([doc 06 §6.3](06-RUST-GUIDELINES.md)).
+- **`unsafe`** — only where a C or OS interface needs it: the mpv FFI (`koi-player`), the glass shader's GL calls ([ADR-0005](decisions/0005-liquid-glass-unsafe-scope.md)) and two system queries (`koi-ui`), and the dev tools' GPU timers and screen capture. Each block has a `// SAFETY:` comment.
 
-## 2.7 Async & threading rules
+## 2.7 Testing seams
 
-The **full, normative list** lives in **[doc 06 §6.4](06-RUST-GUIDELINES.md)** (no `.await` on the UI thread, never block the runtime / use `spawn_blocking`, no lock across `.await`, explicit cancellation, bounded concurrency, confine `async` to the I/O layer). Two of those are *architectural* invariants worth restating here:
+Full strategy in [doc 12](12-TESTING.md).
 
-- **All GL / MPV-render calls happen on the UI thread**, inside the paint path (the GL context lives there) — and they must be work, not waiting (`video-timing-offset=0`).
-- **Nothing else that can wait does.** The UI thread never waits on the network, disk, the OS, a subprocess or MPV's client API; ordered side effects get one owner thread and a channel. [ADR-0006](decisions/0006-ui-thread-never-waits.md) is the rule, with its enforcement.
-- **One tokio runtime**, owned by `app`; share the `Clone`-cheap `api` client (`reqwest::Client` is `Arc` inside) into tasks rather than locking one instance.
-
-## 2.8 Testing seams
-
-The layering exists partly to make testing possible without a GUI, a real server, or a GPU (full strategy in [doc 12](12-TESTING.md)):
-
-- **`core`** logic (tick math, resume, DirectPlay decision, the reporting state machine) is **pure** and unit-tested against **fake `Server`/`Player`** implementations — no network, no MPV. This is the bulk of the valuable tests.
-- **`api`** is tested against a **mock HTTP server** (`wiremock` — async, the gold standard with `reqwest`/tokio) with **real JSON fixtures** captured from a live 10.11 server, asserting URLs/headers/params and DTO mapping.
-- **`player`**: its *logic* (command building, event→`PlayerEvent` mapping) is separated from the raw `unsafe` FFI so the logic is unit-testable; the real render/FFI path is validated by the M2 spike and manual smoke runs.
+- **`api`** is tested against a mock server (`wiremock`) with real JSON captured from a server.
+- **Pure logic** in the app is tested as plain modules: the watch-together machine against timelines of what the server and the player say, the playback-report tracker, track picking, config.
+- **The UI** is tested headless (`ui_test`, on `egui_kittest`): screens are built with no window, widgets found by name and clicked, frames compared with stored screenshots drawn by the app's own painter.
+- **The real app** is driven by scenarios (`cargo run -p koi -- --scenario <name>`), which click its real window without taking focus and write a summary, a performance report and screenshots.
+- **The player's engine** is checked by the `player` scenario and by hand; its FFI is not unit-tested.
 
 ---
 

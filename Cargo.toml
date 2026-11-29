@@ -1,8 +1,8 @@
 # Koi — Cargo workspace root.
 #
-# Layout & rationale: docs/02 §2.2 (crate layout) and docs/11 (code organization).
-# We start with the MVP 2-crate shortcut (`api` + `app`); `core`/`player`/`ui`
-# are split out at later milestones, not scaffolded empty up front.
+# Layout & rationale: docs/02 §2.1 (the crates), ADR-0012 and docs/11 (code
+# organization): `app` on top of `api`, `koi-ui` (the design system) and
+# `koi-player` (the video engine), which share `koi-perf` (timing hooks).
 #
 # Dependencies are single-sourced here in [workspace.dependencies]; members opt
 # in with `dep.workspace = true`. Lints are single-sourced in [workspace.lints];
@@ -128,7 +128,7 @@ glutin-winit = { version = "0.5.0", default-features = false, features = ["egl",
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 
 [workspace.lints.rust]
-unsafe_code = "warn"                  # only ever allowed in the future `player` FFI, with justification (docs/06 §6.6)
+unsafe_code = "warn"                  # allowed only where a C/OS interface needs it, with justification (docs/02 §2.6, docs/06 §6.6)
 missing_debug_implementations = "warn"
 rust_2018_idioms = "warn"
 unreachable_pub = "warn"
