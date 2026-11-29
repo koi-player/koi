@@ -335,6 +335,8 @@ pub(crate) struct Prefs {
     pub(crate) motion: crate::ui::motion::Setting,
     /// The next episode starts by itself after a countdown.
     pub(crate) autoplay_next: bool,
+    /// What to watch next over the credits (features/0024).
+    pub(crate) credits_view: bool,
     /// Which subtitles, in which language (an index into [`LANGUAGES`]),
     /// how large.
     pub(crate) subtitles: SubtitleMode,
@@ -415,6 +417,9 @@ pub(crate) struct Config {
     /// The next episode starts by itself, after a countdown, at the end of
     /// one (features/0023).
     pub autoplay_next: On,
+    /// At a marked credits segment, the picture shrinks and what to watch
+    /// next shows beside it (features/0024). On unless switched off.
+    pub credits_view: On,
     /// Which subtitles a film starts with: `"server"` (the default),
     /// `"language"` (the first in `subtitle_language`) or `"off"`.
     pub subtitles: SubtitleMode,
@@ -541,6 +546,7 @@ impl Config {
             discord: self.discord.prefs(),
             motion: self.motion,
             autoplay_next: self.autoplay_next.0,
+            credits_view: self.credits_view.0,
             subtitles: self.subtitles,
             subtitle_language: LANGUAGES
                 .iter()
@@ -558,6 +564,7 @@ impl Config {
         self.discord.set_prefs(prefs.discord);
         self.motion = prefs.motion;
         self.autoplay_next = On(prefs.autoplay_next);
+        self.credits_view = On(prefs.credits_view);
         self.subtitles = prefs.subtitles;
         LANGUAGES
             .get(prefs.subtitle_language)

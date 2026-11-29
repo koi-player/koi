@@ -34,6 +34,7 @@ pub(crate) const GLASS: &str = "Glass";
 pub(crate) const MOTION: &str = "Motion";
 pub(crate) const SKIP: &str = "Intros and credits";
 pub(crate) const AUTOPLAY: &str = "Autoplay next episode";
+pub(crate) const CREDITS_VIEW: &str = "What's next during credits";
 pub(crate) const SUBTITLES: &str = "Subtitles";
 pub(crate) const LANGUAGE: &str = "Language";
 pub(crate) const SIZE: &str = "Size";

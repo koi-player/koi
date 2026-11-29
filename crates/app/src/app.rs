@@ -2159,7 +2159,11 @@ impl eframe::App for KoiApp {
                     let known = (&self.details, &self.series, &self.segments, &self.similar);
                     let (found, extras) = player_extras(
                         known,
-                        (self.config.skip, self.config.autoplay_next.0),
+                        (
+                            self.config.skip,
+                            self.config.autoplay_next.0,
+                            self.config.credits_view.0,
+                        ),
                         &now.item_id,
                         &self.group_view,
                     );
@@ -2276,7 +2280,7 @@ fn player_extras<'a>(
         &'a std::collections::HashMap<String, Option<Vec<crate::segments::Segment>>>,
         &'a std::collections::HashMap<String, Option<Vec<crate::media::MediaCard>>>,
     ),
-    (skip, autoplay_next): (crate::segments::SkipMode, bool),
+    (skip, autoplay_next, credits_view): (crate::segments::SkipMode, bool, bool),
     item_id: &str,
     group: &'a crate::together_ui::GroupView,
 ) -> (Option<&'a detail::State>, crate::player_screen::Extras<'a>) {
@@ -2300,6 +2304,7 @@ fn player_extras<'a>(
         autoplay_next,
         group,
         keep_controls: false,
+        credits_view,
         picks: similar
             .get(item_id)
             .and_then(Option::as_deref)

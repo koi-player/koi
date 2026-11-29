@@ -6,8 +6,8 @@ use api::releases::Channel;
 
 use super::rows::{button, cards, choice, glass_row, select, skip_row, toggle};
 use super::{
-    AUTOPLAY, CHECK, FILMS, INVITES, ITEM_VIEW, LANGUAGE, LOGS, MOTION, MUSIC, PAUSED, POSTERS,
-    SEARCH_BUTTON, SETUP, SHOWS, SIZE, SUBTITLES, TOUR, group, preview, separator,
+    AUTOPLAY, CHECK, CREDITS_VIEW, FILMS, INVITES, ITEM_VIEW, LANGUAGE, LOGS, MOTION, MUSIC,
+    PAUSED, POSTERS, SEARCH_BUTTON, SETUP, SHOWS, SIZE, SUBTITLES, TOUR, group, preview, separator,
 };
 use crate::config::{
     DiscordPrefs, ItemView, LANGUAGES, Prefs, SearchButton, SubtitleMode, SubtitleSize,
@@ -66,6 +66,14 @@ pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
             "Starts the next one after a short countdown",
             lucide::SKIP_FORWARD,
             &mut prefs.autoplay_next,
+        );
+        separator(ui);
+        let _ = toggle(
+            ui,
+            CREDITS_VIEW,
+            "At the credits, the film shrinks and suggestions show",
+            lucide::PICTURE_IN_PICTURE_2,
+            &mut prefs.credits_view,
         );
     });
 }

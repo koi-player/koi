@@ -910,6 +910,9 @@ pub mod credits {
     /// (as many as fit across, of the picks there are).
     pub const ROW_GAP: f32 = 14.0;
     pub const POSTER_MOST: f32 = 150.0;
+    /// Room kept at the top right for the player's corner (Watch together,
+    /// Cast).
+    pub const CORNER_ROOM: f32 = 110.0;
 }
 
 /// The settings page. Ours.

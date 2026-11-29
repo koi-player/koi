@@ -90,6 +90,7 @@ impl Demo {
             group,
             keep_controls: true,
             picks: &[],
+            credits_view: false,
         };
         let playing = NowPlaying {
             item_id: FILM_ID.to_owned(),

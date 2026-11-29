@@ -82,6 +82,8 @@ pub(crate) struct Extras<'a> {
     pub(crate) keep_controls: bool,
     /// What to watch next, shown over a film's credits (features/0024).
     pub(crate) picks: &'a [crate::media::MediaCard],
+    /// The credits view is on (Settings → Playback).
+    pub(crate) credits_view: bool,
 }
 
 /// Where playback is, as the controls show it.
@@ -203,6 +205,20 @@ pub(crate) fn show(
     credits::round_corners(ui, rect, credits.video, art, credits.shown);
 
     let mut acts = Vec::new();
+    // Played to the end with nothing next: the player closes by itself
+    // (owner, 2026-11-30) — not in a group, whose film is the group's, nor
+    // in the tour's demo.
+    let closed_id = egui::Id::unique(("player-ended-closed", &playing.item_id));
+    if now.ended
+        && next.is_none()
+        && extras.group.group.is_none()
+        && !extras.keep_controls
+        && crate::player::playback().is_some()
+        && !ctx.data(|d| d.get_temp::<bool>(closed_id).unwrap_or(false))
+    {
+        ctx.data_mut(|d| d.insert_temp(closed_id, true));
+        acts.push(Act::Close);
+    }
     // The video itself: a click pauses, a double click goes full screen —
     // or, shrunk for the credits, puts it back.
     let video = ui.interact(
@@ -261,7 +277,7 @@ pub(crate) fn show(
     // Before the controls: a key is the player's, not the focused button's.
     keys(ui, &shown, &mut acts);
     let mut floor = cinema::floor(rect, 0.0);
-    if seen > 0.0 {
+    if seen > 0.0 && credits.shown <= 0.01 {
         let mut over = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(rect)
@@ -269,6 +285,15 @@ pub(crate) fn show(
         );
         over.set_opacity(seen);
         floor = cinema::show(&mut over, rect, &shown, &mut acts);
+    } else if credits.shown > 0.01 {
+        // The credits view: the group's button stays in reach.
+        let mut corner = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .id_salt("player-credits-corner"),
+        );
+        corner.set_opacity(credits.shown);
+        cinema::credits_corner(&mut corner, rect, &shown, &mut acts);
     }
     // What floats over the right of the picture takes its place in one
     // column, from the floor up: it can't overlap (`column.rs`).
@@ -539,6 +564,7 @@ mod tests {
                 group: &s.group,
                 keep_controls: false,
                 picks: &s.picks,
+                credits_view: true,
             };
             for act in show(ui, &playing, None, &s.images, extras) {
                 s.acts.push(format!("{act:?}"));

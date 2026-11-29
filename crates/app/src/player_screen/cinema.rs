@@ -172,6 +172,22 @@ fn title(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, sink: f32, acts: &mut
     }
 }
 
+/// Over the credits view (features/0024), where the controls give way:
+/// Watch together at the top right, as the controls have it, so the group
+/// stays in reach.
+pub(super) fn credits_corner(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    shown: &Shown<'_>,
+    acts: &mut Vec<Act>,
+) {
+    let back = Rect::from_min_size(
+        rect.min + vec2(MARGIN - 8.0, MARGIN - 16.0),
+        egui::Vec2::splat(Size::Large.height()),
+    );
+    corner(ui, rect, back, shown, acts);
+}
+
 /// The top right, mirroring Back at the left: Cast (a placeholder for
 /// now) at the edge, and Watch together beside it, lit in a group and
 /// opening the group's popover (features/0010).

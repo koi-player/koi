@@ -15,6 +15,8 @@ The owner (2026-11-30): "when credits are playing of a movie I want the player t
 
 **Out of scope:** films without a credits segment (owner, 2026-11-30: only with a marker — a guess would shrink the film during its last scene); "More info" from a pick.
 
+**Since (owner, 2026-11-30):** large art behind it all (the main pick's, or the show's for an episode), rounded corners on the picture, words on the art; the next episode's length, air date, story and still; every pick in a row that scrolls sideways (24 asked for); Watch together stays at the top right; a film played to the end with nothing next closes the player by itself (not in a group, not in the tour's demo); Settings → Playback → What's next during credits turns it off (`config.credits_view`).
+
 ## Design / approach
 
 - `api::Client::similar` — `GET /Items/{id}/Similar` (9, the user's played ones dropped in `tasks::load_similar`).

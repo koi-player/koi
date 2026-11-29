@@ -57,7 +57,7 @@ pub(super) fn place(
         .is_some_and(|segment| segment.kind == api::SegmentKind::Outro);
     let something = !extras.picks.is_empty() || next.is_some();
     let dismissed = ctx.data(|d| d.get_temp::<bool>(dismissed_id(item_id)).unwrap_or(false));
-    let wanted = in_credits && something && !dismissed;
+    let wanted = extras.credits_view && in_credits && something && !dismissed;
     let shown = motion::animate(
         ctx,
         Id::unique(("player-credits", item_id)),
@@ -238,9 +238,13 @@ pub(super) fn show(
     let mut layer = ui.new_child(UiBuilder::new().id_salt("player-credits").max_rect(rect));
     layer.set_opacity(credits.shown);
     // Beside the picture: what is next, its words on the art.
+    // (Its top right is the player's: Watch together.)
     let beside = Rect::from_min_max(
         pos2(small.right() + tokens::GAP * 1.5, small.top()),
-        pos2(rect.right() - tokens::MARGIN, small.bottom()),
+        pos2(
+            rect.right() - tokens::MARGIN - tokens::CORNER_ROOM,
+            small.bottom(),
+        ),
     );
     let next_episode = credits.next.and_then(|n| {
         extras
@@ -438,8 +442,8 @@ fn buttons(
     }
 }
 
-/// The other picks, as posters across the window under the picture — as
-/// many as fit.
+/// The other picks, as posters across the window under the picture, in a
+/// row that scrolls sideways.
 fn row(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -460,47 +464,44 @@ fn row(
         text::subheading(),
         color::TEXT,
     );
-    let across = rect.width() - 2.0 * tokens::MARGIN;
     let posters_top = top + text::line_height(text::subheading().size) + space::S;
-    // As many as fit across at their widest; never wider than that.
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a count of posters"
-    )]
-    let fit =
-        ((across + tokens::ROW_GAP) / (tokens::POSTER_MOST + tokens::ROW_GAP)).ceil() as usize;
-    let count = picks.len().min(fit.max(1));
-    #[allow(clippy::cast_precision_loss, reason = "a few posters")]
-    let width = (across - tokens::ROW_GAP * (count as f32 - 1.0)) / count as f32;
-    let width = width.min(tokens::POSTER_MOST);
-    let mut posters = ui.new_child(
+    // Every pick, in a row that scrolls sideways when there are more than
+    // fit (owner, 2026-11-30: the row stopped at six).
+    let area = Rect::from_min_max(
+        pos2(rect.left() + tokens::MARGIN, posters_top),
+        pos2(
+            rect.right() - tokens::MARGIN,
+            rect.bottom() - tokens::MARGIN,
+        ),
+    );
+    let mut row = ui.new_child(
         UiBuilder::new()
             .id_salt("player-credits-row")
-            .max_rect(Rect::from_min_max(
-                pos2(rect.left() + tokens::MARGIN, posters_top),
-                pos2(
-                    rect.right() - tokens::MARGIN,
-                    rect.bottom() - tokens::MARGIN,
-                ),
-            ))
-            .layout(Layout::left_to_right(Align::Min)),
+            .max_rect(area),
     );
-    posters.spacing_mut().item_spacing.x = tokens::ROW_GAP;
-    for pick in picks.iter().take(count) {
-        let key = crate::home::poster_key(&pick.art_id);
-        if pick.image_tag.is_some() {
-            ImageStore::want(ui.ctx(), [(key.clone(), pick.image_tag.clone())]);
-        }
-        let picture = images
-            .texture(&key)
-            .map(|texture| (texture.id(), texture.size_vec2()));
-        let card = PosterCard::new(&pick.title, lucide::FILM)
-            .subtitle(&pick.subtitle)
-            .picture(picture)
-            .width(width);
-        if posters.add(card).clicked() {
-            acts.push(Act::Play(pick.item_id.clone(), pick.title.clone()));
-        }
-    }
+    crate::ui::layout::scroll_bar(&mut row);
+    egui::ScrollArea::horizontal()
+        .id_salt("player-credits-row-scroll")
+        .auto_shrink([false, true])
+        .show(&mut row, |ui| {
+            ui.horizontal_top(|posters| {
+                posters.spacing_mut().item_spacing.x = tokens::ROW_GAP;
+                for pick in picks {
+                    let key = crate::home::poster_key(&pick.art_id);
+                    if pick.image_tag.is_some() {
+                        ImageStore::want(posters.ctx(), [(key.clone(), pick.image_tag.clone())]);
+                    }
+                    let picture = images
+                        .texture(&key)
+                        .map(|texture| (texture.id(), texture.size_vec2()));
+                    let card = PosterCard::new(&pick.title, lucide::FILM)
+                        .subtitle(&pick.subtitle)
+                        .picture(picture)
+                        .width(tokens::POSTER_MOST);
+                    if posters.add(card).clicked() {
+                        acts.push(Act::Play(pick.item_id.clone(), pick.title.clone()));
+                    }
+                }
+            });
+        });
 }
