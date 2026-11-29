@@ -120,8 +120,6 @@ pub(crate) struct Splash {
     /// Once the app knows who is signing in: the greeting that takes the
     /// name's place, and their avatar for the badge.
     greeting: Option<String>,
-    /// Words in place of the step under way (the setup's finale).
-    line: Option<String>,
     avatar: Avatar,
     /// When the avatar first showed, on the motion clock.
     avatar_at: Option<f64>,
@@ -193,7 +191,6 @@ impl Splash {
             next_pop: 0.0,
             drift_from: 0.0,
             greeting: None,
-            line: None,
             avatar: Avatar::default(),
             avatar_at: None,
             leaving: None,
@@ -243,23 +240,6 @@ impl Splash {
             // Starting up and signing in are behind it already: it opens on
             // loading the library.
             shown: STEP_COUNT - 1,
-            ..Self::fresh()
-        }
-    }
-
-    /// The splash as the end of the first-run setup (features/0023): over
-    /// the wall of the user's posters, "You're all set" and "Enjoy the
-    /// show." in place of the steps; then, as at a start, it gathers and
-    /// opens onto Home.
-    pub(crate) fn finale(posters: Posters, ctx: &egui::Context) -> Self {
-        if motion::policy(ctx) == Policy::Off {
-            return Self::skipped();
-        }
-        Self {
-            posters,
-            shown: STEP_COUNT,
-            greeting: Some("You're all set".to_owned()),
-            line: Some("Enjoy the show.".to_owned()),
             ..Self::fresh()
         }
     }
@@ -427,7 +407,6 @@ impl Splash {
             wall,
             wall_drift: self.drift_from + elapsed,
             greeting: self.greeting.clone(),
-            line: self.line.clone(),
             avatar,
             leaving: self.leaving.as_ref().map(|leaving| {
                 (
@@ -592,8 +571,6 @@ struct Scene {
     /// Who is signing in, once known: the words in place of the name, and
     /// their avatar (texture and size), once it has arrived.
     greeting: Option<String>,
-    /// Words in place of the step under way.
-    line: Option<String>,
     avatar: Option<(TextureId, Vec2)>,
     /// Switching accounts: the account being left (its picture, initial
     /// and name); how far the badge has turned over (0 to 1, once it has
@@ -842,12 +819,10 @@ impl Scene {
         );
         logo.set_opacity(opacity);
         crate::brand::koi(&mut logo, place.logo);
-        let step = self.line.as_deref().unwrap_or_else(|| {
-            STEPS
-                .get(usize::from(self.shown))
-                .copied()
-                .unwrap_or("Ready")
-        });
+        let step = STEPS
+            .get(usize::from(self.shown))
+            .copied()
+            .unwrap_or("Ready");
         let _ = label::draw(
             painter,
             place.step,
@@ -1066,23 +1041,6 @@ mod tests {
         });
         ui_test::settle(&mut harness, 0.55);
         ui_test::snapshot(&mut harness, "splash_after_sign_in");
-    }
-
-    /// The setup's finale (features/0023): the wall, "You're all set" and
-    /// "Enjoy the show." in place of the steps, before it opens onto Home.
-    #[test]
-    fn the_setup_finale_says_all_set() {
-        use crate::ui_test;
-        let mut harness = ui_test::harness([1100.0, 720.0], None::<Splash>, |ui, it| {
-            let ctx = ui.ctx().clone();
-            it.get_or_insert_with(|| {
-                let pictures: Vec<_> = (0..12).map(|n| poster(n * 20)).collect();
-                Splash::finale(Posters::from_pictures(&ctx, &pictures), &ctx)
-            })
-            .show(&ctx, STEP_COUNT);
-        });
-        ui_test::settle(&mut harness, 0.55);
-        ui_test::snapshot(&mut harness, "splash_finale");
     }
 
     /// An avatar that never comes — the fetch failed — holds nothing up.

@@ -22,7 +22,7 @@ The owner (2026-11-29): a real Settings page, a welcome tour, and a preference s
 - Subtitles: server default / my language / off; the language; the size (mpv `sub-scale`).
 - Appearance: a live glass preview; the glass slider in five named stops; Motion. (The "Match Windows" switch was removed, owner 2026-11-29; the older hidden config key `glass_ignores_system` is untouched.)
 - Discord: Rich Presence on/off (live); show for films / shows / music; show when paused; show poster; allow join requests.
-- Updates: Stable/Beta; the current version and Check now, which shows what it is doing (a spinner, then up to date / an update is available / couldn't reach GitHub / dev builds don't update — `update::Status`).
+- Updates: Stable/Beta; the current version and Check now, which asks GitHub in any build (a dev build never installs) and says so in the notice at the top, as watch together does; the row shows it too (a spinner, then up to date / an update is available / couldn't reach GitHub / dev builds don't update — `update::Status`).
 - About: the logo, the version, Welcome tour, Setup, Log files.
 
 **The tour** (`welcome.rs` + `welcome/spotlight.rs`): the first time someone is signed in, once Home has loaded. The window darkens but for a rounded hole round one real part, with an accent ring and a glass card beside it. Steps: welcome; the library bar; Featured; Continue watching; watch together, search and your account (left to right, as on the screen); then a film, opened the way the user's setting opens things: by default its detail card (details, Play, Enlarge), else its page (details, Play, going back); last, a card that leads into the setup. The tour always goes on into the setup, also when replayed from Settings (owner, 2026-11-29). Home's parts that aren't on the screen are passed by at once (this was the jump to the middle); while the film's page loads, the step before stays up. Skip or Escape ends it.
@@ -34,7 +34,7 @@ The owner (2026-11-29): a real Settings page, a welcome tour, and a preference s
 3. Glass: the stepped slider; the player's controls and the card change as you drag.
 4. Discord: on/off and when paused, with a sample status card.
 
-The logo at the top of the card builds a part per step (`brand::koi_building`: the K, the lens, the I), and Done lights the projector's beam to the I (the screen turning on) before the setup closes. The player's controls work (pause, seek, volume); Close ends the setup.
+The logo at the top of the card builds a part per step (`brand::koi_building`: the K, the lens, the I). Done plays the finale: the card fades, the film darkens, the logo flies from the card to the middle and its beam turns the screen on, "You're all set" comes under it; then the setup closes and the O grows into a drop of glass that spreads over the window and opens onto Home, as the splash does (`FirstSetup::opening`). The player's controls work (pause, seek, volume); Close ends the setup.
 
 **Design system:** `OptionCard` (new); `Segmented::plain`, `Select::plain`; `slider::ends`; `tab_bar::last_rect`; tokens `settings::*`, `welcome::*`, `option_card::*`, `segmented::PLAIN_TRACK`.
 

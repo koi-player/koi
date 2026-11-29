@@ -168,6 +168,9 @@ pub(crate) struct KoiApp {
     welcome: crate::welcome::Welcome,
     /// The setup after it: the player on a sample film (features/0023).
     first_setup: crate::first_setup::FirstSetup,
+    /// Check now was pressed (the clock's seconds), and when its answer
+    /// came: the notice at the top says so, and the answer a moment.
+    update_notice: Option<(f64, Option<f64>)>,
     /// Watch together (features/0010): the group machine, the server's
     /// groups for the popover, and the members' pictures — by user name,
     /// from the server's users (looked up once).
@@ -317,6 +320,7 @@ impl KoiApp {
             accounts_dialog: crate::accounts_dialog::AccountsDialog::default(),
             welcome: crate::welcome::Welcome::default(),
             first_setup: crate::first_setup::FirstSetup::default(),
+            update_notice: None,
             together: crate::together::driver::Together::default(),
             groups: Vec::new(),
             faces: std::collections::HashMap::new(),
@@ -1467,15 +1471,7 @@ impl KoiApp {
         for outcome in outcomes {
             match outcome {
                 crate::first_setup::Outcome::Prefs(prefs) => self.apply_prefs(prefs),
-                crate::first_setup::Outcome::Done { finished } => {
-                    // Finished: the splash's ending, over the user's
-                    // posters, opens onto Home.
-                    if finished {
-                        self.splash = crate::splash::Splash::finale(
-                            Posters::load(&self.runtime, &self.paths.cache_dir, &self.egui_ctx),
-                            &self.egui_ctx,
-                        );
-                    }
+                crate::first_setup::Outcome::Done => {
                     self.config.setup_seen = true;
                     self.persist
                         .save_config(&self.config, &self.paths.config_file);
@@ -1833,6 +1829,7 @@ impl KoiApp {
             Some(shell::Action::CheckUpdates) => {
                 self.updater
                     .check_now(&self.egui_ctx, self.config.update_channel);
+                self.update_notice = Some((self.egui_ctx.input(|i| i.time), None));
                 UiAction::None
             }
             Some(shell::Action::OpenLogs) => {
@@ -2171,9 +2168,16 @@ impl eframe::App for KoiApp {
             UiAction::None => {}
         }
         self.player_housekeeping(ui);
+        self.first_setup.opening(ui.ctx());
         self.updater.poll(ui.ctx());
         let now = ui.input(|i| i.time);
-        self.shell.set_update_status(self.updater.status(now));
+        let status = self.updater.status(now);
+        self.shell.set_update_status(status);
+        if let Some((_, answered @ None)) = &mut self.update_notice
+            && status != crate::update::Status::Checking
+        {
+            *answered = Some(now);
+        }
         self.presence.set(self.watching());
 
         self.dialogs(ui);

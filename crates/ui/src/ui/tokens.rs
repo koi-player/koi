@@ -622,6 +622,15 @@ pub mod welcome {
     pub const DISCORD_H: f32 = 96.0;
     /// The logo at the top of the setup's card, building as it goes.
     pub const LOGO: f32 = 64.0;
+    /// The setup's finale after Done: how long the card takes to fade,
+    /// how long the logo stays in the middle before the end, how long the
+    /// end (the O opening onto Home) takes, in seconds; the logo's height
+    /// in the middle; how dark the film goes behind it.
+    pub const FINALE_CARD_OUT: f64 = 0.4;
+    pub const FINALE_HOLD: f64 = 2.6;
+    pub const FINALE_OPEN: f64 = 1.0;
+    pub const FINALE_LOGO: f32 = 150.0;
+    pub const FINALE_DARK: f32 = 0.85;
 }
 
 /// Step dots (`ui::components::StepDots`). Ours, in the proportions of

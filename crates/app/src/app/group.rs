@@ -355,6 +355,9 @@ impl KoiApp {
                 });
             }
         }
+        if let Some(notice) = self.update_notice_now(ctx) {
+            return Some(notice);
+        }
         let status = self.together.status()?;
         // The connection is gone: still in the group here, back in it
         // once the connection is (`Input::Reconnected`).
@@ -373,6 +376,31 @@ impl KoiApp {
 }
 
 impl KoiApp {
+    /// Check now's notice (Settings → Updates): "Checking for updates…"
+    /// while it looks, then the answer for a few seconds.
+    fn update_notice_now(&self, ctx: &egui::Context) -> Option<crate::notice::Notice> {
+        use crate::update::Status;
+        use crate::widgets::icon::lucide;
+        const ANSWER_FOR: f64 = 4.0;
+        let (_, answered) = self.update_notice?;
+        let now = ctx.input(|i| i.time);
+        if answered.is_some_and(|at| now - at >= ANSWER_FOR) {
+            return None;
+        }
+        ctx.request_repaint_after(Duration::from_millis(250));
+        let (icon, words) = match self.updater.status(now) {
+            Status::Checking | Status::Unchecked => (lucide::REFRESH_CW, "Checking for updates…"),
+            Status::UpToDate => (lucide::CIRCLE_CHECK, "Koi is up to date"),
+            Status::Available => (lucide::DOWNLOAD, "An update is available"),
+            Status::Unreachable => (lucide::WIFI_OFF, "Couldn't reach GitHub"),
+            Status::Off => (lucide::INFO, "Dev builds don't update by themselves"),
+        };
+        Some(crate::notice::Notice {
+            icon,
+            words: words.to_owned(),
+        })
+    }
+
     /// Watch together as the screen shows it: the group and its members
     /// with their pictures and states, or the server's groups.
     pub(super) fn group_view(&mut self) -> crate::together_ui::GroupView {

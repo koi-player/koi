@@ -87,7 +87,18 @@ pub(crate) fn koi(ui: &mut egui::Ui, rect: Rect) {
         parts.letter_i,
         Color32::WHITE,
     );
-    lens(ui, parts.lens.center(), parts.lens.width());
+    lens(ui, parts.lens.center(), parts.lens.width(), true);
+}
+
+/// Where the wordmark drawn in `rect` has its O, the lens.
+pub(crate) fn lens_in(ui: &egui::Ui, rect: Rect) -> Rect {
+    parts(ui, rect).lens
+}
+
+/// The O's glass alone, `d` across round `o`, with no play on it — what
+/// the setup's finale grows over the window.
+pub(crate) fn bare_lens(ui: &egui::Ui, o: Pos2, d: f32) {
+    lens(ui, o, d, false);
 }
 
 /// The wordmark being built, `progress` of the way (`0.0..=1.0`): the
@@ -95,7 +106,10 @@ pub(crate) fn koi(ui: &mut egui::Ui, rect: Rect) {
 /// first; then the K, the lens and the I come up in turn; last the lamp in
 /// the K lights and the beam reaches across to the I — the screen turning
 /// on.
-pub(crate) fn koi_building(ui: &mut egui::Ui, rect: Rect, progress: f32) {
+///
+/// Without `with_lens` the O is left out: the setup's finale draws it
+/// itself, growing into the drop that opens onto Home.
+pub(crate) fn koi_building(ui: &mut egui::Ui, rect: Rect, progress: f32, with_lens: bool) {
     let parts = parts(ui, rect);
     let part = |from: f32| ((progress - from) / 0.25).clamp(0.0, 1.0);
     let (k, o, i, light) = (part(0.0), part(0.25), part(0.5), part(0.75));
@@ -128,13 +142,18 @@ pub(crate) fn koi_building(ui: &mut egui::Ui, rect: Rect, progress: f32) {
     );
     // The lens: its outline until it comes, then its glass, growing in.
     let d = parts.lens.width();
+    if !with_lens {
+        return;
+    }
     if o < 1.0 {
         painter.circle_stroke(parts.lens.center(), d * 0.5, Stroke::new(d * 0.02, ghost));
     }
     if o > 0.0 {
+        // Multiplied, not set: set, the lens stayed whole while the rest of
+        // a fading logo went (the setup's finale).
         let mut glass = ui.new_child(egui::UiBuilder::new());
-        glass.set_opacity(o);
-        lens(&glass, parts.lens.center(), d * (0.6 + 0.4 * o));
+        glass.multiply_opacity(o);
+        lens(&glass, parts.lens.center(), d * (0.6 + 0.4 * o), true);
     }
 }
 
@@ -297,8 +316,8 @@ fn along(t: f32) -> Color32 {
     a.lerp_to_gamma(b, k)
 }
 
-/// The O: a lens `d` across round `o`, a play on it.
-fn lens(ui: &egui::Ui, o: Pos2, d: f32) {
+/// The O: a lens `d` across round `o`, a play on it if `play`.
+fn lens(ui: &egui::Ui, o: Pos2, d: f32, play: bool) {
     let r = d * 0.5;
     let mut look = glass_loader::look(d * 1.1 * 0.22);
     look.zoom = ZOOM;
@@ -320,7 +339,9 @@ fn lens(ui: &egui::Ui, o: Pos2, d: f32) {
             Color32::from_white_alpha(crate::ui::material::to_u8(RIM * 255.0)),
         ),
     );
-    painter.add(play_shape(o, d * PLAY, Color32::WHITE));
+    if play {
+        painter.add(play_shape(o, d * PLAY, Color32::WHITE));
+    }
 }
 
 /// A plain play triangle that looks centred on `centre`, `radius` from its
