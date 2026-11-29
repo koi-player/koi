@@ -31,6 +31,16 @@ pub(crate) struct AppPaths {
     pub cache_dir: PathBuf,
 }
 
+/// Whether this is a build CI made for a release or a beta: `KOI_OFFICIAL`
+/// is set when it is compiled (`.github/workflows/build-windows.yml`). Any
+/// other build — `cargo run`, a local `--release` — is a dev build.
+pub(crate) const OFFICIAL: bool = option_env!("KOI_OFFICIAL").is_some();
+
+/// The name Koi keeps its things under: its folders and its saved sign-ins.
+/// A dev build uses its own, so trying something out never touches the
+/// settings, accounts or sign-ins of the Koi that is installed.
+pub(crate) const APP_NAME: &str = if OFFICIAL { "Koi" } else { "Koi Dev" };
+
 /// The file beside the program that makes it a portable build: everything
 /// it keeps goes in a `data` folder beside it (features/0022).
 pub(crate) const PORTABLE_MARKER: &str = "portable";
@@ -56,9 +66,11 @@ impl AppPaths {
         let (config_root, cache_root) = if let Some(data) = portable_data() {
             (data.join("config"), data.join("cache"))
         } else {
-            let dirs = ProjectDirs::from("rs", "Koi", "Koi")
+            let dirs = ProjectDirs::from("", "", APP_NAME)
                 .context("could not determine a home directory for config/cache")?;
-            move_old_dirs(&dirs);
+            if OFFICIAL {
+                move_old_dirs(&dirs);
+            }
             (
                 dirs.config_dir().to_path_buf(),
                 dirs.cache_dir().to_path_buf(),
@@ -144,20 +156,28 @@ impl Config {
     }
 }
 
-/// The app had another name before Koi (`JellyRS`): its config and cache
-/// folders are moved to Koi's the first time Koi starts (when Koi has none
-/// yet), so settings, accounts and caches carry over. A folder that can't
-/// be moved is left where it is and Koi starts fresh beside it. Runs in
-/// `main`, before the window exists.
+/// Where Koi kept its things before: in a doubled `Koi\Koi` folder on
+/// Windows (`rs.Koi.Koi` on macOS), and before that under the app's old
+/// name, `JellyRS`. The newest of those that exists is moved to Koi's
+/// folders the first time Koi starts (when Koi has none yet), so settings,
+/// accounts and caches carry over. A folder that can't be moved is left
+/// where it is and Koi starts fresh beside it. Runs in `main`, before the
+/// window exists; an official build only (a dev build starts fresh).
 fn move_old_dirs(dirs: &ProjectDirs) {
-    let Some(old) = ProjectDirs::from("rs", "JellyRS", "JellyRS") else {
-        return;
-    };
-    for (from, to) in [
-        (old.config_dir(), dirs.config_dir()),
-        (old.cache_dir(), dirs.cache_dir()),
-    ] {
-        if !from.exists() || to.exists() {
+    let old: Vec<ProjectDirs> = [("rs", "Koi", "Koi"), ("rs", "JellyRS", "JellyRS")]
+        .into_iter()
+        .filter_map(|(qualifier, org, app)| ProjectDirs::from(qualifier, org, app))
+        .collect();
+    for pick in [ProjectDirs::config_dir, ProjectDirs::cache_dir] {
+        let to = pick(dirs);
+        let Some(from) = old
+            .iter()
+            .map(pick)
+            .find(|from| *from != to && from.exists())
+        else {
+            continue;
+        };
+        if to.exists() {
             continue;
         }
         if let Some(parent) = to.parent()
@@ -168,10 +188,15 @@ fn move_old_dirs(dirs: &ProjectDirs) {
         }
         match fs::rename(from, to) {
             Ok(()) => {
-                tracing::info!(from = %from.display(), to = %to.display(), "moved to the app's new name");
+                tracing::info!(from = %from.display(), to = %to.display(), "moved Koi's old folder");
+                // The doubled folder's outer half, now empty (fails, and
+                // stays, if anything else is in it).
+                if let Some(parent) = from.parent() {
+                    let _ = fs::remove_dir(parent);
+                }
             }
             Err(error) => {
-                tracing::warn!(%error, from = %from.display(), "could not move to the app's new name");
+                tracing::warn!(%error, from = %from.display(), "could not move Koi's old folder");
             }
         }
     }

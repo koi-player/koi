@@ -1504,8 +1504,8 @@ fn start_presence(
 /// the first (features/0021).
 fn window_title(user_name: &str, window: Option<u32>) -> String {
     match window {
-        Some(n) => format!("Koi ({n}) — {user_name}"),
-        None => format!("Koi — {user_name}"),
+        Some(n) => format!("{} ({n}) — {user_name}", crate::config::APP_NAME),
+        None => format!("{} — {user_name}", crate::config::APP_NAME),
     }
 }
 

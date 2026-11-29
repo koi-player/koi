@@ -9,7 +9,9 @@
 use anyhow::Result;
 use api::AccessToken;
 
-const SERVICE: &str = "Koi";
+/// The credential store's name for Koi's entries: "Koi", or "Koi Dev" for a
+/// dev build, so it never signs the installed Koi out (`config::APP_NAME`).
+const SERVICE: &str = crate::config::APP_NAME;
 /// The app's name before it was Koi: tokens saved then are under it, and
 /// are moved to [`SERVICE`] the first time they are read.
 const OLD_SERVICE: &str = "JellyRS";
@@ -24,7 +26,8 @@ fn read(account_id: &str) -> Option<AccessToken> {
     crate::ui_thread::must_not_block("reading the OS credential store");
     match entry(account_id).and_then(|e| e.get_password()) {
         Ok(secret) => Some(AccessToken::new(secret)),
-        Err(keyring::Error::NoEntry) => read_old(account_id),
+        Err(keyring::Error::NoEntry) if crate::config::OFFICIAL => read_old(account_id),
+        Err(keyring::Error::NoEntry) => None,
         Err(error) => {
             tracing::warn!(%error, "could not read a token from the keychain");
             None

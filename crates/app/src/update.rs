@@ -274,13 +274,14 @@ fn installer_size(release: &Release) -> u64 {
     release.installer.as_ref().map_or(0, |asset| asset.size)
 }
 
-/// Whether this build checks for updates.
+/// Whether this build checks for updates: an official one does
+/// (`KOI_UPDATE=off` stops it), a dev build only with `KOI_UPDATE=check`.
 fn checks() -> bool {
     let setting = std::env::var("KOI_UPDATE").unwrap_or_default();
     if setting.eq_ignore_ascii_case("off") {
         return false;
     }
-    cfg!(not(debug_assertions)) || setting.eq_ignore_ascii_case("check")
+    crate::config::OFFICIAL || setting.eq_ignore_ascii_case("check")
 }
 
 /// The API to ask: GitHub's, or in a dev build `KOI_UPDATE_API`.

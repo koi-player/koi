@@ -53,7 +53,9 @@ build-dir = "C:/<checkout>/target/shared-build"
 A shared build directory grows: `cargo clean` empties it (it had reached ~89 GB by 2026-11-29); the next build rebuilds everything once.
 
 ### Where Koi keeps its data
-Installed: the system's folders (`directories`): settings and the accounts list in `%APPDATA%\Koi\Koi\config\` (macOS `~/Library/Application Support/rs.Koi.Koi/`, Linux `~/.config/koi/`), logs and the splash's posters in `%LOCALAPPDATA%\Koi\Koi\cache\` (`~/Library/Caches/rs.Koi.Koi/`, `~/.cache/koi/`); a second window's in `windows\N\` below each. **Portable** (a file named `portable` beside `koi.exe`, as in the portable zip): `data\config\` and `data\cache\` beside the program. Sign-in tokens are in the system's credential store either way (Windows Credential Manager, Keychain, Secret Service). Pictures are cached in memory only.
+Installed: the system's folders (`directories`): settings and the accounts list in `%APPDATA%\Koi\config\` (macOS `~/Library/Application Support/Koi/`, Linux `~/.config/koi/`), logs and the splash's posters in `%LOCALAPPDATA%\Koi\cache\` (`~/Library/Caches/Koi/`, `~/.cache/koi/`); a second window's in `windows\N\` below each. Koi used to keep them in a doubled `Koi\Koi` (macOS `rs.Koi.Koi`); a release moves that folder the first time it starts. **Portable** (a file named `portable` beside `koi.exe`, as in the portable zip): `data\config\` and `data\cache\` beside the program. Sign-in tokens are in the system's credential store either way, under the service `Koi`: Windows Credential Manager, the macOS Keychain, or the Secret Service on Linux (GNOME Keyring, KWallet); `keyring` picks the store for the system it runs on. Pictures are cached in memory only.
+
+**Dev builds are kept apart.** A build CI made (a release or a beta) is compiled with `KOI_OFFICIAL` set (`build-windows.yml`); any other build — `cargo run`, a local `--release` — is **Koi Dev**: its folders are `Koi Dev` (`%APPDATA%\Koi Dev\`, macOS `Koi-Dev`, Linux `koidev`), its sign-ins are under the service `Koi Dev`, its window says "Koi Dev", and it does not check for updates. So trying something out never changes the installed Koi's settings or signs it out. A dev build starts with nothing saved: sign in once. (`config::OFFICIAL`, `config::APP_NAME`.)
 
 ## 14.2 The editor — RustRover
 
@@ -138,7 +140,7 @@ Everything behind `cfg(debug_assertions)` — in `dev` and `perf`, never in `rel
 
 How frosted glass is for real users is **Settings → Glass** (config `glass_intensity`), not a dev setting.
 
-Dev builds start **muted** (§14.7), and do not check for updates unless `KOI_UPDATE=check`.
+Dev builds start **muted** (§14.7). Any build CI did not make (§14.1, *Dev builds are kept apart*) does not check for updates unless `KOI_UPDATE=check`.
 
 ## 14.5 Working with the editor
 
@@ -217,7 +219,8 @@ steps = [
 | `KOI_DEV_PREVIEW_SHELL=1` | For a run without a scenario: placeholder items instead of the saved session (a scenario says `data = "preview"`). |
 | `KOI_DEV_PLAY=<item id>` | Plays that item once Home has loaded — for reaching one item on the real server from a scenario. |
 | `KOI_MPV_DIR=<dir>` | At build time: where `libmpv-2.dll` and `libmpv.a` are, in place of `vendor/mpv` (§14.1). |
-| `KOI_UPDATE=off` / `check` | Turns the update check off; a dev build checks only with `check`. `KOI_UPDATE_API` points it at another API, to try the flow locally. |
+| `KOI_OFFICIAL` (when compiling) | Set by CI only: makes the build Koi rather than Koi Dev (§14.1). |
+| `KOI_UPDATE=off` / `check` | Turns the update check off; a build CI did not make checks only with `check`. `KOI_UPDATE_API` points it at another API, to try the flow locally. |
 
 Dev builds start **muted** and stay so unless a scenario's `mute` step says otherwise.
 

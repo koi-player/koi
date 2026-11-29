@@ -49,7 +49,7 @@ updates itself.
   progress that checks size and checksum. It has its own error type. `ring`
   is now a direct dependency, but rustls already builds it.
 - `crates/app/src/update.rs`:
-  - Release builds check on start, dev builds only with `KOI_UPDATE=check`,
+  - CI's builds check on start (features/0022: `KOI_OFFICIAL`), any other build only with `KOI_UPDATE=check`,
     and `KOI_UPDATE=off` turns the check off.
   - `KOI_UPDATE_API` (dev builds) points it at another server.
   - Three dialogs: "Update available", "Updating Koi" with a progress bar

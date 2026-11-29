@@ -65,6 +65,7 @@ Two ways to get Koi: **Stable**, the releases, and **Beta**, a build of `main` e
 - 2026-11-29 (owner) — Users choose the channel in Settings; upgrading is automatic, downgrading is by hand.
 - 2026-11-29 (owner) — Windows builds for x64 and ARM64, not 32-bit; every release also has a portable zip, keeping its data beside it (tokens stay in the credential store).
 - 2026-11-29 (owner) — Simplify building: one setup command, libmpv per system, GNU toolchain kept on Windows; CI builds toward macOS and Linux.
+- 2026-11-29 (owner) — Local builds must not interfere with the installed Koi: only CI's builds (`KOI_OFFICIAL`) are "Koi"; every other build is "Koi Dev", with its own folders and credential entries and no update check. The doubled `Koi\Koi` folder became `Koi` (moved on first start of a release).
 - 2026-11-29 — The libmpv in the main checkout's `vendor/mpv` was an older build than the one CI and the installer ship; `xtask setup` replaced it with the pinned one, so development and releases use the same libmpv.
 
 ## Resume here

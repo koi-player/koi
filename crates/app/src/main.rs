@@ -180,7 +180,7 @@ fn main() -> Result<()> {
     };
     let handle = runtime.handle().clone();
     let ran = eframe::run_native(
-        "Koi",
+        config::APP_NAME,
         native_options,
         Box::new(move |cc| {
             Ok(Box::new(KoiApp::new(

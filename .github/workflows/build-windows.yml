@@ -71,7 +71,12 @@ jobs:
       - name: Setup
         run: cargo run -q -p xtask -- setup
 
+      # KOI_OFFICIAL makes it a release/beta build: Koi's own folders and
+      # sign-ins, and update checks. Without it (any local build) Koi is
+      # "Koi Dev", kept apart from an installed Koi (crates/app/src/config.rs).
       - name: Build
+        env:
+          KOI_OFFICIAL: "1"
         run: cargo build --release -p koi
 
       - name: Inno Setup

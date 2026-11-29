@@ -112,7 +112,9 @@ macOS it's your system's libmpv (`sudo apt install libmpv-dev pkg-config`,
 `brew install mpv pkg-config`); those builds compile but aren't packaged yet.
 
 The first build takes a few minutes. When Koi opens, enter your server's
-address and sign in. To run it again without building, start
+address and sign in. A build you make yourself is **Koi Dev**: it keeps its
+own settings and sign-ins and doesn't update itself, so it never touches an
+installed Koi. To run it again without building, start
 `target\release\koi.exe` (keep `libmpv-2.dll` beside it).
 
 #### If something goes wrong
