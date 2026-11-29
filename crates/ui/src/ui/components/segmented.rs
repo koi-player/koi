@@ -11,8 +11,9 @@
 //! settles on the nearest segment and shrinks back to the pill.
 //!
 //! The track is the app's standard glass, so it follows the glass setting
-//! (a departure from Apple, whose own track is a plain fill). The lens is
-//! always clear.
+//! (a departure from Apple, whose own track is a plain fill). On a panel or
+//! a bar — no glass on glass — [`Segmented::plain`] gives it Apple's plain
+//! fill instead. The lens is always clear.
 //!
 //! A segment is a word, or — with [`Segmented::icons`] — an icon with the
 //! word under it, as in Apple's taller segmented controls.
@@ -48,6 +49,7 @@ pub struct Segmented<'a> {
     icons: &'a [char],
     label: &'a str,
     size: Size,
+    plain: bool,
 }
 
 impl<'a> Segmented<'a> {
@@ -58,7 +60,15 @@ impl<'a> Segmented<'a> {
             icons: &[],
             label,
             size: Size::Small,
+            plain: false,
         }
+    }
+
+    /// For a control that sits on glass (a panel, a bar): the track is a
+    /// faint plain fill, not glass of its own.
+    pub fn plain(mut self) -> Self {
+        self.plain = true;
+        self
     }
 
     pub fn size(mut self, size: Size) -> Self {
@@ -176,6 +186,8 @@ struct Content<'a> {
     icons: &'a [char],
     font: FontId,
     icon_size: f32,
+    /// The track is a plain fill rather than glass ([`Segmented::plain`]).
+    plain: bool,
 }
 
 impl Content<'_> {
@@ -223,6 +235,7 @@ impl Widget for Segmented<'_> {
         let count = self.options.len().max(1);
         let stacked = !self.icons.is_empty() && self.icons.len() == self.options.len();
         let content = Content {
+            plain: self.plain,
             options: self.options,
             icons: if stacked { self.icons } else { &[] },
             font: if stacked {
@@ -327,12 +340,24 @@ fn paint(
         hold: 0.0,
         ..*ix
     };
-    let body = Liquid::new(Glass::Standard).radius(radius).paint(
-        ui,
-        id.with("track"),
-        track.rect,
-        &track_ix,
-    );
+    let body = if content.plain {
+        ui.painter().rect_filled(
+            track.rect,
+            radius,
+            Color32::from_white_alpha(segmented::PLAIN_TRACK),
+        );
+        Body {
+            rect: track.rect,
+            radius,
+        }
+    } else {
+        Liquid::new(Glass::Standard).radius(radius).paint(
+            ui,
+            id.with("track"),
+            track.rect,
+            &track_ix,
+        )
+    };
     let painter = ui.painter().clone();
     if let Some(pointer) = ix.pointer.filter(|_| ix.hover > 0.01 && lifted < 0.01) {
         let index = track.segment_at(track.rect.center().x + pointer.x);

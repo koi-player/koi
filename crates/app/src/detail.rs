@@ -198,6 +198,7 @@ pub(crate) fn show(
 /// and its buttons.
 fn column_for(ui: &mut egui::Ui, detail: &Detail, images: &ImageStore) -> Option<Action> {
     let card = &detail.card;
+    let top = ui.cursor().top();
     let logo = card
         .logo_tag
         .as_ref()
@@ -223,9 +224,16 @@ fn column_for(ui: &mut egui::Ui, detail: &Detail, images: &ImageStore) -> Option
         ui.add_space(space::XS);
         label::show(ui, &card.overview, text::body(), color::TEXT);
     }
+    // Where the welcome tour points (features/0023): what the film is,
+    // then its buttons.
+    let about = Rect::from_x_y_ranges(ui.min_rect().x_range(), top..=ui.cursor().top());
+    crate::welcome::spot(ui.ctx(), crate::welcome::Spot::FilmAbout, about);
     ui.add_space(space::M);
 
     let mut action = None;
+    let buttons_top = ui.cursor().top();
+    let buttons_left = ui.cursor().left();
+    let mut buttons_right = buttons_left;
     layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
         if detail.playable {
             let words = if card.progress > 0.0 {
@@ -259,7 +267,16 @@ fn column_for(ui: &mut egui::Ui, detail: &Detail, images: &ImageStore) -> Option
         {
             action = Some(Action::Trailer(url.clone()));
         }
+        buttons_right = ui.min_rect().right();
     });
+    crate::welcome::spot(
+        ui.ctx(),
+        crate::welcome::Spot::FilmPlay,
+        Rect::from_min_max(
+            pos2(buttons_left, buttons_top),
+            pos2(buttons_right, buttons_top + Size::Large.height()),
+        ),
+    );
     action
 }
 

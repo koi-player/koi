@@ -354,6 +354,14 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         ],
     },
     Specimen {
+        name: "option_card",
+        title: "Option card",
+        note: "One of a few options that exclude each other, each a card with an icon, a name and a line saying what it does — side by side, as one choice. Not glass, so it can sit on a panel.",
+        motion: "snappy (the accent wash and ring arrive) · press (shrinks a touch) · hover (a faint lift)",
+        live: controls::option_card_live,
+        variants: &[],
+    },
+    Specimen {
         name: "radio",
         title: "Radio button",
         note: "One of a few options that exclude each other, one per line with its own words. A segmented control when the options are short and switch a view; a select when there are many.",

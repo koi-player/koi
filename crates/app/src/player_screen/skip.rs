@@ -60,7 +60,15 @@ pub(super) fn show(
         ctx.request_repaint();
     }
 
-    let auto = extras.skip == SkipMode::Auto && crate::player::playback().is_some();
+    // Automatic skips segments; the next episode counts down by itself
+    // when Settings → Playback says so (features/0023), whatever the
+    // skipping.
+    let playing = crate::player::playback().is_some();
+    let auto = playing
+        && match offer {
+            Some(Offer::Next) => extras.autoplay_next,
+            _ => extras.skip == SkipMode::Auto,
+        };
     if let Some(offer) = offer
         && auto
         && automatic(&ctx, item_id, offer, shown, extras, countdown_id, acts)

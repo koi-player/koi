@@ -80,6 +80,13 @@ impl<'a> Slider<'a> {
     }
 }
 
+/// Where the thumb's centre is at each end of a slider drawn over `rect`:
+/// for labels set under its steps.
+#[must_use]
+pub fn ends(rect: Rect) -> (f32, f32) {
+    (rect.left() + THUMB.x * 0.5, rect.right() - THUMB.x * 0.5)
+}
+
 /// `value` as a fraction of `range`.
 fn fraction(value: f32, range: &RangeInclusive<f32>) -> f32 {
     let span = range.end() - range.start();

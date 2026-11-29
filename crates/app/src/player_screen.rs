@@ -69,6 +69,8 @@ pub(crate) struct Extras<'a> {
     pub(crate) segments: &'a [Segment],
     pub(crate) series: Option<&'a Series>,
     pub(crate) skip: SkipMode,
+    /// The next episode starts by itself after a countdown.
+    pub(crate) autoplay_next: bool,
     /// Watch together, for its button and the members' row
     /// (features/0010).
     pub(crate) group: &'a crate::together_ui::GroupView,

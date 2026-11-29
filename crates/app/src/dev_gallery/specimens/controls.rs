@@ -447,3 +447,24 @@ pub(super) fn segmented_live(ui: &mut egui::Ui, demo: &mut Demo) {
         color::TEXT_SECONDARY,
     );
 }
+
+/// Motion's choice, as Settings shows it: four cards in a row.
+pub(super) fn option_card_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    use crate::ui::components::OptionCard;
+    use crate::widgets::icon::lucide;
+    let cards = [
+        (lucide::MONITOR, "System", "Like Windows"),
+        (lucide::SPARKLES, "Full", "Springs and lenses"),
+        (lucide::FEATHER, "Reduced", "Fades only"),
+        (lucide::CIRCLE_SLASH, "Off", "Nothing moves"),
+    ];
+    layout::row(ui, space::S, |ui| {
+        for (value, (glyph, title, line)) in cards.into_iter().enumerate() {
+            let _ = ui.add(
+                OptionCard::new(&mut demo.streaming, value, title)
+                    .icon(glyph)
+                    .line(line),
+            );
+        }
+    });
+}

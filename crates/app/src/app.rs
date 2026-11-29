@@ -9,7 +9,7 @@ use eframe::egui;
 
 use api::{AccessToken, AuthContext};
 
-use crate::config::{self, Account, AppPaths, Config};
+use crate::config::{self, Account, AppPaths, Config, Prefs};
 use crate::detail;
 use crate::images::ImageStore;
 use crate::media::HomeData;
@@ -163,6 +163,9 @@ pub(crate) struct KoiApp {
     updater: crate::update::Updater,
     /// The accounts dialog (features/0021).
     accounts_dialog: crate::accounts_dialog::AccountsDialog,
+    /// The welcome tour, the first time someone is signed in
+    /// (features/0023).
+    welcome: crate::welcome::Welcome,
     /// Watch together (features/0010): the group machine, the server's
     /// groups for the popover, and the members' pictures — by user name,
     /// from the server's users (looked up once).
@@ -214,6 +217,7 @@ impl KoiApp {
         start_motion(&cc.egui_ctx, config.motion);
         crate::ui::material::system::refresh(!config.glass_ignores_system);
         crate::ui::material::set_glassiness(&cc.egui_ctx, glassiness(config.glass_intensity));
+        crate::tracks::set_preference(&cc.egui_ctx, config.prefs().subtitle_preference());
         // A scenario starts without the splash unless `KOI_SPLASH` asks
         // for it: it would cover the first seconds of every screenshot and
         // measurement.
@@ -309,6 +313,7 @@ impl KoiApp {
             server_events: None,
             refresh_home_at: None,
             accounts_dialog: crate::accounts_dialog::AccountsDialog::default(),
+            welcome: crate::welcome::Welcome::default(),
             together: crate::together::driver::Together::default(),
             groups: Vec::new(),
             faces: std::collections::HashMap::new(),
@@ -345,10 +350,24 @@ impl KoiApp {
             return None;
         };
         let playing = view.playing.as_ref()?;
-        let card = match self.details.get(&playing.item_id) {
-            Some(detail::State::Ready(found)) => Some(&found.card),
+        let found = match self.details.get(&playing.item_id) {
+            Some(detail::State::Ready(found)) => Some(found.as_ref()),
             _ => None,
         };
+        // Not for the kinds switched off in Settings → Discord
+        // (features/0023). Until the item's details are here its kind is
+        // not known, and nothing is shown.
+        let discord = &self.config.discord;
+        let shown = match found.map(|found| found.kind) {
+            Some("Episode") => discord.shows,
+            Some("Song" | "Album" | "Audio") => discord.music,
+            Some(_) => discord.movies,
+            None => discord.movies && discord.shows && discord.music,
+        };
+        if !shown {
+            return None;
+        }
+        let card = found.map(|found| &found.card);
         let (title, subtitle) = card.map_or_else(
             || (playing.title.clone(), String::new()),
             |card| (card.title.clone(), card.subtitle.clone()),
@@ -382,6 +401,9 @@ impl KoiApp {
             ),
             _ => Clock::Unknown,
         };
+        if clock == Clock::Paused && !discord.while_paused {
+            return None;
+        }
         Some(Watching {
             title,
             subtitle,
@@ -528,6 +550,7 @@ impl KoiApp {
                 .or_else(|| found.and_then(|found| found.about.resume));
             pick.start = start.filter(|s| *s > 0.0).map(|s| format!("{s:.3}"));
             crate::player::load(&url, &pick);
+            crate::player::set_sub_scale(self.config.subtitle_size.scale());
             if std::mem::take(&mut self.hold_paused) {
                 // A group's item: heard, but paused until the group starts.
                 crate::player::unmute_paused();
@@ -1358,8 +1381,102 @@ impl KoiApp {
         self.ask_leave(ui);
         self.accounts(ui);
         if !playing {
+            self.welcome_tour(ui.ctx());
             self.updater.show(ui);
         }
+    }
+
+    /// The welcome tour (features/0023): opened the first time someone is
+    /// signed in, once the splash has gone — never for a scenario run, whose
+    /// screenshots it would cover — and what is chosen in it.
+    fn welcome_tour(&mut self, ctx: &egui::Context) {
+        #[cfg(debug_assertions)]
+        let testing = self.scenario.is_some();
+        #[cfg(not(debug_assertions))]
+        let testing = false;
+        if !self.config.welcome_seen
+            && !testing
+            && !self.welcome.is_open()
+            && !self.asking
+            && !self.accounts_dialog.open
+            && !self.home_loading
+            && self.splash.done()
+        {
+            self.welcome.open();
+        }
+        let film = tour_film(&self.home).cloned();
+        let showing = crate::welcome::Showing {
+            prefs: self.config.prefs(),
+            film: film.as_ref(),
+            images: &self.images,
+        };
+        for outcome in self.welcome.show(ctx, &showing) {
+            match outcome {
+                crate::welcome::Outcome::Prefs(prefs) => self.apply_prefs(prefs),
+                crate::welcome::Outcome::OpenFilm => {
+                    if let Some(film) = &film {
+                        self.shell.open(shell::Route::Item {
+                            id: film.item_id.clone(),
+                            title: film.title.clone(),
+                        });
+                    }
+                }
+                crate::welcome::Outcome::LeaveFilm => {
+                    let _ = self.shell.back();
+                }
+                crate::welcome::Outcome::Done => {
+                    self.config.welcome_seen = true;
+                    self.persist
+                        .save_config(&self.config, &self.paths.config_file);
+                }
+            }
+        }
+    }
+
+    /// Keeps the settings, changed in Settings or in the welcome tour, and
+    /// applies what has to change at once: the update channel, the motion
+    /// policy, Discord presence.
+    fn apply_prefs(&mut self, prefs: Prefs) {
+        let before = self.config.prefs();
+        if prefs.updates != before.updates {
+            self.updater.check(&self.egui_ctx, prefs.updates);
+        }
+        if prefs.motion != before.motion {
+            crate::ui::motion::update_settings(&self.egui_ctx, |settings| {
+                settings.setting = prefs.motion;
+            });
+        }
+        if prefs.glass_follows_system != before.glass_follows_system {
+            // Two calls into the OS: off this thread (ADR-0006).
+            let (follow, ctx) = (prefs.glass_follows_system, self.egui_ctx.clone());
+            drop(self.runtime.spawn_blocking(move || {
+                crate::ui::material::system::refresh(follow);
+                ctx.request_repaint();
+            }));
+        }
+        if prefs.subtitle_size != before.subtitle_size {
+            crate::player::set_sub_scale(prefs.subtitle_size.scale());
+        }
+        crate::tracks::set_preference(&self.egui_ctx, prefs.subtitle_preference());
+        self.config.set_prefs(prefs);
+        if prefs.discord.on != before.discord.on {
+            self.restart_presence();
+        }
+        self.shell.set_prefs(prefs);
+        self.persist
+            .save_config(&self.config, &self.paths.config_file);
+    }
+
+    /// Discord presence switched on or off in the settings: a new
+    /// connection, or none. Dropping the old handle ends its task and
+    /// closes its connection, which clears the status in Discord.
+    fn restart_presence(&mut self) {
+        #[cfg(debug_assertions)]
+        let testing = self.scenario.is_some();
+        #[cfg(not(debug_assertions))]
+        let testing = false;
+        self.presence.set(None);
+        self.presence = start_presence(&self.config, &self.paths, &self.runtime, testing);
     }
 
     /// Opens the accounts dialog, reading the shared list again: another
@@ -1482,6 +1599,24 @@ impl Leave {
     }
 }
 
+/// The film the welcome tour opens (features/0023): one part watched,
+/// else the newest in a films library, else the hero's first that isn't a
+/// series' episode.
+fn tour_film(home: &HomeData) -> Option<&crate::media::MediaCard> {
+    let film = |card: &&crate::media::MediaCard| card.series_id.is_none();
+    home.continue_watching
+        .iter()
+        .find(film)
+        .or_else(|| {
+            home.shelves
+                .iter()
+                .filter(|shelf| shelf.library.kind == crate::shell::nav::Kind::Movies)
+                .flat_map(|shelf| shelf.items.iter())
+                .next()
+        })
+        .or_else(|| home.featured.iter().find(film))
+}
+
 /// Discord presence (features/0020), if it is on and has an application.
 /// Not for a scenario run: it would tell the user's friends they are
 /// watching whatever the test opened. Not in a second window either: one
@@ -1573,7 +1708,7 @@ impl KoiApp {
             (&self.home, &self.images, &self.details, &self.series);
         let zoom = self.config.item_view == crate::config::ItemView::Card;
         self.shell
-            .set_quiet(self.asking || self.accounts_dialog.open);
+            .set_quiet(self.asking || self.accounts_dialog.open || self.welcome.is_open());
 
         let asked = self
             .shell
@@ -1644,6 +1779,19 @@ impl KoiApp {
             Some(shell::Action::Play { id, title }) => UiAction::Play(id, title),
             Some(shell::Action::Mark { id, mark, on }) => UiAction::Mark { id, mark, on },
             Some(shell::Action::Prefs(prefs)) => UiAction::Prefs(prefs),
+            Some(shell::Action::Tour) => {
+                self.welcome.open();
+                UiAction::None
+            }
+            Some(shell::Action::CheckUpdates) => {
+                self.updater
+                    .check(&self.egui_ctx, self.config.update_channel);
+                UiAction::None
+            }
+            Some(shell::Action::OpenLogs) => {
+                crate::external::open_folder(&self.runtime, self.paths.log_dir.clone());
+                UiAction::None
+            }
             Some(shell::Action::SearchOptions(filter)) => UiAction::SearchOptions(filter),
         }
     }
@@ -1915,8 +2063,12 @@ impl eframe::App for KoiApp {
                 .as_ref()
                 .map(|now| {
                     let known = (&self.details, &self.series, &self.segments);
-                    let (found, extras) =
-                        player_extras(known, self.config.skip, &now.item_id, &self.group_view);
+                    let (found, extras) = player_extras(
+                        known,
+                        (self.config.skip, self.config.autoplay_next.0),
+                        &now.item_id,
+                        &self.group_view,
+                    );
                     crate::player_screen::show(ui, now, found, &self.images, extras)
                 })
                 .filter(|acts| !acts.is_empty())
@@ -1944,14 +2096,7 @@ impl eframe::App for KoiApp {
                 }
             }
             UiAction::Mark { id, mark, on } => self.mark(id, mark, on),
-            UiAction::Prefs(prefs) => {
-                if prefs.updates != self.config.update_channel {
-                    self.updater.check(&self.egui_ctx, prefs.updates);
-                }
-                self.config.set_prefs(prefs);
-                self.persist
-                    .save_config(&self.config, &self.paths.config_file);
-            }
+            UiAction::Prefs(prefs) => self.apply_prefs(prefs),
             UiAction::OpenLink(url) => {
                 let _ = crate::external::open_in_browser(&self.runtime, &url);
             }
@@ -2017,7 +2162,7 @@ fn player_extras<'a>(
         &'a std::collections::HashMap<String, Option<crate::series::Series>>,
         &'a std::collections::HashMap<String, Option<Vec<crate::segments::Segment>>>,
     ),
-    skip: crate::segments::SkipMode,
+    (skip, autoplay_next): (crate::segments::SkipMode, bool),
     item_id: &str,
     group: &'a crate::together_ui::GroupView,
 ) -> (Option<&'a detail::State>, crate::player_screen::Extras<'a>) {
@@ -2038,6 +2183,7 @@ fn player_extras<'a>(
             .unwrap_or(&[]),
         series,
         skip,
+        autoplay_next,
         group,
     };
     (found, extras)

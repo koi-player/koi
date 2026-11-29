@@ -119,11 +119,12 @@ impl Streams {
         })
     }
 
-    /// The chosen tracks of `item_id`, or the server's pick.
+    /// The chosen tracks of `item_id`; or the server's pick, with the
+    /// subtitles Settings asks for (features/0023).
     pub(crate) fn chosen(&self, ctx: &egui::Context, item_id: &str) -> Choice {
         let choice = ctx
             .data(|d| d.get_temp::<Choice>(key(item_id)))
-            .unwrap_or(self.default);
+            .unwrap_or_else(|| self.preferred(preference(ctx)));
         Choice {
             audio: choice.audio.min(self.audio.len().saturating_sub(1)),
             subtitle: choice.subtitle.min(self.subtitles.len()),
@@ -241,6 +242,60 @@ impl Streams {
 /// Remembers `choice` for `item_id`, for the session.
 pub(crate) fn choose(ctx: &egui::Context, item_id: &str, choice: Choice) {
     ctx.data_mut(|d| d.insert_temp(key(item_id), choice));
+}
+
+/// What Settings → Subtitles says, for an item nothing was chosen for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Preference {
+    /// The server's pick.
+    #[default]
+    Server,
+    /// The first full (not forced) subtitles in this language of
+    /// `config::LANGUAGES`; the server's pick when there are none.
+    Language(usize),
+    Off,
+}
+
+impl Streams {
+    /// The server's pick, changed as `preference` says.
+    fn preferred(&self, preference: Preference) -> Choice {
+        let subtitle = match preference {
+            Preference::Server => self.default.subtitle,
+            Preference::Off => 0,
+            Preference::Language(language) => {
+                let codes = crate::config::LANGUAGES
+                    .get(language)
+                    .map_or(&[][..], |(_, codes)| codes);
+                self.subtitles
+                    .iter()
+                    .position(|track| {
+                        !track.forced
+                            && track.language.as_deref().is_some_and(|code| {
+                                codes.contains(&code.to_ascii_lowercase().as_str())
+                            })
+                    })
+                    .map_or(self.default.subtitle, |at| at + 1)
+            }
+        };
+        Choice {
+            subtitle,
+            ..self.default
+        }
+    }
+}
+
+/// Keeps Settings' subtitle preference where [`Streams::chosen`] reads it.
+pub(crate) fn set_preference(ctx: &egui::Context, preference: Preference) {
+    ctx.data_mut(|d| d.insert_temp(preference_key(), preference));
+}
+
+fn preference(ctx: &egui::Context) -> Preference {
+    ctx.data(|d| d.get_temp::<Preference>(preference_key()))
+        .unwrap_or_default()
+}
+
+fn preference_key() -> egui::Id {
+    egui::Id::unique("tracks-subtitle-preference")
 }
 
 fn key(item_id: &str) -> egui::Id {

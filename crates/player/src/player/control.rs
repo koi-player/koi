@@ -74,6 +74,8 @@ pub(super) enum Command {
     /// Where the subtitles sit, as a percentage of the window's height from
     /// its top (100: at the foot).
     SetSubPos(f64),
+    /// How large the subtitles are (`sub-scale`: 1 is mpv's own size).
+    SetSubScale(f64),
     /// Other tracks for what is playing, without loading it again.
     SetTracks {
         generation: u64,
@@ -96,6 +98,7 @@ impl Command {
             Self::SetVolume(_) => "volume",
             Self::SetSpeed(_) => "speed",
             Self::SetSubPos(_) => "sub-pos",
+            Self::SetSubScale(_) => "sub-scale",
             Self::SetTracks { .. } => "tracks",
             Self::Stop => "stop",
         }
@@ -124,6 +127,7 @@ impl Command {
             | Self::SetVolume(_)
             | Self::SetSpeed(_)
             | Self::SetSubPos(_)
+            | Self::SetSubScale(_)
             | Self::Stop => None,
         }
     }
@@ -298,6 +302,7 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
             Command::SetVolume(volume) => mpv.set_property("volume", volume),
             Command::SetSpeed(speed) => mpv.set_property("speed", speed),
             Command::SetSubPos(pos) => mpv.set_property("sub-pos", pos),
+            Command::SetSubScale(scale) => mpv.set_property("sub-scale", scale),
             Command::SetTracks { pick, number, .. } => {
                 let done = set_tracks(mpv, &pick);
                 // `sub-add` returns once the file is in: the switch is done

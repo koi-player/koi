@@ -210,6 +210,7 @@ impl<'a> TabBar<'a> {
         let tabs: f32 = shown.iter().map(|&i| widths[i] + tab_bar::GAP).sum();
         let end = if more { button } else { 0.0 };
         let (bar, side) = shapes(area, 2.0 * tab_bar::PAD + button + tabs + end, self.reserve);
+        ctx.data_mut(|d| d.insert_temp(last_rect_id(self.label), bar));
         let open = motion::animate(
             &ctx,
             id.with("open"),
@@ -689,6 +690,17 @@ fn paint_tabs(
         },
         ix.focus,
     );
+}
+
+/// Where the bar named `label` was drawn last — for something that points
+/// at it (the welcome tour's spotlight).
+#[must_use]
+pub fn last_rect(ctx: &egui::Context, label: &str) -> Option<Rect> {
+    ctx.data(|d| d.get_temp::<Rect>(last_rect_id(label)))
+}
+
+fn last_rect_id(label: &str) -> egui::Id {
+    egui::Id::unique(("koi.tab_bar.rect", label))
 }
 
 #[cfg(test)]

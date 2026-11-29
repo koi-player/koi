@@ -341,3 +341,41 @@ fn closing_hands_back_to_the_button_once() {
         "and stayed: {seen:?}"
     );
 }
+
+/// Settings in sections (features/0023): Discord's switch, far down the
+/// page, turns presence off (its poster choice kept for later), and
+/// the welcome tour can be asked for again.
+#[test]
+fn settings_switch_discord_off_and_show_the_tour_again() {
+    let mut harness = shell(WINDOW);
+    harness.step();
+    choose_from_account_menu(&mut harness, SETTINGS_ROW);
+    assert_eq!(page_name(&harness), "Settings");
+    ui_test::snapshot(&mut harness, "settings_page");
+    // Appearance: the glass preview, the stepped slider, Motion's cards.
+    settings::go_to(&harness.ctx, 3);
+    harness.run_steps(10);
+    ui_test::snapshot(&mut harness, "settings_appearance");
+    settings::go_to(&harness.ctx, 4);
+    harness.run_steps(10);
+
+    harness
+        .get_by_role_and_label(Role::Switch, settings::DISCORD)
+        .click();
+    harness.run_steps(5);
+    let Some(Action::Prefs(prefs)) = harness.state().asked.clone() else {
+        panic!("no settings kept: {:?}", harness.state().asked);
+    };
+    assert!(!prefs.discord.on && prefs.discord.posters && prefs.discord.shows);
+    // What the app does with it: the page shows it kept.
+    harness.state_mut().shell.set_prefs(prefs);
+    harness.run_steps(10);
+    ui_test::snapshot(&mut harness, "settings_discord_off");
+
+    settings::go_to(&harness.ctx, 6);
+    harness.run_steps(10);
+    ui_test::snapshot(&mut harness, "settings_about");
+    harness.get_by_role_and_label(Role::Button, "Show").click();
+    harness.run_steps(5);
+    assert_eq!(harness.state().asked, Some(Action::Tour));
+}

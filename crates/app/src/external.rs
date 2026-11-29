@@ -45,6 +45,24 @@ pub(crate) fn open_in_browser(runtime: &Handle, url: &str) -> bool {
     true
 }
 
+/// Opens `folder` in the system's file manager (Settings → About's log
+/// folder). Off this thread; a failure is logged.
+pub(crate) fn open_folder(runtime: &Handle, folder: std::path::PathBuf) {
+    drop(runtime.spawn_blocking(move || {
+        crate::ui_thread::must_not_block("opening a folder");
+        let program = if cfg!(windows) {
+            "explorer"
+        } else if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        if let Err(error) = std::process::Command::new(program).arg(&folder).spawn() {
+            tracing::warn!(%error, folder = %folder.display(), "couldn't open the folder");
+        }
+    }));
+}
+
 /// Starts another Koi window (features/0021): this same program, as window
 /// `window`, signed in as the saved account `account` (or on sign-in, with
 /// none). Told through its environment — a release build takes no

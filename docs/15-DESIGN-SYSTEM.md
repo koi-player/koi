@@ -232,8 +232,9 @@ file's module doc says when to use it and when to use something else.
 | `Toggle` | An on/off switch for a setting that takes effect at once |
 | `Checkbox` | An on/off choice in a dense list or a form confirmed afterwards |
 | `Radio` | One of a few exclusive options, each needing its own line |
-| `Segmented` | One of a few closely related options; the pill becomes a lens while held |
-| `Select` | One option from a drop-down list (audio track, sort order) |
+| `OptionCard` | One of a few exclusive options as cards side by side, each with an icon and a line saying what it does (Settings: Motion); not glass |
+| `Segmented` | One of a few closely related options; the pill becomes a lens while held; `plain()` on glass or in a settings group |
+| `Select` | One option from a drop-down list (audio track, sort order); `plain()` on glass or in a settings group |
 | `Menu` | A button that drops down three or more related actions |
 | `ContextMenu` | What a right-click offers, opening at the pointer |
 | `Slider` | A value picked by dragging a thumb that swells into a lens |

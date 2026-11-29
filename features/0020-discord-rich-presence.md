@@ -1,6 +1,6 @@
 # Feature 0020 — Discord Rich Presence, and joining a watch-along from Discord
 
-- **Status:** In progress — presence merged into `main` 2026-11-29 and seen in Discord (Watching *title*, the poster, time left; local IPC, no new crates). Not built: Playing with a party while in a watch-together group, joining a group from Discord, a Settings switch.
+- **Status:** In progress — presence merged into `main` 2026-11-29 and seen in Discord (Watching *title*, the poster, time left; local IPC, no new crates). Not built: Playing with a party while in a watch-together group, joining a group from Discord. Settings → Discord is built (features/0023): on/off, films/shows/music, while paused, poster, invites (stored; it takes effect when joining from Discord is built).
 - **Milestone:** presence alongside M2 playback; joining after [0010 — Watch together](0010-watch-together.md)
 - **Owner / last worked by:** Claude, 2026-11-27; status brought up to date 2026-11-29
 - **Related docs:** [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0010](0010-watch-together.md) (SyncPlay), [docs/03](../docs/03-TECH-STACK.md) (dependency budget)
@@ -74,7 +74,7 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 - [ ] Invite test, receiving side: a friend's Koi receiving `ACTIVITY_JOIN` with the secret (round trip).
 - [x] Decide: Playing whenever joinable (invites), or Watching without invites (owner). **Decided 2026-11-29: Playing while in a watch-together group, Watching otherwise.**
 - [~] Verify live with Discord running: shown with its poster during the invite tests (2026-11-27); counting down, Paused, clearing on close and on quit not recorded.
-- [ ] Settings page switch (the Settings page exists now — `crates/app/src/shell/settings.rs`; the switch is only in the config, `[discord] enabled`).
+- [x] Settings → Discord (features/0023): on/off applied live, per kind (films, shows, music), while paused, poster, invites. Config `[discord]` keys `enabled`, `posters`, `invites`, `movies`, `shows`, `music`, `while_paused`.
 - [ ] Joining, after 0010's groups exist (design above).
 
 ## Decision log

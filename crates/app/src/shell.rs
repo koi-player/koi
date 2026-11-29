@@ -67,6 +67,12 @@ pub(crate) enum Action {
     Search(results::Request),
     /// The settings were changed: keep them.
     Prefs(Prefs),
+    /// Show the welcome tour again (Settings → About, features/0023).
+    Tour,
+    /// Look for an update now (Settings → Updates).
+    CheckUpdates,
+    /// Open the folder of Koi's log (Settings → About).
+    OpenLogs,
     /// Ask the server what this kind can be filtered by, and hand the
     /// answer to [`Shell::search_options`].
     SearchOptions(results::Filter),
@@ -142,6 +148,22 @@ impl Shell {
     /// While a dialog of the app's is open, the shell leaves the keyboard
     /// to it.
     /// The user's choices, from the config.
+    /// What the settings page asked on this frame, if it was showing.
+    fn settings_answer(&mut self, shown: Option<settings::Shown>) -> Option<Action> {
+        let shown = shown?;
+        if let Some(prefs) = shown.prefs {
+            self.prefs = prefs;
+            return Some(Action::Prefs(prefs));
+        }
+        [
+            (shown.tour, Action::Tour),
+            (shown.check_updates, Action::CheckUpdates),
+            (shown.open_logs, Action::OpenLogs),
+        ]
+        .into_iter()
+        .find_map(|(asked, action)| asked.then_some(action))
+    }
+
     pub(crate) fn set_prefs(&mut self, prefs: Prefs) {
         self.prefs = prefs;
     }
@@ -401,9 +423,8 @@ impl Shell {
             self.history.left(before);
             self.stack.clear();
         }
-        if let Some(prefs) = settings_shown.and_then(|shown| shown.prefs) {
-            self.prefs = prefs;
-            return Some(Action::Prefs(prefs));
+        if let Some(asked) = self.settings_answer(settings_shown) {
+            return Some(asked);
         }
 
         // The controls at the top right, centred on the bar's line.
@@ -411,6 +432,7 @@ impl Shell {
         let right = pos2(area.right() - tab_bar::MARGIN, line);
         let account = account::show(ui, right, user_name, picture);
         let search_right = account.rect.left_center() - Vec2::new(space::S, 0.0);
+        tour_spots(&ctx, account.rect, search_right);
         let together = together_button(
             ui,
             search_right - Vec2::new(tab_bar::CONTROLS.height() + space::S, 0.0),
@@ -499,6 +521,27 @@ fn together_button(
     crate::together_ui::popover(&child, &response, group)
 }
 
+/// Where the welcome tour points (features/0023): the library bar, and the
+/// controls at the top right — the account button at `account`, the search
+/// button ending at `search_right`, and watch together before it.
+fn tour_spots(ctx: &egui::Context, account: egui::Rect, search_right: egui::Pos2) {
+    use crate::welcome::{Spot, spot};
+    let side = tab_bar::CONTROLS.height();
+    let at = |right: egui::Pos2| {
+        egui::Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side))
+    };
+    if let Some(bar) = crate::ui::components::tab_bar::last_rect(ctx, MENU_LABEL) {
+        spot(ctx, Spot::Libraries, bar);
+    }
+    spot(ctx, Spot::Account, account);
+    spot(ctx, Spot::Search, at(search_right));
+    spot(
+        ctx,
+        Spot::Together,
+        at(search_right - Vec2::new(side + space::S, 0.0)),
+    );
+}
+
 /// The names of the ways back and forward.
 pub(crate) const BACK_LABEL: &str = "Back";
 pub(crate) const FORWARD_LABEL: &str = "Forward";
@@ -524,6 +567,11 @@ fn history_buttons(
     let row = egui::Rect::from_min_size(
         pos2(corner.x + tab_bar::MARGIN, line - side * 0.5),
         Vec2::new(2.0 * side + space::S, side),
+    );
+    crate::welcome::spot(
+        ui.ctx(),
+        crate::welcome::Spot::Back,
+        egui::Rect::from_min_size(row.min, Vec2::splat(side)),
     );
     let mut buttons = ui.new_child(
         UiBuilder::new()

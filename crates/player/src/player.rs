@@ -675,6 +675,12 @@ pub fn set_speed(speed: f64) {
     with_control(|control| control.send(Command::SetSpeed(speed)));
 }
 
+/// How large the subtitles are: mpv's `sub-scale`, 1 its own size. Sent
+/// with each load (mpv keeps it from one file to the next).
+pub fn set_sub_scale(scale: f64) {
+    with_control(|control| control.send(Command::SetSubScale(scale.clamp(0.5, 3.0))));
+}
+
 /// The subtitles' place last asked for (`sub-pos`, as `f64` bits), so a
 /// frame asking for the same again sends nothing.
 static SUB_POS: AtomicU64 = AtomicU64::new(0x4059_0000_0000_0000); // 100.0

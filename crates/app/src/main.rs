@@ -63,6 +63,7 @@ mod trickplay;
 mod ui_test;
 mod ui_thread;
 mod update;
+mod welcome;
 
 use std::path::Path;
 

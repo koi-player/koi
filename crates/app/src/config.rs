@@ -242,6 +242,82 @@ pub(crate) enum ItemView {
     Page,
 }
 
+/// Which subtitles a film starts with, unless chosen for it (features/0023).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum SubtitleMode {
+    /// What the server picks for the user (its own settings).
+    #[default]
+    Server,
+    /// The first in the chosen language, if there is one.
+    Language,
+    /// None.
+    Off,
+}
+
+/// A setting that is on unless switched off: `true` by default, also in a
+/// config made fresh (`Config::default`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct On(pub(crate) bool);
+
+impl Default for On {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+/// How large subtitles are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum SubtitleSize {
+    Small,
+    #[default]
+    Normal,
+    Large,
+    Larger,
+}
+
+impl SubtitleSize {
+    pub(crate) const ALL: [Self; 4] = [Self::Small, Self::Normal, Self::Large, Self::Larger];
+
+    /// mpv's `sub-scale` for it.
+    pub(crate) fn scale(self) -> f64 {
+        match self {
+            Self::Small => 0.8,
+            Self::Normal => 1.0,
+            Self::Large => 1.25,
+            Self::Larger => 1.5,
+        }
+    }
+}
+
+/// The languages Settings offers for subtitles: a name, and the codes a
+/// file may mark a track with (ISO 639-2, both forms, and 639-1).
+pub(crate) const LANGUAGES: [(&str, &[&str]); 10] = [
+    ("English", &["eng", "en"]),
+    ("Dutch", &["dut", "nld", "nl"]),
+    ("German", &["ger", "deu", "de"]),
+    ("French", &["fre", "fra", "fr"]),
+    ("Spanish", &["spa", "es"]),
+    ("Italian", &["ita", "it"]),
+    ("Portuguese", &["por", "pt"]),
+    ("Swedish", &["swe", "sv"]),
+    ("Japanese", &["jpn", "ja"]),
+    ("Korean", &["kor", "ko"]),
+];
+
+impl Prefs {
+    /// The subtitles a film starts with, for `tracks`.
+    pub(crate) fn subtitle_preference(&self) -> crate::tracks::Preference {
+        match self.subtitles {
+            SubtitleMode::Server => crate::tracks::Preference::Server,
+            SubtitleMode::Language => crate::tracks::Preference::Language(self.subtitle_language),
+            SubtitleMode::Off => crate::tracks::Preference::Off,
+        }
+    }
+}
+
 /// The user's choices the shell's settings page shows and changes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Prefs {
@@ -253,6 +329,43 @@ pub(crate) struct Prefs {
     pub(crate) skip: crate::segments::SkipMode,
     /// Which releases the updater offers (features/0022).
     pub(crate) updates: api::releases::Channel,
+    /// Discord Rich Presence (features/0020).
+    pub(crate) discord: DiscordPrefs,
+    /// How much the app animates (ADR-0008).
+    pub(crate) motion: crate::ui::motion::Setting,
+    /// The glass follows Windows' transparency and contrast settings.
+    pub(crate) glass_follows_system: bool,
+    /// The next episode starts by itself after a countdown.
+    pub(crate) autoplay_next: bool,
+    /// Which subtitles, in which language (an index into [`LANGUAGES`]),
+    /// how large.
+    pub(crate) subtitles: SubtitleMode,
+    pub(crate) subtitle_language: usize,
+    pub(crate) subtitle_size: SubtitleSize,
+}
+
+/// The Discord choices Settings shows (features/0020, 0023).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
+pub(crate) struct DiscordPrefs {
+    /// The integration at all.
+    pub(crate) on: bool,
+    /// The item's poster rather than Koi's icon.
+    pub(crate) posters: bool,
+    /// Friends may ask to join a watch-together group from Discord.
+    pub(crate) invites: bool,
+    /// Shown for films, for episodes, and for music.
+    pub(crate) movies: bool,
+    pub(crate) shows: bool,
+    pub(crate) music: bool,
+    /// Still shown while paused (otherwise cleared until playing again).
+    pub(crate) paused: bool,
+}
+
+impl Default for DiscordPrefs {
+    fn default() -> Self {
+        Discord::default().prefs()
+    }
 }
 
 /// Persisted, non-secret session metadata.
@@ -301,6 +414,19 @@ pub(crate) struct Config {
     /// Which releases Koi updates to: `"stable"` (the default) or `"beta"`
     /// (the nightly builds of `main` too). Settings → Updates.
     pub update_channel: api::releases::Channel,
+    /// The next episode starts by itself, after a countdown, at the end of
+    /// one (features/0023).
+    pub autoplay_next: On,
+    /// Which subtitles a film starts with: `"server"` (the default),
+    /// `"language"` (the first in `subtitle_language`) or `"off"`.
+    pub subtitles: SubtitleMode,
+    /// The language for `"language"`: its ISO 639-2 code (`"eng"`).
+    pub subtitle_language: String,
+    /// How large subtitles are: small, normal, large, larger.
+    pub subtitle_size: SubtitleSize,
+    /// The welcome tour has been shown — finished or skipped — so it isn't
+    /// shown again at the next start (features/0023).
+    pub welcome_seen: bool,
     /// The player's volume, 0–100, as last set; `None` (full) until then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume: Option<f64>,
@@ -321,6 +447,7 @@ pub(crate) struct Config {
 /// while the player is open (features/0020).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
 pub(crate) struct Discord {
     /// On unless switched off.
     pub enabled: bool,
@@ -333,6 +460,14 @@ pub(crate) struct Discord {
     /// from the server itself, so the server's address goes to Discord; and
     /// only a server reachable over `https` from the internet can be fetched.
     pub posters: bool,
+    /// Friends may ask to join a watch-together group from Discord.
+    pub invites: bool,
+    /// Shown for films, episodes and music.
+    pub movies: bool,
+    pub shows: bool,
+    pub music: bool,
+    /// Still shown while paused.
+    pub while_paused: bool,
 }
 
 impl Default for Discord {
@@ -341,7 +476,37 @@ impl Default for Discord {
             enabled: true,
             client_id: String::new(),
             posters: true,
+            invites: true,
+            movies: true,
+            shows: true,
+            music: true,
+            while_paused: true,
         }
+    }
+}
+
+impl Discord {
+    /// The choices Settings shows.
+    pub(crate) fn prefs(&self) -> DiscordPrefs {
+        DiscordPrefs {
+            on: self.enabled,
+            posters: self.posters,
+            invites: self.invites,
+            movies: self.movies,
+            shows: self.shows,
+            music: self.music,
+            paused: self.while_paused,
+        }
+    }
+
+    fn set_prefs(&mut self, prefs: DiscordPrefs) {
+        self.enabled = prefs.on;
+        self.posters = prefs.posters;
+        self.invites = prefs.invites;
+        self.movies = prefs.movies;
+        self.shows = prefs.shows;
+        self.music = prefs.music;
+        self.while_paused = prefs.paused;
     }
 }
 
@@ -373,6 +538,16 @@ impl Config {
             glass: crate::ui::material::to_u8(self.glass_intensity.clamp(0.0, 1.0) * 100.0),
             skip: self.skip,
             updates: self.update_channel,
+            discord: self.discord.prefs(),
+            motion: self.motion,
+            glass_follows_system: !self.glass_ignores_system,
+            autoplay_next: self.autoplay_next.0,
+            subtitles: self.subtitles,
+            subtitle_language: LANGUAGES
+                .iter()
+                .position(|(_, codes)| codes.contains(&self.subtitle_language.as_str()))
+                .unwrap_or(0),
+            subtitle_size: self.subtitle_size,
         }
     }
 
@@ -381,6 +556,16 @@ impl Config {
         self.item_view = prefs.item_view;
         self.skip = prefs.skip;
         self.update_channel = prefs.updates;
+        self.discord.set_prefs(prefs.discord);
+        self.motion = prefs.motion;
+        self.glass_ignores_system = !prefs.glass_follows_system;
+        self.autoplay_next = On(prefs.autoplay_next);
+        self.subtitles = prefs.subtitles;
+        LANGUAGES
+            .get(prefs.subtitle_language)
+            .map_or("eng", |(_, codes)| codes[0])
+            .clone_into(&mut self.subtitle_language);
+        self.subtitle_size = prefs.subtitle_size;
         self.glass_intensity = f32::from(prefs.glass.min(100)) / 100.0;
     }
 

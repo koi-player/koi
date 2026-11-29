@@ -94,6 +94,7 @@ pub(crate) fn show(
             } else {
                 let height = (window * tokens::HERO_PART).clamp(tokens::HERO_MIN, tokens::HERO_MAX);
                 let (asked, hero_rect) = hero::show(ui, &home.featured, images, height);
+                crate::welcome::spot(ui.ctx(), crate::welcome::Spot::Hero, hero_rect);
                 // More info: into the detail card, out of the hero. Play:
                 // the hero grows to fill the window, then plays.
                 let slide = |id: &str| home.featured.iter().find(|card| card.item_id == id);
@@ -116,7 +117,11 @@ pub(crate) fn show(
                     library: None,
                     zoom,
                 };
+                let top = ui.cursor().top();
                 action = shelf::show(ui, &row, images).or(action.take());
+                let shelf_rect =
+                    egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().top());
+                crate::welcome::spot(ui.ctx(), crate::welcome::Spot::Continue, shelf_rect);
                 ui.add_space(tokens::ROW_GAP);
             }
             for shelf in &home.shelves {

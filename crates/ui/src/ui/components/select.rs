@@ -37,6 +37,8 @@ pub struct Select<'a> {
     short: Option<&'a [&'a str]>,
     /// A glyph before the words, inside the capsule: what is being chosen.
     icon: Option<char>,
+    /// On glass: a faint plain fill instead of glass of its own.
+    plain: bool,
 }
 
 impl<'a> Select<'a> {
@@ -48,7 +50,15 @@ impl<'a> Select<'a> {
             size: Size::default(),
             short: None,
             icon: None,
+            plain: false,
         }
+    }
+
+    /// For a select that sits on glass (a panel, a bar): a faint plain
+    /// fill, not glass of its own — no glass on glass.
+    pub fn plain(mut self) -> Self {
+        self.plain = true;
+        self
     }
 
     /// A leading icon inside it (a Lucide glyph) — the audio or subtitles
@@ -149,7 +159,16 @@ impl Widget for Select<'_> {
         let ix = Interaction::track_pressable(ui, id, rect, &response);
 
         if ui.is_rect_visible(rect.expand(16.0)) {
-            let body = Liquid::new(Glass::Standard).paint(ui, id, rect, &ix);
+            let body = if self.plain {
+                ui.painter().rect_filled(
+                    rect,
+                    rect.height() * 0.5,
+                    egui::Color32::from_white_alpha(chip::REST),
+                );
+                super::button::plain_body(ui, rect, &ix)
+            } else {
+                Liquid::new(Glass::Standard).paint(ui, id, rect, &ix)
+            };
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
             // The list opens over the control, with the current choice's

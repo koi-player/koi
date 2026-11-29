@@ -591,6 +591,32 @@ pub mod setup {
     pub const BADGE_ICON: f32 = 24.0;
 }
 
+/// The welcome tour (features/0023): drawn over the signed-in window like
+/// the setup screen's column ([`setup`]), on a darker page. Ours.
+pub mod welcome {
+    /// How dark the window goes behind the tour, all over (the setup's
+    /// dim pool goes on top of it, round the column).
+    pub const SCRIM: f32 = 0.6;
+    /// How wide a setup card is: room for a row's name beside its
+    /// choices, and for three option cards.
+    pub const WIDE: f32 = 560.0;
+    /// A step's card: how wide, the gap to what it points at, how far it
+    /// keeps from the window's edge, the room inside, its corner.
+    pub const CALLOUT: f32 = 340.0;
+    pub const CALLOUT_GAP: f32 = 16.0;
+    pub const MARGIN: f32 = 24.0;
+    pub const PAD: f32 = 18.0;
+    pub const RADIUS: f32 = 22.0;
+    /// The spotlight: room round what it lights, its corner at most, and
+    /// the ring's width.
+    pub const SPOT_PAD: f32 = 6.0;
+    pub const SPOT_RADIUS: f32 = 18.0;
+    pub const RING: f32 = 2.0;
+    /// The player preview: its bar's height and its room from the edges.
+    pub const PLAYER_BAR: f32 = 64.0;
+    pub const PLAYER_MARGIN: f32 = 28.0;
+}
+
 /// Step dots (`ui::components::StepDots`). Ours, in the proportions of
 /// Apple's page control.
 pub mod dots {
@@ -847,11 +873,47 @@ pub mod switcher {
 
 /// The settings page. Ours.
 pub mod settings {
+    use super::Color32;
     /// The column's width at most, and the gap under the title.
     pub const WIDTH: f32 = 640.0;
     pub const GAP: f32 = 24.0;
     /// How wide a slider in a row is.
     pub const SLIDER: f32 = 180.0;
+    /// Room under the last section, so it scrolls clear of the window's
+    /// bottom edge.
+    pub const BOTTOM: f32 = 48.0;
+    /// The sections' sidebar: its width, and the gap beside it.
+    pub const NAV: f32 = 210.0;
+    pub const NAV_GAP: f32 = 28.0;
+    /// A group of rows on glass: the gap between groups, the room inside,
+    /// and the gap under a group's heading.
+    pub const GROUP_GAP: f32 = 22.0;
+    pub const GROUP_PAD: f32 = 6.0;
+    /// A group's fill, of 255: a faint lift off the page.
+    pub const GROUP_FILL: u8 = 10;
+    pub const HEADING_GAP: f32 = 6.0;
+    /// Option cards in a group: the room round them, and between them.
+    pub const CARDS_PAD: f32 = 10.0;
+    pub const CARDS_GAP: f32 = 8.0;
+    /// The glass preview: its height, its corner, and the colours of the
+    /// picture under the glass (koi orange, teal, violet, cream, on night).
+    pub const PREVIEW: f32 = 150.0;
+    pub const PREVIEW_RADIUS: f32 = 16.0;
+    pub const PREVIEW_NIGHT: Color32 = Color32::from_rgb(18, 22, 38);
+    pub const PREVIEW_INKS: [Color32; 4] = [
+        Color32::from_rgb(232, 116, 59),
+        Color32::from_rgb(29, 158, 117),
+        Color32::from_rgb(127, 119, 221),
+        Color32::from_rgb(242, 236, 222),
+    ];
+    /// The preview's capsules: how tall, the gap between rows.
+    pub const PREVIEW_BAND: f32 = 18.0;
+    pub const PREVIEW_BAND_GAP: f32 = 10.0;
+    /// The words under the glass slider's stops.
+    pub const STOP_GAP: f32 = 2.0;
+    /// About: the logo's height, and the room round it.
+    pub const LOGO: f32 = 84.0;
+    pub const LOGO_ROOM: f32 = 28.0;
 }
 
 /// The search page (features/0013): everything the server has, with
@@ -966,6 +1028,9 @@ pub mod segmented {
     pub const STACK_ICON: f32 = 18.0;
     pub const STACK_TEXT: f32 = 11.5;
     pub const STACK_GAP: f32 = 3.0;
+    /// A plain control's track (on a panel or a bar), of 255: a faint
+    /// fill, as Apple's own track is.
+    pub const PLAIN_TRACK: u8 = 20;
 }
 
 /// Checkboxes and radio buttons. Ours.
@@ -979,6 +1044,24 @@ pub mod choice {
     pub const DOT: f32 = 8.0;
     /// How far the box shrinks on each side while pressed.
     pub const PRESS_SHRINK: f32 = 1.5;
+}
+
+/// Option cards (`ui::components::OptionCard`): a choice that needs an
+/// icon and a line of its own. Ours.
+pub mod option_card {
+    /// How tall a card is, its corner, and the room inside it.
+    pub const HEIGHT: f32 = 78.0;
+    pub const RADIUS: f32 = 14.0;
+    pub const PAD: f32 = 12.0;
+    /// The icon's size, and the gap under it.
+    pub const ICON: f32 = 18.0;
+    pub const ICON_GAP: f32 = 6.0;
+    /// The fill at rest and under the pointer, of 255; how much of the
+    /// accent colour fills the chosen one, and its ring's width.
+    pub const REST: u8 = 14;
+    pub const HOVER: f32 = 10.0;
+    pub const CHOSEN_FILL: f32 = 0.16;
+    pub const RING: f32 = 1.5;
 }
 
 /// Progress indicators. Ours; the bar matches the slider's track.
