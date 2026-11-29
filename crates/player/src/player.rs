@@ -200,10 +200,10 @@ impl PlayerState {
             // …without pausing there: the app's own paused state would no
             // longer match mpv's, and a seek back plays on by itself.
             init.set_option("keep-open-pause", "no")?;
-            // Debug-only: `KOI_MPV_LOG=<file>` makes mpv write its own
-            // verbose log there — the only way to see what mpv itself is
-            // doing (or waiting for) when a stream won't start.
-            #[cfg(debug_assertions)]
+            // `KOI_MPV_LOG=<file>` makes mpv write its own verbose log there
+            // — the only way to see what mpv itself is doing (or waiting
+            // for) when a stream won't start or a subtitle won't show. In a
+            // release build too: nothing happens unless it is set.
             if let Ok(path) = std::env::var("KOI_MPV_LOG") {
                 init.set_option("log-file", path)?;
                 init.set_option("msg-level", "all=v")?;
