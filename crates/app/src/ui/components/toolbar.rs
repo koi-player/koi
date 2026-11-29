@@ -32,8 +32,23 @@ struct Active {
     layer: LayerId,
 }
 
+/// How much of a press on one of its controls the whole piece of glass
+/// feels.
+const PILL_PRESS: f32 = 0.25;
+/// How much bigger than its control the lens is.
+const LENS_GROW: f32 = 4.0;
+
 fn active_id() -> Id {
     Id::unique("koi.ui.toolbar.shared-highlight")
+}
+
+/// How the group's glass is being touched, as of the last frame: it is
+/// drawn before its controls, so it answers a frame late.
+#[derive(Clone, Copy, Debug)]
+struct Touch {
+    hover: f32,
+    press: f32,
+    pointer: Option<egui::Pos2>,
 }
 
 /// A plain control on a shared highlight, this frame.
@@ -68,8 +83,26 @@ impl SharedHighlight {
         Self { id, slot, outer }
     }
 
-    /// Draws the highlight under whichever control the pointer is on.
-    pub(crate) fn end(self, ui: &egui::Ui) {
+    /// How the glass `rect` under highlight `id` should answer the pointer:
+    /// one piece of glass — the light follows the pointer along all of it,
+    /// and a press swells it a little — not a panel with buttons on it.
+    pub(crate) fn glass_interaction(ctx: &egui::Context, id: Id, rect: Rect) -> Interaction {
+        let Some(touch) = ctx.data(|d| d.get_temp::<Touch>(id.with("touch"))) else {
+            return Interaction::rest();
+        };
+        Interaction {
+            hover: touch.hover,
+            press: touch.press * PILL_PRESS,
+            proximity: touch.hover,
+            pointer: touch.pointer.map(|at| at - rect.center()),
+            ..Interaction::rest()
+        }
+    }
+
+    /// Draws the highlight under whichever control the pointer is on — a
+    /// soft light that flows between them, which lifts into a clear lens
+    /// over the control while it is pressed.
+    pub(crate) fn end(self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let id = self.id;
         let lit: Vec<Lit> = ctx
@@ -83,6 +116,17 @@ impl SharedHighlight {
             .copied()
             .filter(|lit| lit.hover + lit.press > 0.01)
             .max_by(|a, b| (a.hover + a.press).total_cmp(&(b.hover + b.press)));
+        let pointer = ctx.pointer_hover_pos();
+        ctx.data_mut(|d| {
+            d.insert_temp(
+                id.with("touch"),
+                Touch {
+                    hover: on.map_or(0.0, |lit| lit.hover),
+                    press: on.map_or(0.0, |lit| lit.press),
+                    pointer,
+                },
+            );
+        });
         // Where it is, kept while it fades out.
         let target_id = id.with("target");
         let target = match on {
@@ -136,18 +180,37 @@ impl SharedHighlight {
             egui::pos2(right.max(left), target.bottom()),
         )
         .expand(1.5 * press);
-        let strength = (26.0 + 22.0 * press) * shown;
-        if strength < 0.5 {
-            return;
+        // Held: the light lifts into a clear lens over the control, drawn
+        // over it so the lens bends it — as the tab bar's pill does.
+        let lifted = motion::animate(
+            &ctx,
+            id.with("lifted"),
+            if press > 0.3 { 1.0 } else { 0.0 },
+            Preset::Press,
+        )
+        .clamp(0.0, 1.0);
+        let strength = (26.0 + 22.0 * press) * shown * (1.0 - lifted);
+        if strength >= 0.5 {
+            ui.painter().set(
+                self.slot,
+                egui::Shape::rect_filled(
+                    body,
+                    body.height() * 0.5,
+                    egui::Color32::from_white_alpha(material::to_u8(strength)),
+                ),
+            );
         }
-        ui.painter().set(
-            self.slot,
-            egui::Shape::rect_filled(
-                body,
-                body.height() * 0.5,
-                egui::Color32::from_white_alpha(material::to_u8(strength)),
-            ),
-        );
+        if lifted > 0.01 {
+            let lens = body.expand(LENS_GROW * lifted);
+            let ix = Interaction {
+                hover: 1.0,
+                proximity: 1.0,
+                pointer: pointer.map(|at| at - lens.center()),
+                ..Interaction::rest()
+            };
+            let _ =
+                material::knob_lens(ui, id.with("lens"), lens, lens.height() * 0.5, lifted, &ix);
+        }
     }
 }
 
@@ -211,7 +274,8 @@ impl Toolbar {
         let measured = ui.data(|d| d.get_temp::<Measured>(memory));
         if let Some(known) = measured {
             let rect = Rect::from_min_size(origin + known.offset, known.size);
-            let _ = Liquid::new(Glass::Standard).paint(ui, id, rect, &Interaction::rest());
+            let ix = SharedHighlight::glass_interaction(ui.ctx(), id.with("highlight"), rect);
+            let _ = Liquid::new(Glass::Standard).paint(ui, id, rect, &ix);
         }
 
         let inner = ui.allocate_ui_with_layout(

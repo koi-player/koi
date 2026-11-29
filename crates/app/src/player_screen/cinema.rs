@@ -218,6 +218,7 @@ fn bar_row(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, bar_mid: f32) -> (R
         bar_pill,
         BAR_PILL_H * 0.5,
         shown.seen,
+        &crate::ui::state::Interaction::rest(),
     );
     parts::words(
         ui,
@@ -274,12 +275,14 @@ fn left_pill(
         pos2(rect.left() + MARGIN - PILL_PAD, pills_mid - pill_h * 0.5),
         vec2(left_w, pill_h),
     );
+    let light = ui.scope_id().with("cinema-left-light");
     parts::panel(
         ui,
         ui.scope_id().with("cinema-left"),
         left_pill,
         pill_h * 0.5,
         shown.seen,
+        &SharedHighlight::glass_interaction(ui.ctx(), light, left_pill),
     );
     let mut left = ui.new_child(
         UiBuilder::new()
@@ -288,12 +291,12 @@ fn left_pill(
     );
     left.spacing_mut().item_spacing.x = SPACING;
     // One highlight that flows between the pill's controls (toolbar.rs).
-    let shared = SharedHighlight::begin(&left, ui.scope_id().with("cinema-left-light"));
+    let shared = SharedHighlight::begin(&left, light);
     parts::play_pause(&mut left, shown, Size::Large, acts);
     parts::skips(&mut left, shown, Size::Medium, acts);
     left.add_space(6.0);
     parts::volume(&mut left, shown, VOLUME_W, acts);
-    shared.end(&left);
+    shared.end(&mut left);
 }
 
 /// The right pill: episodes, chapters, subtitles, audio, quality, speed,
@@ -321,12 +324,14 @@ fn right_pill(
         ),
         vec2(right_w, pill_h),
     );
+    let light = ui.scope_id().with("cinema-right-light");
     parts::panel(
         ui,
         ui.scope_id().with("cinema-right"),
         right_pill,
         pill_h * 0.5,
         shown.seen,
+        &SharedHighlight::glass_interaction(ui.ctx(), light, right_pill),
     );
     let mut right = ui.new_child(
         UiBuilder::new()
@@ -334,7 +339,7 @@ fn right_pill(
             .layout(Layout::right_to_left(Align::Center)),
     );
     right.spacing_mut().item_spacing.x = SPACING;
-    let shared = SharedHighlight::begin(&right, ui.scope_id().with("cinema-right-light"));
+    let shared = SharedHighlight::begin(&right, light);
     parts::fullscreen(&mut right, shown, Size::Medium, acts);
     parts::speed_menu(&mut right, shown, acts);
     parts::quality_menu(&mut right, shown);
@@ -378,7 +383,7 @@ fn right_pill(
             }
         }
     }
-    shared.end(&right);
+    shared.end(&mut right);
     (strip_open && has_chapters, list_open && has_episodes)
 }
 
@@ -427,6 +432,7 @@ fn chapter_strip(
         place,
         22.0,
         seen * shown.seen,
+        &crate::ui::state::Interaction::rest(),
     );
     let current = shown.scene_at(shown.now.position).map(|(n, _)| n);
     // The stills scroll right up to the glass's rounded sides (clipped just

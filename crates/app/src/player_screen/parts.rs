@@ -199,13 +199,22 @@ pub(super) fn glass_button(ui: &mut egui::Ui, icon: char, label: &str, size: Siz
 
 /// A glass panel the controls sit on. It takes the clicks that miss its
 /// controls, so they don't reach the video (which would pause).
-pub(super) fn panel(ui: &mut egui::Ui, id: Id, rect: Rect, radius: f32, seen: f32) {
+/// `ix`: how it answers the pointer — one piece of glass with its
+/// controls (`SharedHighlight::glass_interaction`).
+pub(super) fn panel(
+    ui: &mut egui::Ui,
+    id: Id,
+    rect: Rect,
+    radius: f32,
+    seen: f32,
+    ix: &Interaction,
+) {
     let _ = ui.interact(rect, id.with("absorb"), Sense::click_and_drag());
     let _ = Liquid::new(Glass::Standard)
         .radius(radius)
         .opacity(seen)
         .shadow(0.6)
-        .paint(ui, id, rect, &Interaction::rest());
+        .paint(ui, id, rect, ix);
 }
 
 /// Play or pause.
