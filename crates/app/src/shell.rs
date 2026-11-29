@@ -28,9 +28,11 @@ use eframe::egui::{self, Align2, Key, Modifiers, PointerButton, UiBuilder, Vec2,
 
 use crate::config::{Prefs, SearchButton};
 use crate::splash::avatar::Avatar;
+use crate::ui::components::toolbar::GlassGroup;
 use crate::ui::components::{IconButton, TabBar};
 use crate::ui::label;
-use crate::ui::tokens::{color, space, tab_bar, text};
+use crate::ui::material::{CAPSULE, Glass, Liquid};
+use crate::ui::tokens::{color, space, tab_bar, text, toolbar};
 use crate::widgets::icon;
 
 pub(crate) use nav::{Library, Page, Route};
@@ -331,11 +333,57 @@ impl Shell {
         Some(Action::SearchOptions(filter))
     }
 
+    /// The toolbar at the top right, as the player's pills are: one piece
+    /// of glass with watch together, search and the account plain on it,
+    /// lit as one group. What each of them asked.
+    fn toolbar(
+        &mut self,
+        ui: &mut egui::Ui,
+        area: egui::Rect,
+        user_name: &str,
+        picture: Option<(egui::TextureId, Vec2)>,
+        images: &crate::images::ImageStore,
+    ) -> (
+        account::Shown,
+        Option<crate::together_ui::Ask>,
+        switcher::Shown,
+    ) {
+        let ctx = ui.ctx().clone();
+        let line = area.top() + tab_bar::MARGIN + tab_bar::HEIGHT * 0.5;
+        let bar = egui::Rect::from_min_size(
+            pos2(
+                area.right() - tab_bar::MARGIN - Self::controls_width(),
+                line - tab_bar::HEIGHT * 0.5,
+            ),
+            Vec2::new(Self::controls_width(), tab_bar::HEIGHT),
+        );
+        let light = ui.scope_id().with("shell-toolbar-light");
+        let _ = Liquid::new(Glass::Bar).radius(CAPSULE).paint(
+            ui,
+            ui.scope_id().with("shell-toolbar"),
+            bar,
+            &GlassGroup::glass_interaction(&ctx, light, bar),
+        );
+        let group = GlassGroup::begin(ui, light);
+        let step = TOOLBAR_BUTTON.height() + toolbar::GAP;
+        let right = pos2(bar.right() - toolbar::PAD, line);
+        let account = account::show(ui, right, user_name, picture);
+        let search_right = right - Vec2::new(step, 0.0);
+        let together_right = search_right - Vec2::new(step, 0.0);
+        tour_spots(&ctx, bar, [together_right, search_right, right]);
+        let together = together_button(ui, together_right, &self.group);
+        let found = self.switcher.show(ui, search_right, images);
+        group.end(ui);
+        (account, together, found)
+    }
+
     /// How much room the controls at the top right take: Watch together,
     /// the search button and the avatar. The bar keeps that clear at both
     /// ends.
+    /// How wide the toolbar at the top right is: watch together, search
+    /// and the account, plain on one piece of glass.
     fn controls_width() -> f32 {
-        3.0 * tab_bar::CONTROLS.height() + 2.0 * space::S
+        3.0 * TOOLBAR_BUTTON.height() + 2.0 * toolbar::GAP + 2.0 * toolbar::PAD
     }
 
     /// Watch together as it is now, for the bar's button and its popover
@@ -455,17 +503,7 @@ impl Shell {
         }
 
         // The controls at the top right, centred on the bar's line.
-        let line = area.top() + tab_bar::MARGIN + tab_bar::HEIGHT * 0.5;
-        let right = pos2(area.right() - tab_bar::MARGIN, line);
-        let account = account::show(ui, right, user_name, picture);
-        let search_right = account.rect.left_center() - Vec2::new(space::S, 0.0);
-        tour_spots(&ctx, account.rect, search_right);
-        let together = together_button(
-            ui,
-            search_right - Vec2::new(tab_bar::CONTROLS.height() + space::S, 0.0),
-            &self.group,
-        );
-        let found = self.switcher.show(ui, search_right, images);
+        let (account, together, found) = self.toolbar(ui, area, user_name, picture, images);
         self.history_keys(ui, account.open || page_had_keys);
         match moved {
             Some(Move::Back) => {
@@ -532,8 +570,7 @@ fn together_button(
     right: egui::Pos2,
     group: &crate::together_ui::GroupView,
 ) -> Option<crate::together_ui::Ask> {
-    let side = tab_bar::CONTROLS.height();
-    let rect = egui::Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
+    let rect = toolbar_button(right);
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .id_salt("shell-together")
@@ -541,32 +578,42 @@ fn together_button(
     );
     let response = child.add(
         crate::ui::components::IconButton::new(crate::widgets::icon::lucide::USERS, TOGETHER_LABEL)
-            .size(tab_bar::CONTROLS)
-            .glass(crate::ui::material::Glass::Bar)
+            .size(TOOLBAR_BUTTON)
+            .plain()
             .selected(group.group.is_some()),
     );
     crate::together_ui::popover(&child, &response, group)
 }
 
+/// The size of a button on the toolbar at the top right.
+pub(crate) const TOOLBAR_BUTTON: crate::ui::tokens::Size = crate::ui::tokens::Size::Medium;
+
+/// Where a toolbar button is, its right edge's middle at `right`.
+pub(crate) fn toolbar_button(right: egui::Pos2) -> egui::Rect {
+    let side = TOOLBAR_BUTTON.height();
+    egui::Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side))
+}
+
 /// Where the welcome tour points (features/0023): the library bar, and the
-/// controls at the top right — the account button at `account`, the search
-/// button ending at `search_right`, and watch together before it.
-fn tour_spots(ctx: &egui::Context, account: egui::Rect, search_right: egui::Pos2) {
+/// toolbar's buttons — watch together, search, the account — whose right
+/// edges' middles are `rights`, each a little taller than the button so
+/// the ring sits on the toolbar's glass.
+fn tour_spots(ctx: &egui::Context, toolbar: egui::Rect, rights: [egui::Pos2; 3]) {
     use crate::welcome::{Spot, spot};
-    let side = tab_bar::CONTROLS.height();
-    let at = |right: egui::Pos2| {
-        egui::Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side))
-    };
     if let Some(bar) = crate::ui::components::tab_bar::last_rect(ctx, MENU_LABEL) {
         spot(ctx, Spot::Libraries, bar);
     }
-    spot(ctx, Spot::Account, account);
-    spot(ctx, Spot::Search, at(search_right));
-    spot(
-        ctx,
-        Spot::Together,
-        at(search_right - Vec2::new(side + space::S, 0.0)),
-    );
+    for (right, which) in rights
+        .into_iter()
+        .zip([Spot::Together, Spot::Search, Spot::Account])
+    {
+        let button = toolbar_button(right);
+        spot(
+            ctx,
+            which,
+            egui::Rect::from_x_y_ranges(button.x_range(), toolbar.y_range()),
+        );
+    }
 }
 
 /// The names of the ways back and forward.

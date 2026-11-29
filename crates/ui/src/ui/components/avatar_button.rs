@@ -25,6 +25,7 @@ pub struct AvatarButton<'a> {
     picture: Option<(TextureId, Vec2)>,
     size: Size,
     glass: Glass,
+    plain: bool,
 }
 
 impl<'a> AvatarButton<'a> {
@@ -35,7 +36,16 @@ impl<'a> AvatarButton<'a> {
             picture: None,
             size: Size::default(),
             glass: Glass::Standard,
+            plain: false,
         }
+    }
+
+    /// For a button on a toolbar's glass: no glass of its own, and no
+    /// light of its own either — the toolbar answers for the group
+    /// (`toolbar::GlassGroup`). The picture fills its round.
+    pub fn plain(mut self) -> Self {
+        self.plain = true;
+        self
     }
 
     /// The glass it is made of — [`Glass::Standard`] unless it is part of
@@ -77,12 +87,21 @@ impl Widget for AvatarButton<'_> {
         let ix = Interaction::track_pressable(ui, id, rect, &response);
 
         if ui.is_rect_visible(rect.expand(16.0)) {
-            let body = Liquid::new(self.glass).paint(ui, id, rect, &ix);
+            let body = if self.plain {
+                super::button::plain_body(ui, rect, &ix)
+            } else {
+                Liquid::new(self.glass).paint(ui, id, rect, &ix)
+            };
             let painter = ui.painter();
             let opacity = ix.opacity();
             if let Some((texture, size)) = self.picture {
                 // Inside the glass's rim, as the splash's badge has it.
-                let disc_side = body.rect.width() - 2.0 * splash::AVATAR_INSET;
+                let inset = if self.plain {
+                    0.0
+                } else {
+                    splash::AVATAR_INSET
+                };
+                let disc_side = body.rect.width() - 2.0 * inset;
                 let disc = Rect::from_center_size(body.rect.center(), Vec2::splat(disc_side));
                 painter.add(
                     egui::epaint::RectShape::filled(
@@ -93,6 +112,15 @@ impl Widget for AvatarButton<'_> {
                     .with_texture(texture, crate::widgets::shapes::middle_square(size)),
                 );
             } else {
+                // Plain, on a toolbar: a faint round, so it reads as a
+                // person's button and not a stray letter.
+                if self.plain {
+                    painter.circle_filled(
+                        body.rect.center(),
+                        body.rect.width() * 0.5,
+                        color::TRACK.gamma_multiply(opacity),
+                    );
+                }
                 // Centred by its ink: by its line box, a capital sat low.
                 label::draw_centred_ink(
                     painter,

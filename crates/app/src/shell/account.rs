@@ -3,7 +3,7 @@
 //! and signing out. A [`Menu`](crate::ui::components::Menu)'s list under an
 //! [`AvatarButton`] instead of a labelled button.
 
-use eframe::egui::{self, Key, Rect, TextureId, UiBuilder, Vec2};
+use eframe::egui::{self, Key, TextureId, UiBuilder, Vec2};
 
 use crate::ui::components::{AvatarButton, MenuItem};
 use crate::ui::popup::{self, List, Rows};
@@ -54,8 +54,6 @@ fn rows() -> Vec<(MenuItem<'static>, Option<Choice>)> {
 
 /// What showing the account menu gives back.
 pub(crate) struct Shown {
-    /// Where the avatar button is.
-    pub(crate) rect: Rect,
     /// Whether its menu was open at the start of this frame — it has the
     /// keyboard then (Escape closes it).
     pub(crate) open: bool,
@@ -71,16 +69,15 @@ pub(crate) fn show(
     name: &str,
     picture: Option<(TextureId, Vec2)>,
 ) -> Shown {
-    let side = crate::ui::tokens::tab_bar::CONTROLS.height();
-    let rect = Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
+    let rect = super::toolbar_button(right);
     let mut child = ui.new_child(UiBuilder::new().id_salt("shell-account").max_rect(rect));
     // The button stays while its menu is open (owner, 2026-11-28): it used
     // to fade as the menu took its place, which read as the avatar going.
     let response = child.add(
         AvatarButton::new(name, LABEL)
             .picture(picture)
-            .size(crate::ui::tokens::tab_bar::CONTROLS)
-            .glass(crate::ui::material::Glass::Bar),
+            .size(super::TOOLBAR_BUTTON)
+            .plain(),
     );
     let id = response.id;
     let ctx = ui.ctx().clone();
@@ -96,7 +93,9 @@ pub(crate) fn show(
         checked: None,
         lead: None,
     };
-    let chosen = popup::show(&child, id, response.rect, &list);
+    // A real menu under the avatar, not over it: the avatar stays seen
+    // (owner, 2026-11-29).
+    let chosen = popup::show_beside(&child, id, response.rect, &list);
     let arrow = !was_open
         && response.has_focus()
         && ui.input(|i| i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::ArrowUp));
@@ -104,7 +103,6 @@ pub(crate) fn show(
         popup::set_open(&ctx, id, !was_open, None);
     }
     Shown {
-        rect,
         open: was_open,
         choice: chosen.and_then(|row| rows.get(row).and_then(|(_, choice)| *choice)),
     }

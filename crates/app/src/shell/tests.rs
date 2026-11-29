@@ -379,3 +379,16 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     harness.run_steps(5);
     assert_eq!(harness.state().asked, Some(Action::Tour));
 }
+
+/// The account menu opens under the avatar in the toolbar, not over it
+/// (features/0023).
+#[test]
+fn the_account_menu_opens_under_the_avatar() {
+    let mut harness = shell(WINDOW);
+    harness.step();
+    harness
+        .get_by_role_and_label(Role::Button, account::LABEL)
+        .click();
+    ui_test::settle(&mut harness, 0.6);
+    ui_test::snapshot(&mut harness, "shell_account_menu");
+}

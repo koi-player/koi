@@ -239,8 +239,7 @@ impl Switcher {
         self.keys_to_open(ui);
         let ctx = ui.ctx().clone();
         let id = ui.scope_id().with("shell-switcher");
-        let side = crate::ui::tokens::tab_bar::CONTROLS.height();
-        let button = Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side));
+        let button = super::toolbar_button(right);
         // One quick spring each way, with a short bounce at each end: the
         // field swells past its size and settles; back, the button swells
         // as it lands and settles.
@@ -274,8 +273,8 @@ impl Switcher {
             let mut child = ui.new_child(UiBuilder::new().id_salt(id).max_rect(button));
             let response = child.add(
                 IconButton::new(lucide::SEARCH, LABEL)
-                    .size(crate::ui::tokens::tab_bar::CONTROLS)
-                    .glass(Glass::Bar),
+                    .size(super::TOOLBAR_BUTTON)
+                    .plain(),
             );
             let pressed = if response.secondary_clicked() {
                 Some(Press::Other)

@@ -144,10 +144,14 @@ impl<'a> Dialog<'a> {
         };
         // It arrives a touch small and settles to size, fading in as it does;
         // it leaves the same way, quicker.
+        // Its content is laid out once, at the full size, and only clipped
+        // to the glass while that grows: laid out in the growing panel, it
+        // slid sideways as the dialog arrived (AGENTS.md §7).
         let arriving = presence.progress.clamp(0.0, 1.1);
+        let full =
+            Rect::from_center_size(screen.center(), Vec2::new(dialog::WIDTH, heights.total()));
         let panel =
-            Rect::from_center_size(screen.center(), Vec2::new(dialog::WIDTH, heights.total()))
-                .scale_from_center(dialog::ARRIVE_SCALE + (1.0 - dialog::ARRIVE_SCALE) * arriving);
+            full.scale_from_center(dialog::ARRIVE_SCALE + (1.0 - dialog::ARRIVE_SCALE) * arriving);
         let glass = motion::Presence {
             opacity: fade,
             ..presence
@@ -174,12 +178,14 @@ impl<'a> Dialog<'a> {
                 );
                 let _ = popup::panel(ui, id.with("glass"), panel, dialog::RADIUS, glass);
 
-                let inner = panel.shrink(dialog::PAD);
+                let inner = full.shrink(dialog::PAD);
+                let clip = panel.intersect(ui.clip_rect());
                 let mut content = ui.new_child(
                     UiBuilder::new()
                         .max_rect(inner)
                         .layout(Layout::top_down(Align::Min)),
                 );
+                content.set_clip_rect(clip);
                 content.set_opacity(fade);
                 content.spacing_mut().item_spacing.y = dialog::GAP;
                 label::show(&mut content, self.title, text::heading(), color::TEXT);
@@ -200,6 +206,7 @@ impl<'a> Dialog<'a> {
                             .layout(Layout::left_to_right(Align::Center)),
                     );
                     buttons.set_opacity(fade);
+                    buttons.set_clip_rect(clip);
                     buttons.spacing_mut().item_spacing.x = dialog::GAP;
                     // Side by side, sharing the width equally.
                     #[allow(clippy::cast_precision_loss, reason = "one to three buttons")]
