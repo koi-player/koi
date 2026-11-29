@@ -100,7 +100,7 @@ Results go to `target/scenario-runs/<name>/` — read `summary.txt` first. Exit 
 - `cargo test` makes no network calls (local mock servers only) and opens no window.
 - No wall-clock `now()` or randomness inside logic under test: pass time in. The playback-report tracker takes `now` as an argument (`Tracker::step(now, seen)`), and the watch-together machine is driven by timelines of events.
 - Anything that needs a window, the real server or a particular build is `#[ignore]`d and run on purpose.
-- **In a git worktree**, a test executable can fail to start with `STATUS_DLL_NOT_FOUND` (it cannot find `libmpv-2.dll`). Put the main checkout's `vendor/mpv` on `PATH` for that run ([doc 14 §14.8](14-DEV-ENVIRONMENT.md)).
+- **In a git worktree**, the tests find libmpv with no help: `crates/player/build.rs` copies the DLL where cargo looks when it runs them ([doc 14 §14.8](14-DEV-ENVIRONMENT.md)).
 
 ## 12.8 Not used, on purpose
 

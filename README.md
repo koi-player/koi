@@ -65,93 +65,64 @@ You'll need:
 
 ### Install
 
-1. Download `Koi-Setup-<version>.exe` from the
-   [latest release](https://github.com/koi-player/koi/releases/latest).
-2. Run it. It installs Koi for your account only, with no admin prompt, and
-   adds it to the Start menu (and to the desktop, if you tick that box).
-   The installer isn't signed yet, so Windows SmartScreen may warn you:
-   choose **More info → Run anyway**.
-3. Start Koi, enter your server's address, for example
+1. From the [latest release](https://github.com/koi-player/koi/releases/latest),
+   download either
+   - **`Koi-Setup-<version>-x64.exe`**, the installer: it installs Koi for your
+     account only, with no admin prompt, and adds it to the Start menu (and
+     the desktop, if you tick that box); or
+   - **`Koi-<version>-windows-x64-portable.zip`**, the portable build: unzip it
+     anywhere (a USB stick works) and run `koi.exe`. It keeps its settings and
+     cache in a `data` folder beside it.
+
+   Neither is signed yet, so Windows SmartScreen may warn you: choose
+   **More info → Run anyway**.
+2. Start Koi, enter your server's address, for example
    `http://192.168.1.10:8096`, and sign in.
 
-Koi checks for a new version each time it starts. When there is one, it asks
-first; then it downloads the update, installs it and restarts. Uninstall it
-from Windows Settings → Apps. Your settings and sign-in are kept, in case you
-come back.
+**Updates.** Koi checks for a new version each time it starts, and asks
+before it installs one. Settings → Updates chooses **Stable** (releases) or
+**Beta** (a build of what's in progress, every night something changed).
+Moving to Beta updates right away; going back to Stable waits for its next
+release, since Koi never installs an older version. The portable build points
+you to the new zip instead of installing it. Uninstall from Windows Settings →
+Apps; your settings and sign-in are kept, in case you come back.
 
 ### Build it yourself
 
-Building from source takes four steps, no Visual Studio, and about 2 GB of
-disk space.
-
-#### 1. Install Rust (the GNU toolchain)
-
-Install Rust with [rustup](https://rustup.rs/). Then point it at the GNU
-toolchain, which Koi uses instead of Microsoft's build tools:
-
-```powershell
-rustup set default-host x86_64-pc-windows-gnu
-rustup default stable-x86_64-pc-windows-gnu
-```
-
-The exact Rust version is pinned in `rust-toolchain.toml`. rustup downloads
-it on your first build.
-
-#### 2. Install a C toolchain (WinLibs)
-
-A few parts of the build need GCC: crypto, linking mpv, and the app icon.
-
-1. Download **WinLibs**, GCC for Windows, from [winlibs.com](https://winlibs.com/).
-   Choose the **UCRT, x86_64** release zip.
-2. Unzip it, for example to `%LOCALAPPDATA%\Programs\winlibs`.
-3. Add its `mingw64\bin` folder to your `PATH`.
-4. Check that it's found in a new terminal:
-
-```powershell
-gcc --version
-```
-
-#### 3. Get libmpv
-
-Koi plays video through **libmpv**, which isn't included in this repository.
-
-1. Download a 64-bit **development** build of mpv for Windows, such as
-   `mpv-dev-x86_64-….7z` from
-   [shinchiro's mpv-winbuild](https://github.com/shinchiro/mpv-winbuild-cmake/releases).
-2. Extract it with [7-Zip](https://www.7-zip.org/).
-3. Put these files in a `vendor\mpv\` folder at the root of this repository:
-   - `libmpv-2.dll`
-   - `libmpv.dll.a`
-   - a copy of `libmpv.dll.a` named `libmpv.a`
-
-If you keep mpv somewhere else, set `KOI_MPV_DIR` to that folder instead. The
-build copies `libmpv-2.dll` next to `koi.exe` by itself.
-
-#### 4. Build and run
+You need **Rust** ([rustup.rs](https://rustup.rs/)) and **Git**. Then:
 
 ```powershell
 git clone https://github.com/koi-player/koi.git koi
 cd koi
+cargo run -p xtask -- setup
 cargo run --release -p koi
 ```
 
-The first build takes a few minutes. When Koi opens, enter your server's
-address (for example `http://192.168.1.10:8096`), your username and your
-password.
+`setup` downloads libmpv (the video library, the same build the releases
+ship) and checks for the rest, telling you how to install whatever is
+missing. On Windows that's a C toolchain, WinLibs:
 
-To run it again later without building, start `target\release\koi.exe`. Keep
-`libmpv-2.dll` next to it.
+```powershell
+winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e
+rustup set default-host x86_64-pc-windows-gnu
+```
+
+(Koi uses Rust's GNU toolchain on Windows: no Visual Studio.) On Linux and
+macOS it's your system's libmpv (`sudo apt install libmpv-dev pkg-config`,
+`brew install mpv pkg-config`); those builds compile but aren't packaged yet.
+
+The first build takes a few minutes. When Koi opens, enter your server's
+address and sign in. To run it again without building, start
+`target\release\koi.exe` (keep `libmpv-2.dll` beside it).
 
 #### If something goes wrong
 
 - **``linker `link.exe` not found``:** rustup is still using the Microsoft
-  toolchain. Run both commands from step 1 again.
-- **`cannot find -lmpv`:** the files from step 3 aren't in `vendor\mpv\`.
-- **The app starts but video won't play:** `libmpv-2.dll` isn't next to
-  `koi.exe`.
+  toolchain: run the `rustup set default-host` line above, then build again.
+- **`cannot find -lmpv`:** libmpv isn't there: run `cargo run -p xtask -- setup`.
 - **`cannot find -lshlwapi`, or other link errors from an IDE:** another GCC
   is being picked up first. Pin WinLibs in a `.cargo\config.toml` (see
-  [docs/14 §14.1](docs/14-DEV-ENVIRONMENT.md#141-prerequisites)).
+  [docs/14 §14.1](docs/14-DEV-ENVIRONMENT.md)).
 
 ---
 

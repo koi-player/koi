@@ -1,7 +1,7 @@
 # CI gate (docs/09 §9.5): fmt / clippy / test on the primary OS — Windows on
-# the GNU toolchain (ADR-0003). libmpv comes from the shared action
-# (.github/actions/libmpv): without it nothing links. Releases are
-# release.yml.
+# the GNU toolchain (ADR-0003). `xtask setup` fetches the pinned libmpv
+# (without it nothing links), as it does for a developer. Releases are
+# release.yml and nightly.yml.
 
 name: CI
 
@@ -29,18 +29,47 @@ jobs:
           rustup toolchain install
           rustup show active-toolchain
 
-      - name: Verify a C compiler is present (ring builds C on windows-gnu)
-        run: gcc --version
-
-      - uses: ./.github/actions/libmpv
-
       - uses: Swatinem/rust-cache@v2
+
+      - name: Setup (libmpv, C toolchain check)
+        run: cargo run -q -p xtask -- setup
 
       - name: Format
         run: cargo fmt --all -- --check
 
       - name: Clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: Test
-        run: cargo test --all
+        run: cargo test --workspace
+
+  # Koi ships for Windows today; macOS and Linux are the goal (docs/01). These
+  # check that it compiles there, with the system's libmpv as a developer
+  # would have it (`cargo run -p xtask -- setup` says what to install). Not
+  # yet required to pass: they show what is still Windows-only.
+  check-unix:
+    name: compiles on ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: libmpv (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libmpv-dev pkg-config
+
+      - name: libmpv (macOS)
+        if: runner.os == 'macOS'
+        run: brew install mpv pkg-config
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Setup check
+        run: cargo run -q -p xtask -- setup
+
+      - name: Check
+        run: cargo check --workspace --all-targets

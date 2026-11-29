@@ -21,6 +21,10 @@
 #ifndef FileVersion
   #define FileVersion AppVersion
 #endif
+; Which Windows this installer is for, in its name: x64 or arm64.
+#ifndef Arch
+  #define Arch "x64"
+#endif
 #ifndef SourceDir
   #define SourceDir "..\..\target\release"
 #endif
@@ -50,7 +54,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#OutputDir}
-OutputBaseFilename=Koi-Setup-{#AppVersion}
+OutputBaseFilename=Koi-Setup-{#AppVersion}-{#Arch}
 SetupIconFile=..\..\crates\app\assets\brand\koi.ico
 UninstallDisplayIcon={app}\koi.exe
 UninstallDisplayName=Koi

@@ -1,6 +1,6 @@
-# Feature 0022 — Release channels: stable releases and nightly betas
+# Feature 0022 — Releases: channels, portable builds, one-command setup
 
-- **Status:** In progress — built and checked locally (workflows parse; the version logic is tested); the workflows have not run on GitHub yet, and no release or beta exists.
+- **Status:** In progress — built and checked locally (workflows parse; the version logic is tested; `xtask setup` downloaded and unpacked libmpv; the app plays with it); the workflows have not run on GitHub yet, no release or beta exists, ARM64 is not built yet.
 - **Milestone:** M4 (shipping), pulled forward by the owner
 - **Owner / last worked by:** Claude on 2026-11-29
 - **Related docs:** [docs/09 §9.7](../docs/09-PROJECT-RULES.md) (versioning and releases), [features/0019](0019-releases-installer-updates.md) (the installer and the updater this builds on), ADR-0013 (licence)
@@ -13,11 +13,16 @@ Two ways to get Koi: **Stable**, the releases, and **Beta**, a build of `main` e
 
 **In scope:**
 - Stable releases from tags `vX.Y.Z` (semantic versioning) on `main`; the first is `v0.0.1`.
+- Every release: the Windows installer and a portable zip, for x64 (ARM64 next).
+- Portable mode: a `portable` file beside `koi.exe` keeps settings, cache and logs in `data\` beside it; sign-ins stay in the system's credential store.
+- One command to set up a machine for building: `cargo run -p xtask -- setup`; libmpv found per system; no machine-specific config.
+- CI checks that Koi compiles on Linux and macOS (not required to pass yet).
 - Nightly betas at 00:00 Amsterdam time, and on demand, published as GitHub pre-releases — only when `main` changed since the last beta.
 - The Settings choice, and the updater following it.
 
 **Out of scope:**
-- macOS / Linux builds; code signing; a changelog file (release notes are generated).
+- 32-bit Windows (Windows 11 has none; the owner chose ARM64 instead).
+- macOS / Linux packages (wanted later); code signing; a changelog file (release notes are generated).
 - Going back to an older version from the app (a downgrade might not be compatible: the owner wants it done by hand).
 
 ## Design / approach
@@ -30,6 +35,10 @@ Two ways to get Koi: **Stable**, the releases, and **Beta**, a build of `main` e
 - `nightly.yml` — scheduled at 22:00 and 23:00 UTC (GitHub has no time zones); the run that falls in Amsterdam's first hour after midnight builds, the other stops. Run by hand too (with "force" to build without changes). Skips when `main` is where the last beta was built. Publishes a pre-release `v<version>` with the commits since the last beta as notes, and keeps the newest 10 betas.
 - `ci.yml` — unchanged: fmt, clippy, tests on every push and pull request.
 
+**Release files:** `Koi-Setup-<version>-x64.exe` and `Koi-<version>-windows-x64-portable.zip` (koi.exe, libmpv-2.dll, LICENSE.txt, THIRD-PARTY-NOTICES.txt, `portable`). The updater picks the installer for its own architecture (`-x64`/`-arm64`; an older name without one is x64); a portable Koi points to the release page instead of installing.
+
+**Building:** `xtask/` (`cargo run -p xtask -- setup`) holds the libmpv pin (URL + SHA-256) — CI runs it too, replacing `.github/actions/libmpv`. On Windows it fills `vendor/mpv/<arch>/` and checks `gcc`, `windres` and the GNU host; on Linux/macOS it checks `pkg-config mpv` and a C compiler. `crates/player/build.rs` (`links = "koi-mpv"`) finds libmpv per system and copies the DLL where cargo runs tests; the app's build puts it beside the program. `.cargo/config.toml` needs nothing any more (its linker pin and shared build-dir are optional).
+
 **App** (`crates/api/src/releases.rs`, `crates/app/src/update.rs`, `shell/settings.rs`, `config.rs`):
 - `api::releases::Version` reads `X.Y.Z` and `X.Y.Z-<commit>`; `Channel` is Stable or Beta; `update(api, repo, channel, current)` lists the releases and returns the one to update to — never anything older (`newer_release`).
 - Config `update_channel = "stable" | "beta"`; Settings → Updates switches it and checks again at once.
@@ -41,16 +50,23 @@ Two ways to get Koi: **Stable**, the releases, and **Beta**, a build of `main` e
 - [x] Nightly betas, Amsterdam midnight, only on changes, on demand, pruned to 10
 - [x] Versions with commit hashes; the updater picks newer only
 - [x] Settings → Updates (Stable / Beta)
-- [ ] First run of each workflow on GitHub (the repository is private: Actions minutes count, and Windows minutes count double)
-- [ ] Tag `v0.0.1` and check the release and the in-app update end to end
-- [ ] The update check only works once the repository (or its releases) is public — GitHub answers "not found" otherwise
+- [x] Portable mode and the portable zip
+- [x] `cargo run -p xtask -- setup`; libmpv per system; CI uses it
+- [x] Linux/macOS compile checks in CI (allowed to fail for now)
+- [ ] First run of each workflow on GitHub (the repository is public: Actions minutes are free)
+- [ ] Tag `v0.0.1` and check the release, the portable zip and the in-app update end to end
+- [ ] ARM64: `aarch64-pc-windows-gnullvm` with llvm-mingw, shinchiro's aarch64 libmpv pinned in xtask, a matrix in `build-windows.yml`, `/DArch=arm64`
+- [ ] Make the Linux/macOS checks pass, then package (AppImage, `.app`) — the code still has Windows-only parts
 
 ## Decision log
 
 - 2026-11-29 (owner) — Stable = tagged releases `vX.Y.Z`; Beta = nightly pre-releases from `main` at 00:00 Amsterdam time, or by hand, only when something changed; start at 0.0.1.
 - 2026-11-29 (owner) — Betas are `X.Y.Z-<commit>`. X.Y.Z is the next patch, so the semantic-versioning order holds (a pre-release of the current number would sort below it).
 - 2026-11-29 (owner) — Users choose the channel in Settings; upgrading is automatic, downgrading is by hand.
+- 2026-11-29 (owner) — Windows builds for x64 and ARM64, not 32-bit; every release also has a portable zip, keeping its data beside it (tokens stay in the credential store).
+- 2026-11-29 (owner) — Simplify building: one setup command, libmpv per system, GNU toolchain kept on Windows; CI builds toward macOS and Linux.
+- 2026-11-29 — The libmpv in the main checkout's `vendor/mpv` was an older build than the one CI and the installer ship; `xtask setup` replaced it with the pinned one, so development and releases use the same libmpv.
 
 ## Resume here
 
-Everything is committed on `main`. Next: push a tag `v0.0.1` to produce the first release, and run "Nightly beta" by hand once; check both runs, the release pages, and an update from the app (with `KOI_UPDATE=check` in a dev build, or from an installed build).
+Next: push `main`, run CI and "Nightly beta" by hand once, then push the tag `v0.0.1`; check the runs, the release page (installer and zip), the portable zip on a clean folder, and an update from the app. Then ARM64 (task above).

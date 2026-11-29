@@ -6,6 +6,9 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Koi's video engine: libmpv through its render API, driven from control and events threads."
+# Finds libmpv per system and hands its folder on (`DEP_KOI_MPV_DIR`).
+links = "koi-mpv"
+build = "build.rs"
 
 [lints]
 workspace = true

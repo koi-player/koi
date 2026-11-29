@@ -34,7 +34,7 @@ updates itself.
     the release with `Koi-Setup-<version>.exe` and generated notes.
   - Run by hand, it builds the installer for a given version and keeps it as
     an artifact. Nothing is released.
-- `.github/actions/libmpv`: shinchiro's mpv-winbuild dev build `20261111`
+- libmpv: `cargo run -p xtask -- setup` (features/0022) fetches the pinned shinchiro build; the old `.github/actions/libmpv` is gone.
   (the build the app is developed against), pinned by SHA-256, unpacked into
   `vendor/mpv/`. CI uses it too: without libmpv nothing linked there, and CI
   had failed on every push.

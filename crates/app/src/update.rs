@@ -136,17 +136,37 @@ impl Updater {
                 } else {
                     ""
                 };
-                let message = format!(
-                    "Koi {}{beta} is out — you have {current}. It downloads, installs, \
-                     and Koi starts again.",
-                    release.version
-                );
-                let buttons = [("Later", ButtonKind::Plain), ("Update", ButtonKind::Tinted)];
+                // A portable Koi isn't installed anywhere the installer
+                // could replace it: it points to the release instead.
+                let portable = crate::config::portable_data().is_some();
+                let message = if portable {
+                    format!(
+                        "Koi {}{beta} is out — you have {current}. Download the portable \
+                         zip and unpack it over this folder.",
+                        release.version
+                    )
+                } else {
+                    format!(
+                        "Koi {}{beta} is out — you have {current}. It downloads, installs, \
+                         and Koi starts again.",
+                        release.version
+                    )
+                };
+                let go = if portable {
+                    "Open the release"
+                } else {
+                    "Update"
+                };
+                let buttons = [("Later", ButtonKind::Plain), (go, ButtonKind::Tinted)];
                 let answer = Dialog::new("Update available")
                     .message(&message)
                     .buttons(&buttons)
                     .show(ui, &mut self.open);
-                if answer == Some(1) {
+                if answer == Some(1) && portable {
+                    let _ = crate::external::open_in_browser(&self.runtime, &release.page);
+                    self.step = Step::Idle;
+                    self.open = false;
+                } else if answer == Some(1) {
                     let (release, installer) = (release.clone(), installer.clone());
                     self.download(ui.ctx(), release, installer);
                 } else if !self.open {

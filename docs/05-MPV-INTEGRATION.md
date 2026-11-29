@@ -116,7 +116,7 @@ What the tracker sees each frame (`App::report_playstate`): the item playing in 
 **Windows — built.**
 
 - **Development:** `vendor/mpv/` holds `libmpv-2.dll` and its import library `libmpv.a` (gitignored). `crates/app/build.rs` links against it, copies the DLL into `OUT_DIR` (so `cargo run` and `cargo test` find it) and next to the executable in `target/<profile>/`, and falls back to the main checkout's `vendor/mpv/` from a git worktree ([doc 14 §14.8](14-DEV-ENVIRONMENT.md)). `KOI_MPV_DIR` points it elsewhere.
-- **CI and releases** (features/0019): `.github/actions/libmpv` downloads shinchiro's mpv-winbuild dev build `20261111`, checks its SHA-256 and unpacks it into `vendor/mpv/`; `ci.yml` and `release.yml` both use it. Bumping it means changing the URL, the hash and the notice together.
+- **CI, releases and developers** (features/0019, 0022): `cargo run -p xtask -- setup` downloads shinchiro's pinned mpv-winbuild dev build (`xtask/src/main.rs` holds the URL and SHA-256) into `vendor/mpv/<arch>/`; `crates/player/build.rs` finds it (or the system's libmpv through `pkg-config` on Linux/macOS), and the installer and the portable zip ship its `libmpv-2.dll`.
 - **Installer:** `packaging/windows/koi.iss` (Inno Setup) installs `koi.exe`, `libmpv-2.dll` and `THIRD-PARTY-NOTICES.txt` side by side. The workflows have not yet run on GitHub (features/0019).
 - Use official, full builds: stripped builds silently lose codecs. Code-signing (SmartScreen) is not done.
 

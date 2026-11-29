@@ -11,9 +11,15 @@ use serde::Deserialize;
 
 /// GitHub's API, as the app reaches it. Tests point the calls elsewhere.
 pub const GITHUB_API: &str = "https://api.github.com";
-/// How an installer asset is named: `Koi-Setup-<version>.exe`.
+/// How an installer asset is named: `Koi-Setup-<version>-<arch>.exe`, the
+/// architecture this build is for (`x64`, `arm64`). Releases from before
+/// there were two have no `-<arch>`, and are x64.
 const INSTALLER_PREFIX: &str = "Koi-Setup-";
 const INSTALLER_SUFFIX: &str = ".exe";
+#[cfg(target_arch = "aarch64")]
+const ARCH: &str = "arm64";
+#[cfg(not(target_arch = "aarch64"))]
+const ARCH: &str = "x64";
 /// Who is asking — GitHub turns away requests without a user agent. Generic
 /// on purpose: it says what the request is, not who sends it.
 const USER_AGENT: &str = concat!("Koi-updater/", env!("CARGO_PKG_VERSION"));
@@ -181,7 +187,7 @@ struct ReleaseDto {
     assets: Vec<AssetDto>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct AssetDto {
     name: String,
     browser_download_url: String,
@@ -291,12 +297,19 @@ fn release(dto: ReleaseDto) -> Option<Release> {
     if version.is_beta() != dto.prerelease {
         return None;
     }
-    let installer = dto
-        .assets
-        .into_iter()
-        .find(|asset| {
+    let installers = || {
+        dto.assets.iter().filter(|asset| {
             asset.name.starts_with(INSTALLER_PREFIX) && asset.name.ends_with(INSTALLER_SUFFIX)
         })
+    };
+    let for_this = format!("-{ARCH}{INSTALLER_SUFFIX}");
+    let installer = installers()
+        .find(|asset| asset.name.ends_with(&for_this))
+        .or_else(|| {
+            // An older release, without architectures: x64 only.
+            installers().find(|asset| ARCH == "x64" && !asset.name.contains("-arm64"))
+        })
+        .cloned()
         .map(|asset| Asset {
             name: asset.name,
             url: asset.browser_download_url,

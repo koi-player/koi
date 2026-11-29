@@ -1,11 +1,8 @@
-//! Makes libmpv findable: at link time (its import library) and at run time
-//! (`libmpv-2.dll`), from `vendor/mpv/`. A real per-OS packaging story
-//! (install location, code-signing, etc.) is docs/05 §5.7 — this is a dev-
-//! only shortcut, not that story.
-//!
-//! `vendor/mpv/` is gitignored, so a git worktree does not have one. Rather
-//! than have every worktree copy it, this falls back to the main checkout's
-//! (docs/14 §14.8) — a fresh worktree builds and runs with no setup.
+//! The app's build: its icon (Windows), the name of the cargo profile for
+//! the dev tools, and — on Windows — `libmpv-2.dll` next to the program, so
+//! `cargo run`, `cargo test` and the built `.exe` find it. Where libmpv is,
+//! the player's build script works out (`crates/player/build.rs`) and hands
+//! on as `DEP_KOI_MPV_DIR`.
 
 use std::path::{Path, PathBuf};
 
@@ -18,9 +15,16 @@ fn main() {
     // tells build scripts only "debug" or "release"; the real name is the
     // profile's folder: OUT_DIR is `<build-dir>/<profile>/build/<pkg>-<hash>/out`.
     let out_dir = std::env::var_os("OUT_DIR").map(PathBuf::from);
+    // The profile is the folder holding `build/` — counted from the top, not
+    // the bottom: newer cargo nests `build/<pkg>/<hash>/out` one deeper than
+    // `build/<pkg>-<hash>/out` (the bottom count read "build" as the profile).
     let profile = out_dir
         .as_deref()
-        .and_then(|dir| dir.ancestors().nth(3))
+        .and_then(|dir| {
+            dir.ancestors()
+                .find(|folder| folder.file_name().is_some_and(|name| name == "build"))
+        })
+        .and_then(Path::parent)
         .and_then(Path::file_name)
         .map(|name| name.to_string_lossy().into_owned());
     println!(
@@ -35,16 +39,13 @@ fn main() {
     let Some(repo_root) = manifest_dir.ancestors().nth(2) else {
         return;
     };
-    let Some(mpv_dir) = find_mpv_dir(repo_root) else {
-        println!(
-            "cargo:warning=no vendor/mpv/{DLL} here or in the main checkout — linking will fail, or video playback (crate::player) at runtime. See docs/05 §5.7."
-        );
+    // Only Windows ships the DLL beside the program.
+    println!("cargo:rerun-if-env-changed=DEP_KOI_MPV_DIR");
+    let Some(mpv_dir) = std::env::var_os("DEP_KOI_MPV_DIR").map(PathBuf::from) else {
         return;
     };
     let dll = mpv_dir.join(DLL);
     println!("cargo:rerun-if-changed={}", dll.display());
-    // The import library (`libmpv.a`) lives next to the DLL.
-    println!("cargo:rustc-link-search=native={}", mpv_dir.display());
 
     let Some(out_dir) = out_dir else {
         return;
@@ -111,35 +112,6 @@ fn exe_icon(manifest_dir: &Path, out_dir: &Path) {
     }
 }
 
-/// Where libmpv is: `KOI_MPV_DIR` if set, else this checkout's
-/// `vendor/mpv`, else — in a git worktree — the main checkout's.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a build script, run by cargo: there is no UI thread here"
-)]
-fn find_mpv_dir(repo_root: &Path) -> Option<PathBuf> {
-    let has_dll = |dir: &Path| dir.join(DLL).exists();
-    if let Some(dir) = std::env::var_os("KOI_MPV_DIR").map(PathBuf::from)
-        && has_dll(&dir)
-    {
-        return Some(dir);
-    }
-    let local = repo_root.join("vendor").join("mpv");
-    if has_dll(&local) {
-        return Some(local);
-    }
-    // In a worktree `.git` is a file, not a folder:
-    //   gitdir: <main checkout>/.git/worktrees/<name>
-    let dot_git = std::fs::read_to_string(repo_root.join(".git")).ok()?;
-    let git_dir = PathBuf::from(dot_git.trim().strip_prefix("gitdir:")?.trim());
-    let main_checkout = git_dir
-        .ancestors()
-        .find(|dir| dir.file_name().is_some_and(|name| name == ".git"))?
-        .parent()?;
-    let shared = main_checkout.join("vendor").join("mpv");
-    has_dll(&shared).then_some(shared)
-}
-
 /// Copies `from` to `to` unless `to` is already the same size — the file is
 /// ~100MB, and overwriting it fails while a running app has it loaded.
 #[expect(
@@ -149,6 +121,12 @@ fn find_mpv_dir(repo_root: &Path) -> Option<PathBuf> {
 fn copy_if_changed(from: &Path, to: &Path) {
     let size = |path: &Path| std::fs::metadata(path).map(|m| m.len()).ok();
     if size(to).is_some() && size(to) == size(from) {
+        return;
+    }
+    // A hard link where the file system allows it: the DLL is ~120 MB, and
+    // every build folder of every worktree would otherwise hold a copy.
+    let _ = std::fs::remove_file(to);
+    if std::fs::hard_link(from, to).is_ok() {
         return;
     }
     if let Err(error) = std::fs::copy(from, to) {

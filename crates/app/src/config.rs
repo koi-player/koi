@@ -31,27 +31,51 @@ pub(crate) struct AppPaths {
     pub cache_dir: PathBuf,
 }
 
+/// The file beside the program that makes it a portable build: everything
+/// it keeps goes in a `data` folder beside it (features/0022).
+pub(crate) const PORTABLE_MARKER: &str = "portable";
+
+/// A portable build's `data` folder (beside the program), or `None` for an
+/// installed one.
+pub(crate) fn portable_data() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    let folder = program.parent()?;
+    folder
+        .join(PORTABLE_MARKER)
+        .is_file()
+        .then(|| folder.join("data"))
+}
+
 impl AppPaths {
-    /// Discover the per-OS config/cache locations for Koi.
+    /// Discover where Koi keeps its settings and cache: the system's folders
+    /// for an installed Koi (`%APPDATA%`/`%LOCALAPPDATA%`,
+    /// `~/Library/…`, `~/.config` and `~/.cache`), or the `data` folder
+    /// beside a portable one. Sign-in tokens are in the system's credential
+    /// store either way (`secrets.rs`).
     pub(crate) fn discover() -> Result<Self> {
-        let dirs = ProjectDirs::from("rs", "Koi", "Koi")
-            .context("could not determine a home directory for config/cache")?;
-        move_old_dirs(&dirs);
+        let (config_root, cache_root) = if let Some(data) = portable_data() {
+            (data.join("config"), data.join("cache"))
+        } else {
+            let dirs = ProjectDirs::from("rs", "Koi", "Koi")
+                .context("could not determine a home directory for config/cache")?;
+            move_old_dirs(&dirs);
+            (
+                dirs.config_dir().to_path_buf(),
+                dirs.cache_dir().to_path_buf(),
+            )
+        };
         let window = std::env::var(WINDOW_VAR)
             .ok()
             .and_then(|n| n.trim().parse::<u32>().ok())
             .filter(|n| *n >= 2);
-        let accounts_file = dirs.config_dir().join(crate::accounts::FILE);
-        let shared_cache_dir = dirs.cache_dir().to_path_buf();
+        let accounts_file = config_root.join(crate::accounts::FILE);
+        let shared_cache_dir = cache_root.clone();
         let (config_dir, cache_dir) = match window {
             Some(n) => (
-                dirs.config_dir().join("windows").join(n.to_string()),
-                dirs.cache_dir().join("windows").join(n.to_string()),
+                config_root.join("windows").join(n.to_string()),
+                cache_root.join("windows").join(n.to_string()),
             ),
-            None => (
-                dirs.config_dir().to_path_buf(),
-                dirs.cache_dir().to_path_buf(),
-            ),
+            None => (config_root, cache_root),
         };
         Ok(Self {
             window,

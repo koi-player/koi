@@ -1,0 +1,22 @@
+[package]
+name = "xtask"
+edition.workspace = true
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Koi's development tasks: `cargo run -p xtask -- setup` gets what a build needs."
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Downloading libmpv: the HTTP client and TLS the app already builds.
+reqwest = { workspace = true, features = ["blocking"] }
+rustls.workspace = true
+# Checking the download against its pinned SHA-256 (already built for rustls).
+ring.workspace = true
+# Unpacking the libmpv archive (a .7z): pure Rust, a development tool only —
+# nothing of it ships in Koi.
+sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["compress", "util"] }

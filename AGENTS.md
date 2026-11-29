@@ -17,6 +17,7 @@ This file tells any agent (or human) picking up Koi how to get oriented fast and
    - Writing tests? → [12 Testing](docs/12-TESTING.md).
    - Setting up the machine / building / the editor? → [14 Dev Environment](docs/14-DEV-ENVIRONMENT.md).
    - Styling / building UI? → [15 Design System](docs/15-DESIGN-SYSTEM.md) (what to use for what), the design system's code in `crates/ui`, and the [`liquid-glass-ui` skill](.claude/skills/liquid-glass-ui/SKILL.md). The glass rules are in §4 below.
+   - New machine? → `cargo run -p xtask -- setup`, then `cargo run -p koi` ([14 Dev Environment §14.1](docs/14-DEV-ENVIRONMENT.md)).
    - Working in a git worktree? → [14 Dev Environment §14.8](docs/14-DEV-ENVIRONMENT.md): no setup needed, dependencies are not rebuilt (shared build directory), libmpv is found in the main checkout.
    - Chasing lag, or need to run/drive the app yourself? → [14 Dev Environment §14.7](docs/14-DEV-ENVIRONMENT.md) (never take focus; the frame profiler; the standard scenario).
    - Need to **see, click or test the UI**? → [12 Testing §12.4](docs/12-TESTING.md) and [14 Dev Environment §14.7](docs/14-DEV-ENVIRONMENT.md). Everything is a `cargo` command whose results you read with your own file and image tools — headless tests under `cargo test`, and `cargo run -p koi -- --scenario <name>` for the real app. **There are no scripts, and none should be added** ([ADR-0007](docs/decisions/0007-headless-ui-tests.md)).
@@ -101,6 +102,6 @@ Short on purpose: the state of each feature is in [`features/STATUS.md`](feature
   - Performance is judged on the `perf` build, never a debug build (L-0011).
 - **Tests:** core only — the API client, pure logic, a few key screens; throwaway tests are deleted before finishing ([doc 12](docs/12-TESTING.md)). Full checks (fmt, clippy `-D warnings`, tests, the `smoke`/`home`/`player` scenarios) run before a merge, not after every edit.
 - **Repo:** `koi-player/koi` on GitHub, folder `C:\Users\Gebruiker\Projects\koi`. Commits are made with the repo's own git identity and signing key (already configured); never put a personal name, account, email or domain in the repo.
-- **Environment:** Rust 1.100 (`rust-toolchain.toml`), host `x86_64-pc-windows-gnu` with WinLibs GCC, no Visual Studio ([ADR-0003](docs/decisions/0003-windows-toolchain.md)); TLS is rustls + ring; libmpv in `vendor/mpv` (put it on `PATH` for tests in a worktree). Editor: RustRover ([doc 14](docs/14-DEV-ENVIRONMENT.md)).
+- **Environment:** Rust 1.100 (`rust-toolchain.toml`), host `x86_64-pc-windows-gnu` with WinLibs GCC, no Visual Studio ([ADR-0003](docs/decisions/0003-windows-toolchain.md)); TLS is rustls + ring; `cargo run -p xtask -- setup` gets libmpv and checks the rest (doc 14 §14.1) — nothing goes on `PATH`. Editor: RustRover ([doc 14](docs/14-DEV-ENVIRONMENT.md)).
 
 *Update §7 and `features/STATUS.md` at the end of every working session so the next agent knows the true state.*

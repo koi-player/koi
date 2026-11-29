@@ -11,7 +11,10 @@
 
 [workspace]
 resolver = "3"
-members = ["crates/api", "crates/app", "crates/perf", "crates/player", "crates/ui"]
+members = ["crates/api", "crates/app", "crates/perf", "crates/player", "crates/ui", "xtask"]
+# `cargo run`, `cargo build` and `cargo test` without `-p` or `--workspace`:
+# the app and its libraries, not the development tasks.
+default-members = ["crates/api", "crates/app", "crates/perf", "crates/player", "crates/ui"]
 
 [workspace.package]
 edition = "2024"

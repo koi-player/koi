@@ -2,48 +2,58 @@
 
 How to set up a machine to build Koi, how to build and run it, and how to drive, test and measure it with `cargo` alone. The dev machine is Windows; the checkout is `C:\Users\Gebruiker\Projects\koi` (it used to be called `JellyRS`), and the repository is `koi-player/koi` on GitHub.
 
-## 14.1 Prerequisites
+## 14.1 Prerequisites — one command
 
-### All platforms
-- **Rust via `rustup`.** The toolchain is pinned to an exact release in `rust-toolchain.toml` (currently **1.100.0**, with `clippy` and `rustfmt`); `rustup` installs it on the first build. It is moved on purpose, fixing what the new lints find in the same change ([doc 06 §6.1](06-RUST-GUIDELINES.md)).
-- **Git.**
-- **A Jellyfin server** to develop against. The one in use is **v12**; 10.11 compatibility is kept where it is cheap. Most UI work needs no server at all: the preview data (`KOI_DEV_PREVIEW_SHELL=1`, or a scenario with `data = "preview"`) stands in for it.
-
-### Windows — GNU toolchain, no Visual Studio
-Koi builds with **`x86_64-pc-windows-gnu`** (MinGW) — no Visual Studio or MSVC build tools ([ADR-0003](decisions/0003-windows-toolchain.md)). Make it the default **toolchain and host**:
+Install **Rust** (`rustup`, from [rustup.rs](https://rustup.rs)) and **Git**, then, in the checkout:
 
 ```
-rustup default stable-x86_64-pc-windows-gnu
+cargo run -p xtask -- setup
+```
+
+It gets and checks the rest for this machine, and says how to install whatever is missing (`xtask/src/main.rs`):
+
+| | What it does |
+| --- | --- |
+| **Windows** | Downloads the pinned libmpv build (the one releases ship) into `vendor/mpv/<arch>/`, checked against its SHA-256. Checks for the MinGW C compiler (`gcc`, for the TLS library's C code) and `windres` (the app's icon); if missing: `winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e`. Checks that Rust's default host is the GNU toolchain (below). |
+| **Linux** | Checks for libmpv through `pkg-config` and a C compiler; if missing: `sudo apt install libmpv-dev pkg-config build-essential` (Fedora: `mpv-libs-devel pkgconf`). |
+| **macOS** | The same; if missing: `brew install mpv pkg-config`, `xcode-select --install`. |
+
+After that, `cargo run -p koi` builds and starts Koi. CI runs the same command, so a developer and the release builds use the same libmpv. Linux and macOS are checked in CI but not shipped yet (they compile there with the system's libmpv; packaging is [doc 05 §5.7](05-MPV-INTEGRATION.md)).
+
+- **The toolchain** is pinned to an exact release in `rust-toolchain.toml` (currently **1.100.0**, with `clippy` and `rustfmt`); `rustup` installs it on the first build. It is moved on purpose, fixing what the new lints find in the same change ([doc 06 §6.1](06-RUST-GUIDELINES.md)).
+- **A Jellyfin server** to develop against: the one in use is **v12**; 10.11 is kept working where it is cheap. Most UI work needs none: the preview data (`KOI_DEV_PREVIEW_SHELL=1`, or a scenario with `data = "preview"`) stands in for it.
+- **Where libmpv is found** — `crates/player/build.rs`: on Windows `KOI_MPV_DIR`, else `vendor/mpv/<arch>/` (or `vendor/mpv/` for x86_64), else the main checkout's from a worktree; on Linux/macOS `pkg-config`. The app's build (`crates/app/build.rs`) copies the DLL next to the program on Windows, and cargo finds it for tests — nothing goes on `PATH`.
+- **TLS** is rustls with the **`ring`** provider, so no cmake or NASM ([doc 03 §3.5](03-TECH-STACK.md)).
+
+### Windows — GNU toolchain, no Visual Studio
+Koi builds with **`x86_64-pc-windows-gnu`** (MinGW) — no Visual Studio or MSVC build tools ([ADR-0003](decisions/0003-windows-toolchain.md)). Make it the default **host** (`setup` checks it):
+
+```
 rustup set default-host x86_64-pc-windows-gnu
 ```
 
 > **Set the default *host*, not just the default toolchain.** `rust-toolchain.toml` names only a version, and a bare version resolves against rustup's **default host triple** — which stays `…-msvc` even after `rustup default …-gnu`. Left at MSVC, every build fails with ``linker `link.exe` not found`` ([docs/13 L-0002](13-LESSONS-LEARNED.md)).
 
-- **WinLibs** (GCC/MinGW-w64, [winlibs.com](https://winlibs.com/)): GCC 16.1.0, UCRT, x86_64, at `%LOCALAPPDATA%\Programs\winlibs\mingw64\bin`, on the user PATH. Needed for `ring`'s C code, for linking libmpv, and for `windres`, which compiles the app's icon into the exe (`crates/app/build.rs`; without it the build goes on with a warning and the default icon).
-  - **CRT note:** WinLibs is UCRT; the Rust target is classic `windows-gnu` (MSVCRT). That is safe because libmpv is loaded as a DLL through its C API. The one risk is statically linking C compiled against UCRT; if that ever bites, move the target to `x86_64-pc-windows-gnullvm` ([ADR-0003](decisions/0003-windows-toolchain.md)).
-- **TLS** is rustls with the **`ring`** provider, so no cmake or NASM ([doc 03 §3.5](03-TECH-STACK.md)).
+- **CRT note:** WinLibs is UCRT; the Rust target is classic `windows-gnu` (MSVCRT). That is safe because libmpv is loaded as a DLL through its C API. The one risk is statically linking C compiled against UCRT; if that ever bites, move the target to `x86_64-pc-windows-gnullvm` ([ADR-0003](decisions/0003-windows-toolchain.md)).
 
-### libmpv
-Needed for every build: `koi-player` links it. It lives in **`vendor/mpv/`** (gitignored): `libmpv-2.dll` and its import library `libmpv.a`. Use the build CI uses — the shinchiro `mpv-winbuild-cmake` x86_64 *dev* archive pinned in `.github/actions/libmpv/action.yml` (the action shows the URL, the checksum, and which file is copied to which name). `crates/app/build.rs` finds it (or `KOI_MPV_DIR`), adds it to the link path, and copies the DLL next to the exe. This is a development shortcut; packaging per OS is [doc 05 §5.7](05-MPV-INTEGRATION.md).
-
-### `.cargo/config.toml` (gitignored, per machine)
-The main checkout has a `.cargo/config.toml` with absolute paths for this machine. On a new machine, create it with the same three things:
+### Optional: `.cargo/config.toml` (gitignored, per machine)
+Nothing in it is needed any more. Two settings are still useful on the main dev machine:
 
 ```toml
 [target.x86_64-pc-windows-gnu]
-# Pin the linker to WinLibs: an IDE can otherwise pick up an incomplete MinGW
-# and fail with "cannot find -lshlwapi" (docs/13 L-0004).
+# Pin the linker to WinLibs if an IDE starts builds with a PATH that holds an
+# incomplete MinGW ("cannot find -lshlwapi", docs/13 L-0004).
 linker = "C:/Users/<you>/AppData/Local/Programs/winlibs/mingw64/bin/x86_64-w64-mingw32-gcc.exe"
-# Where libmpv's import library is.
-rustflags = ["-L", "C:/<checkout>/vendor/mpv"]
 
 [build]
 # One build directory for this checkout and all its worktrees (§14.8).
 build-dir = "C:/<checkout>/target/shared-build"
 ```
 
-### macOS / Linux (later)
-Not built or tested yet. They will need a C toolchain (Xcode Command Line Tools; `build-essential` + `pkg-config`) and libmpv (`brew install mpv`; `libmpv-dev`) — [doc 05 §5.7](05-MPV-INTEGRATION.md).
+A shared build directory grows: `cargo clean` empties it (it had reached ~89 GB by 2026-11-29); the next build rebuilds everything once.
+
+### Where Koi keeps its data
+Installed: the system's folders (`directories`): settings and the accounts list in `%APPDATA%\Koi\Koi\config\` (macOS `~/Library/Application Support/rs.Koi.Koi/`, Linux `~/.config/koi/`), logs and the splash's posters in `%LOCALAPPDATA%\Koi\Koi\cache\` (`~/Library/Caches/rs.Koi.Koi/`, `~/.cache/koi/`); a second window's in `windows\N\` below each. **Portable** (a file named `portable` beside `koi.exe`, as in the portable zip): `data\config\` and `data\cache\` beside the program. Sign-in tokens are in the system's credential store either way (Windows Credential Manager, Keychain, Secret Service). Pictures are cached in memory only.
 
 ## 14.2 The editor — RustRover
 
@@ -286,6 +296,8 @@ Fixed earlier, and still fixed: the 210–235ms freezes on close/reopen ([docs/1
 
 ## 14.8 Worktrees and the shared build directory
 
+**Disk use.** The compiled dependencies and intermediate files are shared: every worktree builds into the main checkout's `build-dir` (`.cargo/config.toml`, found by walking up from the worktree). Each worktree's own `target/` holds only its final programs, so two sessions on different branches never overwrite each other's `koi.exe`. `libmpv-2.dll` is hard-linked into each build folder rather than copied (~120 MB once, not per folder). A worktree's `target/` can be deleted any time; `cargo clean` in the main checkout empties the shared folder.
+
 Several agents work on this repo at once, each in its own git worktree (under `.claude/worktrees/`). Two things make a fresh worktree usable with no setup and without rebuilding the world:
 
 **1. `.cargo/config.toml` is inherited.** Cargo reads `.cargo/config.toml` from the current folder *and every parent folder*, so a worktree under `.claude/worktrees/` picks up the main checkout's (gitignored, machine-specific) file by itself: the linker pin, the libmpv link path, and the setting below. Nothing needs copying. A worktree created somewhere else on disk does not get this.
@@ -301,7 +313,7 @@ Cargo's `build-dir` holds *intermediate* artifacts — compiled dependencies, in
 
 **libmpv comes along too.** `vendor/mpv/` is gitignored, so worktrees have none. `crates/app/build.rs` finds the main checkout's through the worktree's `.git` file (or `KOI_MPV_DIR`), adds it to the link path, and copies `libmpv-2.dll` both next to the worktree's own exe and onto cargo's library path for `cargo run` and `koi`'s own tests.
 
-**Running the tests in a worktree:** that copy covers `koi` only. Another crate's test executable that links libmpv (`koi-player`'s) can fail to start with `STATUS_DLL_NOT_FOUND`. Put the main checkout's `vendor/mpv` on `PATH` for the run, e.g. in Git Bash `PATH="/c/Users/Gebruiker/Projects/koi/vendor/mpv:$PATH" cargo test`.
+**Running the tests in a worktree:** nothing to do. `crates/player/build.rs` finds the main checkout's libmpv and copies the DLL where cargo looks when it runs tests (it used to need `vendor/mpv` on `PATH`; no longer).
 
 Things to know:
 - **Cargo does not document sharing a build directory between checkouts**; the layout is described as internal and subject to change. It works on 1.96 as measured above, and on 1.100. If a toolchain update breaks it, delete the `build-dir` line — everything falls back to per-checkout builds. (Cargo's documented tool for this is `sccache`; not installed here, and it would not share proc-macro crates.)

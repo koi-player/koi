@@ -1,7 +1,11 @@
-# Builds Koi's Windows installer at one commit and version, for the release
-# workflows (release.yml for stable, nightly.yml for beta). It releases
-# nothing itself: the installer is left as the workflow artifact
-# `installer`, for the caller to publish.
+# Builds Koi for Windows at one commit and version, for the release workflows
+# (release.yml for stable, nightly.yml for beta): the installer
+# `Koi-Setup-<version>-x64.exe` and the portable zip
+# `Koi-<version>-windows-x64-portable.zip` (koi.exe, libmpv, the licence and
+# the notices, and the `portable` marker that keeps Koi's data in a `data`
+# folder beside it — features/0022). It releases nothing itself: the files
+# are left as the workflow artifact `release-files`, for the caller to
+# publish.
 #
 # The version is written into the workspace's Cargo.toml before building:
 # the app reads its own version from Cargo, and its updater compares it with
@@ -58,17 +62,14 @@ jobs:
           rustup toolchain install
           rustup show active-toolchain
 
-      - name: C toolchain
-        shell: pwsh
-        run: |
-          gcc --version
-          windres --version
-
-      - uses: ./.github/actions/libmpv
-
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows-gnu-release
+
+      # libmpv (the pinned build) and a check of the C toolchain: the same
+      # command a developer runs (xtask/src/main.rs holds the pin).
+      - name: Setup
+        run: cargo run -q -p xtask -- setup
 
       - name: Build
         run: cargo build --release -p koi
@@ -89,12 +90,28 @@ jobs:
           VERSION: ${{ inputs.version }}
           NUMERIC: ${{ steps.version.outputs.numeric }}
         run: |
-          & $env:ISCC "/DAppVersion=$env:VERSION" "/DFileVersion=$env:NUMERIC" "/DSourceDir=$PWD\target\release" "/DOutputDir=$PWD\target\installer" packaging\windows\koi.iss
+          & $env:ISCC "/DAppVersion=$env:VERSION" "/DFileVersion=$env:NUMERIC" "/DArch=x64" "/DSourceDir=$PWD\target\release" "/DOutputDir=$PWD\target\release-files" packaging\windows\koi.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
-          Get-ChildItem target\installer
+
+      - name: Make the portable zip
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $name = "Koi-$env:VERSION-windows-x64-portable"
+          $folder = "target\portable\$name"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          Copy-Item target\release\koi.exe, target\release\libmpv-2.dll $folder
+          Copy-Item LICENSE "$folder\LICENSE.txt"
+          Copy-Item packaging\windows\THIRD-PARTY-NOTICES.txt $folder
+          # The marker: Koi keeps its settings, cache and logs in `data\`
+          # beside it (crates/app/src/config.rs, PORTABLE_MARKER).
+          Set-Content "$folder\portable" "Koi keeps its settings, cache and logs in the data folder beside it while this file is here. Sign-ins are kept in Windows' Credential Manager." -NoNewline
+          Compress-Archive -Path "$folder\*" -DestinationPath "target\release-files\$name.zip" -Force
+          Get-ChildItem target\release-files
 
       - uses: actions/upload-artifact@v4
         with:
-          name: installer
-          path: target/installer/Koi-Setup-${{ inputs.version }}.exe
+          name: release-files
+          path: target/release-files/*
           if-no-files-found: error
