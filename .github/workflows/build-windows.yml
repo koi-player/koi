@@ -1,0 +1,100 @@
+# Builds Koi's Windows installer at one commit and version, for the release
+# workflows (release.yml for stable, nightly.yml for beta). It releases
+# nothing itself: the installer is left as the workflow artifact
+# `installer`, for the caller to publish.
+#
+# The version is written into the workspace's Cargo.toml before building:
+# the app reads its own version from Cargo, and its updater compares it with
+# the releases' (crates/app/src/update.rs).
+
+name: Build Windows installer
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "The version to build: X.Y.Z, or X.Y.Z-<commit> for a beta"
+        required: true
+        type: string
+      ref:
+        description: "The commit to build"
+        required: true
+        type: string
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set the version
+        id: version
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:VERSION -cnotmatch '^(\d+\.\d+\.\d+)(-[0-9a-f]{7,})?$') {
+            throw "'$env:VERSION' is not X.Y.Z or X.Y.Z-<commit>"
+          }
+          # Windows' file-version field takes numbers only.
+          "numeric=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          $manifest = Get-Content Cargo.toml -Raw
+          $manifest = $manifest -replace '(?m)^version = "[^"]*"', "version = `"$env:VERSION`""
+          Set-Content Cargo.toml $manifest -NoNewline
+          Select-String -Path Cargo.toml -Pattern '^version = '
+
+      # The project's toolchain (rust-toolchain.toml) on the GNU host
+      # (ADR-0003, docs/13 L-0002).
+      - name: Rust toolchain
+        shell: pwsh
+        run: |
+          rustup set default-host x86_64-pc-windows-gnu
+          rustup toolchain install
+          rustup show active-toolchain
+
+      - name: C toolchain
+        shell: pwsh
+        run: |
+          gcc --version
+          windres --version
+
+      - uses: ./.github/actions/libmpv
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-gnu-release
+
+      - name: Build
+        run: cargo build --release -p koi
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found after installing Inno Setup" }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Make the installer
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          NUMERIC: ${{ steps.version.outputs.numeric }}
+        run: |
+          & $env:ISCC "/DAppVersion=$env:VERSION" "/DFileVersion=$env:NUMERIC" "/DSourceDir=$PWD\target\release" "/DOutputDir=$PWD\target\installer" packaging\windows\koi.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Get-ChildItem target\installer
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: target/installer/Koi-Setup-${{ inputs.version }}.exe
+          if-no-files-found: error

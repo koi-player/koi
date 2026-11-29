@@ -23,6 +23,7 @@ Built and merged into `main`, with real work or a live check still open.
 | 0019 | Releases, the Windows installer, updates | [0019](0019-releases-installer-updates.md) | Built and tested locally. **Left:** the release workflow has never run on GitHub; no tag exists yet; the update flow is untested end to end. |
 | 0020 | Discord Rich Presence, and joining from Discord | [0020](0020-discord-rich-presence.md) | Presence merged (local IPC, no new crates): Watching *title*, poster, time left. **Left:** Playing with a party while in a group, joining from Discord, a Settings switch. |
 | 0021 | Several accounts, a window per account | [0021](0021-accounts-and-windows.md) | Merged 2026-11-29; two windows as two users used live. **Left:** a recorded live check of the accounts dialog and the shared account list across windows. |
+| 0022 | Release channels: stable releases and nightly betas | [0022](0022-release-channels.md) | Built 2026-11-29: tags `vX.Y.Z` → releases, nightly betas `X.Y.Z-<commit>` from `main`, Settings → Updates (Stable/Beta). The workflows have not run on GitHub yet. |
 
 ## Planned
 

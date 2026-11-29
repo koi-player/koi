@@ -15,7 +15,7 @@ members = ["crates/api", "crates/app", "crates/perf", "crates/player", "crates/u
 
 [workspace.package]
 edition = "2024"
-version = "0.1.0"
+version = "0.0.1"
 authors = ["Koi contributors"]
 license = "GPL-3.0-or-later"
 repository = "https://github.com/koi-player/koi"

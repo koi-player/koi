@@ -6,6 +6,8 @@
 
 use eframe::egui::{self, Align2, Rect, UiBuilder, Vec2};
 
+use api::releases::Channel;
+
 use crate::config::{ItemView, Prefs, SearchButton};
 use crate::segments::SkipMode;
 use crate::ui::components::{ListRow, Segmented, Slider};
@@ -22,6 +24,8 @@ pub(crate) const ITEM_CHOICES: [&str; 2] = ["Detail card", "Detail page"];
 pub(crate) const GLASS: &str = "Glass";
 pub(crate) const SKIP: &str = "Skipping";
 pub(crate) const SKIP_CHOICES: [&str; 3] = ["Button", "Automatic", "Never"];
+pub(crate) const UPDATES: &str = "Updates";
+pub(crate) const UPDATE_CHOICES: [&str; 2] = ["Stable", "Beta"];
 
 /// What the page gives back.
 #[derive(Debug, Default)]
@@ -56,7 +60,7 @@ pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs) -> Shown {
     // glass never goes on glass.
     let rows = Rect::from_min_size(
         egui::pos2(column.left(), column.top() + side + tokens::GAP),
-        Vec2::new(width, 4.0 * list::ROW_TALL),
+        Vec2::new(width, 5.0 * list::ROW_TALL),
     );
     let mut ui = ui.new_child(
         UiBuilder::new()
@@ -119,10 +123,40 @@ pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs) -> Shown {
     if let Some(glass) = glass(&mut ui) {
         changed.glass = glass;
     }
+    if let Some(updates) = updates(&mut ui, prefs.updates) {
+        changed.updates = updates;
+    }
     if changed != prefs {
         shown.prefs = Some(changed);
     }
     shown
+}
+
+/// The updates row: Stable or Beta. Moving to Beta updates at once to the
+/// newest beta; back to Stable, nothing older than what is installed is ever
+/// installed — it waits for the next release (owner, 2026-11-29: a downgrade
+/// might not be compatible, so it is done by hand). The new channel, when
+/// it changed.
+fn updates(ui: &mut egui::Ui, now: Channel) -> Option<Channel> {
+    let mut chosen = usize::from(now == Channel::Beta);
+    let line = if now == Channel::Beta {
+        "Nightly builds of what's in progress. Back to Stable waits for its next release"
+    } else {
+        "Finished releases. Beta also gets nightly builds of what's in progress"
+    };
+    choice(
+        ui,
+        UPDATES,
+        line,
+        lucide::DOWNLOAD,
+        &UPDATE_CHOICES,
+        &mut chosen,
+    )
+    .then_some(if chosen == 1 {
+        Channel::Beta
+    } else {
+        Channel::Stable
+    })
 }
 
 /// The glass setting's row: a slider from clear to frosted. The glass

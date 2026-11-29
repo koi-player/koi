@@ -39,21 +39,77 @@ pub enum Error {
     Damaged(&'static str),
 }
 
-/// A version number, `major.minor.patch`. `0.1` reads as `0.1.0`, and a
-/// leading `v` is allowed (tags are often `v0.1.0`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// Which releases a user is offered (Settings → Updates).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Channel {
+    /// Releases only: tags `vX.Y.Z`.
+    #[default]
+    Stable,
+    /// Releases and the nightly betas built from `main` (pre-releases
+    /// `vX.Y.Z-<commit>`), whichever is newer.
+    Beta,
+}
+
+/// A version number, `major.minor.patch` (semantic versioning), maybe a
+/// beta: `0.0.2-a1b2c3d`, the release it leads to and the commit it was built
+/// from. `0.1` reads as `0.1.0`, and a leading `v` is allowed (tags are
+/// `v0.1.0`).
+///
+/// A beta sorts after the release before it and before the release it leads
+/// to: `0.0.1 < 0.0.2-a1b2c3d < 0.0.2`. Two betas of one version have no
+/// order of their own — a commit hash isn't one — so which is newer comes
+/// from when they were published ([`newer_release`]).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Version {
     pub major: u32,
     pub minor: u32,
     pub patch: u32,
+    /// A beta's commit, `None` for a release.
+    pub commit: Option<String>,
+}
+
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        (self.major, self.minor, self.patch)
+            .cmp(&(other.major, other.minor, other.patch))
+            .then_with(|| match (&self.commit, &other.commit) {
+                (None, None) => std::cmp::Ordering::Equal,
+                // The release is newer than its betas.
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (Some(_), None) => std::cmp::Ordering::Less,
+                // Not newer or older: only told apart. Use
+                // [`newer_release`] to pick between betas.
+                (Some(a), Some(b)) => a.cmp(b),
+            })
+    }
+}
+
+impl PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 impl Version {
-    /// Reads `text` as a version, or `None`. A pre-release (`0.2.0-beta`)
-    /// is not a version to update to, and reads as `None`.
+    /// Reads `text` as a version, or `None`. A pre-release other than a
+    /// beta's commit hash (`0.2.0-rc.1`) reads as `None`.
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
         let text = text.strip_prefix(['v', 'V']).unwrap_or(text);
+        let (text, commit) = match text.split_once('-') {
+            Some((release, commit)) => {
+                let hash = commit.len() >= 7
+                    && commit
+                        .chars()
+                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
+                if !hash {
+                    return None;
+                }
+                (release, Some(commit.to_owned()))
+            }
+            None => (text, None),
+        };
         let mut parts = text.split('.');
         let mut next = |required: bool| match parts.next() {
             Some(part) => part.parse::<u32>().ok(),
@@ -64,14 +120,28 @@ impl Version {
             major: next(true)?,
             minor: next(true)?,
             patch: next(false)?,
+            commit,
         };
         parts.next().is_none().then_some(version)
+    }
+
+    /// Whether this is a beta.
+    pub fn is_beta(&self) -> bool {
+        self.commit.is_some()
+    }
+
+    fn release_part(&self) -> (u32, u32, u32) {
+        (self.major, self.minor, self.patch)
     }
 }
 
 impl std::fmt::Display for Version {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}.{}.{}", self.major, self.minor, self.patch)
+        write!(f, "{}.{}.{}", self.major, self.minor, self.patch)?;
+        match &self.commit {
+            Some(commit) => write!(f, "-{commit}"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -79,6 +149,8 @@ impl std::fmt::Display for Version {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     pub version: Version,
+    /// When it was published (RFC 3339, UTC: sorts as text).
+    pub published: String,
     /// The release's page, for the notes.
     pub page: String,
     /// Its Windows installer, if it has one.
@@ -99,6 +171,8 @@ pub struct Asset {
 struct ReleaseDto {
     tag_name: String,
     html_url: String,
+    #[serde(default)]
+    published_at: Option<String>,
     #[serde(default)]
     draft: bool,
     #[serde(default)]
@@ -126,15 +200,71 @@ fn client(timeout: Duration) -> Result<reqwest::Client, Error> {
         .map_err(Error::Network)
 }
 
-/// The newest published release of `repo` (`owner/name`) on the GitHub API
-/// at `api`. `None` when there is none to see: no release yet, or a private
-/// repository (GitHub answers both with 404).
+/// The release of `repo` (`owner/name`) on the GitHub API at `api` that a
+/// build at version `current` on `channel` should update to, if there is
+/// one. `None` when there is none, or none to see (no release yet, or a
+/// private repository: GitHub answers both with 404). Never an older
+/// version: switching from Beta back to Stable waits for the next release.
 ///
 /// # Errors
 /// When GitHub can't be reached, answers otherwise, or the answer doesn't
-/// read as a release.
-pub async fn latest(api: &str, repo: &str) -> Result<Option<Release>, Error> {
-    let url = format!("{}/repos/{repo}/releases/latest", api.trim_end_matches('/'));
+/// read as releases.
+pub async fn update(
+    api: &str,
+    repo: &str,
+    channel: Channel,
+    current: &Version,
+) -> Result<Option<Release>, Error> {
+    let api = api.trim_end_matches('/');
+    let Some(dtos) =
+        get::<Vec<ReleaseDto>>(&format!("{api}/repos/{repo}/releases?per_page=30")).await?
+    else {
+        return Ok(None);
+    };
+    let releases: Vec<Release> = dtos
+        .into_iter()
+        .filter_map(release)
+        .filter(|release| channel == Channel::Beta || !release.version.is_beta())
+        .collect();
+    Ok(newer_release(releases, current))
+}
+
+/// Of `releases`, the newest, if it is newer than `current`. A release beats
+/// the betas of its version; between versions the higher wins; between two
+/// betas of one version, the one published later (a commit hash has no
+/// order).
+pub fn newer_release(releases: Vec<Release>, current: &Version) -> Option<Release> {
+    let published_current = releases
+        .iter()
+        .find(|release| &release.version == current)
+        .map(|release| release.published.clone());
+    let newest = releases.into_iter().max_by(|a, b| {
+        a.version
+            .release_part()
+            .cmp(&b.version.release_part())
+            .then_with(|| (!a.version.is_beta()).cmp(&!b.version.is_beta()))
+            .then_with(|| a.published.cmp(&b.published))
+    })?;
+    let newer = match newest.version.release_part().cmp(&current.release_part()) {
+        std::cmp::Ordering::Greater => true,
+        std::cmp::Ordering::Less => false,
+        std::cmp::Ordering::Equal => match (newest.version.is_beta(), current.is_beta()) {
+            (false, true) => true,
+            (true | false, false) => false,
+            // Two betas: newer if published after this one — or if this one
+            // isn't in the list (an older beta since removed, or a local
+            // build).
+            (true, true) => {
+                newest.version != *current
+                    && published_current.is_none_or(|published| newest.published > published)
+            }
+        },
+    };
+    newer.then_some(newest)
+}
+
+/// GETs `url` from GitHub's API: `None` on 404.
+async fn get<T: serde::de::DeserializeOwned>(url: &str) -> Result<Option<T>, Error> {
     let response = client(CHECK_TIMEOUT)?
         .get(url)
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
@@ -148,14 +278,20 @@ pub async fn latest(api: &str, repo: &str) -> Result<Option<Release>, Error> {
     if !status.is_success() {
         return Err(Error::Http(status.as_u16()));
     }
-    let release: ReleaseDto = response.json().await.map_err(Error::Decode)?;
-    if release.draft || release.prerelease {
-        return Ok(None);
+    response.json().await.map(Some).map_err(Error::Decode)
+}
+
+/// A release as the updater sees it: published, with a version it reads
+/// (a beta only if GitHub marks it a pre-release, a release only if not).
+fn release(dto: ReleaseDto) -> Option<Release> {
+    if dto.draft {
+        return None;
     }
-    let Some(version) = Version::parse(&release.tag_name) else {
-        return Ok(None);
-    };
-    let installer = release
+    let version = Version::parse(&dto.tag_name)?;
+    if version.is_beta() != dto.prerelease {
+        return None;
+    }
+    let installer = dto
         .assets
         .into_iter()
         .find(|asset| {
@@ -169,11 +305,12 @@ pub async fn latest(api: &str, repo: &str) -> Result<Option<Release>, Error> {
                 .digest
                 .and_then(|digest| digest.strip_prefix("sha256:").map(str::to_ascii_lowercase)),
         });
-    Ok(Some(Release {
+    Some(Release {
         version,
-        page: release.html_url,
+        published: dto.published_at.unwrap_or_default(),
+        page: dto.html_url,
         installer,
-    }))
+    })
 }
 
 /// Downloads `asset`, telling `progress` how many bytes have arrived so far,
@@ -227,19 +364,60 @@ mod tests {
     use super::*;
 
     #[test]
-    fn versions_read_as_tags_are_written() {
-        let v = |major, minor, patch| Version {
-            major,
-            minor,
-            patch,
-        };
-        assert_eq!(Version::parse("0.1"), Some(v(0, 1, 0)));
-        assert_eq!(Version::parse("v0.1.2"), Some(v(0, 1, 2)));
-        assert_eq!(Version::parse(" 1.10.0 "), Some(v(1, 10, 0)));
-        assert_eq!(Version::parse("0.2.0-beta"), None);
+    fn versions_read_as_tags_are_written_and_betas_sort_between_releases() {
+        let v = |text: &str| Version::parse(text).unwrap();
+        assert_eq!(v("0.1"), v("0.1.0"));
+        assert_eq!(v("v0.1.2").to_string(), "0.1.2");
+        assert_eq!(v("v0.0.2-a1b2c3d").commit.as_deref(), Some("a1b2c3d"));
+        assert_eq!(v("0.0.2-a1b2c3d").to_string(), "0.0.2-a1b2c3d");
+        assert_eq!(Version::parse("0.2.0-rc.1"), None);
         assert_eq!(Version::parse("1"), None);
         assert_eq!(Version::parse("1.2.3.4"), None);
-        assert!(v(0, 10, 0) > v(0, 9, 9));
-        assert_eq!(v(0, 1, 0).to_string(), "0.1.0");
+        assert!(v("0.10.0") > v("0.9.9"));
+        assert!(v("0.0.1") < v("0.0.2-a1b2c3d"));
+        assert!(v("0.0.2-a1b2c3d") < v("0.0.2"));
+    }
+
+    /// What a build is offered: never anything older; betas of one version
+    /// by when they were published.
+    #[test]
+    fn an_update_is_only_ever_newer() {
+        let release = |tag: &str, published: &str| Release {
+            version: Version::parse(tag).unwrap(),
+            published: published.to_owned(),
+            page: String::new(),
+            installer: None,
+        };
+        let list = || {
+            vec![
+                release("0.0.1", "2026-11-28T10:00:00Z"),
+                release("0.0.2-aaaaaaa", "2026-11-29T23:00:00Z"),
+                release("0.0.2-bbbbbbb", "2026-11-30T23:00:00Z"),
+            ]
+        };
+        let offered = |current: &str| {
+            newer_release(list(), &Version::parse(current).unwrap()).map(|r| r.version.to_string())
+        };
+        assert_eq!(offered("0.0.1").as_deref(), Some("0.0.2-bbbbbbb"));
+        assert_eq!(offered("0.0.2-aaaaaaa").as_deref(), Some("0.0.2-bbbbbbb"));
+        assert_eq!(offered("0.0.2-bbbbbbb"), None);
+        // A beta no longer listed (removed) is older than what is.
+        assert_eq!(offered("0.0.2-1234567").as_deref(), Some("0.0.2-bbbbbbb"));
+        // A release beats its betas; nothing older is offered.
+        let mut with_release = list();
+        with_release.push(release("0.0.2", "2026-12-01T12:00:00Z"));
+        assert_eq!(
+            newer_release(with_release, &Version::parse("0.0.2-bbbbbbb").unwrap())
+                .map(|r| r.version.to_string())
+                .as_deref(),
+            Some("0.0.2")
+        );
+        assert_eq!(
+            newer_release(
+                vec![release("0.0.1", "x")],
+                &Version::parse("0.0.2-bbbbbbb").unwrap()
+            ),
+            None
+        );
     }
 }

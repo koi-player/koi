@@ -1,0 +1,154 @@
+# Beta builds (docs/09 §9.7). Every night at 00:00 Amsterdam time — and
+# whenever it is run by hand (Actions → Nightly beta → Run workflow) — if
+# `main` has changed since the last beta, this builds the Windows installer
+# and publishes it as a GitHub *pre-release*. Koi's updater on the Beta
+# channel installs it; the Stable channel never sees it.
+#
+# A beta's version is the next patch after the newest stable release and the
+# commit it was built from: after v0.0.1 comes 0.0.2-a1b2c3d. It sorts after
+# 0.0.1 and before 0.0.2, so a beta user is offered the stable 0.0.2 when it
+# comes; between two betas of one version the updater goes by when they were
+# published (a hash has no order). Its tag is `v<version>`. Only the newest
+# betas are kept (KEEP below).
+#
+# GitHub's schedule is in UTC and has no time zones: it runs at 22:00 and
+# 23:00 UTC, and the run that falls in the first hour after midnight in
+# Amsterdam (summer or winter time) builds; the other stops.
+
+name: Nightly beta
+
+on:
+  schedule:
+    - cron: "0 22,23 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build even if main has not changed since the last beta"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-beta
+  cancel-in-progress: false
+
+env:
+  KEEP: 10
+
+jobs:
+  decide:
+    name: Anything new?
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      version: ${{ steps.decide.outputs.version }}
+      sha: ${{ steps.decide.outputs.sha }}
+      previous: ${{ steps.decide.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Decide
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          hour="$(TZ=Europe/Amsterdam date +%H)"
+          if [ "$EVENT" = "schedule" ] && [ "$hour" != "00" ] && [ "$hour" != "01" ]; then
+            echo "It is ${hour}:xx in Amsterdam: the other scheduled run builds."
+            echo "build=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          sha="$(git rev-parse HEAD)"
+          previous="$(git tag -l 'v*-*' --sort=-creatordate | head -n 1)"
+          if [ -n "$previous" ] && [ "$(git rev-list -n 1 "$previous")" = "$sha" ] && [ "$FORCE" != "true" ]; then
+            echo "main is where $previous was built: nothing new."
+            echo "build=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          stable="$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+          stable="${stable:-v0.0.0}"
+          IFS=. read -r major minor patch <<< "${stable#v}"
+          # The short hash; a version's pre-release part may not be all
+          # digits with a leading zero, so such a hash is made longer.
+          length=7
+          short="$(git rev-parse --short=$length HEAD)"
+          while [[ "$short" =~ ^0[0-9]*$ ]]; do
+            length=$((length + 1)); short="$(git rev-parse --short=$length HEAD)"
+          done
+          version="${major}.${minor}.$((patch + 1))-${short}"
+
+          echo "Building beta $version at $sha (after $stable; previous beta: ${previous:-none})"
+          {
+            echo "build=true"
+            echo "version=$version"
+            echo "sha=$sha"
+            echo "previous=$previous"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: decide
+    if: needs.decide.outputs.build == 'true'
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      version: ${{ needs.decide.outputs.version }}
+      ref: ${{ needs.decide.outputs.sha }}
+
+  publish:
+    name: Publish the beta
+    needs: [decide, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: installer
+
+      - name: Pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.decide.outputs.version }}
+          SHA: ${{ needs.decide.outputs.sha }}
+          PREVIOUS: ${{ needs.decide.outputs.previous }}
+        run: |
+          set -euo pipefail
+          {
+            echo "A nightly beta of Koi, built from \`main\` at ${SHA:0:7}. Betas are"
+            echo "installed by Koi's updater on the Beta channel (Settings → Updates)."
+            echo
+            if [ -n "$PREVIOUS" ]; then
+              echo "## Since $PREVIOUS"
+              git log --format='- %s' "$PREVIOUS..$SHA"
+            else
+              echo "## Changes"
+              git log --format='- %s' -n 30 "$SHA"
+            fi
+          } > notes.md
+          gh release create "v$VERSION" "installer/Koi-Setup-$VERSION.exe" \
+            --prerelease --latest=false --target "$SHA" \
+            --title "Koi $VERSION (beta)" --notes-file notes.md
+
+      - name: Keep only the newest betas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release list --limit 100 --json tagName,isPrerelease,createdAt \
+            --jq '[.[] | select(.isPrerelease)] | sort_by(.createdAt) | reverse | .[].tagName' \
+          | tail -n +"$((KEEP + 1))" \
+          | while read -r tag; do
+              echo "Removing old beta $tag"
+              gh release delete "$tag" --yes --cleanup-tag
+            done

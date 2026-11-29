@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use api::releases::{self, Asset, Release, Version};
+use api::releases::{self, Asset, Channel, Release, Version};
 use eframe::egui;
 use tokio::runtime::Handle;
 
@@ -79,14 +79,19 @@ enum Step {
 
 #[derive(Debug)]
 enum Message {
-    Found { release: Release, installer: Asset },
+    Found {
+        release: Box<Release>,
+        installer: Asset,
+    },
     Started,
-    Failed { reason: String },
+    Failed {
+        reason: String,
+    },
 }
 
 impl Updater {
     /// Starts the check in the background, if this build checks.
-    pub(crate) fn start(runtime: &Handle, ctx: &egui::Context) -> Self {
+    pub(crate) fn start(runtime: &Handle, ctx: &egui::Context, offered: Channel) -> Self {
         let (tx, rx) = channel();
         let updater = Self {
             runtime: runtime.clone(),
@@ -95,17 +100,24 @@ impl Updater {
             step: Step::Idle,
             open: false,
         };
-        if checks() {
-            let tx = updater.tx.clone();
-            let ctx = ctx.clone();
-            drop(runtime.spawn(async move {
-                if let Some(message) = check().await {
-                    let _ = tx.send(message);
-                    ctx.request_repaint();
-                }
-            }));
-        }
+        updater.check(ctx, offered);
         updater
+    }
+
+    /// Checks `channel` for an update in the background, if this build
+    /// checks — at start, and again when the channel is changed in Settings.
+    pub(crate) fn check(&self, ctx: &egui::Context, channel: Channel) {
+        if !checks() || !matches!(self.step, Step::Idle) {
+            return;
+        }
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        drop(self.runtime.spawn(async move {
+            if let Some(message) = check(channel).await {
+                let _ = tx.send(message);
+                ctx.request_repaint();
+            }
+        }));
     }
 
     /// Shows the step under way, if it shows anything, and acts on the
@@ -119,8 +131,13 @@ impl Updater {
         match &self.step {
             Step::Idle | Step::Installing => {}
             Step::Offered { release, installer } => {
+                let beta = if release.version.is_beta() {
+                    " (beta)"
+                } else {
+                    ""
+                };
                 let message = format!(
-                    "Koi {} is out — you have {current}. It downloads, installs, \
+                    "Koi {}{beta} is out — you have {current}. It downloads, installs, \
                      and Koi starts again.",
                     release.version
                 );
@@ -183,7 +200,10 @@ impl Updater {
         match message {
             Message::Found { release, installer } => {
                 tracing::info!(version = %release.version, "an update is available");
-                self.step = Step::Offered { release, installer };
+                self.step = Step::Offered {
+                    release: *release,
+                    installer,
+                };
                 self.open = true;
             }
             Message::Started => {
@@ -257,25 +277,25 @@ fn this_version() -> Version {
         major: 0,
         minor: 0,
         patch: 0,
+        commit: None,
     })
 }
 
 /// Asks GitHub; a message only when there is an update to offer.
-async fn check() -> Option<Message> {
-    match releases::latest(&api_base(), REPO).await {
-        Ok(Some(release)) if release.version > this_version() => {
+async fn check(channel: Channel) -> Option<Message> {
+    match releases::update(&api_base(), REPO, channel, &this_version()).await {
+        Ok(Some(release)) => {
             let installer = release.installer.clone();
             if installer.is_none() {
                 tracing::info!(version = %release.version, "a newer release has no installer");
             }
-            installer.map(|installer| Message::Found { release, installer })
-        }
-        Ok(Some(release)) => {
-            tracing::info!(latest = %release.version, "Koi is up to date");
-            None
+            installer.map(|installer| Message::Found {
+                release: Box::new(release),
+                installer,
+            })
         }
         Ok(None) => {
-            tracing::info!("no release to update to is visible");
+            tracing::info!(?channel, "Koi is up to date (or no release is visible)");
             None
         }
         // Being offline is no reason to bother anyone.

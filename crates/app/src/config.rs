@@ -202,6 +202,8 @@ pub(crate) struct Prefs {
     pub(crate) glass: u8,
     /// What the player does at an intro, recap or credits (features/0017).
     pub(crate) skip: crate::segments::SkipMode,
+    /// Which releases the updater offers (features/0022).
+    pub(crate) updates: api::releases::Channel,
 }
 
 /// Persisted, non-secret session metadata.
@@ -247,6 +249,9 @@ pub(crate) struct Config {
     /// What the player does at an intro, recap or credits: `"ask"` (a
     /// button — the default), `"auto"` (skips it) or `"off"`.
     pub skip: crate::segments::SkipMode,
+    /// Which releases Koi updates to: `"stable"` (the default) or `"beta"`
+    /// (the nightly builds of `main` too). Settings → Updates.
+    pub update_channel: api::releases::Channel,
     /// The player's volume, 0–100, as last set; `None` (full) until then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume: Option<f64>,
@@ -318,6 +323,7 @@ impl Config {
             item_view: self.item_view,
             glass: crate::ui::material::to_u8(self.glass_intensity.clamp(0.0, 1.0) * 100.0),
             skip: self.skip,
+            updates: self.update_channel,
         }
     }
 
@@ -325,6 +331,7 @@ impl Config {
         self.search_button = prefs.search_button;
         self.item_view = prefs.item_view;
         self.skip = prefs.skip;
+        self.update_channel = prefs.updates;
         self.glass_intensity = f32::from(prefs.glass.min(100)) / 100.0;
     }
 

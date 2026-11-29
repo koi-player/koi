@@ -16,6 +16,11 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+; Windows' file-version field takes numbers only: X.Y.Z (a beta's
+; AppVersion is X.Y.Z-<commit>).
+#ifndef FileVersion
+  #define FileVersion AppVersion
+#endif
 #ifndef SourceDir
   #define SourceDir "..\..\target\release"
 #endif
@@ -33,7 +38,7 @@ AppPublisher=Koi
 AppPublisherURL=https://github.com/koi-player/koi
 AppSupportURL=https://github.com/koi-player/koi/issues
 AppUpdatesURL=https://github.com/koi-player/koi/releases
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#FileVersion}
 VersionInfoProductName=Koi
 VersionInfoDescription=Koi installer
 PrivilegesRequired=lowest

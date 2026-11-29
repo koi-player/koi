@@ -80,7 +80,10 @@ A change/feature is **Done** when *all* hold:
 ## 9.7 Versioning & releases
 
 - **`0.x` until v1**; `0.MINOR` roughly tracks milestones, patch for fixes. Reaching the [doc 01 §1.8](01-VISION-AND-SCOPE.md) v1 bar → `1.0`.
-- **Releases are tags** — `v0.1.0`, `v0.1` or `0.1` — built by `release.yml` into `Koi-Setup-<version>.exe`, which is what the in-app update check looks for ([features/0019](../features/0019-releases-installer-updates.md)). No release has been published yet.
+- **Semantic versioning, starting at 0.0.1:** `X.Y.Z` — X major, Y minor, Z patch.
+- **Stable releases are tags `vX.Y.Z` on `main`** (only that form), built by `release.yml` into `Koi-Setup-<version>.exe` and published as the latest release.
+- **Betas are built nightly** by `nightly.yml` from `main` — at 00:00 Amsterdam time when `main` changed, or by hand — as pre-releases `vX.Y.Z-<commit>`, where `X.Y.Z` is the next patch ([features/0022](../features/0022-release-channels.md)).
+- Users pick **Stable** or **Beta** in Settings → Updates; the updater only installs something newer, so going back to Stable waits for its next release ([features/0019](../features/0019-releases-installer-updates.md)). No release has been published yet.
 - **Release notes** say what changed and which Jellyfin server versions were tried. The server in use is **12.x**; 10.11 compatibility is kept where it is cheap.
 - A `CHANGELOG.md` (Keep-a-Changelog style) starts with the first published release. It does not exist yet.
 

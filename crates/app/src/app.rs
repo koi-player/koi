@@ -250,7 +250,7 @@ impl KoiApp {
                 .as_ref()
                 .is_some_and(crate::dev_scenario::Launch::preview_data);
         let images = ImageStore::new();
-        let updater = crate::update::Updater::start(&runtime, &cc.egui_ctx);
+        let updater = crate::update::Updater::start(&runtime, &cc.egui_ctx, config.update_channel);
         // The dev menu's settings, remembered from the last run — not for a
         // scenario, which starts from the defaults and saves nothing.
         #[cfg(debug_assertions)]
@@ -1945,6 +1945,9 @@ impl eframe::App for KoiApp {
             }
             UiAction::Mark { id, mark, on } => self.mark(id, mark, on),
             UiAction::Prefs(prefs) => {
+                if prefs.updates != self.config.update_channel {
+                    self.updater.check(&self.egui_ctx, prefs.updates);
+                }
                 self.config.set_prefs(prefs);
                 self.persist
                     .save_config(&self.config, &self.paths.config_file);
