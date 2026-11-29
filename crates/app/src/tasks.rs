@@ -332,7 +332,7 @@ pub(crate) async fn load_segments(client: Client, item_id: String) -> AppEvent {
 /// credits show (features/0024). Films already played are left out. A
 /// failure is logged and comes back as none.
 pub(crate) async fn load_similar(client: Client, user_id: String, item_id: String) -> AppEvent {
-    let picks = match client.similar(&user_id, &item_id, 9).await {
+    let picks = match client.similar(&user_id, &item_id, 16).await {
         Ok(items) => items
             .iter()
             .filter(|item| !item.user_data.as_ref().is_some_and(|data| data.played))

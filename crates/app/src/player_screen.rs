@@ -172,6 +172,24 @@ pub(crate) fn show(
     let credits = credits::place(&ctx, rect, &playing.item_id, now, extras, next);
 
     ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
+    // The credits view's art: the main pick's, or this film's or show's.
+    let current = [
+        crate::home::zoom::backdrop_key(&playing.item_id),
+        crate::images::ImageKey::new(
+            &playing.item_id,
+            api::ImageType::Backdrop,
+            crate::ui::tokens::home::BACKDROP_PX,
+        ),
+    ]
+    .into_iter()
+    .chain(
+        detail
+            .and_then(|d| d.card.series_id.as_deref())
+            .map(crate::home::zoom::backdrop_key),
+    )
+    .collect::<Vec<_>>();
+    let art = credits::art(images, extras, credits, &current);
+    credits::background(ui, rect, art, credits.shown);
     let ready = crate::player::video_ready();
     if !ready {
         backdrop(ui, credits.video, &playing.item_id, images);
@@ -181,18 +199,8 @@ pub(crate) fn show(
     if !cfg!(test) {
         crate::player::paint(ui, credits.video, 1.0);
     }
-    if credits.shown > 0.01 {
-        // A fine edge, so the shrunk picture reads as one on the black.
-        ui.painter().rect_stroke(
-            credits.video,
-            0.0,
-            egui::Stroke::new(
-                1.0,
-                crate::ui::tokens::color::FLAT_RIM.gamma_multiply(credits.shown),
-            ),
-            egui::StrokeKind::Outside,
-        );
-    }
+    // Rounded, shrunk for the credits.
+    credits::round_corners(ui, rect, credits.video, art, credits.shown);
 
     let mut acts = Vec::new();
     // The video itself: a click pauses, a double click goes full screen —
@@ -578,11 +586,22 @@ mod tests {
             start: 0.0,
             end: 600.0,
         };
-        let picks = ["Interstellar", "Arrival", "Blade Runner 2049", "Sicario"]
-            .iter()
-            .enumerate()
-            .map(|(n, title)| crate::media::MediaCard::bare(&format!("pick-{n}"), title))
-            .collect();
+        let picks = [
+            "Interstellar",
+            "Arrival",
+            "Blade Runner 2049",
+            "Sicario",
+            "Prisoners",
+            "Enemy",
+            "Gravity",
+            "Annihilation",
+            "Contact",
+            "Moon",
+        ]
+        .iter()
+        .enumerate()
+        .map(|(n, title)| crate::media::MediaCard::bare(&format!("pick-{n}"), title))
+        .collect();
         let mut harness = player_with(vec![credits], picks);
         harness.run_steps(60);
         crate::ui_test::snapshot(&mut harness, "player_credits");

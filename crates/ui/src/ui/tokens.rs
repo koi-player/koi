@@ -895,16 +895,19 @@ pub mod credits {
     pub const SHRINK: f32 = 0.42;
     pub const MARGIN: f32 = 32.0;
     pub const GAP: f32 = 20.0;
-    /// The main pick: its corner, the room inside it, how dark its backdrop
-    /// is drawn (of 255, white) so its words read, and how wide its story
-    /// runs at most.
+    /// The corner of the shrunk picture and of the next episode's still;
+    /// how dark the art behind is drawn (of 255, white) so words read on
+    /// it, and how dark it goes toward the foot (of 1); how wide and how
+    /// many lines a story runs at most; how wide the next episode's still
+    /// is at most.
     pub const RADIUS: f32 = 18.0;
-    pub const PAD: f32 = 22.0;
-    pub const BACKDROP_SHADE: u8 = 110;
-    pub const OVERVIEW_WIDTH: f32 = 520.0;
-    /// The row of more picks: how many, the gap between, the widest a
-    /// poster gets.
-    pub const ROW_MOST: usize = 6;
+    pub const BACKDROP_SHADE: u8 = 90;
+    pub const FOOT_DARK: f32 = 0.75;
+    pub const OVERVIEW_WIDTH: f32 = 560.0;
+    pub const STORY_LINES: usize = 3;
+    pub const STILL_WIDTH: f32 = 360.0;
+    /// The row of more picks: the gap between, the widest a poster gets
+    /// (as many as fit across, of the picks there are).
     pub const ROW_GAP: f32 = 14.0;
     pub const POSTER_MOST: f32 = 150.0;
 }

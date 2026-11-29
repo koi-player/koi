@@ -1,20 +1,22 @@
 //! The credits (features/0024): when a film's or an episode's credits play
 //! — a credits segment the server marked — the picture shrinks to the top
-//! left and keeps playing, and the rest of the window says what to watch
-//! next: for a film, the server's picks of what is like it (a large one,
-//! then a row); for an episode, the next one. A pick plays at once. Watch
-//! credits (or Escape, or a click on the small picture) puts the picture
-//! back, for the rest of this item.
+//! left, rounded, and keeps playing, over large art filling the window;
+//! beside it what to watch next, and under it more. For a film: the
+//! server's picks of what is like it, the main one's art behind it all. For
+//! an episode: the next one — its still, what it is, its story — over the
+//! show's art. A pick plays at once. Watch credits (or Escape, or a click on
+//! the small picture) puts the picture back, for the rest of this item.
 //!
 //! Only with a credits segment (owner, 2026-11-30): a guess at where the
 //! credits start would shrink the film during its last scene.
 
 use eframe::egui::{
-    self, Align, Align2, Color32, Id, Key, Layout, Rect, Sense, UiBuilder, Vec2, pos2,
+    self, Align, Align2, Color32, Id, Key, Layout, Mesh, Rect, Sense, TextureId, UiBuilder, Vec2,
+    pos2,
 };
 
 use super::{Act, Extras, Now};
-use crate::images::ImageStore;
+use crate::images::{ImageKey, ImageStore};
 use crate::media::MediaCard;
 use crate::ui::components::{Button, ButtonKind, PosterCard};
 use crate::ui::label;
@@ -87,8 +89,135 @@ pub(super) fn dismiss(ctx: &egui::Context, item_id: &str) {
     ctx.data_mut(|d| d.insert_temp(dismissed_id(item_id), true));
 }
 
-/// Draws the picks (or the next episode) beside and under the shrunk
-/// picture, `credits.shown` of the way in. What was asked.
+/// The art behind the credits view: a texture and its width to height.
+#[derive(Clone, Copy)]
+pub(super) struct Art {
+    texture: TextureId,
+    aspect: f32,
+}
+
+/// The art for the background: the main pick's for a film; the current
+/// show's (or film's) for an episode — `current` are the keys it may be
+/// cached under; the first found wins.
+pub(super) fn art(
+    images: &ImageStore,
+    extras: Extras<'_>,
+    credits: Credits,
+    current: &[ImageKey],
+) -> Option<Art> {
+    let pick = credits
+        .next
+        .is_none()
+        .then(|| extras.picks.first())
+        .flatten()
+        .map(|pick| crate::home::zoom::backdrop_key(&pick.item_id));
+    pick.into_iter()
+        .chain(current.iter().cloned())
+        .find_map(|key| images.texture(&key))
+        .map(|texture| Art {
+            texture: texture.id(),
+            aspect: texture.aspect_ratio(),
+        })
+}
+
+/// Draws the art over the window, under the picture: how much shows is how
+/// far the view is in.
+pub(super) fn background(ui: &egui::Ui, rect: Rect, art: Option<Art>, shown: f32) {
+    if shown <= 0.01 {
+        return;
+    }
+    let painter = ui.painter();
+    if let Some(art) = art {
+        crate::widgets::shapes::paint_continuous_texture_cover_tinted(
+            painter,
+            rect,
+            0.0,
+            art.texture,
+            art.aspect,
+            tint(shown),
+        );
+    }
+    // Darker toward the foot, under the row of picks.
+    let foot = Rect::from_min_max(pos2(rect.left(), small(rect).bottom()), rect.max);
+    let dark = Color32::from_black_alpha(crate::ui::material::to_u8(
+        255.0 * tokens::FOOT_DARK * shown,
+    ));
+    let mut mesh = Mesh::default();
+    crate::detail::gradient(
+        &mut mesh,
+        foot,
+        [Color32::TRANSPARENT, Color32::TRANSPARENT, dark, dark],
+    );
+    painter.add(mesh);
+}
+
+/// How the art is drawn: darkened so words read on it, faded in by `shown`.
+fn tint(shown: f32) -> Color32 {
+    Color32::from_gray(tokens::BACKDROP_SHADE).gamma_multiply(shown)
+}
+
+/// Rounds the picture's corners: the art (or the black) drawn over them,
+/// as it is drawn round them — the picture is mpv's, and can't be clipped
+/// round itself.
+pub(super) fn round_corners(ui: &egui::Ui, rect: Rect, video: Rect, art: Option<Art>, shown: f32) {
+    const STEPS: u32 = 10;
+    let radius = tokens::RADIUS * shown;
+    if radius < 0.5 {
+        return;
+    }
+    // Where each point of the window is in the art, drawn to cover it.
+    let uv_of = art.map(|art| {
+        let target = rect.width() / rect.height().max(1.0);
+        let uv = if art.aspect > target {
+            let w = target / art.aspect;
+            Rect::from_min_size(pos2((1.0 - w) * 0.5, 0.0), Vec2::new(w, 1.0))
+        } else {
+            let h = art.aspect / target.max(1e-4);
+            Rect::from_min_size(pos2(0.0, (1.0 - h) * 0.5), Vec2::new(1.0, h))
+        };
+        move |p: egui::Pos2| {
+            let t = (p - rect.min) / rect.size();
+            uv.min + uv.size() * t
+        }
+    });
+    let colour = if art.is_some() {
+        tint(shown)
+    } else {
+        Color32::BLACK
+    };
+    let mut mesh = art.map_or_else(Mesh::default, |art| Mesh::with_texture(art.texture));
+    let corners = [
+        (video.left_top(), Vec2::new(1.0, 1.0)),
+        (video.right_top(), Vec2::new(-1.0, 1.0)),
+        (video.right_bottom(), Vec2::new(-1.0, -1.0)),
+        (video.left_bottom(), Vec2::new(1.0, -1.0)),
+    ];
+    for (corner, inward) in corners {
+        let centre = corner + inward * radius;
+        let base = u32::try_from(mesh.vertices.len()).unwrap_or(0);
+        let mut vertex = |p: egui::Pos2| {
+            let uv = uv_of.as_ref().map_or(egui::epaint::WHITE_UV, |f| f(p));
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: p,
+                uv,
+                color: colour,
+            });
+        };
+        vertex(corner);
+        for at in 0..=STEPS {
+            #[allow(clippy::cast_precision_loss, reason = "a few steps")]
+            let t = at as f32 / STEPS as f32 * std::f32::consts::FRAC_PI_2;
+            vertex(centre - Vec2::new(inward.x * t.cos(), inward.y * t.sin()) * radius);
+        }
+        for at in 0..STEPS {
+            mesh.add_triangle(base, base + 1 + at, base + 2 + at);
+        }
+    }
+    ui.painter().add(mesh);
+}
+
+/// Draws what to watch next beside and under the shrunk picture,
+/// `credits.shown` of the way in. What was asked.
 pub(super) fn show(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -98,7 +227,6 @@ pub(super) fn show(
     images: &ImageStore,
     acts: &mut Vec<Act>,
 ) {
-    let next = credits.next;
     if credits.shown <= 0.01 {
         return;
     }
@@ -109,21 +237,28 @@ pub(super) fn show(
     let small = small(rect);
     let mut layer = ui.new_child(UiBuilder::new().id_salt("player-credits").max_rect(rect));
     layer.set_opacity(credits.shown);
-    // Beside the picture: the main pick, or the next episode.
-    let feature = Rect::from_min_max(
-        pos2(small.right() + tokens::GAP, small.top()),
+    // Beside the picture: what is next, its words on the art.
+    let beside = Rect::from_min_max(
+        pos2(small.right() + tokens::GAP * 1.5, small.top()),
         pos2(rect.right() - tokens::MARGIN, small.bottom()),
     );
-    let next_episode = next.and_then(|n| {
+    let next_episode = credits.next.and_then(|n| {
         extras
             .series
             .and_then(|s| s.episodes.get(n))
             .map(|e| (n, e))
     });
     if let Some((n, episode)) = next_episode {
-        next_up(&mut layer, feature, item_id, n, episode, acts);
+        next_up(
+            &mut layer,
+            (beside, rect),
+            item_id,
+            (n, episode),
+            images,
+            acts,
+        );
     } else if let Some(first) = extras.picks.first() {
-        featured(&mut layer, feature, item_id, first, images, acts);
+        featured(&mut layer, beside, item_id, first, acts);
         row(
             &mut layer,
             rect,
@@ -135,46 +270,39 @@ pub(super) fn show(
     }
 }
 
-/// The main pick, large: its backdrop, its name, what it is, a little of
-/// its story, Play and Watch credits.
-fn featured(
-    ui: &mut egui::Ui,
-    area: Rect,
-    item_id: &str,
-    pick: &MediaCard,
-    images: &ImageStore,
-    acts: &mut Vec<Act>,
-) {
-    let painter = ui.painter().clone();
-    let backdrop = images.texture(&crate::home::zoom::backdrop_key(&pick.item_id));
-    match backdrop {
-        Some(texture) => crate::widgets::shapes::paint_continuous_texture_cover_tinted(
-            &painter,
-            area,
-            tokens::RADIUS,
-            texture.id(),
-            texture.aspect_ratio(),
-            Color32::from_gray(tokens::BACKDROP_SHADE),
-        ),
-        None => {
-            painter.rect_filled(area, tokens::RADIUS, color::TRACK);
-        }
-    }
-    let inner = area.shrink(tokens::PAD);
+/// Words in a column down `area`: a small line over a title, what it is,
+/// and a few lines of its story.
+fn words(ui: &mut egui::Ui, area: Rect, above: &str, title: &str, facts: &str, story: &str) {
     let mut words = ui.new_child(
         UiBuilder::new()
-            .id_salt("player-credits-feature")
-            .max_rect(inner)
+            .id_salt(("player-credits-words", title))
+            .max_rect(area)
             .layout(Layout::top_down(Align::Min)),
     );
     words.spacing_mut().item_spacing.y = space::XS;
-    label::show(
-        &mut words,
-        "Up next for you",
-        text::caption(),
-        color::PANEL_SECONDARY,
-    );
-    label::show(&mut words, &pick.title, text::title(), color::TEXT);
+    label::show(&mut words, above, text::caption(), color::PANEL_SECONDARY);
+    label::show(&mut words, title, text::title(), color::TEXT);
+    if !facts.is_empty() {
+        label::show(&mut words, facts, text::body(), color::PANEL_SECONDARY);
+    }
+    if !story.is_empty() {
+        words.add_space(space::XS);
+        let mut job = egui::text::LayoutJob::simple(
+            story.to_owned(),
+            text::body(),
+            color::TEXT,
+            area.width().min(tokens::OVERVIEW_WIDTH),
+        );
+        job.wrap.max_rows = tokens::STORY_LINES;
+        let galley = words.fonts_mut(|fonts| fonts.layout_job(job));
+        let (at, _) = words.allocate_exact_size(galley.size(), Sense::hover());
+        words.painter().galley(at.min, galley, color::TEXT);
+    }
+}
+
+/// The main pick: its name, what it is, a little of its story, Play and
+/// Watch credits — on its own art, behind everything.
+fn featured(ui: &mut egui::Ui, area: Rect, item_id: &str, pick: &MediaCard, acts: &mut Vec<Act>) {
     let mut facts: Vec<String> = Vec::new();
     if let Some(year) = pick.year {
         facts.push(year.to_string());
@@ -182,33 +310,25 @@ fn featured(
     if let Some(minutes) = pick.runtime_minutes {
         facts.push(crate::media::format_runtime(minutes));
     }
-    if let Some(genre) = pick.genres.first() {
-        facts.push(genre.clone());
+    if !pick.official_rating.is_empty() {
+        facts.push(pick.official_rating.clone());
     }
-    label::show(
-        &mut words,
-        facts.join(" · "),
-        text::body(),
-        color::PANEL_SECONDARY,
+    facts.extend(pick.genres.iter().take(2).cloned());
+    words(
+        ui,
+        area,
+        "Up next for you",
+        &pick.title,
+        &facts.join(" · "),
+        &pick.overview,
     );
-    if !pick.overview.is_empty() {
-        let mut job = egui::text::LayoutJob::simple(
-            pick.overview.clone(),
-            text::body(),
-            color::TEXT,
-            inner.width().min(tokens::OVERVIEW_WIDTH),
-        );
-        job.wrap.max_rows = 2;
-        let galley = words.fonts_mut(|fonts| fonts.layout_job(job));
-        let (at, _) = words.allocate_exact_size(galley.size(), Sense::hover());
-        words.painter().galley(at.min, galley, color::TEXT);
-    }
-    buttons(ui, inner, item_id, acts, |ui, acts| {
+    buttons(ui, area, item_id, acts, |ui, acts| {
         if ui
             .add(
                 Button::new(PLAY_PICK)
                     .icon(lucide::PLAY)
-                    .kind(ButtonKind::Prominent),
+                    .kind(ButtonKind::Prominent)
+                    .size(Size::Large),
             )
             .clicked()
         {
@@ -217,65 +337,87 @@ fn featured(
     });
 }
 
-/// The next episode, beside the picture: its name and Play now.
+/// The next episode: what it is — its number, length, when it aired — its
+/// story, Play now with the countdown, and its still, rounded, under the
+/// picture. `(area, rect)`: beside the picture, and the window.
 fn next_up(
     ui: &mut egui::Ui,
-    area: Rect,
+    (area, rect): (Rect, Rect),
     item_id: &str,
-    n: usize,
-    episode: &crate::series::Episode,
+    (n, episode): (usize, &crate::series::Episode),
+    images: &ImageStore,
     acts: &mut Vec<Act>,
 ) {
-    ui.painter().rect_filled(area, tokens::RADIUS, color::TRACK);
-    let inner = area.shrink(tokens::PAD);
-    let mut words = ui.new_child(
-        UiBuilder::new()
-            .id_salt("player-credits-next")
-            .max_rect(inner)
-            .layout(Layout::top_down(Align::Min)),
-    );
-    words.spacing_mut().item_spacing.y = space::XS;
-    label::show(
-        &mut words,
-        "Next episode",
-        text::caption(),
-        color::PANEL_SECONDARY,
-    );
-    let title = format!("{} — {}", episode.code(), episode.name);
-    label::show(&mut words, &title, text::title(), color::TEXT);
-    if let Some(left) = super::skip::countdown(ui.ctx(), item_id) {
-        label::show(
-            &mut words,
-            format!("Starts in {left}"),
-            text::body(),
-            color::PANEL_SECONDARY,
-        );
+    let mut facts: Vec<String> = Vec::new();
+    if !episode.code().is_empty() {
+        facts.push(episode.code());
     }
-    buttons(ui, inner, item_id, acts, |ui, acts| {
+    if let Some(minutes) = episode.minutes {
+        facts.push(crate::media::format_runtime(minutes));
+    }
+    if let Some(airs) = &episode.airs {
+        facts.push(airs.clone());
+    }
+    let above = super::skip::countdown(ui.ctx(), item_id).map_or_else(
+        || "Next episode".to_owned(),
+        |left| format!("Next episode · starts in {left}"),
+    );
+    words(
+        ui,
+        area,
+        &above,
+        &episode.name,
+        &facts.join(" · "),
+        &episode.overview,
+    );
+    buttons(ui, area, item_id, acts, |ui, acts| {
         if ui
             .add(
                 Button::new(PLAY_NEXT)
                     .icon(lucide::PLAY)
-                    .kind(ButtonKind::Prominent),
+                    .kind(ButtonKind::Prominent)
+                    .size(Size::Large),
             )
             .clicked()
         {
             acts.push(Act::Episode(n));
         }
     });
+    // Its still, under the picture.
+    if let Some(wanted) = episode.image() {
+        ImageStore::want(ui.ctx(), [wanted]);
+    }
+    if let Some(still) = images.texture(&episode.image_key()) {
+        let small = small(rect);
+        let width = small.width().min(tokens::STILL_WIDTH);
+        let place = Rect::from_min_size(
+            pos2(small.left(), small.bottom() + tokens::GAP),
+            Vec2::new(width, width * 9.0 / 16.0),
+        );
+        if place.bottom() < rect.bottom() - tokens::MARGIN {
+            crate::widgets::shapes::paint_continuous_texture_cover_tinted(
+                ui.painter(),
+                place,
+                tokens::RADIUS,
+                still.id(),
+                still.aspect_ratio(),
+                Color32::WHITE,
+            );
+        }
+    }
 }
 
 /// The main button `add` draws, then Watch credits, along the foot of
-/// `inner`.
+/// `area`.
 fn buttons(
     ui: &mut egui::Ui,
-    inner: Rect,
+    area: Rect,
     item_id: &str,
     acts: &mut Vec<Act>,
     add: impl FnOnce(&mut egui::Ui, &mut Vec<Act>),
 ) {
-    let height = Size::Medium.height();
-    let row = Rect::from_min_max(pos2(inner.left(), inner.bottom() - height), inner.max);
+    let height = Size::Large.height();
+    let row = Rect::from_min_max(pos2(area.left(), area.bottom() - height), area.max);
     let mut buttons = ui.new_child(
         UiBuilder::new()
             .id_salt("player-credits-buttons")
@@ -285,14 +427,19 @@ fn buttons(
     buttons.spacing_mut().item_spacing.x = space::S;
     add(&mut buttons, acts);
     if buttons
-        .add(Button::new(WATCH_CREDITS).icon(lucide::MAXIMIZE_2))
+        .add(
+            Button::new(WATCH_CREDITS)
+                .icon(lucide::MAXIMIZE_2)
+                .size(Size::Large),
+        )
         .clicked()
     {
         dismiss(ui.ctx(), item_id);
     }
 }
 
-/// The other picks, as posters in a row under the picture.
+/// The other picks, as posters across the window under the picture — as
+/// many as fit.
 fn row(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -314,10 +461,19 @@ fn row(
         color::TEXT,
     );
     let across = rect.width() - 2.0 * tokens::MARGIN;
-    #[allow(clippy::cast_precision_loss, reason = "a few posters")]
-    let count = picks.len().min(tokens::ROW_MOST) as f32;
-    let width = ((across - tokens::ROW_GAP * (count - 1.0)) / count).min(tokens::POSTER_MOST);
     let posters_top = top + text::line_height(text::subheading().size) + space::S;
+    // As many as fit across at their widest; never wider than that.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a count of posters"
+    )]
+    let fit =
+        ((across + tokens::ROW_GAP) / (tokens::POSTER_MOST + tokens::ROW_GAP)).ceil() as usize;
+    let count = picks.len().min(fit.max(1));
+    #[allow(clippy::cast_precision_loss, reason = "a few posters")]
+    let width = (across - tokens::ROW_GAP * (count as f32 - 1.0)) / count as f32;
+    let width = width.min(tokens::POSTER_MOST);
     let mut posters = ui.new_child(
         UiBuilder::new()
             .id_salt("player-credits-row")
@@ -331,9 +487,13 @@ fn row(
             .layout(Layout::left_to_right(Align::Min)),
     );
     posters.spacing_mut().item_spacing.x = tokens::ROW_GAP;
-    for pick in picks.iter().take(tokens::ROW_MOST) {
+    for pick in picks.iter().take(count) {
+        let key = crate::home::poster_key(&pick.art_id);
+        if pick.image_tag.is_some() {
+            ImageStore::want(ui.ctx(), [(key.clone(), pick.image_tag.clone())]);
+        }
         let picture = images
-            .texture(&crate::home::poster_key(&pick.art_id))
+            .texture(&key)
             .map(|texture| (texture.id(), texture.size_vec2()));
         let card = PosterCard::new(&pick.title, lucide::FILM)
             .subtitle(&pick.subtitle)
