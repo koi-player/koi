@@ -94,7 +94,7 @@ Needs two Discord accounts. Either two PCs, or one PC with Discord and Discord C
 3. Try each:
    - **Invite:** in a DM with B, A uses + → "Invite to Watch Koi". B presses Join.
    - **Ask to Join:** B opens A's profile and asks to join.
-4. Read the log (`%LOCALAPPDATA%\Koi\Koi\cache\logs\koi.log`, lines with `discord invite test`):
+4. Read the log (`%LOCALAPPDATA%\Koi Dev\cache\logs\koi.log` for a local build, `Koi\cache\logs` for a release, lines with `discord invite test`):
    - `JOIN received … round_trip=true` on the friend's side means joining over IPC works end to end.
    - An `ERROR` answer to `SUBSCRIBE` or `SEND_ACTIVITY_JOIN_INVITE` means IPC doesn't allow it, and the Social SDK is the way.
 
