@@ -1832,7 +1832,7 @@ impl KoiApp {
             }
             Some(shell::Action::CheckUpdates) => {
                 self.updater
-                    .check(&self.egui_ctx, self.config.update_channel);
+                    .check_now(&self.egui_ctx, self.config.update_channel);
                 UiAction::None
             }
             Some(shell::Action::OpenLogs) => {
@@ -2172,7 +2172,8 @@ impl eframe::App for KoiApp {
         }
         self.player_housekeeping(ui);
         self.updater.poll(ui.ctx());
-        self.shell.set_update_status(self.updater.status());
+        let now = ui.input(|i| i.time);
+        self.shell.set_update_status(self.updater.status(now));
         self.presence.set(self.watching());
 
         self.dialogs(ui);

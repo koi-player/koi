@@ -232,8 +232,8 @@ pub(super) fn updates(
         let version = format!("{} {}", crate::config::APP_NAME, env!("CARGO_PKG_VERSION"));
         let found = match status {
             Status::Unchecked => None,
-            Status::Off => Some("Dev builds don't update"),
-            Status::Checking => Some("Checking…"),
+            Status::Off => Some("Dev builds don't update by themselves"),
+            Status::Checking => Some("Checking for updates…"),
             Status::UpToDate => Some("You're up to date"),
             Status::Available => Some("An update is available"),
             Status::Unreachable => Some("Couldn't reach GitHub"),

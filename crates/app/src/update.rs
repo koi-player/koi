@@ -27,6 +27,9 @@ use tokio::runtime::Handle;
 
 use crate::ui::components::{ButtonKind, Dialog, Progress};
 
+/// How long Check now's spinner shows at least, in seconds.
+const CHECKING_AT_LEAST: f64 = 0.9;
+
 /// Where Koi's releases are published.
 pub(crate) const REPO: &str = "koi-player/koi";
 /// What the installer is told: install without a window or questions, and
@@ -63,6 +66,10 @@ pub(crate) struct Updater {
     rx: Receiver<Message>,
     step: Step,
     status: Status,
+    /// When the user last pressed Check now (the clock's seconds): the
+    /// spinner shows at least [`CHECKING_AT_LEAST`] from then, so a quick
+    /// answer is still seen to be looked for.
+    checking_since: Option<f64>,
     /// Whether the dialog of the current step is open.
     open: bool,
 }
@@ -120,15 +127,35 @@ impl Updater {
             rx,
             step: Step::Idle,
             status: Status::Unchecked,
+            checking_since: None,
             open: false,
         };
         updater.check(ctx, offered);
         updater
     }
 
-    /// What the last check found.
-    pub(crate) fn status(&self) -> Status {
-        self.status
+    /// What the last check found, as of `now` (the clock's seconds).
+    pub(crate) fn status(&self, now: f64) -> Status {
+        if self
+            .checking_since
+            .is_some_and(|since| now - since < CHECKING_AT_LEAST)
+        {
+            Status::Checking
+        } else {
+            self.status
+        }
+    }
+
+    /// Settings → Updates' Check now: asks GitHub now, whatever this build
+    /// — a dev build too, which then only says what it found and never
+    /// offers to install it.
+    pub(crate) fn check_now(&mut self, ctx: &egui::Context, channel: Channel) {
+        if !matches!(self.step, Step::Idle | Step::Offered { .. }) {
+            return;
+        }
+        self.checking_since = Some(ctx.input(|i| i.time));
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(CHECKING_AT_LEAST));
+        self.query(ctx, channel);
     }
 
     /// Takes in what the background work has said: the check's answer, the
@@ -149,6 +176,11 @@ impl Updater {
         if !matches!(self.step, Step::Idle) {
             return;
         }
+        self.query(ctx, channel);
+    }
+
+    /// Asks GitHub in the background; the answer comes to [`Self::poll`].
+    fn query(&mut self, ctx: &egui::Context, channel: Channel) {
         self.status = Status::Checking;
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -257,6 +289,10 @@ impl Updater {
             Message::Found { release, installer } => {
                 tracing::info!(version = %release.version, "an update is available");
                 self.status = Status::Available;
+                // A dev build only says so (Check now); it installs nothing.
+                if !checks() {
+                    return;
+                }
                 self.step = Step::Offered {
                     release: *release,
                     installer,
