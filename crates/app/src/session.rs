@@ -125,6 +125,9 @@ pub(crate) enum UiAction {
     OpenAccounts,
     /// Something asked of watch together (features/0010).
     Group(crate::together_ui::Ask),
+    /// Play in this window's player, whatever the group (it already plays
+    /// it).
+    PlayHere(String, String),
     /// Open another Koi window (dev builds).
     NewWindow,
     /// Run the quick switcher's search.

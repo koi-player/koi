@@ -386,15 +386,38 @@ impl KoiApp {
     /// no subtitles when it didn't wait for them.
     fn play(&mut self, item_id: String, title: String) {
         // In a group, it plays for the whole group: the server's queue
-        // update loads it everywhere, here too (features/0010).
+        // update loads it everywhere, here too (features/0010). The card
+        // it grew from waits, full window, for that.
         if self.group_play(&item_id) {
+            crate::home::zoom::wait_for_player(&self.egui_ctx);
             return;
         }
-        self.play_here(item_id, title);
+        // Grown from a card: its player now. Without one (search's Play),
+        // it grows out of the middle first.
+        if crate::home::zoom::showing(&self.egui_ctx) {
+            self.play_here(item_id, title);
+        } else {
+            let card = self.card_of(&item_id, &title);
+            crate::home::zoom::grow_into_player(&self.egui_ctx, &card);
+        }
+    }
+
+    /// The card of `item_id` for growing the player out of: its own, once
+    /// its details are here; a bare one meanwhile.
+    pub(crate) fn card_of(&mut self, item_id: &str, title: &str) -> crate::media::MediaCard {
+        match self.details.get(item_id) {
+            Some(detail::State::Ready(found)) => found.card.clone(),
+            Some(_) => crate::media::MediaCard::bare(item_id, title),
+            None => {
+                self.load_item(item_id.to_owned());
+                crate::media::MediaCard::bare(item_id, title)
+            }
+        }
     }
 
     /// Plays `item_id` in this window's player, whatever the group.
     fn play_here(&mut self, item_id: String, title: String) {
+        crate::home::zoom::player_opened(&self.egui_ctx);
         if let Screen::Connected(view) = &mut self.screen {
             view.playing = Some(NowPlaying {
                 item_id: item_id.clone(),
@@ -1539,6 +1562,9 @@ impl KoiApp {
                 self.shell.open(shell::Route::Item { id, title });
             }
             Some(crate::home::Action::Play { id, title }) => action = UiAction::Play(id, title),
+            Some(crate::home::Action::PlayHere { id, title }) => {
+                action = UiAction::PlayHere(id, title);
+            }
             Some(crate::home::Action::Library(id)) => self.shell.go_to_library(&id),
             Some(crate::home::Action::Fetch(wanted)) => {
                 if let Some(client) = &self.client {
@@ -1887,6 +1913,7 @@ impl eframe::App for KoiApp {
             UiAction::Group(ask) => self.group_ask(ask),
             UiAction::NewWindow => self.new_window(),
             UiAction::Play(item_id, title) => self.play(item_id, title),
+            UiAction::PlayHere(item_id, title) => self.play_here(item_id, title),
             UiAction::Player(acts) => {
                 for act in acts {
                     self.player_act(act);

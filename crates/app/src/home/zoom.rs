@@ -69,7 +69,21 @@ struct Zoom {
     /// Which opening this is: every opening starts at the top (its scroll
     /// is kept under this number, so a new one has none).
     session: u64,
+    /// Grown into the window and held there, since this (`ctx` time), for
+    /// the player to open: in a group, Play starts the film for everyone
+    /// and the player opens when the server says so (owner, 2026-11-29:
+    /// it sprang back to its card and then the player cut in).
+    waiting: Option<f64>,
+    /// Hands over to this window's player (the group already plays it),
+    /// not to Play.
+    here: bool,
 }
+
+/// The row of a zoom grown out of the middle of the window — a film
+/// started without a card to grow from. It goes back there too.
+const CENTRE_ROW: &str = "centre";
+/// How long a held zoom waits for the player before going back.
+const WAIT_AT_MOST: f64 = 8.0;
 
 fn key() -> egui::Id {
     egui::Id::unique("home-zoom")
@@ -115,6 +129,8 @@ pub(super) fn open(
             onward: Onward::Stay,
             returning: false,
             session,
+            waiting: None,
+            here: false,
         }),
     );
     ctx.request_repaint();
@@ -179,6 +195,13 @@ pub(super) fn show(
     series: &HashMap<String, Option<crate::series::Series>>,
 ) -> Option<Action> {
     let mut zoom = get(ctx)?;
+    // Held for the player that hasn't opened: given up after a while.
+    if let Some(since) = zoom.waiting
+        && ctx.input(|i| i.time) - since > WAIT_AT_MOST
+    {
+        zoom.waiting = None;
+        zoom.returning = true;
+    }
     // Back from the player: from the whole window, all the way back to
     // its card, so closing the player lands the user where they started
     // instead of cutting to the page. The springs
@@ -302,11 +325,25 @@ fn settle(
     onward: f32,
     was: (bool, Onward),
 ) -> Option<Action> {
+    // Held, full window, for the player to open.
+    if zoom.waiting.is_some() {
+        if onward < 0.999 {
+            ctx.request_repaint();
+        }
+        put(ctx, Some(zoom));
+        return None;
+    }
     // Grown into the window: hand over.
     if zoom.onward != Onward::Stay && onward >= 0.999 {
         // Enlarge opens what the card is about (a series, for an episode);
         // Play plays the episode the card asked for, or the card's own item.
         let (id, title) = (about_id(&zoom.card).to_owned(), zoom.card.title.clone());
+        if zoom.onward == Onward::Play && zoom.here {
+            zoom.returning = true;
+            let id = zoom.card.item_id.clone();
+            put(ctx, Some(zoom));
+            return Some(Action::PlayHere { id, title });
+        }
         if zoom.onward == Onward::Play {
             let own = (zoom.card.item_id.clone(), title);
             let (id, title) = crate::about::take_instead(ctx, &id).unwrap_or(own);
@@ -334,6 +371,52 @@ fn settle(
     }
     put(ctx, Some(zoom));
     None
+}
+
+/// Play was handed to the group (features/0010): the zoom stays, full
+/// window, until the player opens ([`player_opened`]) — or gives up after
+/// [`WAIT_AT_MOST`] and goes back to its card.
+pub(crate) fn wait_for_player(ctx: &egui::Context) {
+    if let Some(mut zoom) = get(ctx)
+        && zoom.returning
+    {
+        zoom.returning = false;
+        zoom.waiting = Some(ctx.input(|i| i.time));
+        put(ctx, Some(zoom));
+        ctx.request_repaint();
+    }
+}
+
+/// Whether a zoom is held, full window, for the player.
+pub(crate) fn waiting_for_player(ctx: &egui::Context) -> bool {
+    get(ctx).is_some_and(|zoom| zoom.waiting.is_some())
+}
+
+/// The player has opened: a held zoom goes back to its card once it
+/// closes, as after any Play.
+pub(crate) fn player_opened(ctx: &egui::Context) {
+    if let Some(mut zoom) = get(ctx)
+        && zoom.waiting.is_some()
+    {
+        zoom.waiting = None;
+        zoom.returning = true;
+        put(ctx, Some(zoom));
+    }
+}
+
+/// A film starting without a card to grow from (the group's, a search
+/// result's Play, Rejoin): it grows out of the middle of the window into
+/// the player, and goes back there when the player closes (owner,
+/// 2026-11-29). Hands over as [`Action::PlayHere`].
+pub(crate) fn grow_into_player(ctx: &egui::Context, card: &MediaCard) {
+    let window = ctx.content_rect();
+    let origin = Rect::from_center_size(window.center(), target(window).size() * 0.35);
+    let _ = open(ctx, card, CENTRE_ROW, origin);
+    if let Some(mut zoom) = get(ctx) {
+        zoom.onward = Onward::Play;
+        zoom.here = true;
+        put(ctx, Some(zoom));
+    }
 }
 
 /// Grows `card` from row `row` at `origin` straight on into the whole

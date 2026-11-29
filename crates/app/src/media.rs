@@ -78,6 +78,34 @@ pub(crate) struct MediaCard {
 }
 
 impl MediaCard {
+    /// A card with nothing but its item and title — for a film started
+    /// without one (a group's, a search result's Play): what the player
+    /// grows out of when there is no card to grow from.
+    pub(crate) fn bare(item_id: &str, title: &str) -> Self {
+        Self {
+            item_id: item_id.to_owned(),
+            title: title.to_owned(),
+            subtitle: String::new(),
+            art_id: item_id.to_owned(),
+            image_tag: None,
+            blur: None,
+            wide: None,
+            series_id: None,
+            shape: Shape::Poster,
+            progress: 0.0,
+            overview: String::new(),
+            year: None,
+            genres: Vec::new(),
+            official_rating: String::new(),
+            community_rating: None,
+            critic_rating: None,
+            runtime_minutes: None,
+            logo_tag: None,
+            backdrop_tag: None,
+            trailer_urls: Vec::new(),
+        }
+    }
+
     /// A "Continue Watching" / "Next Up" tile — wide, with resume progress
     /// and what is left ("23 min left"), or, for the next episode of a
     /// series, "Next up".

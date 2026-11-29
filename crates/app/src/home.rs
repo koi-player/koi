@@ -37,6 +37,9 @@ pub(crate) enum Action {
     Open { id: String, title: String },
     /// Play the item (or resume it).
     Play { id: String, title: String },
+    /// Play the item in this window's player, whatever the group: the
+    /// group already plays it (`zoom::grow_into_player`).
+    PlayHere { id: String, title: String },
     /// Go to the library's page ("See all").
     Library(String),
     /// Fetch these pictures (a card zooming into its detail card shows

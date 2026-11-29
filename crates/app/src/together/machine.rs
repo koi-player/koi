@@ -133,6 +133,8 @@ pub(crate) enum Request {
     /// Whether the group goes on without waiting for us (away from the
     /// film).
     IgnoreWait(bool),
+    /// Stop the group's film: the last one in the group closed it.
+    Stop,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -614,6 +616,13 @@ impl Machine {
             return;
         };
         if group.away || group.loaded.is_none() {
+            return;
+        }
+        // Nobody else in the group: nobody to keep it going for (owner,
+        // 2026-11-29; who else is still watching can't be known without
+        // the server plugin, ADR-0011).
+        if group.members.len() <= 1 {
+            out.push(Output::Server(Request::Stop));
             return;
         }
         if group.anchor.is_none() {

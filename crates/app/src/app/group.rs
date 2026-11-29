@@ -68,7 +68,15 @@ impl KoiApp {
                 crate::about::play_from(&self.egui_ctx, &item_id, start as f64 / 1_000.0);
                 self.hold_paused = true;
                 let title = self.title_of(&item_id);
-                self.play_here(item_id, title);
+                // Out of the card it was played from here, held full window
+                // meanwhile; else out of the middle of the window (owner,
+                // 2026-11-29).
+                if crate::home::zoom::waiting_for_player(&self.egui_ctx) {
+                    self.play_here(item_id, title);
+                } else {
+                    let card = self.card_of(&item_id, &title);
+                    crate::home::zoom::grow_into_player(&self.egui_ctx, &card);
+                }
             }
             Player::Pause => crate::player::set_paused(true),
             Player::Play => crate::player::set_paused(false),
@@ -122,6 +130,7 @@ impl KoiApp {
                     Request::Join(id) => client.syncplay_join(id).await,
                     Request::Leave => client.syncplay_leave().await,
                     Request::IgnoreWait(ignore) => client.syncplay_ignore_wait(*ignore).await,
+                    Request::Stop => client.syncplay_stop().await,
                 };
                 match result {
                     Ok(()) => return,

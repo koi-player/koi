@@ -173,6 +173,10 @@ fn an_unpause_waits_for_its_time_and_a_late_one_catches_up() {
 #[test]
 fn closing_the_film_leaves_it_to_the_group_and_going_back_rejoins_it() {
     let mut machine = playing_group(0);
+    machine.step(
+        19_000,
+        Input::Update(GroupUpdate::UserJoined("Alex".to_owned())),
+    );
     let out = machine.step(20_000, Input::Away);
     assert_eq!(out, [Output::Server(Request::IgnoreWait(true))]);
     assert!(machine.status(20_000).is_some_and(|s| s.away));
@@ -208,6 +212,16 @@ fn closing_the_film_leaves_it_to_the_group_and_going_back_rejoins_it() {
     assert_eq!(seeks(&out), [(21_000, 0)]);
     assert!(out.contains(&ready(36_000, 21_000, true)));
     assert!(machine.status(36_000).is_some_and(|s| !s.away));
+}
+
+/// The last one in the group closing the film stops it: nobody to keep it
+/// going for (owner, 2026-11-29).
+#[test]
+fn the_last_one_closing_the_film_stops_it() {
+    let mut machine = playing_group(0);
+    let out = machine.step(20_000, Input::Away);
+    assert_eq!(out, [Output::Server(Request::Stop)]);
+    assert!(machine.status(20_000).is_some_and(|s| !s.away));
 }
 
 /// The owner (2026-11-28): someone joining blipped everyone. The server
