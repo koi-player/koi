@@ -17,7 +17,7 @@ use super::{Act, Shown};
 use super::{episodes, parts};
 use crate::images::ImageStore;
 use crate::ui::components::IconButton;
-use crate::ui::components::toolbar::SharedHighlight;
+use crate::ui::components::toolbar::GlassGroup;
 use crate::ui::tokens::{Size, color, text};
 use crate::widgets::icon::lucide;
 
@@ -282,7 +282,7 @@ fn left_pill(
         left_pill,
         pill_h * 0.5,
         shown.seen,
-        &SharedHighlight::glass_interaction(ui.ctx(), light, left_pill),
+        &GlassGroup::glass_interaction(ui.ctx(), light, left_pill),
     );
     let mut left = ui.new_child(
         UiBuilder::new()
@@ -291,12 +291,12 @@ fn left_pill(
     );
     left.spacing_mut().item_spacing.x = SPACING;
     // One highlight that flows between the pill's controls (toolbar.rs).
-    let shared = SharedHighlight::begin(&left, light);
+    let shared = GlassGroup::begin(&left, light);
     parts::play_pause(&mut left, shown, Size::Large, acts);
     parts::skips(&mut left, shown, Size::Medium, acts);
     left.add_space(6.0);
     parts::volume(&mut left, shown, VOLUME_W, acts);
-    shared.end(&mut left);
+    shared.end(&left);
 }
 
 /// The right pill: episodes, chapters, subtitles, audio, quality, speed,
@@ -331,7 +331,7 @@ fn right_pill(
         right_pill,
         pill_h * 0.5,
         shown.seen,
-        &SharedHighlight::glass_interaction(ui.ctx(), light, right_pill),
+        &GlassGroup::glass_interaction(ui.ctx(), light, right_pill),
     );
     let mut right = ui.new_child(
         UiBuilder::new()
@@ -339,7 +339,7 @@ fn right_pill(
             .layout(Layout::right_to_left(Align::Center)),
     );
     right.spacing_mut().item_spacing.x = SPACING;
-    let shared = SharedHighlight::begin(&right, light);
+    let shared = GlassGroup::begin(&right, light);
     parts::fullscreen(&mut right, shown, Size::Medium, acts);
     parts::speed_menu(&mut right, shown, acts);
     parts::quality_menu(&mut right, shown);
@@ -383,7 +383,7 @@ fn right_pill(
             }
         }
     }
-    shared.end(&mut right);
+    shared.end(&right);
     (strip_open && has_chapters, list_open && has_episodes)
 }
 

@@ -138,8 +138,8 @@ pub(super) fn plain_body(ui: &egui::Ui, rect: egui::Rect, ix: &Interaction) -> B
         rect: body_rect,
         radius: body_rect.height() * 0.5,
     };
-    // On a toolbar or a pill: one highlight for all its controls.
-    if super::toolbar::share_highlight(ui.ctx(), ui.layer_id(), rect, ix) {
+    // On a toolbar or a pill: the glass answers for the group as a whole.
+    if super::toolbar::in_group(ui.ctx(), ui.layer_id(), ix) {
         return body;
     }
     let strength = 26.0 * ix.hover + 22.0 * ix.press.clamp(0.0, 1.0);
