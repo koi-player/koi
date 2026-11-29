@@ -239,10 +239,11 @@ fn stop_words(ui: &mut egui::Ui, track: egui::Rect, amount: f32) {
     for (at, word) in STOPS.iter().enumerate() {
         #[allow(clippy::cast_precision_loss, reason = "five stops")]
         let x = left + (right - left) * at as f32 / last;
+        // Light enough to read on glass over a film (the setup's card).
         let ink = if at == nearest {
             color::TEXT
         } else {
-            color::TEXT_TERTIARY
+            color::PANEL_SECONDARY.gamma_multiply(0.8)
         };
         // The ends' words stay inside the slider's width.
         let anchor = match at {

@@ -1467,7 +1467,15 @@ impl KoiApp {
         for outcome in outcomes {
             match outcome {
                 crate::first_setup::Outcome::Prefs(prefs) => self.apply_prefs(prefs),
-                crate::first_setup::Outcome::Done => {
+                crate::first_setup::Outcome::Done { finished } => {
+                    // Finished: the splash's ending, over the user's
+                    // posters, opens onto Home.
+                    if finished {
+                        self.splash = crate::splash::Splash::finale(
+                            Posters::load(&self.runtime, &self.paths.cache_dir, &self.egui_ctx),
+                            &self.egui_ctx,
+                        );
+                    }
                     self.config.setup_seen = true;
                     self.persist
                         .save_config(&self.config, &self.paths.config_file);
@@ -2163,7 +2171,6 @@ impl eframe::App for KoiApp {
             UiAction::None => {}
         }
         self.player_housekeeping(ui);
-        self.first_setup.curtain(ui.ctx());
         self.updater.poll(ui.ctx());
         self.shell.set_update_status(self.updater.status());
         self.presence.set(self.watching());

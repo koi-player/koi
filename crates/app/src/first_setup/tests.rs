@@ -39,8 +39,7 @@ fn next(harness: &mut egui_kittest::Harness<'_, State>) {
     harness.run_steps(30);
 }
 
-/// A choice on a step is the setting; Done plays the finale (the logo's
-/// screen turning on) and ends the setup.
+/// A choice on a step is the setting; Done ends the setup, finished.
 #[test]
 fn choices_are_settings_and_done_ends_it() {
     let mut harness = setup();
@@ -61,13 +60,13 @@ fn choices_are_settings_and_done_ends_it() {
     harness.run_steps(5);
     assert!(!harness.state().prefs.discord.on);
 
-    // Done: the logo's screen turns on, then the setup closes.
+    // Done ends it, finished: the app plays the splash's ending.
     harness.get_by_role_and_label(Role::Button, DONE).click();
-    harness.run_steps(120);
-    assert!(harness.state().setup.is_open(), "the finale is playing");
-    ui_test::snapshot(&mut harness, "first_setup_finale");
-    harness.run_steps(90);
-    assert_eq!(harness.state().outcomes.last(), Some(&Outcome::Done));
+    harness.run_steps(5);
+    assert_eq!(
+        harness.state().outcomes.last(),
+        Some(&Outcome::Done { finished: true })
+    );
     assert!(!harness.state().setup.is_open());
 }
 
@@ -78,5 +77,8 @@ fn skip_ends_it() {
     harness.run_steps(30);
     harness.get_by_role_and_label(Role::Button, SKIP).click();
     harness.run_steps(10);
-    assert_eq!(harness.state().outcomes, vec![Outcome::Done]);
+    assert_eq!(
+        harness.state().outcomes,
+        vec![Outcome::Done { finished: false }]
+    );
 }

@@ -138,7 +138,7 @@ impl<'a> ListRow<'a> {
                     Align2::LEFT_CENTER,
                     subtitle,
                     text::caption(),
-                    color::TEXT_SECONDARY.gamma_multiply(opacity),
+                    color::PANEL_SECONDARY.gamma_multiply(opacity),
                 );
             }
             None => {

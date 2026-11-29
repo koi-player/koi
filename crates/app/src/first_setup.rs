@@ -78,8 +78,9 @@ const STEPS: [(char, &str, &str); 4] = [
 pub(crate) enum Outcome {
     /// A setting was chosen: keep it, as if from Settings.
     Prefs(Prefs),
-    /// The setup is over — finished or skipped: remember it was done.
-    Done,
+    /// The setup is over: remember it was done. `finished` with Done (the
+    /// app plays the finale: the splash's ending, onto Home), not skipped.
+    Done { finished: bool },
 }
 
 /// The setup's state.
@@ -91,11 +92,6 @@ pub(crate) struct FirstSetup {
     was_fullscreen: bool,
     /// Counts the steps entered, so each one comes in afresh.
     entered: u32,
-    /// Done was pressed at this time: the finale is playing, and the setup
-    /// closes after `tokens::FINALE`.
-    finishing: Option<f64>,
-    /// The setup closed at this time: Home fades in from black.
-    closed_at: Option<f64>,
 }
 
 impl FirstSetup {
@@ -104,7 +100,6 @@ impl FirstSetup {
         self.was_fullscreen = crate::player::fullscreen::is_on(ctx);
         self.open = true;
         self.step = 0;
-        self.finishing = None;
         crate::player::fullscreen::set(ctx, true);
         crate::player::load(FILM_URL, &crate::player::PlayOptions::default());
         crate::player::commit_playback();
@@ -176,7 +171,7 @@ impl FirstSetup {
         if self.step == 1 {
             subtitle_example(ui, screen, prefs.subtitle_size);
         }
-        if self.step == 3 && self.finishing.is_none() {
+        if self.step == 3 {
             discord_example(ui, screen, prefs.discord.on);
         }
 
@@ -185,23 +180,13 @@ impl FirstSetup {
         if changed != prefs {
             out.push(Outcome::Prefs(changed));
         }
-        let now = ctx.input(|i| i.time);
-        if let Some(since) = self.finishing {
-            finale(&ctx, screen, now - since);
-            if now - since >= tokens::FINALE {
-                self.close(&ctx);
-                out.push(Outcome::Done);
-            } else {
-                ctx.request_repaint();
-            }
-            return out;
-        }
         let escape = ctx.input(|i| i.key_pressed(Key::Escape));
         if close || asked.skip || escape {
             self.close(&ctx);
-            out.push(Outcome::Done);
+            out.push(Outcome::Done { finished: false });
         } else if asked.next && self.step + 1 == STEPS.len() {
-            self.finishing = Some(now);
+            self.close(&ctx);
+            out.push(Outcome::Done { finished: true });
         } else if asked.next {
             self.go(self.step + 1);
         } else if asked.back {
@@ -221,7 +206,6 @@ impl FirstSetup {
 
     fn close(&mut self, ctx: &egui::Context) {
         self.open = false;
-        self.closed_at = Some(ctx.input(|i| i.time));
         crate::player::stop();
         crate::player::fullscreen::set(ctx, self.was_fullscreen);
     }
@@ -232,16 +216,6 @@ impl FirstSetup {
         let id = Id::unique("koi.first-setup");
         let width = tokens::WIDE.min(screen.width() - 2.0 * tokens::MARGIN);
         let measured = id.with(("height", self.step));
-        // After Done, the card fades away for the finale.
-        let now = ctx.input(|i| i.time);
-        let fading = self.finishing.map_or(0.0, |since| {
-            #[allow(clippy::cast_possible_truncation, reason = "a fraction")]
-            let part = ((now - since) / tokens::FINALE_CARD_OUT).clamp(0.0, 1.0) as f32;
-            part
-        });
-        if fading >= 1.0 {
-            return Asked::default();
-        }
         let height = ctx
             .data(|d| d.get_temp::<f32>(measured))
             .unwrap_or(tokens::CALLOUT);
@@ -267,10 +241,10 @@ impl FirstSetup {
                 let _ = Liquid::new(Glass::Bar)
                     .radius(tokens::RADIUS)
                     .appear(arrival.progress)
-                    .opacity(arrival.opacity * (1.0 - fading))
+                    .opacity(arrival.opacity)
                     .shadow(crate::ui::tokens::menu::SHADOW)
                     .paint(ui, id.with("card"), rect, &Interaction::rest());
-                ui.set_opacity(popup::fade_of(arrival) * (1.0 - fading));
+                ui.set_opacity(popup::fade_of(arrival));
                 let inner = rect.shrink(tokens::PAD);
                 let mut content = ui.new_child(
                     UiBuilder::new()
@@ -292,8 +266,8 @@ impl FirstSetup {
                 .clamp(0.0, 1.0);
                 content.set_opacity(entering);
                 content.spacing_mut().item_spacing.y = space::S;
-                // The logo, a part built for each step; the finale turns
-                // its screen on.
+                // The logo, a part built for each step; the finale (the
+                // splash's) shows it whole.
                 #[allow(clippy::cast_precision_loss, reason = "a few steps")]
                 let built = self.step as f32 * 0.25;
                 let progress = motion::animate(ctx, id.with("built"), built, Preset::Smooth);
@@ -331,104 +305,6 @@ impl FirstSetup {
                 let _ = ui.interact(rect, id.with("card-cover"), Sense::hover());
             });
         asked
-    }
-}
-
-/// The finale, `t` seconds after Done: the film darkens, the logo comes up
-/// large in the middle and its beam reaches the screen — turning it on —
-/// then "You're all set", and everything goes to black for Home to fade
-/// in from (`FirstSetup::curtain`).
-fn finale(ctx: &egui::Context, screen: Rect, t: f64) {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "seconds into a short animation"
-    )]
-    let t = t as f32;
-    // How far through the part from `from` to `to` seconds, eased.
-    let part = |from: f32, to: f32| {
-        let x = ((t - from) / (to - from)).clamp(0.0, 1.0);
-        x * x * (3.0 - 2.0 * x)
-    };
-    #[allow(clippy::cast_possible_truncation, reason = "a few seconds")]
-    let end = tokens::FINALE as f32;
-    let dark = part(0.0, 0.8) * 0.85 + part(end - 0.6, end) * 0.15;
-    let shown = part(0.3, 0.8) * (1.0 - part(end - 0.6, end - 0.1));
-    let lit = 0.75 + 0.25 * part(0.6, 1.7);
-    let words = part(1.5, 2.0) * (1.0 - part(end - 0.6, end - 0.1));
-    let id = Id::unique("koi.first-setup.finale");
-    ctx.move_to_top(egui::LayerId::new(Order::Foreground, id));
-    let _ = Area::new(id)
-        .order(Order::Foreground)
-        .fixed_pos(screen.min)
-        .show(ctx, |ui| {
-            ui.painter().rect_filled(
-                screen,
-                0.0,
-                Color32::from_black_alpha(crate::ui::material::to_u8(255.0 * dark)),
-            );
-            let height = tokens::FINALE_LOGO.min(screen.height() * 0.3);
-            // A touch larger as it lights.
-            let grow = 0.92 + 0.08 * part(0.3, 1.7);
-            let logo = Rect::from_center_size(
-                screen.center() - Vec2::new(0.0, height * 0.25),
-                Vec2::new(height * 3.0, height) * grow,
-            );
-            let mut drawn = ui.new_child(UiBuilder::new().max_rect(screen));
-            drawn.set_opacity(shown);
-            crate::brand::koi_building(&mut drawn, logo, lit);
-            let mut below = ui.new_child(UiBuilder::new().max_rect(screen));
-            below.set_opacity(words);
-            let at = pos2(screen.center().x, logo.bottom() + space::L);
-            label::draw(
-                below.painter(),
-                at,
-                Align2::CENTER_TOP,
-                "You're all set",
-                text::title(),
-                color::TEXT,
-            );
-            label::draw(
-                below.painter(),
-                at + Vec2::new(0.0, text::line_height(text::title().size) + space::XS),
-                Align2::CENTER_TOP,
-                "Enjoy the show.",
-                text::body(),
-                color::PANEL_SECONDARY,
-            );
-        });
-    ctx.request_repaint();
-}
-
-impl FirstSetup {
-    /// After the setup closes: black over the window, fading out, so Home
-    /// comes in from the finale's black. Call every frame; it draws only
-    /// for a moment after the setup.
-    pub(crate) fn curtain(&mut self, ctx: &egui::Context) {
-        let Some(closed) = self.closed_at else {
-            return;
-        };
-        let since = ctx.input(|i| i.time) - closed;
-        if since >= tokens::CURTAIN {
-            self.closed_at = None;
-            return;
-        }
-        #[allow(clippy::cast_possible_truncation, reason = "a fraction")]
-        let left = (1.0 - since / tokens::CURTAIN) as f32;
-        let screen = ctx.content_rect();
-        let id = Id::unique("koi.first-setup.curtain");
-        ctx.move_to_top(egui::LayerId::new(Order::Foreground, id));
-        let _ = Area::new(id)
-            .order(Order::Foreground)
-            .fixed_pos(screen.min)
-            .interactable(false)
-            .show(ctx, |ui| {
-                ui.painter().rect_filled(
-                    screen,
-                    0.0,
-                    Color32::from_black_alpha(crate::ui::material::to_u8(255.0 * left * left)),
-                );
-            });
-        ctx.request_repaint();
     }
 }
 

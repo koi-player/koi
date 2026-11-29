@@ -36,7 +36,7 @@ const RAIL: f32 = 6.0;
 /// 3.4 tall.
 const THUMB: Vec2 = Vec2::new(32.0, 21.0);
 /// Tick dots: radius, and how far below the track's bottom edge they sit.
-const TICK_RADIUS: f32 = 1.25;
+const TICK_RADIUS: f32 = 1.75;
 const TICK_DROP: f32 = 5.0;
 /// How much of the range an arrow key, and Page Up or Down, moves a slider
 /// without steps.
@@ -232,7 +232,8 @@ impl Widget for Slider<'_> {
                 painter.circle_filled(
                     egui::pos2(left + (right - left) * at, rail.bottom() + TICK_DROP),
                     TICK_RADIUS,
-                    color::TEXT_TERTIARY.gamma_multiply(opacity),
+                    // Seen on glass over a picture too (the setup's card).
+                    color::TEXT_SECONDARY.gamma_multiply(opacity),
                 );
             }
 
