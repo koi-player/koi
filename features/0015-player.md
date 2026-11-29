@@ -22,7 +22,7 @@ Three were built and compared in the app; the one kept (`player_screen/cinema.rs
 
 ## How it works
 
-- `player_screen.rs` — the screen: video, the backdrop until the first picture, visibility (controls stay while paused, while a list or the strip is open, and fade with the pointer after 2.5 s), keys, the click on the video (a single click pauses once a double click can no longer follow; a double click is full screen). It reports [`Act`]s; the app carries them out (`app.rs` `player_act`).
+- `player_screen.rs` — the screen: video, the backdrop until the first picture, visibility (controls stay while paused, while a list or the strip is open, and fade with the pointer after 2.5 s), keys, the click on the video (a click pauses at once; a double click is full screen and undoes its first click's pause, L-0034). It reports [`Act`]s; the app carries them out (`app.rs` `player_act`).
 - `player_screen/parts.rs` — the bar, the preview, the menus, volume, tooltips.
 - `crates/player/src/player.rs` / `player/control.rs` (the `koi-player` crate since 2026-11-29) — mpv: `time-pos`, `duration`, `demuxer-cache-duration`, `volume`, `mute`, `speed`, `paused-for-cache` observed on the events thread into `Playback`; new commands seek (keyframes while dragging, exact on release), volume, speed and track switching without a reload (`sub-add … select` for an external subtitle, reused if already added).
 - `crates/player/src/player/fullscreen.rs` — full screen by hand on Windows: frame off, the monitor's size plus one pixel (docs/13 L-0028 — winit's exact-size full screen froze and crashed playback).

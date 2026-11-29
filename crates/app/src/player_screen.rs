@@ -161,7 +161,7 @@ pub(crate) fn show(
     // The video itself: a click pauses, a double click goes full screen.
     let video = ui.interact(rect, ui.scope_id().with("player-video"), Sense::click());
     video.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VIDEO_LABEL));
-    acts.extend(video_click(ui, &video, fullscreen));
+    acts.extend(video_click(&video, fullscreen));
 
     let seen = visibility(ui, now.paused || !ready || extras.keep_controls);
     let series = extras.series;
@@ -242,30 +242,20 @@ pub(crate) fn show(
     acts
 }
 
-/// What a click on the video does. A single click pauses — but only once a
-/// second click can no longer follow, so a double click goes full screen
-/// without pausing the film on its first click.
-fn video_click(ui: &egui::Ui, video: &egui::Response, fullscreen: bool) -> Option<Act> {
-    let ctx = ui.ctx();
-    let id = video.id.with("pending-click");
-    let now = ctx.input(|i| i.time);
-    let wait = ctx.options(|o| o.input_options.max_double_click_delay);
+/// A click on the picture plays or pauses at once; a second click soon
+/// after makes it a double click, which goes full screen (or back) and
+/// undoes the first click's pause — so a double click leaves playback as
+/// it was. (It used to wait out the double-click time before pausing,
+/// which felt like the click hadn't landed: a second click then went full
+/// screen instead.)
+fn video_click(video: &egui::Response, fullscreen: bool) -> Vec<Act> {
     if video.double_clicked() {
-        ctx.data_mut(|d| d.remove::<f64>(id));
-        return Some(Act::Fullscreen(!fullscreen));
+        return vec![Act::Pause, Act::Fullscreen(!fullscreen)];
     }
     if video.clicked() {
-        ctx.data_mut(|d| d.insert_temp(id, now));
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
-        return None;
+        return vec![Act::Pause];
     }
-    let pending = ctx.data(|d| d.get_temp::<f64>(id))?;
-    if now - pending < wait {
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait - (now - pending)));
-        return None;
-    }
-    ctx.data_mut(|d| d.remove::<f64>(id));
-    Some(Act::Pause)
+    Vec::new()
 }
 
 /// Where playback is: mpv's word, or — before mpv has said anything (the
@@ -437,5 +427,76 @@ fn keys(ui: &egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
     }
     if pressed(Key::Escape) && shown.fullscreen {
         acts.push(Act::Fullscreen(false));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! A click on the picture (see `video_click`), through the player
+    //! screen with no mpv behind it.
+
+    use super::*;
+    use eframe::egui::{Event, Modifiers, PointerButton, Pos2};
+
+    struct State {
+        images: ImageStore,
+        group: crate::together_ui::GroupView,
+        acts: Vec<String>,
+    }
+
+    fn player<'a>() -> egui_kittest::Harness<'a, State> {
+        let state = State {
+            images: ImageStore::new(),
+            group: crate::together_ui::GroupView::default(),
+            acts: Vec::new(),
+        };
+        crate::ui_test::harness([1280.0, 720.0], state, |ui, s| {
+            let playing = NowPlaying {
+                item_id: "film".to_owned(),
+                title: "Film".to_owned(),
+            };
+            let extras = Extras {
+                segments: &[],
+                series: None,
+                skip: SkipMode::Ask,
+                autoplay_next: false,
+                group: &s.group,
+                keep_controls: false,
+            };
+            for act in show(ui, &playing, None, &s.images, extras) {
+                s.acts.push(format!("{act:?}"));
+            }
+        })
+    }
+
+    fn click(harness: &mut egui_kittest::Harness<'_, State>, at: Pos2) {
+        for pressed in [true, false] {
+            harness.event(Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+            harness.step();
+        }
+    }
+
+    /// One click pauses at once — no wait for a second — even with the
+    /// pointer never over the window first (it wasn't focused). A double
+    /// click goes full screen and undoes its first click's pause.
+    #[test]
+    fn a_click_pauses_at_once_and_a_double_click_goes_full_screen() {
+        let at = Pos2::new(640.0, 300.0);
+        let mut harness = player();
+        harness.run_steps(10);
+        click(&mut harness, at);
+        assert_eq!(harness.state().acts, ["Pause"]);
+
+        harness.run_steps(60);
+        harness.state_mut().acts.clear();
+        click(&mut harness, at);
+        harness.run_steps(2);
+        click(&mut harness, at);
+        assert_eq!(harness.state().acts, ["Pause", "Pause", "Fullscreen(true)"]);
     }
 }

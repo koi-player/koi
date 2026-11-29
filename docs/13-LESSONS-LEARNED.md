@@ -35,6 +35,13 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0034 — A single click on the video felt like it didn't pause
+- **Date:** 2026-11-29 · **Type:** bug · **Severity:** med
+- **What happened:** the owner: "sometimes a single click doesn't pause properly", and it seemed to need two clicks when the window wasn't focused.
+- **Root cause:** a click on the picture paused only once egui's double-click time had passed (~0.3 s), so a double click could go full screen without pausing first. The delay, plus mpv's own, read as a click that hadn't landed; a second click inside that time made it a double click, so the window went full screen and the pause was dropped. (Ruled out with a headless probe: a click with no hover before it, after the controls had hidden, with a 5 px move, or held 0.6 s, all registered.)
+- **Fix:** a click pauses at once; a double click goes full screen and undoes its first click's pause (`player_screen::video_click`), as YouTube does. **Applied retroactively?** yes — the video is the only place a click waits for a possible double click.
+- **Guard against recurrence:** `player_screen::tests::a_click_pauses_at_once_and_a_double_click_goes_full_screen`.
+
 ### L-0033 — The release build didn't compile, and nothing built one
 
 - **Date:** 2026-11-29 · **Type:** bug · **Severity:** high (every release and beta would have failed to build)
