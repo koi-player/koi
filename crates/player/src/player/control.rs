@@ -382,6 +382,37 @@ fn set_tracks(mpv: &Mpv, pick: &super::PlayOptions) -> libmpv2::Result<()> {
     }
 }
 
+/// Says, once per file, what mpv has of it: every track (its kind, number,
+/// language, title, codec, whether it is a file of its own and whether it
+/// is selected) and how subtitles are shown — for finding out why one
+/// isn't (owner, 2026-11-30: "English" chosen, nothing on screen).
+fn log_tracks(mpv: &Mpv) {
+    let text = |name: &str| mpv.get_property::<String>(name).unwrap_or_default();
+    let count = mpv.get_property::<i64>("track-list/count").unwrap_or(0);
+    for n in 0..count {
+        let at = |field: &str| text(&format!("track-list/{n}/{field}"));
+        tracing::info!(
+            kind = at("type"),
+            id = at("id"),
+            lang = at("lang"),
+            title = at("title"),
+            codec = at("codec"),
+            external = at("external"),
+            selected = at("selected"),
+            "player: track"
+        );
+    }
+    tracing::info!(
+        sid = text("sid"),
+        aid = text("aid"),
+        sub_visibility = text("sub-visibility"),
+        sub_pos = text("sub-pos"),
+        sub_scale = text("sub-scale"),
+        sub_files = text("sub-files"),
+        "player: subtitles as mpv has them"
+    );
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
@@ -439,7 +470,9 @@ fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
                 if let Some((generation, url)) = issued
                     && url == playing
                 {
-                    shared.ready.store(generation, Ordering::SeqCst);
+                    if shared.ready.swap(generation, Ordering::SeqCst) != generation {
+                        log_tracks(mpv);
+                    }
                     ctx.request_repaint();
                 }
                 // A known gotcha with mpv's render API in a host-owned WGL
