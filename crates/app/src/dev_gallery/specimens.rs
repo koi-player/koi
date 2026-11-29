@@ -561,7 +561,7 @@ mod tests {
     /// entry under its own name, and every entry names a real file.
     #[test]
     fn every_component_is_in_the_gallery() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui/components");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/src/ui/components");
         let mut files: Vec<String> = std::fs::read_dir(&dir)
             .unwrap_or_else(|error| panic!("reading {}: {error}", dir.display()))
             .filter_map(Result::ok)

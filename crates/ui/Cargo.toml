@@ -1,0 +1,24 @@
+[package]
+name = "koi-ui"
+edition.workspace = true
+version.workspace = true
+authors.workspace = true
+description = "Koi's design system: tokens, motion, the Liquid Glass material and shader, fonts, icons and components."
+
+[lints]
+workspace = true
+
+[features]
+# Test helpers (`ui::testing`, a fonts check) for the app's tests too.
+testing = []
+
+[dependencies]
+koi-perf = { path = "../perf" }
+eframe.workspace = true
+egui_glow.workspace = true
+glow.workspace = true
+image.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+windows-sys.workspace = true

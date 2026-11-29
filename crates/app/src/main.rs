@@ -16,6 +16,11 @@
 // Don't pop a console window alongside the GUI on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// The design system and the video engine are crates of their own
+// (docs/02): their paths stay `crate::ui`, `crate::widgets`, `crate::player`.
+use koi_player::player;
+use koi_ui::{ui, widgets};
+
 mod about;
 mod accounts;
 mod accounts_dialog;
@@ -39,7 +44,6 @@ mod images;
 mod media;
 mod notice;
 mod persist;
-mod player;
 mod player_screen;
 mod playstate;
 mod secrets;
@@ -56,11 +60,9 @@ mod together_bar;
 mod together_ui;
 mod tracks;
 mod trickplay;
-mod ui;
 mod ui_test;
 mod ui_thread;
 mod update;
-mod widgets;
 
 use std::path::Path;
 
@@ -78,6 +80,9 @@ use crate::config::{AppPaths, Config};
 pub(crate) const LOG_FILE_NAME: &str = "koi.log";
 
 fn main() -> Result<()> {
+    // The UI and the player time their work through `koi_perf`; the frame
+    // profiler collects it.
+    koi_perf::set_sink(dev_perf::add);
     // First, before anything is set up: a scenario that cannot be run should
     // say so and stop, not open a window.
     #[cfg(debug_assertions)]

@@ -723,7 +723,7 @@ impl Scene {
                     side * 0.5,
                     Color32::WHITE.gamma_multiply((opacity * arrived).clamp(0.0, 1.0)),
                 )
-                .with_texture(texture, middle_square(size)),
+                .with_texture(texture, crate::widgets::shapes::middle_square(size)),
             );
         }
     }
@@ -890,7 +890,7 @@ fn face_in(
                     egui::CornerRadius::same(255),
                     lit(Color32::WHITE),
                 )
-                .with_texture(texture, middle_square(size)),
+                .with_texture(texture, crate::widgets::shapes::middle_square(size)),
             );
         }
         Face::Initial(initial) => {
@@ -916,20 +916,6 @@ fn initial_of(name: &str) -> String {
         .chars()
         .next()
         .map_or_default(|c| c.to_uppercase().collect())
-}
-
-/// The middle square of a picture `size` big, as texture coordinates — so
-/// a picture that isn't square fills a circle without being squeezed.
-#[must_use]
-pub(crate) fn middle_square(size: Vec2) -> Rect {
-    if size.x <= 0.0 || size.y <= 0.0 {
-        return Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0));
-    }
-    let shorter = size.x.min(size.y);
-    Rect::from_center_size(
-        egui::pos2(0.5, 0.5),
-        Vec2::new(shorter / size.x, shorter / size.y),
-    )
 }
 
 /// Smoothstep: eases in and out, `0.0..=1.0` in and out.

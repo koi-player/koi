@@ -1956,6 +1956,9 @@ dependencies = [
  "glutin-winit",
  "image",
  "keyring",
+ "koi-perf",
+ "koi-player",
+ "koi-ui",
  "libmpv2",
  "raw-window-handle",
  "serde",
@@ -1969,6 +1972,40 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "winit",
+]
+
+[[package]]
+name = "koi-perf"
+version = "0.1.0"
+
+[[package]]
+name = "koi-player"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui_glow",
+ "glow",
+ "koi-perf",
+ "libmpv2",
+ "raw-window-handle",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "koi-ui"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui_glow",
+ "glow",
+ "image",
+ "koi-perf",
+ "serde",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

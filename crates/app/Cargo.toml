@@ -10,6 +10,9 @@ workspace = true
 
 [dependencies]
 api = { path = "../api" }
+koi-perf = { path = "../perf" }
+koi-player = { path = "../player" }
+koi-ui = { path = "../ui" }
 anyhow.workspace = true
 directories.workspace = true
 eframe.workspace = true
@@ -37,6 +40,7 @@ uuid.workspace = true
 keyring = { workspace = true, features = ["v1"] }
 
 [dev-dependencies]
+koi-ui = { path = "../ui", features = ["testing"] }
 # Headless UI tests — see the workspace manifest and `src/ui_test.rs`.
 egui_kittest.workspace = true
 glutin.workspace = true
