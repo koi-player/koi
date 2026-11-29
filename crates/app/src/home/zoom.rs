@@ -637,12 +637,9 @@ fn content(ui: &mut egui::Ui, shown: &Shown<'_>) -> Option<Pressed> {
         ),
     ];
     for (place, glyph, name, what) in corners {
-        let spot = if what == Pressed::Close {
-            crate::welcome::Spot::Close
-        } else {
-            crate::welcome::Spot::Enlarge
-        };
-        crate::welcome::spot(ui.ctx(), spot, place);
+        if what == Pressed::Enlarge {
+            crate::welcome::spot(ui.ctx(), crate::welcome::Spot::Enlarge, place);
+        }
         let mut corner = ui.new_child(
             UiBuilder::new()
                 .id_salt(("home-zoom-corner", name))

@@ -1450,8 +1450,8 @@ impl KoiApp {
                     }
                 }
                 crate::welcome::Outcome::Done => {
-                    // The first time, the setup comes after the tour.
-                    if !self.config.setup_seen && !testing {
+                    // The setup comes after the tour, every time.
+                    if !testing {
                         self.first_setup.open(ctx);
                     }
                     self.config.welcome_seen = true;

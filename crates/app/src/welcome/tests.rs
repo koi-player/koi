@@ -54,8 +54,10 @@ fn next(harness: &mut egui_kittest::Harness<'_, State>) {
 
 /// Through the tour: the bar is lit; Home's missing parts (the hero,
 /// Continue watching) are passed by at once, so the spotlight goes
-/// straight to search; the film's page is opened for its steps, and left
-/// when they can't be shown (the stand-in has no page).
+/// straight on; the controls at the top right come in the order they are
+/// on the screen; the film is opened for its steps, and left when they
+/// can't be shown (the stand-in has none of its parts); the tour ends on a
+/// card leading to the setup.
 #[test]
 fn the_tour_lights_each_part_and_opens_the_film() {
     let mut harness = tour(true);
@@ -67,26 +69,40 @@ fn the_tour_lights_each_part_and_opens_the_film() {
     );
     ui_test::snapshot(&mut harness, "welcome_spotlight");
 
-    next(&mut harness);
+    let mut order = Vec::new();
+    for _ in 0..3 {
+        next(&mut harness);
+        order.push(current(harness.state().welcome.shown).spot);
+    }
     assert_eq!(
-        current(harness.state().welcome.shown).spot,
-        Some(Spot::Search),
-        "the hero and Continue watching aren't there"
+        order,
+        [
+            Some(Spot::Together),
+            Some(Spot::Search),
+            Some(Spot::Account)
+        ],
+        "left to right, as on the screen"
     );
     next(&mut harness);
-    next(&mut harness);
-    next(&mut harness);
     assert_eq!(harness.state().outcomes, vec![Outcome::OpenFilm]);
-    // While the film's page "loads", the step before stays up.
+    // While the film "loads", the step before stays up.
     assert_eq!(
         current(harness.state().welcome.shown).spot,
         Some(Spot::Account)
     );
-    harness.run_steps(FILM_WAIT as usize * 5 + 30);
+    harness.run_steps(FILM_WAIT as usize * 4 + 30);
     assert_eq!(
         harness.state().outcomes,
-        vec![Outcome::OpenFilm, Outcome::LeaveFilm, Outcome::Done]
+        vec![Outcome::OpenFilm, Outcome::LeaveFilm]
     );
+    assert_eq!(
+        harness.state().welcome.step,
+        STEPS.len() - 1,
+        "the last card"
+    );
+    harness.get_by_role_and_label(Role::Button, DONE).click();
+    harness.run_steps(10);
+    assert_eq!(harness.state().outcomes.last(), Some(&Outcome::Done));
 }
 
 /// Skip ends the tour at once; with no film, its steps are never opened.
@@ -100,9 +116,14 @@ fn skip_ends_the_tour_and_no_film_passes_its_steps_by() {
 
     let mut harness = tour(false);
     harness.run_steps(40);
-    // Libraries, Search, Together, Account, then past the film's steps.
+    // Libraries, Together, Search, Account, then past the film's steps.
     for _ in 0..5 {
         next(&mut harness);
     }
-    assert_eq!(harness.state().outcomes, vec![Outcome::Done]);
+    assert!(harness.state().outcomes.is_empty(), "no film opened");
+    assert_eq!(
+        harness.state().welcome.step,
+        STEPS.len() - 1,
+        "the last card"
+    );
 }

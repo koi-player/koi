@@ -28,7 +28,7 @@ use crate::widgets::icon::lucide;
 
 /// The names of the tour's controls.
 pub(crate) const NEXT: &str = "Next";
-pub(crate) const DONE: &str = "Done";
+pub(crate) const DONE: &str = "Set up the player";
 pub(crate) const BACK: &str = "Back";
 pub(crate) const SKIP: &str = "Skip";
 pub(crate) const DOTS: &str = "Welcome tour";
@@ -45,8 +45,7 @@ pub(crate) enum Spot {
     FilmAbout,
     FilmPlay,
     Back,
-    /// The detail card's Close and Enlarge corners.
-    Close,
+    /// The detail card's Enlarge corner.
     Enlarge,
 }
 
@@ -125,17 +124,17 @@ const STEPS: [Step; 14] = [
     },
     Step {
         stage: Stage::Home,
-        spot: Some(Spot::Search),
-        glyph: lucide::SEARCH,
-        title: "Search",
-        words: "Find anything on your server. Ctrl+F works too.",
-    },
-    Step {
-        stage: Stage::Home,
         spot: Some(Spot::Together),
         glyph: lucide::USERS,
         title: "Watch together",
         words: "Start a group to watch in sync with friends. Play, pause and seek together.",
+    },
+    Step {
+        stage: Stage::Home,
+        spot: Some(Spot::Search),
+        glyph: lucide::SEARCH,
+        title: "Search",
+        words: "Find anything on your server. Ctrl+F works too.",
     },
     Step {
         stage: Stage::Home,
@@ -166,13 +165,6 @@ const STEPS: [Step; 14] = [
         words: "Opens it as a full page. You can make that the default in Settings.",
     },
     Step {
-        stage: Stage::Card,
-        spot: Some(Spot::Close),
-        glyph: lucide::X,
-        title: "Close",
-        words: "Back to where you were. Escape works too.",
-    },
-    Step {
         stage: Stage::Page,
         spot: Some(Spot::FilmAbout),
         glyph: lucide::FILM,
@@ -192,6 +184,13 @@ const STEPS: [Step; 14] = [
         glyph: lucide::CHEVRON_LEFT,
         title: "Going back",
         words: "Takes you back to where you were, like in a browser.",
+    },
+    Step {
+        stage: Stage::Home,
+        spot: None,
+        glyph: lucide::SLIDERS_HORIZONTAL,
+        title: "That's the tour",
+        words: "Next, a quick setup to make the player yours. It plays a short film, muted.",
     },
 ];
 
