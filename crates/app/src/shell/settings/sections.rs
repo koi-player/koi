@@ -6,8 +6,8 @@ use api::releases::Channel;
 
 use super::rows::{button, cards, choice, glass_row, select, skip_row, toggle};
 use super::{
-    AUTOPLAY, CHECK, FILMS, FOLLOW_SYSTEM, INVITES, ITEM_VIEW, LANGUAGE, LOGS, MOTION, MUSIC,
-    PAUSED, POSTERS, SEARCH_BUTTON, SETUP, SHOWS, SIZE, SUBTITLES, TOUR, group, preview, separator,
+    AUTOPLAY, CHECK, FILMS, INVITES, ITEM_VIEW, LANGUAGE, LOGS, MOTION, MUSIC, PAUSED, POSTERS,
+    SEARCH_BUTTON, SETUP, SHOWS, SIZE, SUBTITLES, TOUR, group, preview, separator,
 };
 use crate::config::{
     DiscordPrefs, ItemView, LANGUAGES, Prefs, SearchButton, SubtitleMode, SubtitleSize,
@@ -18,16 +18,16 @@ use crate::ui::tokens::{color, settings as tokens, text};
 use crate::widgets::icon::lucide;
 
 pub(super) fn general(ui: &mut egui::Ui, prefs: &mut Prefs) {
-    group(ui, None, |ui| {
+    group(ui, Some(SEARCH_BUTTON), |ui| {
         let mut chosen = usize::from(prefs.search_button == SearchButton::Page);
-        if choice(
-            ui,
-            SEARCH_BUTTON,
-            "Right-click the button for the other one",
-            lucide::SEARCH,
-            &["Quick search", "Search page"],
-            &mut chosen,
-        ) {
+        let options = [
+            (lucide::SEARCH, "Quick search", "A search box over the page"),
+            (lucide::LAYOUT_LIST, "Search page", "Results with filters"),
+        ];
+        if ui
+            .push_id(SEARCH_BUTTON, |ui| cards(ui, &options, &mut chosen))
+            .inner
+        {
             prefs.search_button = if chosen == 1 {
                 SearchButton::Page
             } else {
@@ -35,6 +35,7 @@ pub(super) fn general(ui: &mut egui::Ui, prefs: &mut Prefs) {
             };
         }
     });
+    note(ui, "Right-click the search button for the other one.");
     group(ui, Some(ITEM_VIEW), |ui| {
         let mut chosen = usize::from(prefs.item_view == ItemView::Page);
         let options = [
@@ -128,14 +129,6 @@ pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
         if let Some(glass) = glass_row(ui) {
             prefs.glass = glass;
         }
-        separator(ui);
-        let _ = toggle(
-            ui,
-            FOLLOW_SYSTEM,
-            "Match your Windows transparency and contrast settings",
-            lucide::MONITOR,
-            &mut prefs.glass_follows_system,
-        );
     });
     group(ui, Some(MOTION), |ui| {
         let mut chosen = match prefs.motion {
@@ -207,7 +200,12 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
     });
 }
 
-pub(super) fn updates(ui: &mut egui::Ui, prefs: &mut Prefs, shown: &mut super::Shown) {
+pub(super) fn updates(
+    ui: &mut egui::Ui,
+    prefs: &mut Prefs,
+    status: crate::update::Status,
+    shown: &mut super::Shown,
+) {
     group(ui, Some("Channel"), |ui| {
         let mut chosen = usize::from(prefs.updates == Channel::Beta);
         let options = [
@@ -230,8 +228,32 @@ pub(super) fn updates(ui: &mut egui::Ui, prefs: &mut Prefs, shown: &mut super::S
         }
     });
     group(ui, None, |ui| {
-        let line = format!("{} {}", crate::config::APP_NAME, env!("CARGO_PKG_VERSION"));
-        shown.check_updates = button(ui, "Current version", &line, lucide::DOWNLOAD, CHECK);
+        use crate::update::Status;
+        let version = format!("{} {}", crate::config::APP_NAME, env!("CARGO_PKG_VERSION"));
+        let found = match status {
+            Status::Unchecked => None,
+            Status::Off => Some("Dev builds don't update"),
+            Status::Checking => Some("Checking…"),
+            Status::UpToDate => Some("You're up to date"),
+            Status::Available => Some("An update is available"),
+            Status::Unreachable => Some("Couldn't reach GitHub"),
+        };
+        let line = found.map_or_else(|| version.clone(), |found| format!("{version} · {found}"));
+        let _ = crate::ui::components::ListRow::new("Current version")
+            .subtitle(&line)
+            .icon(lucide::DOWNLOAD)
+            .show_with(ui, |ui| {
+                if status == Status::Checking {
+                    let _ = ui.add(crate::ui::components::Progress::spinner("Checking"));
+                } else {
+                    shown.check_updates = ui
+                        .add(
+                            crate::ui::components::Button::new(CHECK)
+                                .kind(crate::ui::components::ButtonKind::Plain),
+                        )
+                        .clicked();
+                }
+            });
     });
     note(
         ui,

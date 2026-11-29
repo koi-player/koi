@@ -42,7 +42,7 @@ fn tour<'a>(film: bool) -> egui_kittest::Harness<'a, State> {
     };
     ui_test::harness([1280.0, 760.0], state, |ui, s| {
         window(ui);
-        let outcomes = s.welcome.show(ui.ctx(), s.film.as_ref());
+        let outcomes = s.welcome.show(ui.ctx(), s.film.as_ref(), true);
         s.outcomes.extend(outcomes);
     })
 }
@@ -82,7 +82,7 @@ fn the_tour_lights_each_part_and_opens_the_film() {
         current(harness.state().welcome.shown).spot,
         Some(Spot::Account)
     );
-    harness.run_steps(FILM_WAIT as usize * 3 + 30);
+    harness.run_steps(FILM_WAIT as usize * 5 + 30);
     assert_eq!(
         harness.state().outcomes,
         vec![Outcome::OpenFilm, Outcome::LeaveFilm, Outcome::Done]

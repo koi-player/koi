@@ -188,7 +188,7 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
     let mut play = false;
     // Wraps rather than running out of the card: the tracks go under Play
     // when they do not fit beside it.
-    ui.horizontal_wrapped(|ui| {
+    let row = ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(space::S, space::S);
         // A wrapped row is as tall as this, and its things centred on it:
         // the controls' own height, so they all sit on one line.
@@ -245,6 +245,8 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
             drop_downs(ui, streams, shown.tracks_of, series);
         }
     });
+    // Where the welcome tour points (features/0023).
+    crate::welcome::spot(ui.ctx(), crate::welcome::Spot::FilmPlay, row.response.rect);
     play
 }
 

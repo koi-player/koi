@@ -45,6 +45,9 @@ pub(crate) enum Spot {
     FilmAbout,
     FilmPlay,
     Back,
+    /// The detail card's Close and Enlarge corners.
+    Close,
+    Enlarge,
 }
 
 /// Says where `spot` is on this frame. Cheap; called by the parts the tour
@@ -71,8 +74,16 @@ fn spot_id(spot: Spot) -> Id {
 enum Stage {
     /// On Home.
     Home,
-    /// On a film's page.
-    Film,
+    /// On the film's detail card — how an item opens by default.
+    Card,
+    /// On the film's detail page — how it opens with Settings saying so.
+    Page,
+}
+
+impl Stage {
+    fn film(self) -> bool {
+        self != Self::Home
+    }
 }
 
 struct Step {
@@ -83,7 +94,7 @@ struct Step {
     words: &'static str,
 }
 
-const STEPS: [Step; 10] = [
+const STEPS: [Step; 14] = [
     Step {
         stage: Stage::Home,
         spot: None,
@@ -134,21 +145,49 @@ const STEPS: [Step; 10] = [
         words: "Switch users, sign out, or open Settings from here.",
     },
     Step {
-        stage: Stage::Film,
+        stage: Stage::Card,
+        spot: Some(Spot::FilmAbout),
+        glyph: lucide::PANEL_TOP,
+        title: "Details",
+        words: "Click anything to see its details here: the story, the cast, and more if you scroll.",
+    },
+    Step {
+        stage: Stage::Card,
+        spot: Some(Spot::FilmPlay),
+        glyph: lucide::PLAY,
+        title: "Play",
+        words: "Picks up where you left off. Pick the audio and subtitles right here.",
+    },
+    Step {
+        stage: Stage::Card,
+        spot: Some(Spot::Enlarge),
+        glyph: lucide::MAXIMIZE_2,
+        title: "Full page",
+        words: "Opens it as a full page. You can make that the default in Settings.",
+    },
+    Step {
+        stage: Stage::Card,
+        spot: Some(Spot::Close),
+        glyph: lucide::X,
+        title: "Close",
+        words: "Back to where you were. Escape works too.",
+    },
+    Step {
+        stage: Stage::Page,
         spot: Some(Spot::FilmAbout),
         glyph: lucide::FILM,
-        title: "Film details",
+        title: "Details",
         words: "The story, runtime, rating, and how far you got.",
     },
     Step {
-        stage: Stage::Film,
+        stage: Stage::Page,
         spot: Some(Spot::FilmPlay),
         glyph: lucide::PLAY,
         title: "Play",
         words: "Picks up where you left off. Trailer opens in your browser.",
     },
     Step {
-        stage: Stage::Film,
+        stage: Stage::Page,
         spot: Some(Spot::Back),
         glyph: lucide::CHEVRON_LEFT,
         title: "Going back",
@@ -169,6 +208,10 @@ pub(crate) enum Outcome {
 
 /// The tour's state.
 #[derive(Debug, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "separate facts about the tour, not one state spread over bools"
+)]
 pub(crate) struct Welcome {
     open: bool,
     /// The step the tour is on…
@@ -180,8 +223,12 @@ pub(crate) struct Welcome {
     waited: u32,
     /// The way the last move went, for passing a step by.
     forward: bool,
-    /// The film's page is open for the tour.
+    /// The film is open for the tour.
     on_film: bool,
+    /// Items open in the detail card (the default), not the page.
+    card: bool,
+    /// Counts the steps shown, so each one's words fade in afresh.
+    entered: u32,
 }
 
 /// How many frames a film page's part may be missing (the page loading)
@@ -203,9 +250,15 @@ impl Welcome {
     }
 
     /// Draws the tour over the whole window while it is open (and while it
-    /// fades away). `film` is the film whose page it opens; `None` passes
-    /// those steps by.
-    pub(crate) fn show(&mut self, ctx: &egui::Context, film: Option<&MediaCard>) -> Vec<Outcome> {
+    /// fades away). `film` is the film it opens — in its detail card when
+    /// `card` (the default), else its page; `None` passes those steps by.
+    pub(crate) fn show(
+        &mut self,
+        ctx: &egui::Context,
+        film: Option<&MediaCard>,
+        card: bool,
+    ) -> Vec<Outcome> {
+        self.card = card;
         let id = Id::unique("koi.welcome");
         let presence = popup::presence(ctx, id.with("presence"), self.open);
         let mut out = Vec::new();
@@ -220,6 +273,7 @@ impl Welcome {
         let fade = popup::fade_of(presence);
         let mut asked = spotlight::Asked::default();
         let shown = self.shown;
+        let entered = self.entered;
         let _ = Area::new(id.with("area"))
             .order(Order::Foreground)
             .fixed_pos(screen.min)
@@ -240,12 +294,13 @@ impl Welcome {
                 let card = spotlight::Card {
                     index: shown,
                     count: STEPS.len(),
-                    part: usize::from(step.stage == Stage::Film),
+                    part: usize::from(step.stage.film()),
                     parts: 2,
                     glyph: step.glyph,
                     title: step.title,
                     words: step.words,
                     wide: false,
+                    entered,
                 };
                 asked = spotlight::card(ui, id, screen, target, &card, |_| {});
             });
@@ -268,6 +323,9 @@ impl Welcome {
     fn settle(&mut self, ctx: &egui::Context, has_film: bool, out: &mut Vec<Outcome>) {
         let step = current(self.step);
         if step.spot.is_none_or(|spot| spot_rect(ctx, spot).is_some()) {
+            if self.shown != self.step {
+                self.entered = self.entered.wrapping_add(1);
+            }
             self.shown = self.step;
             self.waited = 0;
             return;
@@ -303,7 +361,8 @@ impl Welcome {
         while step < STEPS.len() {
             let candidate = current(step);
             let skip = match candidate.stage {
-                Stage::Film => !has_film,
+                Stage::Card => !has_film || !self.card,
+                Stage::Page => !has_film || self.card,
                 Stage::Home => candidate
                     .spot
                     .is_some_and(|spot| spot_rect(ctx, spot).is_none()),
@@ -326,7 +385,7 @@ impl Welcome {
         self.step = step;
         self.waited = 0;
         self.forward = forward;
-        let wants_film = current(step).stage == Stage::Film;
+        let wants_film = current(step).stage.film();
         if wants_film && !self.on_film {
             out.push(Outcome::OpenFilm);
             self.on_film = true;

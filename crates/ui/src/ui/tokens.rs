@@ -16,6 +16,9 @@ pub mod color {
     pub const TEXT: Color32 = Color32::WHITE;
     /// Secondary text (subtitles, metadata).
     pub const TEXT_SECONDARY: Color32 = Color32::from_gray(178);
+    /// Secondary text on a panel's glass (a card, a popover): lighter than
+    /// [`TEXT_SECONDARY`], which reads too dim over light glass.
+    pub const PANEL_SECONDARY: Color32 = Color32::from_gray(214);
     /// Tertiary text (hints, captions, disabled labels).
     pub const TEXT_TERTIARY: Color32 = Color32::from_gray(120);
     /// Secondary text on glass over a picture: white let through, not a
@@ -888,6 +891,8 @@ pub mod settings {
     pub const BOTTOM: f32 = 48.0;
     /// The gap under the sections' tabs.
     pub const TABS_GAP: f32 = 8.0;
+    /// How far a section rises as it comes in.
+    pub const ENTER_RISE: f32 = 12.0;
     /// A group of rows on glass: the gap between groups, the room inside,
     /// and the gap under a group's heading.
     pub const GROUP_GAP: f32 = 22.0;
@@ -1052,8 +1057,9 @@ pub mod choice {
 /// Option cards (`ui::components::OptionCard`): a choice that needs an
 /// icon and a line of its own. Ours.
 pub mod option_card {
-    /// How tall a card is, its corner, and the room inside it.
-    pub const HEIGHT: f32 = 78.0;
+    /// How tall a card is — room for two lines under its name — its
+    /// corner, and the room inside it.
+    pub const HEIGHT: f32 = 92.0;
     pub const RADIUS: f32 = 14.0;
     pub const PAD: f32 = 12.0;
     /// The icon's size, and the gap under it.

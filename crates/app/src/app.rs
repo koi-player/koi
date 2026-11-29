@@ -1409,18 +1409,34 @@ impl KoiApp {
             self.welcome.open();
         }
         let film = tour_film(&self.home).cloned();
-        for outcome in self.welcome.show(ctx, film.as_ref()) {
+        let card = self.config.item_view == crate::config::ItemView::Card;
+        for outcome in self.welcome.show(ctx, film.as_ref(), card) {
             match outcome {
+                // Opened as the user's setting opens things: the detail
+                // card (from the middle of the window), or the page.
                 crate::welcome::Outcome::OpenFilm => {
                     if let Some(film) = &film {
-                        self.shell.open(shell::Route::Item {
-                            id: film.item_id.clone(),
-                            title: film.title.clone(),
-                        });
+                        if card {
+                            let origin = egui::Rect::from_center_size(
+                                ctx.content_rect().center(),
+                                egui::vec2(160.0, 240.0),
+                            );
+                            self.pending_card =
+                                Some((film.item_id.clone(), film.title.clone(), origin));
+                        } else {
+                            self.shell.open(shell::Route::Item {
+                                id: film.item_id.clone(),
+                                title: film.title.clone(),
+                            });
+                        }
                     }
                 }
                 crate::welcome::Outcome::LeaveFilm => {
-                    let _ = self.shell.back();
+                    if card {
+                        crate::home::zoom::close(ctx);
+                    } else {
+                        let _ = self.shell.back();
+                    }
                 }
                 crate::welcome::Outcome::Done => {
                     // The first time, the setup comes after the tour.
@@ -1461,14 +1477,6 @@ impl KoiApp {
             crate::ui::motion::update_settings(&self.egui_ctx, |settings| {
                 settings.setting = prefs.motion;
             });
-        }
-        if prefs.glass_follows_system != before.glass_follows_system {
-            // Two calls into the OS: off this thread (ADR-0006).
-            let (follow, ctx) = (prefs.glass_follows_system, self.egui_ctx.clone());
-            drop(self.runtime.spawn_blocking(move || {
-                crate::ui::material::system::refresh(follow);
-                ctx.request_repaint();
-            }));
         }
         if prefs.subtitle_size != before.subtitle_size {
             crate::player::set_sub_scale(prefs.subtitle_size.scale());
@@ -2144,6 +2152,8 @@ impl eframe::App for KoiApp {
             UiAction::None => {}
         }
         self.player_housekeeping(ui);
+        self.updater.poll(ui.ctx());
+        self.shell.set_update_status(self.updater.status());
         self.presence.set(self.watching());
 
         self.dialogs(ui);
@@ -2212,6 +2222,7 @@ fn player_extras<'a>(
         skip,
         autoplay_next,
         group,
+        keep_controls: false,
     };
     (found, extras)
 }

@@ -164,6 +164,15 @@ pub(super) fn moved_to(ctx: &egui::Context, rect: Rect) {
     }
 }
 
+/// Closes the detail card, if one is open (the welcome tour, done with it).
+pub(crate) fn close(ctx: &egui::Context) {
+    if let Some(mut zoom) = get(ctx) {
+        zoom.open = false;
+        put(ctx, Some(zoom));
+        ctx.request_repaint();
+    }
+}
+
 /// Whether a zoom is showing — the page under it leaves the keys alone.
 pub(crate) fn showing(ctx: &egui::Context) -> bool {
     get(ctx).is_some()
@@ -519,6 +528,7 @@ fn art(ui: &egui::Ui, zoom: &Zoom, rect: Rect, radius: f32, t: f32, images: &Ima
 }
 
 /// What was pressed on the card.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pressed {
     Close,
     Play,
@@ -601,6 +611,9 @@ fn content(ui: &mut egui::Ui, shown: &Shown<'_>) -> Option<Pressed> {
     let ui = &mut within;
     // The card first: Close and Enlarge float over whatever it draws.
     let mut pressed = cinema::show(ui, shown).then_some(Pressed::Play);
+    if shown.reveal > 0.95 {
+        crate::welcome::spot(ui.ctx(), crate::welcome::Spot::FilmAbout, rect);
+    }
 
     // Close at the top left, Enlarge at the top right: icons on the
     // bar's frosted glass, so they read over any picture.
@@ -624,6 +637,12 @@ fn content(ui: &mut egui::Ui, shown: &Shown<'_>) -> Option<Pressed> {
         ),
     ];
     for (place, glyph, name, what) in corners {
+        let spot = if what == Pressed::Close {
+            crate::welcome::Spot::Close
+        } else {
+            crate::welcome::Spot::Enlarge
+        };
+        crate::welcome::spot(ui.ctx(), spot, place);
         let mut corner = ui.new_child(
             UiBuilder::new()
                 .id_salt(("home-zoom-corner", name))

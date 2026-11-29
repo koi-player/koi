@@ -333,8 +333,6 @@ pub(crate) struct Prefs {
     pub(crate) discord: DiscordPrefs,
     /// How much the app animates (ADR-0008).
     pub(crate) motion: crate::ui::motion::Setting,
-    /// The glass follows Windows' transparency and contrast settings.
-    pub(crate) glass_follows_system: bool,
     /// The next episode starts by itself after a countdown.
     pub(crate) autoplay_next: bool,
     /// Which subtitles, in which language (an index into [`LANGUAGES`]),
@@ -542,7 +540,6 @@ impl Config {
             updates: self.update_channel,
             discord: self.discord.prefs(),
             motion: self.motion,
-            glass_follows_system: !self.glass_ignores_system,
             autoplay_next: self.autoplay_next.0,
             subtitles: self.subtitles,
             subtitle_language: LANGUAGES
@@ -560,7 +557,6 @@ impl Config {
         self.update_channel = prefs.updates;
         self.discord.set_prefs(prefs.discord);
         self.motion = prefs.motion;
-        self.glass_ignores_system = !prefs.glass_follows_system;
         self.autoplay_next = On(prefs.autoplay_next);
         self.subtitles = prefs.subtitles;
         LANGUAGES

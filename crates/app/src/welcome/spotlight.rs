@@ -36,6 +36,8 @@ pub(super) struct Card<'a> {
     pub(super) words: &'a str,
     /// Wide, for a setup with rows in it.
     pub(super) wide: bool,
+    /// Counts the steps entered: each step's words fade in afresh.
+    pub(super) entered: u32,
 }
 
 /// Darkens `screen` but for a rounded hole round `target` (all of it with
@@ -173,12 +175,21 @@ pub(super) fn card(
             .layout(Layout::top_down(Align::Min)),
     );
     content.spacing_mut().item_spacing.y = space::S;
+    let entering = motion::animate_from(
+        &ctx,
+        id.with(("enter", card.entered)),
+        0.0,
+        1.0,
+        Preset::Smooth,
+    )
+    .clamp(0.0, 1.0);
+    content.set_opacity(entering);
     title_row(&mut content, card);
     content.add(
         egui::Label::new(
             egui::RichText::new(card.words)
                 .font(text::body())
-                .color(color::TEXT_SECONDARY),
+                .color(color::PANEL_SECONDARY),
         )
         .wrap(),
     );

@@ -31,7 +31,6 @@ pub(crate) const NAV: &str = "Settings sections";
 pub(crate) const SEARCH_BUTTON: &str = "Search button opens";
 pub(crate) const ITEM_VIEW: &str = "When you open something";
 pub(crate) const GLASS: &str = "Glass";
-pub(crate) const FOLLOW_SYSTEM: &str = "Match Windows";
 pub(crate) const MOTION: &str = "Motion";
 pub(crate) const SKIP: &str = "Intros and credits";
 pub(crate) const AUTOPLAY: &str = "Autoplay next episode";
@@ -81,7 +80,7 @@ pub(crate) struct Shown {
 }
 
 /// Draws the page in `ui`, showing `prefs` as they are now.
-pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs) -> Shown {
+pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs, status: crate::update::Status) -> Shown {
     let mut shown = Shown::default();
     let page = ui.max_rect();
     let mut changed = prefs;
@@ -110,8 +109,21 @@ pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs) -> Shown {
         .add(Segmented::new(&mut section, &names, NAV).icons(&glyphs))
         .changed()
     {
-        ui.data_mut(|d| d.insert_temp(which, section));
+        ui.data_mut(|d| {
+            d.insert_temp(which, section);
+            *d.get_temp_mut_or_default::<u32>(which.with("entered")) += 1;
+        });
     }
+    // Each section rises and fades in as it is shown.
+    let entered = ui.data(|d| d.get_temp::<u32>(which.with("entered")).unwrap_or(0));
+    let entering = crate::ui::motion::animate_from(
+        ui.ctx(),
+        which.with(("enter", entered)),
+        0.0,
+        1.0,
+        crate::ui::motion::Preset::Smooth,
+    )
+    .clamp(0.0, 1.0);
 
     let area = Rect::from_min_max(
         egui::pos2(page.left(), tabs.bottom() + tokens::TABS_GAP),
@@ -129,6 +141,8 @@ pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs) -> Shown {
                 ui.add_space(column.left() - page.left());
                 ui.vertical(|ui| {
                     ui.set_width(width);
+                    ui.set_opacity(entering);
+                    ui.add_space(tokens::ENTER_RISE * (1.0 - entering));
                     ui.spacing_mut().item_spacing.y = 0.0;
                     match section {
                         0 => sections::general(ui, &mut changed),
@@ -136,7 +150,7 @@ pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs) -> Shown {
                         2 => sections::subtitles(ui, &mut changed),
                         3 => sections::appearance(ui, &mut changed),
                         4 => sections::discord(ui, &mut changed.discord),
-                        5 => sections::updates(ui, &mut changed, &mut shown),
+                        5 => sections::updates(ui, &mut changed, status, &mut shown),
                         _ => sections::about(ui, prefs, &mut shown),
                     }
                     ui.add_space(tokens::BOTTOM);

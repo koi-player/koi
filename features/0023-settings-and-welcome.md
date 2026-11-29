@@ -1,6 +1,6 @@
 # Feature 0023 — A real Settings page, the welcome tour, and the setup
 
-- **Status:** Built 2026-11-29 (second round); waiting for the owner to try it live.
+- **Status:** Built 2026-11-29 (third round); waiting for the owner to try it live.
 - **Milestone:** polish of what exists (see [docs/07-ROADMAP.md](../docs/07-ROADMAP.md))
 - **Owner / last worked by:** agent on 2026-11-29
 - **Related docs:** [docs/15](../docs/15-DESIGN-SYSTEM.md), [features/0016](0016-shared-glass-backdrop.md) (Glass), [features/0017](0017-skip-and-episodes.md) (skipping), [features/0020](0020-discord-rich-presence.md) (Discord), [features/0022](0022-release-channels.md) (Updates)
@@ -17,17 +17,17 @@ The owner (2026-11-29): a real Settings page, a welcome tour, and a preference s
 
 **Settings** (`shell/settings.rs` + `settings/{rows,sections,preview}.rs`): a centred column; the sections as a segmented control with icons at its top (General, Playback, Subtitles, Appearance, Discord, Updates, About); under it the chosen section, in groups on a flat fill with a hairline between rows.
 
-- General: what the search button opens; what opens when you open something (option cards).
+- General: what the search button opens, and what opens when you open something — both option cards.
 - Playback: intros and credits (show a button / skip automatically / don't skip); autoplay next episode.
 - Subtitles: server default / my language / off; the language; the size (mpv `sub-scale`).
-- Appearance: a live glass preview; the glass slider in five named stops; match Windows; Motion.
+- Appearance: a live glass preview; the glass slider in five named stops; Motion. (The "Match Windows" switch was removed, owner 2026-11-29; the older hidden config key `glass_ignores_system` is untouched.)
 - Discord: Rich Presence on/off (live); show for films / shows / music; show when paused; show poster; allow join requests.
-- Updates: Stable/Beta; the current version and Check now.
+- Updates: Stable/Beta; the current version and Check now, which shows what it is doing (a spinner, then up to date / an update is available / couldn't reach GitHub / dev builds don't update — `update::Status`).
 - About: the logo, the version, Welcome tour, Setup, Log files.
 
-**The tour** (`welcome.rs` + `welcome/spotlight.rs`): the first time someone is signed in, once Home has loaded. The window darkens but for a rounded hole round one real part, with an accent ring and a glass card beside it. Steps: welcome; the library bar; Featured; Continue watching; search; watch together; your account; then a film's page (details, Play, going back), which the app opens and leaves. Home's parts that aren't on the screen are passed by at once (this was the jump to the middle); while the film's page loads, the step before stays up. Skip or Escape ends it.
+**The tour** (`welcome.rs` + `welcome/spotlight.rs`): the first time someone is signed in, once Home has loaded. The window darkens but for a rounded hole round one real part, with an accent ring and a glass card beside it. Steps: welcome; the library bar; Featured; Continue watching; search; watch together; your account; then a film, opened the way the user's setting opens things: by default its detail card (details, Play, Enlarge, Close), else its page (details, Play, going back). Home's parts that aren't on the screen are passed by at once (this was the jump to the middle); while the film's page loads, the step before stays up. Skip or Escape ends it.
 
-**The setup** (`first_setup.rs`): after the tour the first time (`Config::setup_seen`), or from Settings → About. Full screen, the real player screen (`player_screen::show`) plays Big Buck Bunny from archive.org (720p, ~0.8 Mbit/s), muted. Nothing reaches the server or Discord: it is not the app's "now playing". A made-up intro over the film's opening titles makes the real Skip intro button appear. A card at the right walks through four steps, each with an example:
+**The setup** (`first_setup.rs`): after the tour the first time (`Config::setup_seen`), or from Settings → About. Full screen, the real player screen (`player_screen::show`) plays Big Buck Bunny from Wikimedia Commons (1080p VP9, ~3.8 Mbit/s), muted, its controls kept up (`Extras::keep_controls`). Nothing reaches the server or Discord: it is not the app's "now playing". A made-up intro over the film's opening titles makes the real Skip intro button appear. A card at the right walks through four steps, each with an example:
 
 1. Intros and credits, autoplay next: the real Skip button (or the skip itself, on Automatic), on the film behind.
 2. Subtitles: mode, language and size, with a sample subtitle line at the chosen size.
@@ -54,7 +54,9 @@ The logo at the top of the card builds a part per step (`brand::koi_building`: t
 ## Decision log
 
 - 2026-11-29 — Tour first, then setup (owner). Replaying the tour from Settings does not run the setup after it.
-- 2026-11-29 — The setup's film: Big Buck Bunny (CC BY) streamed from archive.org, 720p at ~0.8 Mbit/s. Blender's own server only offers zips now; Google's sample bucket refuses; Wikimedia's 720p is ~2.2 Mbit/s.
+- 2026-11-29 — The setup's film: Big Buck Bunny (CC BY) from Wikimedia Commons, 1080p VP9 at ~3.8 Mbit/s (archive.org's 720p at 0.8 Mbit/s was too soft for the owner). Blender's own server only offers zips now; Google's sample bucket refuses.
+- 2026-11-29 — Secondary text on glass cards uses `color::PANEL_SECONDARY` (lighter); option cards wrap their line to two rows and cut the name short with "…".
+- 2026-11-29 — Sections, setup steps and tour steps fade and rise in.
 - 2026-11-29 — The setup's tests skip the player screen: with no mpv the video's paint callback leaves the headless frame black.
 - 2026-11-29 — Settings' groups are a flat fill, not glass (owner: too much).
 - 2026-11-29 — Autoplay next episode is on by default (before, only Automatic skipping counted down).

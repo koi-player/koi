@@ -40,12 +40,29 @@ const INSTALLER_ARGS: [&str; 4] = [
 /// Room in the download dialog for its progress bar.
 const PROGRESS_HEIGHT: f32 = 24.0;
 
+/// What the last check for an update found — for Settings → Updates.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Status {
+    /// Not checked yet.
+    #[default]
+    Unchecked,
+    /// This build doesn't update itself (a dev build).
+    Off,
+    Checking,
+    UpToDate,
+    /// A newer release was found (and offered).
+    Available,
+    /// GitHub couldn't be reached.
+    Unreachable,
+}
+
 /// The update, from being found to being installed.
 pub(crate) struct Updater {
     runtime: Handle,
     tx: Sender<Message>,
     rx: Receiver<Message>,
     step: Step,
+    status: Status,
     /// Whether the dialog of the current step is open.
     open: bool,
 }
@@ -87,36 +104,57 @@ enum Message {
     Failed {
         reason: String,
     },
+    /// A check found nothing newer.
+    UpToDate,
+    /// A check couldn't reach GitHub.
+    Unreachable,
 }
 
 impl Updater {
     /// Starts the check in the background, if this build checks.
     pub(crate) fn start(runtime: &Handle, ctx: &egui::Context, offered: Channel) -> Self {
         let (tx, rx) = channel();
-        let updater = Self {
+        let mut updater = Self {
             runtime: runtime.clone(),
             tx,
             rx,
             step: Step::Idle,
+            status: Status::Unchecked,
             open: false,
         };
         updater.check(ctx, offered);
         updater
     }
 
+    /// What the last check found.
+    pub(crate) fn status(&self) -> Status {
+        self.status
+    }
+
+    /// Takes in what the background work has said: the check's answer, the
+    /// download's end. Call once a frame.
+    pub(crate) fn poll(&mut self, ctx: &egui::Context) {
+        while let Ok(message) = self.rx.try_recv() {
+            self.receive(ctx, message);
+        }
+    }
+
     /// Checks `channel` for an update in the background, if this build
     /// checks — at start, and again when the channel is changed in Settings.
-    pub(crate) fn check(&self, ctx: &egui::Context, channel: Channel) {
-        if !checks() || !matches!(self.step, Step::Idle) {
+    pub(crate) fn check(&mut self, ctx: &egui::Context, channel: Channel) {
+        if !checks() {
+            self.status = Status::Off;
             return;
         }
+        if !matches!(self.step, Step::Idle) {
+            return;
+        }
+        self.status = Status::Checking;
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         drop(self.runtime.spawn(async move {
-            if let Some(message) = check(channel).await {
-                let _ = tx.send(message);
-                ctx.request_repaint();
-            }
+            let _ = tx.send(check(channel).await);
+            ctx.request_repaint();
         }));
     }
 
@@ -124,9 +162,7 @@ impl Updater {
     /// user's answer. Call where a dialog may cover the page — not over
     /// playing video.
     pub(crate) fn show(&mut self, ui: &egui::Ui) {
-        while let Ok(message) = self.rx.try_recv() {
-            self.receive(ui.ctx(), message);
-        }
+        self.poll(ui.ctx());
         let current = this_version();
         match &self.step {
             Step::Idle | Step::Installing => {}
@@ -220,6 +256,7 @@ impl Updater {
         match message {
             Message::Found { release, installer } => {
                 tracing::info!(version = %release.version, "an update is available");
+                self.status = Status::Available;
                 self.step = Step::Offered {
                     release: *release,
                     installer,
@@ -242,6 +279,8 @@ impl Updater {
                     self.open = true;
                 }
             }
+            Message::UpToDate => self.status = Status::UpToDate,
+            Message::Unreachable => self.status = Status::Unreachable,
         }
     }
 
@@ -302,27 +341,27 @@ fn this_version() -> Version {
     })
 }
 
-/// Asks GitHub; a message only when there is an update to offer.
-async fn check(channel: Channel) -> Option<Message> {
+/// Asks GitHub: an update to offer, nothing newer, or no answer.
+async fn check(channel: Channel) -> Message {
     match releases::update(&api_base(), REPO, channel, &this_version()).await {
         Ok(Some(release)) => {
             let installer = release.installer.clone();
             if installer.is_none() {
                 tracing::info!(version = %release.version, "a newer release has no installer");
             }
-            installer.map(|installer| Message::Found {
+            installer.map_or(Message::UpToDate, |installer| Message::Found {
                 release: Box::new(release),
                 installer,
             })
         }
         Ok(None) => {
             tracing::info!(?channel, "Koi is up to date (or no release is visible)");
-            None
+            Message::UpToDate
         }
-        // Being offline is no reason to bother anyone.
+        // Being offline is no reason to bother anyone: only Settings says.
         Err(error) => {
             tracing::info!(%error, "couldn't check for an update");
-            None
+            Message::Unreachable
         }
     }
 }

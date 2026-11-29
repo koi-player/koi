@@ -74,6 +74,8 @@ pub(crate) struct Extras<'a> {
     /// Watch together, for its button and the members' row
     /// (features/0010).
     pub(crate) group: &'a crate::together_ui::GroupView,
+    /// The controls never hide (the setup's demo, features/0023).
+    pub(crate) keep_controls: bool,
 }
 
 /// Where playback is, as the controls show it.
@@ -161,7 +163,7 @@ pub(crate) fn show(
     video.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VIDEO_LABEL));
     acts.extend(video_click(ui, &video, fullscreen));
 
-    let seen = visibility(ui, now.paused || !ready);
+    let seen = visibility(ui, now.paused || !ready || extras.keep_controls);
     let series = extras.series;
     let episode = series.and_then(|s| s.episodes.iter().position(|e| e.id == playing.item_id));
     let next = series.zip(episode).and_then(|(s, at)| {

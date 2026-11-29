@@ -118,6 +118,8 @@ pub(crate) struct Shell {
     /// The user's choices: what the search button opens, and the rest the
     /// settings page shows.
     prefs: Prefs,
+    /// What the last check for an update found (Settings → Updates).
+    update_status: crate::update::Status,
     /// Watch together, as the popover shows it (features/0010).
     group: crate::together_ui::GroupView,
 }
@@ -165,6 +167,11 @@ impl Shell {
         ]
         .into_iter()
         .find_map(|(asked, action)| asked.then_some(action))
+    }
+
+    /// What the last check for an update found.
+    pub(crate) fn set_update_status(&mut self, status: crate::update::Status) {
+        self.update_status = status;
     }
 
     pub(crate) fn set_prefs(&mut self, prefs: Prefs) {
@@ -390,6 +397,7 @@ impl Shell {
         let entries = nav::entries(&self.libraries);
         let search_page = &mut self.search_page;
         let preference = self.prefs;
+        let update_status = self.update_status;
         let mut page_shown = None;
         let mut settings_shown = None;
         let mut moved = None;
@@ -411,7 +419,10 @@ impl Shell {
                 // other page is the app's.
                 match current {
                     Page::Search => page_shown = Some(search_page.show(&mut child, images)),
-                    Page::Settings => settings_shown = Some(settings::show(&mut child, preference)),
+                    Page::Settings => {
+                        settings_shown =
+                            Some(settings::show(&mut child, preference, update_status));
+                    }
                     _ => page(&mut child, current),
                 }
                 // Back and forward at the top left — of the window, or of

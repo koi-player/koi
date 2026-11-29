@@ -119,24 +119,29 @@ impl Widget for OptionCard<'_> {
                 );
                 y += tokens::ICON + tokens::ICON_GAP;
             }
+            // The name on one line, cut short with "…" if it must be; the
+            // line under it wrapped to two lines at most.
+            let title = label::fit(ui, self.title, &text::body(), inner.width());
             label::draw(
                 painter,
                 egui::pos2(inner.left(), y),
                 Align2::LEFT_TOP,
-                self.title,
+                &title,
                 text::body(),
                 color::TEXT.gamma_multiply(opacity),
             );
             if !self.line.is_empty() {
                 y += text::line_height(text::body().size);
-                label::draw(
-                    painter,
-                    egui::pos2(inner.left(), y),
-                    Align2::LEFT_TOP,
-                    self.line,
+                let mut job = egui::text::LayoutJob::simple(
+                    self.line.to_owned(),
                     text::caption(),
-                    color::TEXT_SECONDARY.gamma_multiply(opacity),
+                    color::PANEL_SECONDARY.gamma_multiply(opacity),
+                    inner.width(),
                 );
+                job.wrap.max_rows = 2;
+                job.wrap.break_anywhere = false;
+                let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+                painter.galley(egui::pos2(inner.left(), y), galley, color::PANEL_SECONDARY);
             }
         }
         state::cursor(ui, response, CursorIcon::PointingHand)

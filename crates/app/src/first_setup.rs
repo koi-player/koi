@@ -31,10 +31,10 @@ use crate::ui::popup;
 use crate::ui::tokens::{Size, color, space, text, welcome as tokens};
 use crate::widgets::icon::{self, lucide};
 
-/// Big Buck Bunny (Blender Foundation, CC BY 3.0), 720p at about 0.8
-/// Mbit/s — light enough to stream on a slow line.
-pub(crate) const FILM_URL: &str =
-    "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4";
+/// Big Buck Bunny (Blender Foundation, CC BY 3.0): Wikimedia Commons'
+/// 1080p VP9, about 3.8 Mbit/s (the owner found 720p at 0.8 Mbit/s too
+/// soft).
+pub(crate) const FILM_URL: &str = "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.1080p.vp9.webm";
 const FILM_TITLE: &str = "Big Buck Bunny";
 /// Not a server item: the player screen only needs a name for it.
 const FILM_ID: &str = "koi-setup-big-buck-bunny";
@@ -87,6 +87,8 @@ pub(crate) struct FirstSetup {
     step: usize,
     /// How full screen the window was before.
     was_fullscreen: bool,
+    /// Counts the steps entered, so each one comes in afresh.
+    entered: u32,
     /// Done was pressed at this time: the logo's screen is turning on,
     /// and the setup closes after [`FINALE`].
     finishing: Option<f64>,
@@ -139,6 +141,8 @@ impl FirstSetup {
             skip: prefs.skip,
             autoplay_next: prefs.autoplay_next,
             group,
+            // The demo keeps its controls up: they are what it shows.
+            keep_controls: true,
         };
         let playing = NowPlaying {
             item_id: FILM_ID.to_owned(),
@@ -206,6 +210,7 @@ impl FirstSetup {
 
     fn go(&mut self, step: usize) {
         self.step = step.min(STEPS.len() - 1);
+        self.entered = self.entered.wrapping_add(1);
         // Back to the opening titles, so the intro can be tried again.
         if self.step == 0 {
             let _ = crate::player::seek(INTRO.0, true);
@@ -242,17 +247,10 @@ impl FirstSetup {
             .order(Order::Foreground)
             .fixed_pos(rect.min)
             .show(ctx, |ui| {
-                let _ = popup::panel(
-                    ui,
-                    id.with("card"),
-                    rect,
-                    tokens::RADIUS,
-                    motion::Presence {
-                        progress: 1.0,
-                        opacity: 1.0,
-                        visible: true,
-                    },
-                );
+                // It pops in as the setup starts.
+                let arrival = popup::presence(ctx, id.with("arrival"), true);
+                let _ = popup::panel(ui, id.with("card"), rect, tokens::RADIUS, arrival);
+                ui.set_opacity(popup::fade_of(arrival));
                 let inner = rect.shrink(tokens::PAD);
                 let mut content = ui.new_child(
                     UiBuilder::new()
@@ -263,6 +261,16 @@ impl FirstSetup {
                         ))
                         .layout(Layout::top_down(Align::Min)),
                 );
+                // Each step's words and rows fade in as it comes.
+                let entering = motion::animate_from(
+                    ctx,
+                    id.with(("enter", self.entered, self.finishing.is_some())),
+                    0.0,
+                    1.0,
+                    Preset::Smooth,
+                )
+                .clamp(0.0, 1.0);
+                content.set_opacity(entering);
                 content.spacing_mut().item_spacing.y = space::S;
                 // The logo, a part built for each step; Done turns its
                 // screen on.
@@ -327,7 +335,7 @@ fn words(ui: &mut egui::Ui, line: &str) {
         egui::Label::new(
             egui::RichText::new(line)
                 .font(text::body())
-                .color(color::TEXT_SECONDARY),
+                .color(color::PANEL_SECONDARY),
         )
         .wrap(),
     );
