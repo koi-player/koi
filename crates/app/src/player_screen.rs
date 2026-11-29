@@ -14,6 +14,7 @@
 
 mod cinema;
 pub(crate) mod column;
+mod credits;
 mod episodes;
 mod parts;
 mod skip;
@@ -60,6 +61,9 @@ pub(crate) enum Act {
     /// Play this episode of the series playing (by its place in
     /// [`Series::episodes`]).
     Episode(usize),
+    /// Play this item instead: a pick from a film's credits
+    /// (features/0024) — its id and title.
+    Play(String, String),
 }
 
 /// What the player shows besides the item itself: what can be skipped, and
@@ -76,6 +80,8 @@ pub(crate) struct Extras<'a> {
     pub(crate) group: &'a crate::together_ui::GroupView,
     /// The controls never hide (the setup's demo, features/0023).
     pub(crate) keep_controls: bool,
+    /// What to watch next, shown over a film's credits (features/0024).
+    pub(crate) picks: &'a [crate::media::MediaCard],
 }
 
 /// Where playback is, as the controls show it.
@@ -134,6 +140,7 @@ impl Shown<'_> {
 }
 
 /// Draws the player screen. Returns what was done, in order.
+#[allow(clippy::too_many_lines, reason = "the player's frame, drawn in order")]
 pub(crate) fn show(
     ui: &mut egui::Ui,
     playing: &NowPlaying,
@@ -150,20 +157,6 @@ pub(crate) fn show(
     let now = now(detail);
     let fullscreen = crate::player::fullscreen::is_on(&ctx);
 
-    ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
-    let ready = crate::player::video_ready();
-    if !ready {
-        backdrop(ui, rect, &playing.item_id, images);
-    }
-    crate::player::paint(ui, rect, 1.0);
-
-    let mut acts = Vec::new();
-    // The video itself: a click pauses, a double click goes full screen.
-    let video = ui.interact(rect, ui.scope_id().with("player-video"), Sense::click());
-    video.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VIDEO_LABEL));
-    acts.extend(video_click(&video, fullscreen));
-
-    let seen = visibility(ui, now.paused || !ready || extras.keep_controls);
     let series = extras.series;
     let episode = series.and_then(|s| s.episodes.iter().position(|e| e.id == playing.item_id));
     let next = series.zip(episode).and_then(|(s, at)| {
@@ -174,6 +167,61 @@ pub(crate) fn show(
             .find(|(_, e)| !e.upcoming)
             .map(|(n, _)| n)
     });
+    // A marked credits segment: the picture shrinks and what to watch
+    // next comes beside it (features/0024).
+    let credits = credits::place(&ctx, rect, &playing.item_id, now, extras, next);
+
+    ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
+    let ready = crate::player::video_ready();
+    if !ready {
+        backdrop(ui, credits.video, &playing.item_id, images);
+    }
+    // (Not in the headless tests: with no mpv there, the video's paint
+    // callback leaves the test's frame black.)
+    if !cfg!(test) {
+        crate::player::paint(ui, credits.video, 1.0);
+    }
+    if credits.shown > 0.01 {
+        // A fine edge, so the shrunk picture reads as one on the black.
+        ui.painter().rect_stroke(
+            credits.video,
+            0.0,
+            egui::Stroke::new(
+                1.0,
+                crate::ui::tokens::color::FLAT_RIM.gamma_multiply(credits.shown),
+            ),
+            egui::StrokeKind::Outside,
+        );
+    }
+
+    let mut acts = Vec::new();
+    // The video itself: a click pauses, a double click goes full screen —
+    // or, shrunk for the credits, puts it back.
+    let video = ui.interact(
+        credits.video,
+        ui.scope_id().with("player-video"),
+        Sense::click(),
+    );
+    video.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VIDEO_LABEL));
+    if credits.shown > 0.5 {
+        if video.clicked() {
+            credits::dismiss(&ctx, &playing.item_id);
+        }
+    } else {
+        acts.extend(video_click(&video, fullscreen));
+    }
+    credits::show(
+        ui,
+        rect,
+        credits,
+        &playing.item_id,
+        extras,
+        images,
+        &mut acts,
+    );
+
+    // The controls give way to the credits view.
+    let seen = visibility(ui, now.paused || !ready || extras.keep_controls) * (1.0 - credits.shown);
     let shown = Shown {
         title: &playing.title,
         subtitle: detail
@@ -224,7 +272,15 @@ pub(crate) fn show(
     // Over the video whether or not the controls are: an intro is skipped
     // without first waking them.
     if crate::player::playback().is_some() || cfg!(debug_assertions) {
-        skip::show(ui, &mut column, &shown, &playing.item_id, extras, &mut acts);
+        skip::show(
+            ui,
+            &mut column,
+            &shown,
+            &playing.item_id,
+            extras,
+            credits.shown > 0.01,
+            &mut acts,
+        );
     }
     // Who is watching (features/0010).
     crate::together_ui::player_row(ui, &mut column, shown.group, shown.seen);
@@ -432,22 +488,34 @@ fn keys(ui: &egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
 
 #[cfg(test)]
 mod tests {
-    //! A click on the picture (see `video_click`), through the player
-    //! screen with no mpv behind it.
+    //! A click on the picture (see `video_click`), and the credits view
+    //! (features/0024), through the player screen with no mpv behind it.
 
     use super::*;
+    use crate::ui_test::{Queryable as _, Role};
     use eframe::egui::{Event, Modifiers, PointerButton, Pos2};
 
     struct State {
         images: ImageStore,
         group: crate::together_ui::GroupView,
+        segments: Vec<Segment>,
+        picks: Vec<crate::media::MediaCard>,
         acts: Vec<String>,
     }
 
     fn player<'a>() -> egui_kittest::Harness<'a, State> {
+        player_with(Vec::new(), Vec::new())
+    }
+
+    fn player_with<'a>(
+        segments: Vec<Segment>,
+        picks: Vec<crate::media::MediaCard>,
+    ) -> egui_kittest::Harness<'a, State> {
         let state = State {
             images: ImageStore::new(),
             group: crate::together_ui::GroupView::default(),
+            segments,
+            picks,
             acts: Vec::new(),
         };
         crate::ui_test::harness([1280.0, 720.0], state, |ui, s| {
@@ -456,12 +524,13 @@ mod tests {
                 title: "Film".to_owned(),
             };
             let extras = Extras {
-                segments: &[],
+                segments: &s.segments,
                 series: None,
                 skip: SkipMode::Ask,
                 autoplay_next: false,
                 group: &s.group,
                 keep_controls: false,
+                picks: &s.picks,
             };
             for act in show(ui, &playing, None, &s.images, extras) {
                 s.acts.push(format!("{act:?}"));
@@ -498,5 +567,41 @@ mod tests {
         harness.run_steps(2);
         click(&mut harness, at);
         assert_eq!(harness.state().acts, ["Pause", "Pause", "Fullscreen(true)"]);
+    }
+
+    /// In a film's marked credits the picture shrinks and the picks come
+    /// beside it; a pick plays; Watch credits puts the picture back.
+    #[test]
+    fn the_credits_show_what_to_watch_next() {
+        let credits = Segment {
+            kind: api::SegmentKind::Outro,
+            start: 0.0,
+            end: 600.0,
+        };
+        let picks = ["Interstellar", "Arrival", "Blade Runner 2049", "Sicario"]
+            .iter()
+            .enumerate()
+            .map(|(n, title)| crate::media::MediaCard::bare(&format!("pick-{n}"), title))
+            .collect();
+        let mut harness = player_with(vec![credits], picks);
+        harness.run_steps(60);
+        crate::ui_test::snapshot(&mut harness, "player_credits");
+
+        harness
+            .get_by_role_and_label(Role::Button, credits::PLAY_PICK)
+            .click();
+        harness.run_steps(2);
+        assert_eq!(harness.state().acts, [r#"Play("pick-0", "Interstellar")"#]);
+
+        harness
+            .get_by_role_and_label(Role::Button, credits::WATCH_CREDITS)
+            .click();
+        harness.run_steps(60);
+        assert!(
+            harness
+                .query_by_role_and_label(Role::Button, credits::WATCH_CREDITS)
+                .is_none(),
+            "the picture is back"
+        );
     }
 }

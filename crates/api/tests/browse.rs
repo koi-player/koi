@@ -87,3 +87,25 @@ async fn image_bytes_returns_body_and_sends_size_and_tag() {
 
     assert_eq!(bytes, vec![1, 2, 3, 4]);
 }
+
+#[tokio::test]
+async fn similar_asks_for_the_items_like_one_and_reads_them() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/Items/dune/Similar"))
+        .and(query_param("userId", "u"))
+        .and(query_param("limit", "8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"Items":[
+                {"Id":"i1","Name":"Interstellar","Type":"Movie","ProductionYear":2014,
+                 "ImageTags":{"Primary":"p1"},"BackdropImageTags":["b1"]}
+            ],"TotalRecordCount":1}"#,
+        ))
+        .mount(&server)
+        .await;
+
+    let items = client(&server).similar("u", "dune", 8).await.unwrap();
+
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].name.as_deref(), Some("Interstellar"));
+}

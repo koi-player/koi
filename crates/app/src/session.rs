@@ -95,6 +95,11 @@ pub(crate) enum AppEvent {
         id: String,
         item: Option<Box<api::BaseItemDto>>,
     },
+    /// What to watch after film `id`, for its credits (features/0024).
+    Similar {
+        id: String,
+        picks: Vec<crate::media::MediaCard>,
+    },
     /// What of item `id` can be skipped (features/0017).
     Segments {
         id: String,

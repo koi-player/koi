@@ -25,6 +25,7 @@ Built and merged into `main`, with real work or a live check still open.
 | 0021 | Several accounts, a window per account | [0021](0021-accounts-and-windows.md) | Merged 2026-11-29; two windows as two users used live. **Left:** a recorded live check of the accounts dialog and the shared account list across windows. |
 | 0022 | Releases: channels, portable builds, one-command setup | [0022](0022-release-channels.md) | Built 2026-11-29: tags `vX.Y.Z` → releases, nightly betas `X.Y.Z-<commit>`, Settings → Updates; installer + portable zip (x64); `cargo run -p xtask -- setup`; Linux/macOS compile checks in CI. Not run on GitHub yet; ARM64 next. |
 | 0023 | Settings, the welcome tour, the setup | [0023](0023-settings-and-welcome.md) | Built 2026-11-29: Settings centred with section tabs and flat groups; a spotlight tour over Home and a film's page; then a full-screen setup on the real player (Big Buck Bunny, muted) with live examples and the logo building as its progress. **Left:** Discord invites does nothing until joining from Discord exists; tried live by the owner. |
+| 0024 | What's next, over the credits | [0024](0024-credits-whats-next.md) | Built 2026-11-30: in a marked credits segment the picture shrinks to the top left; a film shows Jellyfin's similar picks (a pick plays at once), an episode the next one with its countdown; Watch credits puts it back. **Left:** tried live by the owner. |
 
 ## Planned
 

@@ -122,6 +122,9 @@ pub(crate) struct KoiApp {
     /// What of each item played can be skipped, by item id (features/0017);
     /// `None` while loading.
     segments: std::collections::HashMap<String, Option<Vec<crate::segments::Segment>>>,
+    /// What to watch after each film, for its credits — `None` while on
+    /// its way (features/0024).
+    similar: std::collections::HashMap<String, Option<Vec<crate::media::MediaCard>>>,
     /// A search result to open as a detail card once its item is here: its
     /// id, title, and where it was on screen.
     pending_card: Option<(String, String, egui::Rect)>,
@@ -299,6 +302,7 @@ impl KoiApp {
             details: std::collections::HashMap::new(),
             series: std::collections::HashMap::new(),
             segments: std::collections::HashMap::new(),
+            similar: std::collections::HashMap::new(),
             pending_card: None,
             volume_unsaved: false,
             waiting_to_play: None,
@@ -628,6 +632,22 @@ impl KoiApp {
                 self.spawn(tasks::load_segments(client, item_id.clone()));
             }
         }
+        // A film whose credits are marked: what to watch after it, for the
+        // credits (features/0024).
+        let film = matches!(self.details.get(&item_id), Some(detail::State::Ready(found)) if found.kind == "Film");
+        let credits = self
+            .segments
+            .get(&item_id)
+            .and_then(Option::as_ref)
+            .is_some_and(|found| found.iter().any(|s| s.kind == api::SegmentKind::Outro));
+        if film
+            && credits
+            && !self.similar.contains_key(&item_id)
+            && let Some((client, user)) = self.signed_in()
+        {
+            self.similar.insert(item_id.clone(), None);
+            self.spawn(tasks::load_similar(client, user, item_id.clone()));
+        }
         let series_id = match self.details.get(&item_id) {
             Some(detail::State::Ready(found)) if found.kind == "Episode" => {
                 found.card.series_id.clone()
@@ -708,6 +728,7 @@ impl KoiApp {
             Act::Speed(speed) => crate::player::set_speed(speed),
             Act::Fullscreen(on) => crate::player::fullscreen::set(&self.egui_ctx, on),
             Act::Episode(n) => self.play_episode(n),
+            Act::Play(id, title) => self.play_here(id, title),
             Act::Tracks(choice) => {
                 let Screen::Connected(view) = &self.screen else {
                     return;
@@ -1076,6 +1097,29 @@ impl KoiApp {
             }
             AppEvent::Segments { id, segments } => {
                 self.segments.insert(id, Some(segments));
+            }
+            AppEvent::Similar { id, picks } => {
+                // Their pictures: the first's backdrop, the rest's posters.
+                if let Some(client) = &self.client {
+                    for (n, pick) in picks.iter().enumerate() {
+                        let (key, tag) = if n == 0 {
+                            (
+                                crate::home::zoom::backdrop_key(&pick.item_id),
+                                pick.backdrop_tag.clone(),
+                            )
+                        } else {
+                            (
+                                crate::home::poster_key(&pick.art_id),
+                                pick.image_tag.clone(),
+                            )
+                        };
+                        if tag.is_some() {
+                            self.images
+                                .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
+                        }
+                    }
+                }
+                self.similar.insert(id, Some(picks));
             }
             AppEvent::Search {
                 scope,
@@ -2106,7 +2150,7 @@ impl eframe::App for KoiApp {
                 .playing
                 .as_ref()
                 .map(|now| {
-                    let known = (&self.details, &self.series, &self.segments);
+                    let known = (&self.details, &self.series, &self.segments, &self.similar);
                     let (found, extras) = player_extras(
                         known,
                         (self.config.skip, self.config.autoplay_next.0),
@@ -2218,10 +2262,11 @@ impl eframe::App for KoiApp {
 /// skipped, and the series it is an episode of, once each is here.
 #[allow(clippy::type_complexity, reason = "the app's three stores, borrowed")]
 fn player_extras<'a>(
-    (details, series, segments): (
+    (details, series, segments, similar): (
         &'a std::collections::HashMap<String, detail::State>,
         &'a std::collections::HashMap<String, Option<crate::series::Series>>,
         &'a std::collections::HashMap<String, Option<Vec<crate::segments::Segment>>>,
+        &'a std::collections::HashMap<String, Option<Vec<crate::media::MediaCard>>>,
     ),
     (skip, autoplay_next): (crate::segments::SkipMode, bool),
     item_id: &str,
@@ -2247,6 +2292,10 @@ fn player_extras<'a>(
         autoplay_next,
         group,
         keep_controls: false,
+        picks: similar
+            .get(item_id)
+            .and_then(Option::as_deref)
+            .unwrap_or(&[]),
     };
     (found, extras)
 }

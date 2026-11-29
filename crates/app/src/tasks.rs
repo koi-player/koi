@@ -328,6 +328,24 @@ pub(crate) async fn load_segments(client: Client, item_id: String) -> AppEvent {
     }
 }
 
+/// What the server finds most like film `item_id`, as cards: the picks its
+/// credits show (features/0024). Films already played are left out. A
+/// failure is logged and comes back as none.
+pub(crate) async fn load_similar(client: Client, user_id: String, item_id: String) -> AppEvent {
+    let picks = match client.similar(&user_id, &item_id, 9).await {
+        Ok(items) => items
+            .iter()
+            .filter(|item| !item.user_data.as_ref().is_some_and(|data| data.played))
+            .map(crate::media::MediaCard::poster)
+            .collect(),
+        Err(error) => {
+            tracing::warn!(item_id, %error, "couldn't load what is like an item");
+            Vec::new()
+        }
+    };
+    AppEvent::Similar { id: item_id, picks }
+}
+
 /// A series' seasons, episodes and next episode, for its detail card
 /// (features/0014) — three requests side by side. A failure is logged and
 /// comes back as `None`.

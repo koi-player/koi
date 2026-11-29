@@ -887,6 +887,28 @@ pub mod switcher {
     pub const STRETCH_SPEED: f32 = 2600.0;
 }
 
+/// The player's credits view (features/0024): the picture shrunk to the top
+/// left, what to watch next beside and under it. Ours, after Disney+'s.
+pub mod credits {
+    /// How wide the shrunk picture is, as a part of the window; the room
+    /// round everything, and between the picture and what is beside it.
+    pub const SHRINK: f32 = 0.42;
+    pub const MARGIN: f32 = 32.0;
+    pub const GAP: f32 = 20.0;
+    /// The main pick: its corner, the room inside it, how dark its backdrop
+    /// is drawn (of 255, white) so its words read, and how wide its story
+    /// runs at most.
+    pub const RADIUS: f32 = 18.0;
+    pub const PAD: f32 = 22.0;
+    pub const BACKDROP_SHADE: u8 = 110;
+    pub const OVERVIEW_WIDTH: f32 = 520.0;
+    /// The row of more picks: how many, the gap between, the widest a
+    /// poster gets.
+    pub const ROW_MOST: usize = 6;
+    pub const ROW_GAP: f32 = 14.0;
+    pub const POSTER_MOST: f32 = 150.0;
+}
+
 /// The settings page. Ours.
 pub mod settings {
     use super::Color32;

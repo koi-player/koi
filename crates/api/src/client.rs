@@ -546,6 +546,37 @@ impl Client {
         Ok(result.items)
     }
 
+    /// `GET /Items/{item_id}/Similar` — what the server finds most like
+    /// `item_id` for this user, at most `limit`, with what a card needs:
+    /// the end-of-film picks (features/0024). Films the user has played are
+    /// left in; the caller decides.
+    ///
+    /// # Errors
+    /// As for [`Client::user_views`].
+    pub async fn similar(
+        &self,
+        user_id: &str,
+        item_id: &str,
+        limit: u32,
+    ) -> Result<Vec<BaseItemDto>> {
+        let path = format!("/Items/{item_id}/Similar");
+        let limit = limit.to_string();
+        let response = self
+            .request_with_query(
+                Method::GET,
+                &path,
+                &[
+                    ("userId", user_id),
+                    ("limit", limit.as_str()),
+                    ("fields", "Overview,Genres,OfficialRating,RemoteTrailers"),
+                ],
+            )
+            .send()
+            .await?;
+        let result: QueryResult = read_json(response).await?;
+        Ok(result.items)
+    }
+
     /// `GET /Items/{item_id}?userId=` — one item, with everything the server
     /// knows about it (a single item comes with all its fields, and with the
     /// user's own data — progress, played — when `userId` is given). For the

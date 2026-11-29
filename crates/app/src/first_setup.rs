@@ -144,6 +144,7 @@ impl FirstSetup {
             group,
             // The demo keeps its controls up: they are what it shows.
             keep_controls: true,
+            picks: &[],
         };
         let playing = NowPlaying {
             item_id: FILM_ID.to_owned(),
@@ -169,7 +170,11 @@ impl FirstSetup {
                 Act::Speed(speed) => crate::player::set_speed(speed),
                 Act::Close => close = true,
                 // Full screen it stays; no tracks, episodes or group here.
-                Act::Fullscreen(_) | Act::Tracks(_) | Act::Episode(_) | Act::Group(_) => {}
+                Act::Fullscreen(_)
+                | Act::Tracks(_)
+                | Act::Episode(_)
+                | Act::Group(_)
+                | Act::Play(..) => {}
             }
         }
 

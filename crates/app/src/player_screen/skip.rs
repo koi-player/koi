@@ -31,12 +31,15 @@ const RISE: f32 = 14.0;
 /// The draining fill: how light, of 255.
 const TIMER_FILL: u8 = 26;
 
+/// With `quiet` (the credits view is up, features/0024) nothing is drawn,
+/// but what is automatic still happens: the next episode's countdown.
 pub(super) fn show(
     ui: &mut egui::Ui,
     column: &mut super::column::Column,
     shown: &Shown<'_>,
     item_id: &str,
     extras: Extras<'_>,
+    quiet: bool,
     acts: &mut Vec<Act>,
 ) {
     let ctx = ui.ctx().clone();
@@ -73,6 +76,9 @@ pub(super) fn show(
         && auto
         && automatic(&ctx, item_id, offer, shown, extras, countdown_id, acts)
     {
+        return;
+    }
+    if quiet {
         return;
     }
 
@@ -174,6 +180,20 @@ fn go(offer: Offer, shown: &Shown<'_>, acts: &mut Vec<Act>) {
         Offer::Skip { to, .. } => acts.push(Act::Seek { to, exact: true }),
         Offer::Next => acts.extend(shown.next.map(Act::Episode)),
     }
+}
+
+/// Whole seconds left of the next episode's countdown for `item_id`, while
+/// it runs (for the credits view's "Starts in 4").
+pub(super) fn countdown(ctx: &egui::Context, item_id: &str) -> Option<u32> {
+    let since = ctx.data(|d| d.get_temp::<f64>(egui::Id::unique(("next-countdown", item_id))))?;
+    let time = ctx.input(|i| i.time);
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a few seconds"
+    )]
+    let left = (COUNTDOWN - (time - since)).max(0.0).ceil() as u32;
+    Some(left)
 }
 
 /// The button's words; with Automatic, "Next episode in 4".
