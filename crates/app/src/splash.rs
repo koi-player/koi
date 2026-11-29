@@ -303,6 +303,7 @@ impl Splash {
     /// Draws the splash over the whole window, above everything else, and
     /// moves it along. `steps_done` is how many of [`STEPS`] the app has
     /// finished; with all of them done the app has its first screen.
+    #[allow(clippy::too_many_lines, reason = "the splash's frame, drawn in order")]
     pub(crate) fn show(&mut self, ctx: &egui::Context, steps_done: u8) {
         if self.done() {
             return;
@@ -574,7 +575,7 @@ struct Scene {
     /// Switching accounts: the account being left (its picture, initial
     /// and name); how far the badge has turned over (0 to 1, once it has
     /// started); and the new account's initial.
-    leaving: Option<(Option<(TextureId, Vec2)>, String, String)>,
+    leaving: Option<LeavingBadge>,
     flip: Option<f32>,
     initial: Option<String>,
 }
@@ -914,8 +915,7 @@ fn initial_of(name: &str) -> String {
     name.trim()
         .chars()
         .next()
-        .map(|c| c.to_uppercase().collect())
-        .unwrap_or_default()
+        .map_or_default(|c| c.to_uppercase().collect())
 }
 
 /// The middle square of a picture `size` big, as texture coordinates — so
@@ -973,6 +973,9 @@ fn cover_from(centre: Pos2, screen: Rect) -> f32 {
     .fold(0.0_f32, f32::max);
     furthest + (splash::BEVEL + splash::OVER) * scale_for(screen)
 }
+
+/// The account being left while switching: its picture, initial and name.
+type LeavingBadge = (Option<(TextureId, Vec2)>, String, String);
 
 #[cfg(test)]
 mod tests {

@@ -51,6 +51,10 @@ enum Onward {
 }
 
 /// The zoom in progress.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about one zoom"
+)]
 #[derive(Clone, Debug)]
 struct Zoom {
     card: MediaCard,

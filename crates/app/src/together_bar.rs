@@ -71,9 +71,9 @@ pub(crate) fn show(ctx: &egui::Context, away: Option<&Away>) -> bool {
 
     let screen = ctx.content_rect();
     let width = MAX_WIDTH.min(screen.width() - 2.0 * MARGIN).max(280.0);
-    let rest = screen.bottom() - MARGIN - HEIGHT;
-    let top = egui::lerp(screen.bottom() + 8.0..=rest, presence.progress);
-    let rect = Rect::from_min_size(
+    let resting_top = screen.bottom() - MARGIN - HEIGHT;
+    let top = egui::lerp(screen.bottom() + 8.0..=resting_top, presence.progress);
+    let place = Rect::from_min_size(
         pos2(screen.center().x - width * 0.5, top),
         Vec2::new(width, HEIGHT),
     );
@@ -81,10 +81,10 @@ pub(crate) fn show(ctx: &egui::Context, away: Option<&Away>) -> bool {
     let mut rejoin = false;
     let _ = egui::Area::new(id.with("area"))
         .order(Order::Middle)
-        .fixed_pos(rect.min)
+        .fixed_pos(place.min)
         .interactable(away.is_some())
         .show(ctx, |ui| {
-            let (rect, _) = ui.allocate_exact_size(rect.size(), egui::Sense::hover());
+            let (rect, _) = ui.allocate_exact_size(place.size(), egui::Sense::hover());
             ui.set_opacity(presence.opacity);
             let _ = Liquid::new(Glass::Bar)
                 .radius(CORNER)

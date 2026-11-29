@@ -134,6 +134,10 @@ impl Sender {
 mod tests {
     use super::*;
 
+    #[allow(
+        clippy::unnecessary_wraps,
+        reason = "what the tracker takes: a film, or none"
+    )]
     fn at(item: &str, position_ms: i64, paused: bool) -> Option<PlayState> {
         Some(PlayState {
             item_id: item.to_owned(),
@@ -163,9 +167,12 @@ mod tests {
     #[test]
     fn reports_start_progress_and_stop_when_they_happen() {
         let mut tracker = Tracker::default();
-        assert!(tracker.step(0, None).is_empty());
+        assert_eq!(tracker.step(0, None), Vec::<Report>::new());
         assert_eq!(kinds(&tracker.step(0, at("a", 0, false))), ["start"]);
-        assert!(tracker.step(5_000, at("a", 5_000, false)).is_empty());
+        assert_eq!(
+            tracker.step(5_000, at("a", 5_000, false)),
+            Vec::<Report>::new()
+        );
         assert_eq!(
             kinds(&tracker.step(10_000, at("a", 10_000, false))),
             ["time"]
@@ -175,7 +182,10 @@ mod tests {
             ["pause"]
         );
         // Paused: nothing more, however long.
-        assert!(tracker.step(60_000, at("a", 12_000, true)).is_empty());
+        assert_eq!(
+            tracker.step(60_000, at("a", 12_000, true)),
+            Vec::<Report>::new()
+        );
         assert_eq!(
             kinds(&tracker.step(61_000, at("a", 12_000, false))),
             ["unpause"]

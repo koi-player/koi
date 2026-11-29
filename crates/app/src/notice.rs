@@ -53,16 +53,20 @@ pub(crate) struct Notice {
 /// `below` (the window's top, or the bar's foot when the bar is there, so
 /// it never covers the bar). Call every frame, last, so it lies over
 /// everything.
-pub(crate) fn show(ctx: &egui::Context, now: Option<Notice>, below: f32) {
+#[allow(
+    clippy::too_many_lines,
+    reason = "one animation, from falling to going, in order"
+)]
+pub(crate) fn show(ctx: &egui::Context, now: Option<&Notice>, below: f32) {
     let id = Id::unique("koi.notice");
     // The last notice shown: what narrows and rises away when there's none.
     let last: Option<Notice> = ctx.data(|d| d.get_temp(id.with("last")));
-    if let Some(notice) = &now
+    if let Some(notice) = now
         && last.as_ref() != Some(notice)
     {
         ctx.data_mut(|d| d.insert_temp(id.with("last"), notice.clone()));
     }
-    let Some(shown) = now.clone().or(last) else {
+    let Some(shown) = now.cloned().or(last) else {
         return;
     };
 
@@ -208,7 +212,7 @@ mod tests {
                 .rect_filled(ui.max_rect(), 0.0, egui::Color32::from_rgb(40, 60, 90));
             show(
                 ui.ctx(),
-                Some(Notice {
+                Some(&Notice {
                     icon: crate::widgets::icon::lucide::USER_PLUS,
                     words: "TestUser joined".to_owned(),
                 }),
@@ -235,7 +239,7 @@ mod tests {
                 .rect_filled(ui.max_rect(), 0.0, egui::Color32::from_rgb(40, 60, 90));
             show(
                 ui.ctx(),
-                Some(Notice {
+                Some(&Notice {
                     icon: crate::widgets::icon::lucide::MESSAGE_SQUARE,
                     words: "Maintenance tonight · The server restarts at 23:00 for an update; anything playing then stops for a few minutes, so plan around it."
                         .to_owned(),
@@ -256,7 +260,7 @@ mod tests {
                 icon: crate::widgets::icon::lucide::USER_PLUS,
                 words: "TestUser joined the group".to_owned(),
             });
-            show(ui.ctx(), notice, 0.0);
+            show(ui.ctx(), notice.as_ref(), 0.0);
         });
         crate::ui_test::settle(&mut harness, 1.5);
         *harness.state_mut() = false;

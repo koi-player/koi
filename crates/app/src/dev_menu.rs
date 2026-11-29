@@ -204,6 +204,10 @@ impl DevMenu {
         }
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the dev menu's sections, one after another"
+    )]
     fn window(&mut self, ctx: &egui::Context, images: &ImageStore) {
         let settings = &mut self.settings;
         let mut reload = false;

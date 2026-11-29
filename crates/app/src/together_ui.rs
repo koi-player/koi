@@ -296,10 +296,12 @@ fn badge(ui: &egui::Ui, avatar: Rect, state: State) {
     match state {
         State::Loading => {
             // A turning arc.
+            #[allow(clippy::cast_possible_truncation, reason = "seconds, for an angle")]
             let t = ui.ctx().input(|i| i.time) as f32;
             let start = t * 6.0;
             let points: Vec<egui::Pos2> = (0..=12)
                 .map(|n| {
+                    #[allow(clippy::cast_precision_loss, reason = "0 to 12")]
                     let a = start + n as f32 / 12.0 * 4.2;
                     centre + Vec2::new(a.cos(), a.sin()) * (side * 0.28)
                 })

@@ -398,8 +398,7 @@ impl KoiApp {
         let me = self
             .config
             .active_account()
-            .map(|a| a.user_name.clone())
-            .unwrap_or_default();
+            .map_or_default(|a| a.user_name.clone());
         let Some(status) = status else {
             let joinable = self
                 .groups
@@ -481,22 +480,20 @@ impl KoiApp {
         };
         let poster = card.as_ref().and_then(|card| {
             let key = crate::images::ImageKey::new(&card.art_id, api::ImageType::Primary, 120);
-            match self.images.texture(&key) {
-                Some(texture) => Some(texture.id()),
-                None => {
-                    if let Some(tag) = card.image_tag.clone() {
-                        crate::images::ImageStore::want(ctx, [(key, Some(tag))]);
-                    }
-                    None
+            if let Some(texture) = self.images.texture(&key) {
+                Some(texture.id())
+            } else {
+                if let Some(tag) = card.image_tag.clone() {
+                    crate::images::ImageStore::want(ctx, [(key, Some(tag))]);
                 }
+                None
             }
         });
         let members = self
             .group_view
             .group
             .as_ref()
-            .map(|(_, members)| members.clone())
-            .unwrap_or_default();
+            .map_or_default(|(_, members)| members.clone());
         Some(crate::together_bar::Away {
             title: card
                 .as_ref()
@@ -536,7 +533,7 @@ impl KoiApp {
                     match client.users().await {
                         Ok(users) => sink.send(AppEvent::People(users)),
                         Err(error) => {
-                            tracing::warn!(%error, "together: couldn't look the users up")
+                            tracing::warn!(%error, "together: couldn't look the users up");
                         }
                     }
                 }));

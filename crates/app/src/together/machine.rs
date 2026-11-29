@@ -154,6 +154,10 @@ pub(crate) enum Event {
 }
 
 /// The group, as the UI shows it.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent facts the UI shows"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Status {
     pub(crate) name: String,

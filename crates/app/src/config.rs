@@ -513,7 +513,7 @@ mod tests {
         // The accounts live in the shared `accounts.toml` (features/0021),
         // not in a window's config.
         assert!(!text.contains("[[accounts]]"), "{text}");
-        assert!(parsed.accounts.is_empty());
+        assert_eq!(parsed.accounts.len(), 0);
     }
 
     /// A folder of its own for one test's config file.

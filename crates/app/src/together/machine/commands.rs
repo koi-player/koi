@@ -7,6 +7,7 @@ use super::{
 };
 
 impl Machine {
+    #[allow(clippy::too_many_lines, reason = "one arm per command, kept together")]
     pub(super) fn on_command(&mut self, now: UnixMs, command: &Command, out: &mut Vec<Output>) {
         let local = self.local;
         let seek_id = self.next_id + 1;

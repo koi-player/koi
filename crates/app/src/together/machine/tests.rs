@@ -539,7 +539,10 @@ fn choosing_subtitles_holds_the_group_until_the_player_has_them() {
     machine.step(20_000, Input::Tick);
     machine.step(20_000, state(GroupState::Paused));
     let seek = machine.reserve();
-    assert!(machine.step(20_100, Input::Tracks { seek }).is_empty());
+    assert_eq!(
+        machine.step(20_100, Input::Tracks { seek }),
+        Vec::<Output>::new()
+    );
 }
 
 #[test]

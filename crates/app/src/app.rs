@@ -197,6 +197,11 @@ pub(crate) struct KoiApp {
 impl KoiApp {
     /// Build the app and kick off a best-effort session restore if a previous
     /// server is on record (without blocking startup on the network).
+    #[allow(
+        clippy::too_many_lines,
+        clippy::needless_pass_by_value,
+        reason = "one place that sets up every part of the app, from what main hands it"
+    )]
     pub(crate) fn new(
         cc: &eframe::CreationContext<'_>,
         runtime: tokio::runtime::Handle,
@@ -1862,6 +1867,7 @@ impl eframe::App for KoiApp {
         }
     }
 
+    #[allow(clippy::too_many_lines, reason = "the frame, in the order it is drawn")]
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         crate::player::fullscreen::remember_window(frame);
         // From here on this thread is "the UI thread" (ADR-0006).
@@ -1978,7 +1984,7 @@ impl eframe::App for KoiApp {
         } else {
             0.0
         };
-        crate::notice::show(ui.ctx(), self.current_notice(ui.ctx()), below);
+        crate::notice::show(ui.ctx(), self.current_notice(ui.ctx()).as_ref(), below);
         // The group's film playing on without us: where it is, and Rejoin.
         let away = self.away_bar.clone().filter(|_| bar_shown);
         if crate::together_bar::show(ui.ctx(), away.as_ref()) {

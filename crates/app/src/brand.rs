@@ -306,6 +306,14 @@ fn ink(ui: &egui::Ui, ch: char, family: &str, size: f32) -> (std::sync::Arc<egui
     (galley, ink)
 }
 
+/// The logo where anyone can fetch it — for the server's device list
+/// (features/0010) and Discord (features/0020). It is the `koi` art asset
+/// of Koi's Discord application, served by Discord's CDN: the repository
+/// is private, so there is no other public copy. Re-uploading the asset
+/// gives it a new id; update it here.
+pub(crate) const LOGO_URL: &str =
+    "https://cdn.discordapp.com/app-assets/1575144366723309588/1575965433612206213.png";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -980,11 +988,3 @@ mod tests {
         file
     }
 }
-
-/// The logo where anyone can fetch it — for the server's device list
-/// (features/0010) and Discord (features/0020). It is the `koi` art asset
-/// of Koi's Discord application, served by Discord's CDN: the repository
-/// is private, so there is no other public copy. Re-uploading the asset
-/// gives it a new id; update it here.
-pub(crate) const LOGO_URL: &str =
-    "https://cdn.discordapp.com/app-assets/1575144366723309588/1575965433612206213.png";
