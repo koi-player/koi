@@ -39,6 +39,7 @@ mod dev_perf;
 mod dev_scenario;
 mod discord;
 mod external;
+mod first_setup;
 mod home;
 mod images;
 mod media;

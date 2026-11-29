@@ -57,6 +57,8 @@ const OPTICS: f32 = 1.6;
 const SHADOW: f32 = 1.8;
 /// The play on the lens, as a part of the lens across.
 const PLAY: f32 = 0.17;
+/// How bright the outline of a part not yet built is, of 255.
+const BUILD_GHOST: u8 = 40;
 /// How far a play triangle's true middle sits left of where it looks
 /// centred, as a part of its radius. Its box's middle is a quarter of the
 /// radius right of its true middle, which looks too far right in a round
@@ -86,6 +88,54 @@ pub(crate) fn koi(ui: &mut egui::Ui, rect: Rect) {
         Color32::WHITE,
     );
     lens(ui, parts.lens.center(), parts.lens.width());
+}
+
+/// The wordmark being built, `progress` of the way (`0.0..=1.0`): the
+/// setup's progress (features/0023). A faint outline of the whole mark
+/// first; then the K, the lens and the I come up in turn; last the lamp in
+/// the K lights and the beam reaches across to the I — the screen turning
+/// on.
+pub(crate) fn koi_building(ui: &mut egui::Ui, rect: Rect, progress: f32) {
+    let parts = parts(ui, rect);
+    let part = |from: f32| ((progress - from) / 0.25).clamp(0.0, 1.0);
+    let (k, o, i, light) = (part(0.0), part(0.25), part(0.5), part(0.75));
+    let ghost = Color32::from_white_alpha(BUILD_GHOST);
+    let apex = Pos2::new(
+        parts.k.left() + parts.k.width() * LAMP_IN_K,
+        parts.k.center().y,
+    );
+    if light > 0.0 {
+        // The beam, reaching from the lamp toward the screen.
+        let reach = apex.x + (parts.screen.center().x - apex.x + parts.screen.width()) * light;
+        let mut lit = ui.new_child(egui::UiBuilder::new());
+        lit.set_clip_rect(Rect::from_min_max(
+            Pos2::new(rect.left(), rect.top()),
+            Pos2::new(reach, rect.bottom()),
+        ));
+        beam(&lit, apex, parts.screen, parts.k.height() * JOIN);
+    }
+    let painter = ui.painter();
+    let ink = |shown: f32| ghost.lerp_to_gamma(Color32::WHITE, shown);
+    painter.galley_with_override_text_color(
+        parts.k.min - parts.k_ink.to_vec2(),
+        parts.letter_k.clone(),
+        ink(k),
+    );
+    painter.galley_with_override_text_color(
+        parts.screen.min - parts.i_ink.to_vec2(),
+        parts.letter_i.clone(),
+        ink(i),
+    );
+    // The lens: its outline until it comes, then its glass, growing in.
+    let d = parts.lens.width();
+    if o < 1.0 {
+        painter.circle_stroke(parts.lens.center(), d * 0.5, Stroke::new(d * 0.02, ghost));
+    }
+    if o > 0.0 {
+        let mut glass = ui.new_child(egui::UiBuilder::new());
+        glass.set_opacity(o);
+        lens(&glass, parts.lens.center(), d * (0.6 + 0.4 * o));
+    }
 }
 
 /// Where the wordmark's letters go in `rect`, and the letters laid out.

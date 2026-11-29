@@ -1,57 +1,68 @@
-# Feature 0023 — A real Settings page, and a welcome tour
+# Feature 0023 — A real Settings page, the welcome tour, and the setup
 
-- **Status:** Built 2026-11-29; waiting for the owner to try it live.
+- **Status:** Built 2026-11-29 (second round); waiting for the owner to try it live.
 - **Milestone:** polish of what exists (see [docs/07-ROADMAP.md](../docs/07-ROADMAP.md))
 - **Owner / last worked by:** agent on 2026-11-29
 - **Related docs:** [docs/15](../docs/15-DESIGN-SYSTEM.md), [features/0016](0016-shared-glass-backdrop.md) (Glass), [features/0017](0017-skip-and-episodes.md) (skipping), [features/0020](0020-discord-rich-presence.md) (Discord), [features/0022](0022-release-channels.md) (Updates)
 
 ## Goal
 
-The owner (2026-11-29): "let's work on settings (an actual one) and I feel like we should do a welcome tour and then a preference setup." After the first draft: the tour comes first and guides the user with highlights; it tours a film's info page and the player; it goes full screen for a short setup that makes the player theirs; it can be skipped. Settings: sections, toggles and radios/selects, a glass preview and stops on the glass slider, the logo in About. Glass under every group "felt too much": groups are a flat fill.
+The owner (2026-11-29): a real Settings page, a welcome tour, and a preference setup. After two rounds of feedback:
+
+- The tour and the setup are separate. The tour comes first and guides with highlights; then the setup.
+- The setup runs the real player, muted, on Big Buck Bunny, with live examples, and shows its progress with the logo building itself and switching its screen on.
+- Settings is one centred column with section tabs along the top; groups are a flat fill, not glass ("too much"); the wording is plain.
 
 ## What was built
 
-**Settings** (`shell/settings.rs` + `settings/{rows,sections,preview}.rs`): a sidebar of sections (the `Sidebar` component) and the chosen section on the right, its settings in groups on a quiet flat fill, a hairline between rows.
+**Settings** (`shell/settings.rs` + `settings/{rows,sections,preview}.rs`): a centred column; the sections as a segmented control with icons at its top (General, Playback, Subtitles, Appearance, Discord, Updates, About); under it the chosen section, in groups on a flat fill with a hairline between rows.
 
-- General: what the search button opens (plain segmented); what opening an item shows (option cards).
-- Playback: intros and credits (option cards: show a button / skip them / play them); play the next episode (toggle: the countdown at an episode's end, in any skip mode but Never).
-- Subtitles: as the server picks / in my language / off (option cards); the language (plain select, 10 languages); the size (small to larger, mpv `sub-scale`).
-- Appearance: a live glass preview (a bright picture under a control, a panel and the bar); the glass slider in five named stops (Clear, Light, Balanced, Strong, Frosted); follow Windows (re-reads the system's settings on a blocking thread); Motion (option cards).
-- Discord: Rich Presence on/off (starts and stops at once); show it for films / shows / music; while paused; the poster; invites.
-- Updates: Stable/Beta (option cards); the installed version and Check now.
-- About: the logo, the version and channel, Show the welcome tour, Open the log folder.
+- General: what the search button opens; what opens when you open something (option cards).
+- Playback: intros and credits (show a button / skip automatically / don't skip); autoplay next episode.
+- Subtitles: server default / my language / off; the language; the size (mpv `sub-scale`).
+- Appearance: a live glass preview; the glass slider in five named stops; match Windows; Motion.
+- Discord: Rich Presence on/off (live); show for films / shows / music; show when paused; show poster; allow join requests.
+- Updates: Stable/Beta; the current version and Check now.
+- About: the logo, the version, Welcome tour, Setup, Log files.
 
-**The tour** (`welcome.rs` + `welcome/{spotlight,player}.rs`): opens the first time someone is signed in, once Home has loaded and the splash is gone (never for a scenario run). The window darkens but for a rounded hole round one real part, with an accent ring and a glass card beside it (title, words, dots for the tour's four parts, Skip / Back / Next). Steps: welcome; the library bar; the hero; Continue watching; search; watch together; the account menu; a film's page (what the film is, Play/Trailer, Back), which the app opens for the tour and leaves after; full screen over a preview of the player (its bar, audio and subtitles, Skip intro) and a setup card (intros and credits, the next episode, subtitles); then, back in the window, the glass and Discord. A part that isn't on the screen is passed by after a short wait (longer on the film's page, which may be loading); with no film the film's steps are passed by. Escape or Skip ends it, and the window goes back to how full screen it was.
+**The tour** (`welcome.rs` + `welcome/spotlight.rs`): the first time someone is signed in, once Home has loaded. The window darkens but for a rounded hole round one real part, with an accent ring and a glass card beside it. Steps: welcome; the library bar; Featured; Continue watching; search; watch together; your account; then a film's page (details, Play, going back), which the app opens and leaves. Home's parts that aren't on the screen are passed by at once (this was the jump to the middle); while the film's page loads, the step before stays up. Skip or Escape ends it.
 
-Parts say where they are each frame with `welcome::spot`: the shell's controls, `tab_bar::last_rect`, Home's hero and Continue watching, the detail page's column and buttons, the history's back button, the preview's parts.
+**The setup** (`first_setup.rs`): after the tour the first time (`Config::setup_seen`), or from Settings → About. Full screen, the real player screen (`player_screen::show`) plays Big Buck Bunny from archive.org (720p, ~0.8 Mbit/s), muted. Nothing reaches the server or Discord: it is not the app's "now playing". A made-up intro over the film's opening titles makes the real Skip intro button appear. A card at the right walks through four steps, each with an example:
 
-**Design system:** `OptionCard` (new, in the gallery); `Segmented::plain` and `Select::plain`; `slider::ends`; `tab_bar::last_rect`; tokens `settings::*`, `welcome::*`, `option_card::*`, `segmented::PLAIN_TRACK`.
+1. Intros and credits, autoplay next: the real Skip button (or the skip itself, on Automatic), on the film behind.
+2. Subtitles: mode, language and size, with a sample subtitle line at the chosen size.
+3. Glass: the stepped slider; the player's controls and the card change as you drag.
+4. Discord: on/off and when paused, with a sample status card.
 
-**Player:** `Command::SetSubScale` / `player::set_sub_scale` (sent with each load and on change); `Extras::autoplay_next`; `tracks::Preference` applies the subtitle choice to an item nothing was chosen for.
+The logo at the top of the card builds a part per step (`brand::koi_building`: the K, the lens, the I), and Done lights the projector's beam to the I (the screen turning on) before the setup closes. The player's controls work (pause, seek, volume); Close ends the setup.
 
-**Config:** `welcome_seen`, `autoplay_next` (on by default), `subtitles`, `subtitle_language` (ISO 639-2), `subtitle_size`; `[discord]` gains `invites`, `movies`, `shows`, `music`, `while_paused` (all on by default). `Prefs` carries them; `KoiApp::apply_prefs` applies each change at once.
+**Design system:** `OptionCard` (new); `Segmented::plain`, `Select::plain`; `slider::ends`; `tab_bar::last_rect`; tokens `settings::*`, `welcome::*`, `option_card::*`, `segmented::PLAIN_TRACK`.
+
+**Player:** `Command::SetSubScale` / `player::set_sub_scale`; `Extras::autoplay_next`; `tracks::Preference`.
+
+**Config:** `welcome_seen`, `setup_seen`, `autoplay_next` (on by default), `subtitles`, `subtitle_language`, `subtitle_size`; `[discord]` gains `invites`, `movies`, `shows`, `music`, `while_paused`.
 
 ## Task checklist
 
-- [x] Settings in sections, with the controls above
-- [x] Glass preview, stepped slider, the logo in About
-- [x] New settings: next episode, subtitles (mode, language, size), follow Windows, Discord's
-- [x] The spotlight tour over Home, a film's page, and the player full screen, with its setup
-- [x] Headless tests: `shell::tests::settings_switch_discord_off_and_show_the_tour_again`, `welcome::tests` (two); screenshots `settings_*`, `welcome_spotlight`, `welcome_player_setup`
-- [ ] Discord invites: stored only; nothing to switch off until joining from Discord (features/0020) is built, and that code must read `config.discord.invites`
-- [ ] Tried live by the owner
+- [x] Settings: centred, tabs along the top, flat groups, plain wording
+- [x] The tour: separate, ends after the film's page, no jump to the middle
+- [x] The setup: real player on Big Buck Bunny, muted, with examples; the logo as its progress
+- [x] Headless tests: `shell::tests::settings_switch_discord_off_and_show_the_tour_again`, `welcome::tests` (two), `first_setup::tests` (two); screenshots `settings_*`, `welcome_spotlight`, `first_setup_subtitles`, `first_setup_finale`
+- [ ] Discord invites: stored only until joining from Discord (features/0020) exists
+- [ ] Tried live by the owner (the setup's film needs the internet)
 
 ## Decision log
 
-- 2026-11-29 — The tour shows once to everyone without `welcome_seen`, including people upgrading: it introduces the new settings too. A dev build has its own folder ("Koi Dev"), so it shows there once.
-- 2026-11-29 — The player's steps are over a preview drawn from the same pieces, not the real player: the real one needs something playing.
-- 2026-11-29 — Settings' groups are a flat fill, not glass (owner: too much); their controls are the plain variants, so the page stays calm.
-- 2026-11-29 — "Play the next episode" is on by default (before, only Automatic skipping counted down).
-- 2026-11-29 — Kind for Discord comes from the item's details (`Detail::kind`): "Episode" is a show, a song or album music, anything else a film.
+- 2026-11-29 — Tour first, then setup (owner). Replaying the tour from Settings does not run the setup after it.
+- 2026-11-29 — The setup's film: Big Buck Bunny (CC BY) streamed from archive.org, 720p at ~0.8 Mbit/s. Blender's own server only offers zips now; Google's sample bucket refuses; Wikimedia's 720p is ~2.2 Mbit/s.
+- 2026-11-29 — The setup's tests skip the player screen: with no mpv the video's paint callback leaves the headless frame black.
+- 2026-11-29 — Settings' groups are a flat fill, not glass (owner: too much).
+- 2026-11-29 — Autoplay next episode is on by default (before, only Automatic skipping counted down).
+- 2026-11-29 — Kind for Discord comes from `Detail::kind`: "Episode" is a show, a song or album music, anything else a film.
 
 ## Verification
 
-`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings` and `cargo test --workspace` green; the screenshots above looked at. Not yet tried live by the owner.
+`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings` and `cargo test --workspace` green; the screenshots looked at. Not yet tried live by the owner.
 
 ## Resume here 👈
 

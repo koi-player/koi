@@ -69,6 +69,8 @@ pub(crate) enum Action {
     Prefs(Prefs),
     /// Show the welcome tour again (Settings → About, features/0023).
     Tour,
+    /// Run the first-run setup again (Settings → About).
+    Setup,
     /// Look for an update now (Settings → Updates).
     CheckUpdates,
     /// Open the folder of Koi's log (Settings → About).
@@ -157,6 +159,7 @@ impl Shell {
         }
         [
             (shown.tour, Action::Tour),
+            (shown.setup, Action::Setup),
             (shown.check_updates, Action::CheckUpdates),
             (shown.open_logs, Action::OpenLogs),
         ]

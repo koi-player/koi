@@ -166,6 +166,8 @@ pub(crate) struct KoiApp {
     /// The welcome tour, the first time someone is signed in
     /// (features/0023).
     welcome: crate::welcome::Welcome,
+    /// The setup after it: the player on a sample film (features/0023).
+    first_setup: crate::first_setup::FirstSetup,
     /// Watch together (features/0010): the group machine, the server's
     /// groups for the popover, and the members' pictures — by user name,
     /// from the server's users (looked up once).
@@ -314,6 +316,7 @@ impl KoiApp {
             refresh_home_at: None,
             accounts_dialog: crate::accounts_dialog::AccountsDialog::default(),
             welcome: crate::welcome::Welcome::default(),
+            first_setup: crate::first_setup::FirstSetup::default(),
             together: crate::together::driver::Together::default(),
             groups: Vec::new(),
             faces: std::collections::HashMap::new(),
@@ -1397,6 +1400,7 @@ impl KoiApp {
         if !self.config.welcome_seen
             && !testing
             && !self.welcome.is_open()
+            && !self.first_setup.is_open()
             && !self.asking
             && !self.accounts_dialog.open
             && !self.home_loading
@@ -1405,14 +1409,8 @@ impl KoiApp {
             self.welcome.open();
         }
         let film = tour_film(&self.home).cloned();
-        let showing = crate::welcome::Showing {
-            prefs: self.config.prefs(),
-            film: film.as_ref(),
-            images: &self.images,
-        };
-        for outcome in self.welcome.show(ctx, &showing) {
+        for outcome in self.welcome.show(ctx, film.as_ref()) {
             match outcome {
-                crate::welcome::Outcome::Prefs(prefs) => self.apply_prefs(prefs),
                 crate::welcome::Outcome::OpenFilm => {
                     if let Some(film) = &film {
                         self.shell.open(shell::Route::Item {
@@ -1425,7 +1423,25 @@ impl KoiApp {
                     let _ = self.shell.back();
                 }
                 crate::welcome::Outcome::Done => {
+                    // The first time, the setup comes after the tour.
+                    if !self.config.setup_seen && !testing {
+                        self.first_setup.open(ctx);
+                    }
                     self.config.welcome_seen = true;
+                    self.persist
+                        .save_config(&self.config, &self.paths.config_file);
+                }
+            }
+        }
+    }
+
+    /// What the first-run setup chose (features/0023).
+    fn setup_outcomes(&mut self, outcomes: Vec<crate::first_setup::Outcome>) {
+        for outcome in outcomes {
+            match outcome {
+                crate::first_setup::Outcome::Prefs(prefs) => self.apply_prefs(prefs),
+                crate::first_setup::Outcome::Done => {
+                    self.config.setup_seen = true;
                     self.persist
                         .save_config(&self.config, &self.paths.config_file);
                 }
@@ -1783,6 +1799,10 @@ impl KoiApp {
                 self.welcome.open();
                 UiAction::None
             }
+            Some(shell::Action::Setup) => {
+                self.first_setup.open(&self.egui_ctx);
+                UiAction::None
+            }
             Some(shell::Action::CheckUpdates) => {
                 self.updater
                     .check(&self.egui_ctx, self.config.update_channel);
@@ -2073,6 +2093,13 @@ impl eframe::App for KoiApp {
                 })
                 .filter(|acts| !acts.is_empty())
                 .map_or(UiAction::None, UiAction::Player),
+            (false, Screen::Connected(_)) if self.first_setup.is_open() => {
+                let outcomes =
+                    self.first_setup
+                        .show(ui, self.config.prefs(), &self.images, &self.group_view);
+                self.setup_outcomes(outcomes);
+                UiAction::None
+            }
             (false, Screen::Connected(view)) => {
                 let name = view.account.user_name.clone();
                 self.signed_in_screen(ui, &name)

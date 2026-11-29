@@ -7,7 +7,7 @@ use api::releases::Channel;
 use super::rows::{button, cards, choice, glass_row, select, skip_row, toggle};
 use super::{
     AUTOPLAY, CHECK, FILMS, FOLLOW_SYSTEM, INVITES, ITEM_VIEW, LANGUAGE, LOGS, MOTION, MUSIC,
-    PAUSED, POSTERS, SEARCH_BUTTON, SHOWS, SIZE, SUBTITLES, TOUR, group, preview, separator,
+    PAUSED, POSTERS, SEARCH_BUTTON, SETUP, SHOWS, SIZE, SUBTITLES, TOUR, group, preview, separator,
 };
 use crate::config::{
     DiscordPrefs, ItemView, LANGUAGES, Prefs, SearchButton, SubtitleMode, SubtitleSize,
@@ -23,7 +23,7 @@ pub(super) fn general(ui: &mut egui::Ui, prefs: &mut Prefs) {
         if choice(
             ui,
             SEARCH_BUTTON,
-            "Right-click it for the other",
+            "Right-click the button for the other one",
             lucide::SEARCH,
             &["Quick search", "Search page"],
             &mut chosen,
@@ -38,16 +38,8 @@ pub(super) fn general(ui: &mut egui::Ui, prefs: &mut Prefs) {
     group(ui, Some(ITEM_VIEW), |ui| {
         let mut chosen = usize::from(prefs.item_view == ItemView::Page);
         let options = [
-            (
-                lucide::PANEL_TOP,
-                "Detail card",
-                "Over the page; Enlarge for more",
-            ),
-            (
-                lucide::MAXIMIZE_2,
-                "Detail page",
-                "A page of its own, at once",
-            ),
+            (lucide::PANEL_TOP, "Detail card", "Pops up over the page"),
+            (lucide::MAXIMIZE_2, "Detail page", "Opens a full page"),
         ];
         if ui
             .push_id(ITEM_VIEW, |ui| cards(ui, &options, &mut chosen))
@@ -70,7 +62,7 @@ pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
         let _ = toggle(
             ui,
             AUTOPLAY,
-            "At the end of an episode, after a short countdown",
+            "Starts the next one after a short countdown",
             lucide::SKIP_FORWARD,
             &mut prefs.autoplay_next,
         );
@@ -85,13 +77,9 @@ pub(super) fn subtitles(ui: &mut egui::Ui, prefs: &mut Prefs) {
             SubtitleMode::Off => 2,
         };
         let options = [
-            (
-                lucide::SERVER,
-                "As your server picks",
-                "Your Jellyfin settings",
-            ),
-            (lucide::LANGUAGES, "In my language", "When there are some"),
-            (lucide::CAPTIONS_OFF, "Off", "Turn them on in the player"),
+            (lucide::SERVER, "Server default", "Your Jellyfin settings"),
+            (lucide::LANGUAGES, "My language", "When it's available"),
+            (lucide::CAPTIONS_OFF, "Off", "Turn on anytime"),
         ];
         if ui
             .push_id(SUBTITLES, |ui| cards(ui, &options, &mut chosen))
@@ -110,7 +98,7 @@ pub(super) fn subtitles(ui: &mut egui::Ui, prefs: &mut Prefs) {
             let _ = select(
                 ui,
                 LANGUAGE,
-                "For “In my language”",
+                "Used when you pick My language",
                 lucide::GLOBE,
                 &names,
                 &mut prefs.subtitle_language,
@@ -124,7 +112,7 @@ pub(super) fn subtitles(ui: &mut egui::Ui, prefs: &mut Prefs) {
         if choice(
             ui,
             SIZE,
-            "How large they are in the player",
+            "How big subtitles are",
             lucide::A_LARGE_SMALL,
             &["Small", "Normal", "Large", "Larger"],
             &mut size,
@@ -144,7 +132,7 @@ pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
         let _ = toggle(
             ui,
             FOLLOW_SYSTEM,
-            "Frosted without transparency effects, flat with a contrast theme",
+            "Match your Windows transparency and contrast settings",
             lucide::MONITOR,
             &mut prefs.glass_follows_system,
         );
@@ -157,10 +145,10 @@ pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
             Motion::Off => 3,
         };
         let options = [
-            (lucide::MONITOR, "System", "Like Windows"),
-            (lucide::SPARKLES, "Full", "Springs and lenses"),
-            (lucide::FEATHER, "Reduced", "Fades only"),
-            (lucide::CIRCLE_SLASH, "Off", "Nothing moves"),
+            (lucide::MONITOR, "System", "Same as Windows"),
+            (lucide::SPARKLES, "Full", "All animations"),
+            (lucide::FEATHER, "Reduced", "Fewer animations"),
+            (lucide::CIRCLE_SLASH, "Off", "No animations"),
         ];
         if ui
             .push_id(MOTION, |ui| cards(ui, &options, &mut chosen))
@@ -181,7 +169,7 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
         let _ = super::discord_row(ui, &mut discord.on);
     });
     let on = discord.on;
-    group(ui, Some("Show it for"), |ui| {
+    group(ui, Some("Show for"), |ui| {
         ui.add_enabled_ui(on, |ui| {
             let _ = toggle(ui, FILMS, "", lucide::FILM, &mut discord.movies);
             separator(ui);
@@ -195,7 +183,7 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
             let _ = toggle(
                 ui,
                 PAUSED,
-                "Off clears your status until you play again",
+                "Keep your status while a video is paused",
                 lucide::PAUSE,
                 &mut discord.paused,
             );
@@ -203,7 +191,7 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
             let _ = toggle(
                 ui,
                 POSTERS,
-                "Discord fetches it from your server: https servers only",
+                "Needs a server that's reachable over https",
                 lucide::IMAGE,
                 &mut discord.posters,
             );
@@ -211,7 +199,7 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
             let _ = toggle(
                 ui,
                 INVITES,
-                "Friends can ask to join your group from Discord",
+                "Let friends join your watch party from Discord",
                 lucide::USER_PLUS,
                 &mut discord.invites,
             );
@@ -223,11 +211,11 @@ pub(super) fn updates(ui: &mut egui::Ui, prefs: &mut Prefs, shown: &mut super::S
     group(ui, Some("Channel"), |ui| {
         let mut chosen = usize::from(prefs.updates == Channel::Beta);
         let options = [
-            (lucide::BADGE_CHECK, "Stable", "Finished releases"),
+            (lucide::BADGE_CHECK, "Stable", "Tested releases"),
             (
                 lucide::FLASK_CONICAL,
                 "Beta",
-                "Nightly builds of what's new",
+                "Newest features, might be buggy",
             ),
         ];
         if ui
@@ -243,11 +231,11 @@ pub(super) fn updates(ui: &mut egui::Ui, prefs: &mut Prefs, shown: &mut super::S
     });
     group(ui, None, |ui| {
         let line = format!("{} {}", crate::config::APP_NAME, env!("CARGO_PKG_VERSION"));
-        shown.check_updates = button(ui, "Installed", &line, lucide::DOWNLOAD, CHECK);
+        shown.check_updates = button(ui, "Current version", &line, lucide::DOWNLOAD, CHECK);
     });
     note(
         ui,
-        "Back to Stable waits for its next release: nothing older than what is installed is ever installed.",
+        "Switching back to Stable waits for the next stable release. Koi never downgrades.",
     );
 }
 
@@ -268,7 +256,7 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
     let line = format!("Version {} · {channel}", env!("CARGO_PKG_VERSION"));
     centred(
         ui,
-        "A Jellyfin player for this computer",
+        "A Jellyfin client for your desktop",
         text::body(),
         color::TEXT,
     );
@@ -277,15 +265,23 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
         shown.tour = button(
             ui,
             TOUR,
-            "What Koi can do, and your first choices",
+            "A quick look around the app",
             lucide::SPARKLES,
             "Show",
+        );
+        separator(ui);
+        shown.setup = button(
+            ui,
+            SETUP,
+            "Pick your player, glass and Discord settings with a sample video",
+            lucide::SLIDERS_HORIZONTAL,
+            "Run",
         );
         separator(ui);
         shown.open_logs = button(
             ui,
             LOGS,
-            "What to send with a bug report",
+            "Handy when reporting a bug",
             lucide::FOLDER_OPEN,
             "Open",
         );

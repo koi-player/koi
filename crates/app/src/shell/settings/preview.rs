@@ -125,7 +125,7 @@ fn samples(ui: &mut egui::Ui, rect: Rect) {
         painter,
         top + Vec2::new(0.0, text::line_height(text::body().size)),
         Align2::LEFT_TOP,
-        "Words have to read on it",
+        "With some text on it",
         text::caption(),
         color::TEXT_SECONDARY,
     );

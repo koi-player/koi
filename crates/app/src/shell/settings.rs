@@ -1,9 +1,9 @@
-//! The settings page (features/0023): a sidebar of sections on the left —
-//! General, Playback, Subtitles, Appearance, Discord, Updates, About — and
-//! the chosen section on the right, its settings in groups on a quiet flat
-//! fill (grouped lists, as Apple's settings have). The shell draws it (and
-//! its way back, in the bar); a change goes to the app to keep in the
-//! config and to apply at once.
+//! The settings page (features/0023): one centred column, the sections'
+//! tabs at its top — General, Playback, Subtitles, Appearance, Discord,
+//! Updates, About — and under them the chosen section, its settings in
+//! groups on a quiet flat fill (grouped lists, as Apple's settings
+//! have). The shell draws it (and its way back, in the bar); a change goes
+//! to the app to keep in the config and to apply at once.
 //!
 //! What sits in a group is plain, so the page stays calm: toggles, option
 //! cards, plain segmented controls and selects. The rows are functions of
@@ -18,36 +18,37 @@ mod sections;
 use eframe::egui::{self, Align2, Rect, Sense, UiBuilder, Vec2};
 
 use crate::config::Prefs;
-use crate::ui::components::{Sidebar, SidebarEntry};
+use crate::ui::components::Segmented;
 use crate::ui::label;
 use crate::ui::layout;
-use crate::ui::tokens::{Size, color, list, radius, settings as tokens, sidebar, text};
+use crate::ui::tokens::{color, list, radius, settings as tokens, text};
 use crate::widgets::icon::lucide;
 
 pub(crate) use rows::{cards, discord_row, glass_row, skip_row, toggle};
 
 /// The settings' names — what the tests and a screen reader find them by.
 pub(crate) const NAV: &str = "Settings sections";
-pub(crate) const SEARCH_BUTTON: &str = "The search button opens";
-pub(crate) const ITEM_VIEW: &str = "Opening an item shows";
+pub(crate) const SEARCH_BUTTON: &str = "Search button opens";
+pub(crate) const ITEM_VIEW: &str = "When you open something";
 pub(crate) const GLASS: &str = "Glass";
-pub(crate) const FOLLOW_SYSTEM: &str = "Follow Windows";
+pub(crate) const FOLLOW_SYSTEM: &str = "Match Windows";
 pub(crate) const MOTION: &str = "Motion";
 pub(crate) const SKIP: &str = "Intros and credits";
-pub(crate) const AUTOPLAY: &str = "Play the next episode";
+pub(crate) const AUTOPLAY: &str = "Autoplay next episode";
 pub(crate) const SUBTITLES: &str = "Subtitles";
 pub(crate) const LANGUAGE: &str = "Language";
 pub(crate) const SIZE: &str = "Size";
 pub(crate) const DISCORD: &str = "Rich Presence";
-pub(crate) const POSTERS: &str = "Show the poster";
-pub(crate) const INVITES: &str = "Invites to watch together";
-pub(crate) const PAUSED: &str = "Show while paused";
+pub(crate) const POSTERS: &str = "Show poster";
+pub(crate) const INVITES: &str = "Allow join requests";
+pub(crate) const PAUSED: &str = "Show when paused";
 pub(crate) const FILMS: &str = "Films";
 pub(crate) const SHOWS: &str = "Shows";
 pub(crate) const MUSIC: &str = "Music";
 pub(crate) const CHECK: &str = "Check now";
-pub(crate) const TOUR: &str = "Show the welcome tour";
-pub(crate) const LOGS: &str = "Open the log folder";
+pub(crate) const TOUR: &str = "Welcome tour";
+pub(crate) const LOGS: &str = "Log files";
+pub(crate) const SETUP: &str = "Setup";
 
 /// The sections, in the sidebar's order: a glyph and a name.
 pub(crate) const SECTIONS: [(char, &str); 7] = [
@@ -71,6 +72,8 @@ pub(crate) struct Shown {
     pub(crate) prefs: Option<Prefs>,
     /// The welcome tour was asked for again.
     pub(crate) tour: bool,
+    /// The setup was asked for again.
+    pub(crate) setup: bool,
     /// Look for an update now.
     pub(crate) check_updates: bool,
     /// Open the folder Koi writes its log to.
@@ -87,46 +90,58 @@ pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs) -> Shown {
     let which = egui::Id::unique("settings-section");
     let mut section = ui.data(|d| d.get_temp::<usize>(which)).unwrap_or(0);
 
-    // The sidebar of sections, on the left.
-    let entries: Vec<SidebarEntry<'_>> = SECTIONS
-        .iter()
-        .map(|&(icon, label)| SidebarEntry::Item { icon, label })
-        .collect();
-    #[allow(clippy::cast_precision_loss, reason = "seven sections")]
-    let rows = SECTIONS.len() as f32;
-    let nav_height = (sidebar::ROW + sidebar::GAP) * rows + 2.0 * sidebar::PAD;
-    let nav = Rect::from_min_size(
-        page.min,
-        Vec2::new(tokens::NAV, nav_height.min(page.height())),
+    // One centred column: the sections' tabs at its top, then the section.
+    let width = tokens::WIDTH.min(page.width()).max(1.0);
+    let column = Rect::from_min_size(
+        egui::pos2(page.center().x - width * 0.5, page.top()),
+        Vec2::new(width, page.height()),
     );
-    if Sidebar::new(&mut section, &entries, NAV).show(ui, nav) {
+    let names: Vec<&str> = SECTIONS.iter().map(|(_, name)| *name).collect();
+    let glyphs: Vec<char> = SECTIONS.iter().map(|(glyph, _)| *glyph).collect();
+    let tabs_height = crate::ui::tokens::segmented::STACK_HEIGHT;
+    let tabs = Rect::from_min_size(column.min, Vec2::new(width, tabs_height));
+    let mut tabs_ui = ui.new_child(
+        UiBuilder::new()
+            .id_salt("settings-tabs")
+            .max_rect(tabs)
+            .layout(egui::Layout::top_down(egui::Align::Center)),
+    );
+    if tabs_ui
+        .add(Segmented::new(&mut section, &names, NAV).icons(&glyphs))
+        .changed()
+    {
         ui.data_mut(|d| d.insert_temp(which, section));
     }
 
-    // The section, beside it, in a column that scrolls.
-    let left = nav.right() + tokens::NAV_GAP;
-    let width = tokens::WIDTH.min(page.right() - left).max(1.0);
-    let area = Rect::from_min_max(egui::pos2(left, page.top()), page.max);
+    let area = Rect::from_min_max(
+        egui::pos2(page.left(), tabs.bottom() + tokens::TABS_GAP),
+        page.max,
+    );
     let mut ui = ui.new_child(UiBuilder::new().id_salt("settings-page").max_rect(area));
     layout::scroll_bar(&mut ui);
     egui::ScrollArea::vertical()
         .id_salt(("settings-scroll", section))
         .auto_shrink([false, false])
         .show(&mut ui, |ui| {
-            ui.set_width(width);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let name = SECTIONS.get(section).map_or("", |(_, name)| *name);
-            title(ui, name);
-            match section {
-                0 => sections::general(ui, &mut changed),
-                1 => sections::playback(ui, &mut changed),
-                2 => sections::subtitles(ui, &mut changed),
-                3 => sections::appearance(ui, &mut changed),
-                4 => sections::discord(ui, &mut changed.discord),
-                5 => sections::updates(ui, &mut changed, &mut shown),
-                _ => sections::about(ui, prefs, &mut shown),
-            }
-            ui.add_space(tokens::BOTTOM);
+            // The scroll area spans the page (so it scrolls from anywhere);
+            // the section sits in the centred column.
+            ui.horizontal(|ui| {
+                ui.add_space(column.left() - page.left());
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    match section {
+                        0 => sections::general(ui, &mut changed),
+                        1 => sections::playback(ui, &mut changed),
+                        2 => sections::subtitles(ui, &mut changed),
+                        3 => sections::appearance(ui, &mut changed),
+                        4 => sections::discord(ui, &mut changed.discord),
+                        5 => sections::updates(ui, &mut changed, &mut shown),
+                        _ => sections::about(ui, prefs, &mut shown),
+                    }
+                    ui.add_space(tokens::BOTTOM);
+                });
+            });
         });
     if changed != prefs {
         shown.prefs = Some(changed);
@@ -139,20 +154,6 @@ pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs) -> Shown {
 #[cfg(test)]
 pub(crate) fn go_to(ctx: &egui::Context, section: usize) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("settings-section"), section));
-}
-
-/// The section's name, large, at the top of its column.
-fn title(ui: &mut egui::Ui, name: &str) {
-    let side = Size::Large.height();
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), side), Sense::hover());
-    label::draw(
-        ui.painter(),
-        rect.left_center(),
-        Align2::LEFT_CENTER,
-        name,
-        text::title(),
-        color::TEXT,
-    );
 }
 
 /// A group of settings on a flat fill, with an optional heading over

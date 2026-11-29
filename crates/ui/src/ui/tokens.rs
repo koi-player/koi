@@ -612,9 +612,13 @@ pub mod welcome {
     pub const SPOT_PAD: f32 = 6.0;
     pub const SPOT_RADIUS: f32 = 18.0;
     pub const RING: f32 = 2.0;
-    /// The player preview: its bar's height and its room from the edges.
-    pub const PLAYER_BAR: f32 = 64.0;
-    pub const PLAYER_MARGIN: f32 = 28.0;
+    /// The setup's sample subtitle at normal size, and the size of the
+    /// Discord status it shows.
+    pub const SUBTITLE: f32 = 34.0;
+    pub const DISCORD_W: f32 = 280.0;
+    pub const DISCORD_H: f32 = 96.0;
+    /// The logo at the top of the setup's card, building as it goes.
+    pub const LOGO: f32 = 64.0;
 }
 
 /// Step dots (`ui::components::StepDots`). Ours, in the proportions of
@@ -882,9 +886,8 @@ pub mod settings {
     /// Room under the last section, so it scrolls clear of the window's
     /// bottom edge.
     pub const BOTTOM: f32 = 48.0;
-    /// The sections' sidebar: its width, and the gap beside it.
-    pub const NAV: f32 = 210.0;
-    pub const NAV_GAP: f32 = 28.0;
+    /// The gap under the sections' tabs.
+    pub const TABS_GAP: f32 = 8.0;
     /// A group of rows on glass: the gap between groups, the room inside,
     /// and the gap under a group's heading.
     pub const GROUP_GAP: f32 = 22.0;

@@ -424,6 +424,8 @@ pub(crate) struct Config {
     pub subtitle_language: String,
     /// How large subtitles are: small, normal, large, larger.
     pub subtitle_size: SubtitleSize,
+    /// The first-run setup has been done or skipped (features/0023).
+    pub setup_seen: bool,
     /// The welcome tour has been shown — finished or skipped — so it isn't
     /// shown again at the next start (features/0023).
     pub welcome_seen: bool,
