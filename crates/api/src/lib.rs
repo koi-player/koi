@@ -18,6 +18,7 @@ mod auth;
 mod client;
 mod error;
 mod models;
+pub mod playstate;
 pub mod releases;
 mod server_url;
 pub mod socket;

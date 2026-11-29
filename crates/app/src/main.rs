@@ -41,6 +41,7 @@ mod notice;
 mod persist;
 mod player;
 mod player_screen;
+mod playstate;
 mod secrets;
 mod segments;
 mod series;

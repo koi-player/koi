@@ -150,6 +150,8 @@ GET {server}/Videos/{itemId}/master.m3u8?DeviceId={deviceId}&MediaSourceId={id}&
 
 ### Step 4 — playback reporting (keeps resume & "now playing" correct)
 
+> **Built (2026-11-29):** `api::playstate` + `app/src/playstate.rs` report start, progress (every 10 s, and at once on pause/unpause/a jump of 3 s or more) and stopped, as `DirectPlay` with `MediaSourceId` = the item. Not yet sent: `PlaySessionId` (we don't call PlaybackInfo), `AudioStreamIndex`/`SubtitleStreamIndex`, and the >90 % mark-played rule.
+
 All POST with JSON. **`PositionTicks` are 100-ns units** (1 s = 10,000,000 ticks). Report **start once**, **progress every ~10 s** (and immediately on pause/seek/track change), **stopped once**.
 
 | Event | Endpoint | op | Body schema |

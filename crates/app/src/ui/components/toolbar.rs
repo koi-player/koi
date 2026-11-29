@@ -65,11 +65,7 @@ impl SharedHighlight {
             d.insert_temp(active_id(), Some(Active { id, layer }));
             outer
         });
-        Self {
-            id,
-            slot,
-            outer,
-        }
+        Self { id, slot, outer }
     }
 
     /// Draws the highlight under whichever control the pointer is on.

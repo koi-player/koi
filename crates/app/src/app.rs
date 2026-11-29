@@ -180,6 +180,10 @@ pub(crate) struct KoiApp {
     server_lost: bool,
     /// The bar at the foot while the group's film plays on without us.
     away_bar: Option<crate::together_bar::Away>,
+    /// What has been reported to the server as playing, and the task that
+    /// reports it (`playstate.rs`).
+    playstate: crate::playstate::Tracker,
+    playstate_sender: crate::playstate::Sender,
     /// A message from the server's dashboard, showing: its title, its
     /// text, and when it goes by itself.
     message: Option<(String, String, std::time::Instant)>,
@@ -263,7 +267,7 @@ impl KoiApp {
             )
         });
         let mut app = Self {
-            runtime,
+            runtime: runtime.clone(),
             egui_ctx: cc.egui_ctx.clone(),
             events_tx,
             events_rx,
@@ -309,6 +313,8 @@ impl KoiApp {
             hold_paused: false,
             server_lost: false,
             away_bar: None,
+            playstate: crate::playstate::Tracker::default(),
+            playstate_sender: crate::playstate::Sender::start(&runtime),
             message: None,
             updater,
         };
@@ -411,6 +417,40 @@ impl KoiApp {
             None => {
                 self.load_item(item_id.to_owned());
                 crate::media::MediaCard::bare(item_id, title)
+            }
+        }
+    }
+
+    /// Tells the server what plays here, as it changes (`playstate.rs`).
+    fn report_playstate(&mut self) {
+        let playing = match &self.screen {
+            Screen::Connected(view) => view.playing.as_ref().map(|p| p.item_id.clone()),
+            _ => None,
+        };
+        // Once its first frame is there, until it ends or closes.
+        let seen = playing
+            .filter(|_| crate::player::video_ready())
+            .and_then(|item_id| {
+                let (playback, paused) = crate::player::playback()?;
+                (!playback.ended).then(|| {
+                    #[allow(
+                        clippy::cast_possible_truncation,
+                        reason = "a position in ms, a volume 0-100"
+                    )]
+                    api::playstate::PlayState {
+                        media_source_id: item_id.clone(),
+                        item_id,
+                        position_ms: (playback.position * 1_000.0).round() as i64,
+                        paused,
+                        muted: playback.muted,
+                        volume: playback.volume.round() as i32,
+                    }
+                })
+            });
+        let reports = self.playstate.step(crate::together::clock::now_ms(), seen);
+        if let Some(client) = &self.client {
+            for report in reports {
+                self.playstate_sender.send(client.clone(), report);
             }
         }
     }
@@ -1834,6 +1874,7 @@ impl eframe::App for KoiApp {
 
         self.drain_events(ui.ctx());
         self.group_frame(ui.ctx());
+        self.report_playstate();
 
         #[cfg(debug_assertions)]
         if self.scenario.is_some() {
