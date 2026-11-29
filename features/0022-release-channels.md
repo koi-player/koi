@@ -54,7 +54,7 @@ Two ways to get Koi: **Stable**, the releases, and **Beta**, a build of `main` e
 - [x] `cargo run -p xtask -- setup`; libmpv per system; CI uses it
 - [x] Linux/macOS compile checks in CI (allowed to fail for now)
 - [ ] First run of each workflow on GitHub (the repository is public: Actions minutes are free)
-- [ ] Tag `v0.0.1` and check the release, the portable zip and the in-app update end to end
+- [ ] Tag `v0.0.1` and check the release, the portable zip and the in-app update end to end — **not yet: the owner tags it when Koi is stable enough** (until then there are betas only, `0.0.1-<commit>`)
 - [ ] ARM64: `aarch64-pc-windows-gnullvm` with llvm-mingw, shinchiro's aarch64 libmpv pinned in xtask, a matrix in `build-windows.yml`, `/DArch=arm64`
 - [ ] Make the Linux/macOS checks pass, then package (AppImage, `.app`) — the code still has Windows-only parts
 
@@ -66,8 +66,9 @@ Two ways to get Koi: **Stable**, the releases, and **Beta**, a build of `main` e
 - 2026-11-29 (owner) — Windows builds for x64 and ARM64, not 32-bit; every release also has a portable zip, keeping its data beside it (tokens stay in the credential store).
 - 2026-11-29 (owner) — Simplify building: one setup command, libmpv per system, GNU toolchain kept on Windows; CI builds toward macOS and Linux.
 - 2026-11-29 (owner) — Local builds must not interfere with the installed Koi: only CI's builds (`KOI_OFFICIAL`) are "Koi"; every other build is "Koi Dev", with its own folders and credential entries and no update check. The doubled `Koi\Koi` folder became `Koi` (moved on first start of a release).
+- 2026-11-29 (owner) — No `v0.0.1` yet: Koi isn't stable enough. Betas come first (with no release, a beta is `0.0.1-<commit>`); the owner says when to tag.
 - 2026-11-29 — The libmpv in the main checkout's `vendor/mpv` was an older build than the one CI and the installer ship; `xtask setup` replaced it with the pinned one, so development and releases use the same libmpv.
 
 ## Resume here
 
-Next: push `main`, run CI and "Nightly beta" by hand once, then push the tag `v0.0.1`; check the runs, the release page (installer and zip), the portable zip on a clean folder, and an update from the app. Then ARM64 (task above).
+Next: check CI on GitHub and the first nightly beta (`0.0.1-<commit>`: the installer and the portable zip on its pre-release page, and the update from the app on the Beta channel). Do **not** tag `v0.0.1` until the owner asks. Then ARM64 (task above).
