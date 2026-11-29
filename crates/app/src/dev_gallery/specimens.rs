@@ -522,7 +522,7 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         name: "toolbar",
         title: "Toolbar",
         note: "A capsule of glass holding a few controls that belong together. What sits on it is not glass: plain icon buttons, so there is one piece of glass and not glass on glass. It is as wide as what is in it.",
-        motion: "hover and press on its buttons — a faint fill, no glass of their own",
+        motion: "one shared highlight for its buttons: snappy on its leading edge, smooth on the trailing one, so it stretches as it flows from button to button; it swells under a press",
         live: toolbar_live,
         variants: &[],
     },

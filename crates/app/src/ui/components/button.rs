@@ -138,6 +138,10 @@ pub(super) fn plain_body(ui: &egui::Ui, rect: egui::Rect, ix: &Interaction) -> B
         rect: body_rect,
         radius: body_rect.height() * 0.5,
     };
+    // On a toolbar or a pill: one highlight for all its controls.
+    if super::toolbar::share_highlight(ui.ctx(), ui.layer_id(), rect, ix) {
+        return body;
+    }
     let strength = 26.0 * ix.hover + 22.0 * ix.press.clamp(0.0, 1.0);
     if strength > 0.5 {
         ui.painter().rect_filled(

@@ -17,6 +17,7 @@ use super::{Act, Shown};
 use super::{episodes, parts};
 use crate::images::ImageStore;
 use crate::ui::components::IconButton;
+use crate::ui::components::toolbar::SharedHighlight;
 use crate::ui::tokens::{Size, color, text};
 use crate::widgets::icon::lucide;
 
@@ -286,10 +287,13 @@ fn left_pill(
             .layout(Layout::left_to_right(Align::Center)),
     );
     left.spacing_mut().item_spacing.x = SPACING;
+    // One highlight that flows between the pill's controls (toolbar.rs).
+    let shared = SharedHighlight::begin(&left, ui.scope_id().with("cinema-left-light"));
     parts::play_pause(&mut left, shown, Size::Large, acts);
     parts::skips(&mut left, shown, Size::Medium, acts);
     left.add_space(6.0);
     parts::volume(&mut left, shown, VOLUME_W, acts);
+    shared.end(&left);
 }
 
 /// The right pill: episodes, chapters, subtitles, audio, quality, speed,
@@ -330,6 +334,7 @@ fn right_pill(
             .layout(Layout::right_to_left(Align::Center)),
     );
     right.spacing_mut().item_spacing.x = SPACING;
+    let shared = SharedHighlight::begin(&right, ui.scope_id().with("cinema-right-light"));
     parts::fullscreen(&mut right, shown, Size::Medium, acts);
     parts::speed_menu(&mut right, shown, acts);
     parts::quality_menu(&mut right, shown);
@@ -373,6 +378,7 @@ fn right_pill(
             }
         }
     }
+    shared.end(&right);
     (strip_open && has_chapters, list_open && has_episodes)
 }
 

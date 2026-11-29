@@ -8,12 +8,181 @@
 //!
 //! The toolbar is as wide as what is put in it. It learns that by drawing
 //! it once: on the very first frame it is on screen it has no glass yet.
+//!
+//! Its controls share **one highlight** ([`SharedHighlight`]), as Apple's
+//! grouped glass controls do: not a fill per button, but one piece of
+//! light on the glass that flows from control to control as the pointer
+//! moves — its leading edge first, the trailing one catching up, so it
+//! stretches like liquid on the way — and swells under a press (owner,
+//! 2026-11-29: "in Apple it's sort of one button that's liquid"). The
+//! player's pills, glass of their own, use it too.
 
-use eframe::egui::{self, Align, Id, Layout, Rect, Vec2};
+use eframe::egui::{self, Align, Id, LayerId, Layout, Rect, Vec2, layers::ShapeIdx};
 
-use crate::ui::material::{Glass, Liquid};
+use crate::ui::material::{self, Glass, Liquid};
+use crate::ui::motion::{self, Preset};
 use crate::ui::state::Interaction;
 use crate::ui::tokens::toolbar;
+
+/// The highlight being gathered for: plain controls drawn on this layer
+/// light it rather than themselves.
+#[derive(Clone, Copy, Debug)]
+struct Active {
+    id: Id,
+    layer: LayerId,
+}
+
+fn active_id() -> Id {
+    Id::unique("koi.ui.toolbar.shared-highlight")
+}
+
+/// A plain control on a shared highlight, this frame.
+#[derive(Clone, Copy, Debug)]
+struct Lit {
+    rect: Rect,
+    hover: f32,
+    press: f32,
+}
+
+/// One highlight for the plain controls drawn between [`Self::begin`] and
+/// [`Self::end`] on one piece of glass.
+#[must_use = "a shared highlight is drawn by `end`"]
+pub(crate) struct SharedHighlight {
+    id: Id,
+    slot: ShapeIdx,
+    outer: Option<Active>,
+}
+
+impl SharedHighlight {
+    /// From here on, the plain controls added to `ui` share one highlight.
+    pub(crate) fn begin(ui: &egui::Ui, id: Id) -> Self {
+        // Its place in the drawing, under the controls still to come.
+        let slot = ui.painter().add(egui::Shape::Noop);
+        let layer = ui.layer_id();
+        let outer = ui.ctx().data_mut(|d| {
+            d.insert_temp(id.with("lit"), Vec::<Lit>::new());
+            let outer = d.get_temp::<Option<Active>>(active_id()).flatten();
+            d.insert_temp(active_id(), Some(Active { id, layer }));
+            outer
+        });
+        Self {
+            id,
+            slot,
+            outer,
+        }
+    }
+
+    /// Draws the highlight under whichever control the pointer is on.
+    pub(crate) fn end(self, ui: &egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let id = self.id;
+        let lit: Vec<Lit> = ctx
+            .data_mut(|d| {
+                d.insert_temp(active_id(), self.outer);
+                d.remove_temp::<Vec<Lit>>(id.with("lit"))
+            })
+            .unwrap_or_default();
+        let on = lit
+            .iter()
+            .copied()
+            .filter(|lit| lit.hover + lit.press > 0.01)
+            .max_by(|a, b| (a.hover + a.press).total_cmp(&(b.hover + b.press)));
+        // Where it is, kept while it fades out.
+        let target_id = id.with("target");
+        let target = match on {
+            Some(lit) => {
+                ctx.data_mut(|d| d.insert_temp(target_id, lit.rect));
+                Some(lit.rect)
+            }
+            None => ctx.data(|d| d.get_temp::<Rect>(target_id)),
+        };
+        let Some(target) = target else {
+            return;
+        };
+        let shown_id = id.with("shown");
+        let was_shown = motion::current(&ctx, shown_id).map_or(0.0, |(value, _)| value);
+        let shown = motion::animate(
+            &ctx,
+            shown_id,
+            if on.is_some() { 1.0 } else { 0.0 },
+            Preset::Hover,
+        )
+        .clamp(0.0, 1.0);
+        let (left_id, right_id) = (id.with("left"), id.with("right"));
+        if was_shown < 0.02 {
+            // Coming up from nothing: where the pointer is, not sliding in
+            // from where it last was.
+            motion::set(&ctx, left_id, target.left());
+            motion::set(&ctx, right_id, target.right());
+        }
+        // The edge it moves towards leads; the other follows — so it
+        // stretches as it flows from one control to the next.
+        let now_mid = 0.5
+            * (motion::current(&ctx, left_id).map_or(target.left(), |(v, _)| v)
+                + motion::current(&ctx, right_id).map_or(target.right(), |(v, _)| v));
+        let rightward = target.center().x >= now_mid;
+        let (lead, follow) = (Preset::Snappy, Preset::Smooth);
+        let left = motion::animate(
+            &ctx,
+            left_id,
+            target.left(),
+            if rightward { follow } else { lead },
+        );
+        let right = motion::animate(
+            &ctx,
+            right_id,
+            target.right(),
+            if rightward { lead } else { follow },
+        );
+        let press = on.map_or(0.0, |lit| lit.press);
+        let body = Rect::from_min_max(
+            egui::pos2(left.min(right), target.top()),
+            egui::pos2(right.max(left), target.bottom()),
+        )
+        .expand(1.5 * press);
+        let strength = (26.0 + 22.0 * press) * shown;
+        if strength < 0.5 {
+            return;
+        }
+        ui.painter().set(
+            self.slot,
+            egui::Shape::rect_filled(
+                body,
+                body.height() * 0.5,
+                egui::Color32::from_white_alpha(material::to_u8(strength)),
+            ),
+        );
+    }
+}
+
+/// A plain control at `rect` with `ix`, on `layer`: lights the shared
+/// highlight being gathered there, if any, rather than itself. Whether it
+/// did.
+pub(crate) fn share_highlight(
+    ctx: &egui::Context,
+    layer: LayerId,
+    rect: Rect,
+    ix: &Interaction,
+) -> bool {
+    let Some(active) = ctx
+        .data(|d| d.get_temp::<Option<Active>>(active_id()))
+        .flatten()
+    else {
+        return false;
+    };
+    if active.layer != layer {
+        return false; // a popup's, not the glass's
+    }
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<Lit>>(active.id.with("lit"))
+            .push(Lit {
+                rect,
+                hover: ix.hover,
+                press: ix.press.clamp(0.0, 1.0),
+            });
+    });
+    true
+}
 
 /// A toolbar. `Toolbar::new("transport").show(ui, |ui| { … })`.
 #[must_use = "a Toolbar does nothing until it is shown"]
@@ -56,7 +225,9 @@ impl Toolbar {
                 ui.set_min_height(toolbar::HEIGHT);
                 ui.spacing_mut().item_spacing.x = toolbar::GAP;
                 ui.add_space(toolbar::PAD);
+                let shared = SharedHighlight::begin(ui, id.with("highlight"));
                 let result = add(ui);
+                shared.end(ui);
                 ui.add_space(toolbar::PAD);
                 result
             },
