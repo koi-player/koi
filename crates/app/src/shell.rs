@@ -207,6 +207,19 @@ impl Shell {
         }
     }
 
+    /// To Home, from wherever the user is — a step in the history (the
+    /// welcome tour starts there, features/0023).
+    pub(crate) fn go_home(&mut self) {
+        let to = nav::Location {
+            place: 0,
+            stack: Vec::new(),
+        };
+        if to != self.here() {
+            self.history.left(self.here());
+            self.go(to);
+        }
+    }
+
     /// Back to where the user was before — a page, or another tab. Returns
     /// whether there was anywhere.
     pub(crate) fn back(&mut self) -> bool {

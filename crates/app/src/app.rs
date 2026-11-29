@@ -1408,6 +1408,17 @@ impl KoiApp {
         {
             self.welcome.open();
         }
+        // Home's steps point at Home: take the user there, at its top, and
+        // close a detail card left open.
+        if self.welcome.wants_home() {
+            self.shell.go_home();
+            if self.welcome.take_started() {
+                crate::home::scroll_to_top(ctx);
+            }
+            if crate::home::zoom::showing(ctx) {
+                crate::home::zoom::close(ctx);
+            }
+        }
         let film = tour_film(&self.home).cloned();
         let card = self.config.item_view == crate::config::ItemView::Card;
         for outcome in self.welcome.show(ctx, film.as_ref(), card) {

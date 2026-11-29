@@ -82,7 +82,14 @@ pub(crate) fn show(
     ui.set_clip_rect(egui::Rect::from_min_max(window.min, page.max));
     let window = window.height();
     crate::ui::layout::scroll_bar(&mut ui);
-    egui::ScrollArea::vertical()
+    let to_top = ui
+        .ctx()
+        .data_mut(|d| d.remove_temp::<bool>(to_top_id()).unwrap_or(false));
+    let mut scroll = egui::ScrollArea::vertical();
+    if to_top {
+        scroll = scroll.vertical_scroll_offset(0.0);
+    }
+    scroll
         .id_salt("home")
         .auto_shrink([false, false])
         // The bar runs from under the bar of tabs to the foot.
@@ -203,6 +210,16 @@ pub(crate) fn zoom_overlay(
     series: &std::collections::HashMap<String, Option<crate::series::Series>>,
 ) -> Option<Action> {
     zoom::show(ctx, images, details, series)
+}
+
+/// Scrolls Home back to its top the next time it is drawn (the welcome
+/// tour, which points at its first rows).
+pub(crate) fn scroll_to_top(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(to_top_id(), true));
+}
+
+fn to_top_id() -> egui::Id {
+    egui::Id::unique("home-scroll-to-top")
 }
 
 /// Zooms `card` open into its detail card from `origin` (a search result).

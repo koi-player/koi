@@ -229,6 +229,8 @@ pub(crate) struct Welcome {
     card: bool,
     /// Counts the steps shown, so each one's words fade in afresh.
     entered: u32,
+    /// Just opened: Home is still to be scrolled to its top.
+    started: bool,
 }
 
 /// How many frames a film page's part may be missing (the page loading)
@@ -241,12 +243,24 @@ impl Welcome {
         *self = Self {
             open: true,
             forward: true,
+            started: true,
             ..Self::default()
         };
     }
 
     pub(crate) fn is_open(&self) -> bool {
         self.open
+    }
+
+    /// Whether the tour has just opened — once: Home goes back to its top.
+    pub(crate) fn take_started(&mut self) -> bool {
+        std::mem::take(&mut self.started)
+    }
+
+    /// Whether the tour is on one of Home's steps: the app keeps the user
+    /// on Home, at its top, meanwhile.
+    pub(crate) fn wants_home(&self) -> bool {
+        self.open && current(self.step).stage == Stage::Home
     }
 
     /// Draws the tour over the whole window while it is open (and while it
@@ -274,7 +288,11 @@ impl Welcome {
         let mut asked = spotlight::Asked::default();
         let shown = self.shown;
         let entered = self.entered;
-        let _ = Area::new(id.with("area"))
+        let area = id.with("area");
+        // Over everything else in the foreground, the detail card too —
+        // which, opened after the tour, would otherwise come out on top.
+        ctx.move_to_top(egui::LayerId::new(Order::Foreground, area));
+        let _ = Area::new(area)
             .order(Order::Foreground)
             .fixed_pos(screen.min)
             .interactable(self.open)
