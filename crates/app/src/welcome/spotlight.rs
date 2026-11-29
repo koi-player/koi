@@ -62,7 +62,11 @@ pub(super) fn dim(ui: &egui::Ui, id: Id, screen: Rect, target: Option<Rect>, alp
     let dark = Color32::from_black_alpha(alpha);
     let painter = ui.painter();
 
-    // Four bands round the hole…
+    // One mesh: four bands round the hole, and the hole's corners rounded
+    // (each the corner's square less a quarter circle). One mesh with
+    // shared edges, not shapes of their own: egui smooths each shape's
+    // edges, and where two smoothed edges met a faint light line showed.
+    let mut mesh = Mesh::default();
     for band in [
         Rect::from_min_max(screen.min, pos2(screen.right(), hole.top())),
         Rect::from_min_max(pos2(screen.left(), hole.bottom()), screen.max),
@@ -76,13 +80,10 @@ pub(super) fn dim(ui: &egui::Ui, id: Id, screen: Rect, target: Option<Rect>, alp
         ),
     ] {
         if band.is_positive() {
-            painter.rect_filled(band, 0.0, dark);
+            mesh.add_colored_rect(band, dark);
         }
     }
-    // …and the hole's corners rounded: each the corner's square less a
-    // quarter circle.
     if radius > 0.5 {
-        let mut mesh = Mesh::default();
         let corners = [
             (hole.left_top(), Vec2::new(1.0, 1.0)),
             (hole.right_top(), Vec2::new(-1.0, 1.0)),
@@ -92,8 +93,8 @@ pub(super) fn dim(ui: &egui::Ui, id: Id, screen: Rect, target: Option<Rect>, alp
         for (corner, inward) in corners {
             corner_piece(&mut mesh, corner, inward, radius, dark);
         }
-        painter.add(mesh);
     }
+    painter.add(mesh);
     if target.is_some() && hole.is_positive() {
         painter.rect_stroke(
             hole,

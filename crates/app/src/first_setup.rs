@@ -26,8 +26,10 @@ use crate::session::NowPlaying;
 use crate::shell::settings;
 use crate::ui::components::{Button, ButtonKind, Segmented, Select};
 use crate::ui::label;
+use crate::ui::material::{Glass, Liquid};
 use crate::ui::motion::{self, Preset};
 use crate::ui::popup;
+use crate::ui::state::Interaction;
 use crate::ui::tokens::{Size, color, space, text, welcome as tokens};
 use crate::widgets::icon::{self, lucide};
 
@@ -89,13 +91,12 @@ pub(crate) struct FirstSetup {
     was_fullscreen: bool,
     /// Counts the steps entered, so each one comes in afresh.
     entered: u32,
-    /// Done was pressed at this time: the logo's screen is turning on,
-    /// and the setup closes after [`FINALE`].
+    /// Done was pressed at this time: the finale is playing, and the setup
+    /// closes after `tokens::FINALE`.
     finishing: Option<f64>,
+    /// The setup closed at this time: Home fades in from black.
+    closed_at: Option<f64>,
 }
-
-/// How long the logo's screen takes to turn on after Done, in seconds.
-const FINALE: f64 = 1.6;
 
 impl FirstSetup {
     /// Starts the setup: full screen, the film playing, muted.
@@ -175,7 +176,7 @@ impl FirstSetup {
         if self.step == 1 {
             subtitle_example(ui, screen, prefs.subtitle_size);
         }
-        if self.step == 3 {
+        if self.step == 3 && self.finishing.is_none() {
             discord_example(ui, screen, prefs.discord.on);
         }
 
@@ -186,7 +187,8 @@ impl FirstSetup {
         }
         let now = ctx.input(|i| i.time);
         if let Some(since) = self.finishing {
-            if now - since >= FINALE {
+            finale(&ctx, screen, now - since);
+            if now - since >= tokens::FINALE {
                 self.close(&ctx);
                 out.push(Outcome::Done);
             } else {
@@ -219,6 +221,7 @@ impl FirstSetup {
 
     fn close(&mut self, ctx: &egui::Context) {
         self.open = false;
+        self.closed_at = Some(ctx.input(|i| i.time));
         crate::player::stop();
         crate::player::fullscreen::set(ctx, self.was_fullscreen);
     }
@@ -228,7 +231,17 @@ impl FirstSetup {
     fn card(&self, ctx: &egui::Context, screen: Rect, prefs: &mut Prefs) -> Asked {
         let id = Id::unique("koi.first-setup");
         let width = tokens::WIDE.min(screen.width() - 2.0 * tokens::MARGIN);
-        let measured = id.with(("height", self.step, self.finishing.is_some()));
+        let measured = id.with(("height", self.step));
+        // After Done, the card fades away for the finale.
+        let now = ctx.input(|i| i.time);
+        let fading = self.finishing.map_or(0.0, |since| {
+            #[allow(clippy::cast_possible_truncation, reason = "a fraction")]
+            let part = ((now - since) / tokens::FINALE_CARD_OUT).clamp(0.0, 1.0) as f32;
+            part
+        });
+        if fading >= 1.0 {
+            return Asked::default();
+        }
         let height = ctx
             .data(|d| d.get_temp::<f32>(measured))
             .unwrap_or(tokens::CALLOUT);
@@ -247,10 +260,17 @@ impl FirstSetup {
             .order(Order::Foreground)
             .fixed_pos(rect.min)
             .show(ctx, |ui| {
-                // It pops in as the setup starts.
+                // It pops in as the setup starts. Bar glass, not a panel's:
+                // its words have to read over a playing film (AGENTS.md
+                // §4.2), and the bar's is darker.
                 let arrival = popup::presence(ctx, id.with("arrival"), true);
-                let _ = popup::panel(ui, id.with("card"), rect, tokens::RADIUS, arrival);
-                ui.set_opacity(popup::fade_of(arrival));
+                let _ = Liquid::new(Glass::Bar)
+                    .radius(tokens::RADIUS)
+                    .appear(arrival.progress)
+                    .opacity(arrival.opacity * (1.0 - fading))
+                    .shadow(crate::ui::tokens::menu::SHADOW)
+                    .paint(ui, id.with("card"), rect, &Interaction::rest());
+                ui.set_opacity(popup::fade_of(arrival) * (1.0 - fading));
                 let inner = rect.shrink(tokens::PAD);
                 let mut content = ui.new_child(
                     UiBuilder::new()
@@ -264,7 +284,7 @@ impl FirstSetup {
                 // Each step's words and rows fade in as it comes.
                 let entering = motion::animate_from(
                     ctx,
-                    id.with(("enter", self.entered, self.finishing.is_some())),
+                    id.with(("enter", self.entered)),
                     0.0,
                     1.0,
                     Preset::Smooth,
@@ -272,25 +292,17 @@ impl FirstSetup {
                 .clamp(0.0, 1.0);
                 content.set_opacity(entering);
                 content.spacing_mut().item_spacing.y = space::S;
-                // The logo, a part built for each step; Done turns its
-                // screen on.
-                let built = if self.finishing.is_some() {
-                    1.0
-                } else {
-                    #[allow(clippy::cast_precision_loss, reason = "a few steps")]
-                    let step = self.step as f32;
-                    step * 0.25
-                };
+                // The logo, a part built for each step; the finale turns
+                // its screen on.
+                #[allow(clippy::cast_precision_loss, reason = "a few steps")]
+                let built = self.step as f32 * 0.25;
                 let progress = motion::animate(ctx, id.with("built"), built, Preset::Smooth);
                 let (logo, _) = content.allocate_exact_size(
                     Vec2::new(content.available_width(), tokens::LOGO),
                     Sense::hover(),
                 );
                 crate::brand::koi_building(&mut content, logo, progress);
-                if self.finishing.is_some() {
-                    heading(&mut content, lucide::SPARKLES, "You're all set");
-                    words(&mut content, "Enjoy the show.");
-                } else {
+                {
                     let (glyph, title, line) = STEPS[self.step];
                     heading(&mut content, glyph, title);
                     words(&mut content, line);
@@ -319,6 +331,104 @@ impl FirstSetup {
                 let _ = ui.interact(rect, id.with("card-cover"), Sense::hover());
             });
         asked
+    }
+}
+
+/// The finale, `t` seconds after Done: the film darkens, the logo comes up
+/// large in the middle and its beam reaches the screen — turning it on —
+/// then "You're all set", and everything goes to black for Home to fade
+/// in from (`FirstSetup::curtain`).
+fn finale(ctx: &egui::Context, screen: Rect, t: f64) {
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "seconds into a short animation"
+    )]
+    let t = t as f32;
+    // How far through the part from `from` to `to` seconds, eased.
+    let part = |from: f32, to: f32| {
+        let x = ((t - from) / (to - from)).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    #[allow(clippy::cast_possible_truncation, reason = "a few seconds")]
+    let end = tokens::FINALE as f32;
+    let dark = part(0.0, 0.8) * 0.85 + part(end - 0.6, end) * 0.15;
+    let shown = part(0.3, 0.8) * (1.0 - part(end - 0.6, end - 0.1));
+    let lit = 0.75 + 0.25 * part(0.6, 1.7);
+    let words = part(1.5, 2.0) * (1.0 - part(end - 0.6, end - 0.1));
+    let id = Id::unique("koi.first-setup.finale");
+    ctx.move_to_top(egui::LayerId::new(Order::Foreground, id));
+    let _ = Area::new(id)
+        .order(Order::Foreground)
+        .fixed_pos(screen.min)
+        .show(ctx, |ui| {
+            ui.painter().rect_filled(
+                screen,
+                0.0,
+                Color32::from_black_alpha(crate::ui::material::to_u8(255.0 * dark)),
+            );
+            let height = tokens::FINALE_LOGO.min(screen.height() * 0.3);
+            // A touch larger as it lights.
+            let grow = 0.92 + 0.08 * part(0.3, 1.7);
+            let logo = Rect::from_center_size(
+                screen.center() - Vec2::new(0.0, height * 0.25),
+                Vec2::new(height * 3.0, height) * grow,
+            );
+            let mut drawn = ui.new_child(UiBuilder::new().max_rect(screen));
+            drawn.set_opacity(shown);
+            crate::brand::koi_building(&mut drawn, logo, lit);
+            let mut below = ui.new_child(UiBuilder::new().max_rect(screen));
+            below.set_opacity(words);
+            let at = pos2(screen.center().x, logo.bottom() + space::L);
+            label::draw(
+                below.painter(),
+                at,
+                Align2::CENTER_TOP,
+                "You're all set",
+                text::title(),
+                color::TEXT,
+            );
+            label::draw(
+                below.painter(),
+                at + Vec2::new(0.0, text::line_height(text::title().size) + space::XS),
+                Align2::CENTER_TOP,
+                "Enjoy the show.",
+                text::body(),
+                color::PANEL_SECONDARY,
+            );
+        });
+    ctx.request_repaint();
+}
+
+impl FirstSetup {
+    /// After the setup closes: black over the window, fading out, so Home
+    /// comes in from the finale's black. Call every frame; it draws only
+    /// for a moment after the setup.
+    pub(crate) fn curtain(&mut self, ctx: &egui::Context) {
+        let Some(closed) = self.closed_at else {
+            return;
+        };
+        let since = ctx.input(|i| i.time) - closed;
+        if since >= tokens::CURTAIN {
+            self.closed_at = None;
+            return;
+        }
+        #[allow(clippy::cast_possible_truncation, reason = "a fraction")]
+        let left = (1.0 - since / tokens::CURTAIN) as f32;
+        let screen = ctx.content_rect();
+        let id = Id::unique("koi.first-setup.curtain");
+        ctx.move_to_top(egui::LayerId::new(Order::Foreground, id));
+        let _ = Area::new(id)
+            .order(Order::Foreground)
+            .fixed_pos(screen.min)
+            .interactable(false)
+            .show(ctx, |ui| {
+                ui.painter().rect_filled(
+                    screen,
+                    0.0,
+                    Color32::from_black_alpha(crate::ui::material::to_u8(255.0 * left * left)),
+                );
+            });
+        ctx.request_repaint();
     }
 }
 
@@ -377,7 +487,7 @@ fn footer(ui: &mut egui::Ui, step: usize) -> Asked {
         Align2::LEFT_CENTER,
         &format!("{} of {}", step + 1, STEPS.len()),
         text::caption(),
-        color::TEXT_TERTIARY,
+        color::PANEL_SECONDARY,
     );
     let last = step + 1 == STEPS.len();
     let mut buttons = ui.new_child(
@@ -424,11 +534,7 @@ fn subtitle_rows(ui: &mut egui::Ui, prefs: &mut Prefs) {
         SubtitleMode::Off => 2,
     };
     let options = [
-        (
-            lucide::SERVER,
-            "Server default",
-            "Uses your Jellyfin settings",
-        ),
+        (lucide::SERVER, "Server default", "Your Jellyfin settings"),
         (lucide::LANGUAGES, "My language", "When it's available"),
         (lucide::CAPTIONS_OFF, "Off", "Turn on anytime"),
     ];
@@ -532,7 +638,7 @@ fn discord_example(ui: &egui::Ui, screen: Rect, on: bool) {
         Align2::LEFT_TOP,
         "Your Discord status",
         text::caption(),
-        color::TEXT_TERTIARY,
+        color::PANEL_SECONDARY,
     );
     let line = text::line_height(text::caption().size) + space::S;
     if !on {

@@ -39,8 +39,8 @@ fn next(harness: &mut egui_kittest::Harness<'_, State>) {
     harness.run_steps(30);
 }
 
-/// A choice on a step is the setting; Done turns the logo's screen on and
-/// ends the setup.
+/// A choice on a step is the setting; Done plays the finale (the logo's
+/// screen turning on) and ends the setup.
 #[test]
 fn choices_are_settings_and_done_ends_it() {
     let mut harness = setup();
@@ -63,10 +63,10 @@ fn choices_are_settings_and_done_ends_it() {
 
     // Done: the logo's screen turns on, then the setup closes.
     harness.get_by_role_and_label(Role::Button, DONE).click();
-    harness.run_steps(60);
-    assert!(harness.state().setup.is_open(), "still turning on");
+    harness.run_steps(120);
+    assert!(harness.state().setup.is_open(), "the finale is playing");
     ui_test::snapshot(&mut harness, "first_setup_finale");
-    harness.run_steps(60);
+    harness.run_steps(90);
     assert_eq!(harness.state().outcomes.last(), Some(&Outcome::Done));
     assert!(!harness.state().setup.is_open());
 }

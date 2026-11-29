@@ -2163,6 +2163,7 @@ impl eframe::App for KoiApp {
             UiAction::None => {}
         }
         self.player_housekeeping(ui);
+        self.first_setup.curtain(ui.ctx());
         self.updater.poll(ui.ctx());
         self.shell.set_update_status(self.updater.status());
         self.presence.set(self.watching());
