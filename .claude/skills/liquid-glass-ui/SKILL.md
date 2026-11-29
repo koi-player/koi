@@ -1,6 +1,6 @@
 ---
 name: liquid-glass-ui
-description: How to build Koi's UI as a genuinely Apple-native-feeling app — real Liquid Glass material (refraction/blur/specular, not a flat tint), Apple's navigation/window-chrome patterns, typography, iconography, color/materials, and spacing — adapted for a Windows-native egui app with no Apple assets available. Load this before touching crates/app/src/shell.rs, home.rs, theme.rs, motion.rs, or widgets/glass.rs, before designing any new screen/chrome, and whenever the user asks for something to "look like Apple/macOS/iPadOS/Liquid Glass" or asks why the UI looks "ugly" or "wrong" for this direction. Supersedes the old "jelly"/grape-violet design system (docs/15, design/) — do not default back to it.
+description: How to build Koi's UI as a genuinely Apple-native-feeling app — real Liquid Glass material (refraction/blur/specular, not a flat tint), Apple's navigation/window-chrome patterns, typography, iconography, color/materials, and spacing — adapted for a Windows-native egui app with no Apple assets available. Load this before touching crates/app/src/shell.rs or home.rs, crates/ui/src/ui/ (motion, material, components), or crates/ui/src/widgets/glass.rs, before designing any new screen/chrome, and whenever the user asks for something to "look like Apple/macOS/iPadOS/Liquid Glass" or asks why the UI looks "ugly" or "wrong" for this direction. The design system as built is described in docs/15; the old "jelly" look it replaced is gone.
 ---
 
 # Liquid Glass UI — building Koi as a genuinely Apple-native app
@@ -19,7 +19,7 @@ the old look by default.
 
 ## The glass rules (read these before anything else here)
 
-Set on 2026-11-27 (features/0016, ADR-0010). `crates/app/src/ui/material.rs`'s module doc is the reference; AGENTS.md §4 has the same list; tests in `ui/material.rs` fail if the first three are broken.
+Set on 2026-11-27 (features/0016, ADR-0010). `crates/ui/src/ui/material.rs`'s module doc is the reference; AGENTS.md §4 has the same list; tests in `ui/material.rs` fail if the first three are broken.
 
 1. **Only the material draws glass.** Use `ui::material::Liquid`, normally through a component. Never call `widgets::glass` yourself, never build a `GlassStyle`, never write a blur.
 2. **Choose glass by role, not by look.** `Glass::Standard` is a control. `Glass::Panel` floats with words on it (list, popover, dialog, sidebar). `Glass::Bar` is the app's chrome, or a control whose label must read over artwork. Screens never name `Glass::Frosted` or `Glass::Clear`.
@@ -58,26 +58,12 @@ way to waste a session:
 
 ## What already exists in the codebase
 
-- **`crates/app/src/widgets/glass.rs`** — the real Liquid Glass material: SDF
-  shape, two-band refraction, face-color matrix, two-sided specular, bleed glow,
-  `Regular`/`Clear` style presets, and the materialize-in/hover/press interaction
-  model (`step_interaction`, `apply_dynamic`). This is the foundation — build new
-  chrome *with* it, don't reinvent it. See `references/liquid-glass-material.md`
-  for the full math, Apple-sourced constants (and which constants are *not*
-  Apple-sourced — stated honestly there, don't round that up to "confirmed").
-- **`crates/app/src/motion.rs`** — `spring`/`spring_with`/`smooth_approach`:
-  reusable, egui-memory-backed animation primitives. Use `spring_with` when a
-  specific documented curve applies (e.g. SwiftUI's `interactiveSpring()`), and
-  `spring`/`smooth_approach` for everything else — don't build a parallel
-  animation system per screen.
-- **Everything else under `crates/app/src/` as of this skill's creation** (`shell.rs`,
-  `home.rs`, `theme.rs`'s palette, `widgets/button.rs`/`icon.rs`/`input.rs`) was
-  built for the **old, dropped** "jelly" design language and is being replaced —
-  see features/STATUS.md and docs/15 for what superseded what, and don't treat
-  their current look/structure as a baseline to preserve. Their *mechanics* (how
-  `egui::Panel`/`Frame`/`ScrollArea` are used, how `motion::spring` drives a
-  collapsible sidebar) are still reasonable Rust/egui patterns — reuse the
-  technique, not the visual result.
+The design system is its own crate, `koi-ui` (`crates/ui`), and **[docs/15](../../../docs/15-DESIGN-SYSTEM.md) is the guide to it**: what to use for what, with the glass rules in AGENTS.md §4. In short:
+
+- **`crates/ui/src/ui/material.rs`** — `Liquid`, the one way to draw glass: choose a role (`Glass::Standard` for a control, `Glass::Panel` for a floating panel with words, `Glass::Bar` for chrome); how frosted it is follows one formula from the user's setting. The shader underneath is **`crates/ui/src/widgets/glass.rs`** (SDF shape, refraction, rim, colour fringes, one shared picture of the frame — ADR-0010). See `references/liquid-glass-material.md` for the math and which constants are Apple-sourced and which are ours.
+- **`crates/ui/src/ui/motion.rs`** — every animation goes through `animate`, `presence` or `release` with a named preset (ADR-0008); don't build a parallel animation system per screen.
+- **`crates/ui/src/ui/components/`** — the components (buttons, fields, tab bar ↔ sidebar, toolbar, popovers, menus, dialogs…), each with a gallery entry (F2). Build screens from these.
+- **`crates/ui/src/ui/tokens.rs`** — every number and colour.
 
 ## How to research or extend this
 

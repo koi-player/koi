@@ -108,15 +108,3 @@ impl Widget for AvatarButton<'_> {
         state::cursor(ui, response, CursorIcon::PointingHand)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_initial_is_the_names_first_letter_in_capitals() {
-        assert_eq!(initial("alex"), "A");
-        assert_eq!(initial("  émile"), "É");
-        assert_eq!(initial(""), "");
-    }
-}

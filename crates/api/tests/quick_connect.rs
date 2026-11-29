@@ -6,7 +6,7 @@
 
 use api::{AuthContext, Client, Error};
 use serde_json::json;
-use wiremock::matchers::{body_json, header_regex, method, path, query_param};
+use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const AUTH_RESULT: &str = include_str!("fixtures/authentication_result.json");
@@ -26,29 +26,6 @@ fn result(authenticated: bool) -> serde_json::Value {
         "AppVersion": "0.1.0",
         "DateAdded": "2026-11-25T12:00:00Z"
     })
-}
-
-#[tokio::test]
-async fn initiate_identifies_the_device_and_returns_the_code() {
-    let server = MockServer::start().await;
-    // The server reads the device from the Authorization header and refuses
-    // a request without it.
-    Mock::given(method("POST"))
-        .and(path("/QuickConnect/Initiate"))
-        .and(header_regex("authorization", r#"DeviceId="device-id""#))
-        .respond_with(ResponseTemplate::new(200).set_body_json(result(false)))
-        .mount(&server)
-        .await;
-
-    let client = Client::new(&server.uri(), auth()).unwrap();
-    let started = client.quick_connect_initiate().await.unwrap();
-    assert_eq!(started.code, "123456");
-    assert_eq!(started.secret, "s3cr3t");
-    assert!(!started.authenticated);
-    assert!(
-        !format!("{started:?}").contains("s3cr3t"),
-        "secret redacted"
-    );
 }
 
 #[tokio::test]

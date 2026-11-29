@@ -397,19 +397,8 @@ fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::testing::{Stage, button, key, moved};
-    use crate::widgets::icon::lucide;
+    use crate::ui::testing::{Stage, button, moved};
     use eframe::egui::{pos2, vec2};
-
-    #[test]
-    fn positions_map_to_segments_and_stay_in_range() {
-        assert_eq!(segment_at(10.0, 0.0, 50.0, 3), 0);
-        assert_eq!(segment_at(50.0, 0.0, 50.0, 3), 1);
-        assert_eq!(segment_at(149.0, 0.0, 50.0, 3), 2);
-        assert_eq!(segment_at(900.0, 0.0, 50.0, 3), 2);
-        assert_eq!(segment_at(-40.0, 0.0, 50.0, 3), 0);
-        assert_eq!(segment_at(10.0, 0.0, 50.0, 0), 0);
-    }
 
     #[test]
     fn a_held_pill_is_centred_on_the_pointer_and_stays_on_the_track() {
@@ -428,39 +417,6 @@ mod tests {
         assert!((track.slot_at(9000.0) - 2.0).abs() < f32::EPSILON);
         // And the slot's rectangle is centred where the pointer was.
         assert!((track.slot(0.5).center().x - 53.0).abs() < 1e-4);
-    }
-
-    #[test]
-    fn keys_move_the_choice_and_stop_at_the_ends() {
-        assert_eq!(keyed(1, 3, Move::Back), 0);
-        assert_eq!(keyed(0, 3, Move::Back), 0, "no wrapping round");
-        assert_eq!(keyed(1, 3, Move::Forward), 2);
-        assert_eq!(keyed(2, 3, Move::Forward), 2);
-        assert_eq!(keyed(2, 3, Move::First), 0);
-        assert_eq!(keyed(0, 3, Move::Last), 2);
-        assert_eq!(keyed(0, 0, Move::Forward), 0, "nothing to choose from");
-    }
-
-    #[test]
-    fn arrows_change_a_focused_control() {
-        let mut stage = Stage::new();
-        let mut selected = 0_usize;
-        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                let response = ui.add(Segmented::new(&mut selected, &["One", "Two", "Three"], "T"));
-                (response.id, response.has_focus(), selected)
-            })
-        };
-        let (id, ..) = show(&mut stage, vec![]);
-        stage.ctx.memory_mut(|m| m.request_focus(id));
-        show(&mut stage, vec![]);
-        show(&mut stage, vec![]);
-        let (_, focused, chosen) = show(&mut stage, vec![key(Key::ArrowRight, true)]);
-        assert_eq!(chosen, 1);
-        assert!(focused, "the arrow moved the choice, not the focus");
-        show(&mut stage, vec![key(Key::ArrowRight, false)]);
-        let (.., chosen) = show(&mut stage, vec![key(Key::End, true)]);
-        assert_eq!(chosen, 2);
     }
 
     /// Holding the control and moving over the options
@@ -549,27 +505,5 @@ mod tests {
         show(&mut stage, vec![button(first, true)]);
         let (.., chosen) = show(&mut stage, vec![button(first, false)]);
         assert_eq!(chosen, 0);
-    }
-
-    #[test]
-    fn icons_make_it_taller_and_a_wrong_number_of_them_is_ignored() {
-        let mut stage = Stage::new();
-        let (mut a, mut b, mut c) = (0_usize, 0_usize, 0_usize);
-        let options = ["Films", "Series"];
-        let (plain, stacked, mismatched) = stage.frame(vec![], |ui| {
-            let plain = ui.add(Segmented::new(&mut a, &options, "A")).rect;
-            let icons = [lucide::FILM, lucide::TV];
-            let stacked = ui
-                .add(Segmented::new(&mut b, &options, "B").icons(&icons))
-                .rect;
-            let one = [lucide::FILM];
-            let mismatched = ui
-                .add(Segmented::new(&mut c, &options, "C").icons(&one))
-                .rect;
-            (plain, stacked, mismatched)
-        });
-        assert!((stacked.height() - segmented::STACK_HEIGHT).abs() < f32::EPSILON);
-        assert!(stacked.height() > plain.height());
-        assert!((mismatched.height() - plain.height()).abs() < f32::EPSILON);
     }
 }

@@ -1,195 +1,185 @@
 # 04 — Jellyfin API
 
-The slice of the Jellyfin API Koi actually uses, grounded in the attached **`jellyfin-openapi-stable.json` (v10.11.11)**. Endpoint paths and operation IDs below were extracted directly from that spec, so they reflect 10.11.x — which has moved several routes to token-scoped forms (noted inline).
+The part of the Jellyfin API Koi uses, what it sends, and what is still planned. All of it lives in the `api` crate (`crates/api/src/`): `client.rs` (the `Client` and most calls), `auth.rs` (the `Authorization` header), `server_url.rs` (URL handling), `playstate.rs` (playback reports), `socket.rs` (the server WebSocket), `syncplay.rs` (watch together), `models.rs` (the DTOs). `releases.rs` is in the same crate but is not Jellyfin: it asks GitHub for Koi's own releases (features/0019).
 
-- **Total in spec:** 315 paths, 61 tags, 357 schemas. We use ~25–30 endpoints.
-- **Canonical online reference:** <https://api.jellyfin.org/>
-- **Base of every call:** `{server}` = the validated base URL (see §4.2), which may include a reverse-proxy sub-path.
+- **Server:** the server in use is **v12** (12.x). Koi stays compatible with **10.11** where that is cheap; differences that still matter are marked inline.
+- **Reference:** <https://api.jellyfin.org/>. Endpoint paths and operation ids below were first taken from the 10.11.11 OpenAPI spec; the WebSocket and SyncPlay details were read from the v12 server source.
+- **Base of every call:** `{server}` = the validated base URL (§4.2), which may include a reverse-proxy sub-path.
+- **Status words:** **Used** — Koi calls it now (the `Client` method is named). **Planned** — not built yet.
 
 ## 4.1 Authentication
 
-**Koi logs in with username + password. That is the default and only v1 flow.** A normal interactive client authenticates a *user*; it does not use an admin-created API key. (Quick Connect is a *later* alternative — see below.)
+**Koi signs in with username + password, or with Quick Connect.** Both give a **user access token**, which goes in the `Authorization` header on every later request. That is how every Jellyfin client works; it is not "API-consumer" auth. Koi never uses the admin-created API keys from the dashboard (those are for headless integrations).
 
-> **Clarifying the "token" confusion.** Username/password login returns a **user access token**, and we send that token in the `Authorization` header on subsequent requests. That is *not* "API-consumer auth" — it's how every Jellyfin client (web, mobile, JMP) works: log in once, then carry the session token. The thing we deliberately **avoid** is the **admin-created API key** (the dashboard "API Keys" feature), which is for headless service integrations. The spec models the header as an `apiKey`-in-header scheme, but that's just the HTTP *mechanism*; semantically we hold a user-session token, not an API key.
+### The Authorization header
 
-### The Authorization header (get this exactly right)
-
-The spec's only security scheme is `CustomAuthentication`: a credential carried in the **`Authorization`** HTTP header. Jellyfin uses a custom scheme named **`MediaBrowser`**:
+Built in one place, `AuthContext::header_value` (`auth.rs`); every request goes through `Client::request`, which adds it.
 
 ```
-Authorization: MediaBrowser Client="Koi", Device="Martijn's PC", DeviceId="<persisted-uuid>", Version="0.1.0", Token="<accessToken>"
+Authorization: MediaBrowser Client="Koi", Device="<host name>", DeviceId="<persisted-uuid>", Version="<app version>", Token="<accessToken>"
 ```
 
-Rules:
-- Param keys are case-sensitive; values are **double-quoted and URL-encoded**; order doesn't matter.
-- Send **`Client`, `Device`, `DeviceId`, `Version`** on *every* request — the server builds the session from them and the dashboard shows them.
-- `Token` is present once authenticated; omit it (or send empty) on the login call itself.
+- Values are double-quoted and percent-encoded the way JavaScript's `encodeURIComponent` does it (the web client's behaviour), so the hyphens of a UUID stay readable.
+- `Client`, `Device`, `DeviceId`, `Version` go on every request; the server builds the session from them and its dashboard shows them. `Device` is the computer's name (`config::device_name`).
+- `Token` is left out until signed in.
 
-> **⚠️ 10.11.x breaking change.** Older clients sent this scheme in the `X-Emby-Authorization` header. **10.11.x expects the standard `Authorization` header**; relying on `X-Emby-Authorization` (or `X-Emby-Token` / `X-MediaBrowser-Token`) fails unless a legacy flag is enabled server-side. **Always use `Authorization`.**
+> **Always the `Authorization` header.** Older clients used `X-Emby-Authorization` (or `X-Emby-Token` / `X-MediaBrowser-Token`, or an `api_key` query). Those are legacy: they work only while the server's `EnableLegacyAuthorization` setting is on. It was on by default in 10.11 and is **off by default on v12**.
 
-We centralise this in one header-builder function in the `api` crate. Every request goes through it.
+### Username / password — `POST /Users/AuthenticateByName` — Used (`authenticate_by_name`)
 
-### Username / password — `POST /Users/AuthenticateByName` ★ the default login
+- Body: `{ "Username": "<user>", "Pw": "<password>" }` — the field is **`Pw`**, not `Password`. Users without a password send `"Pw": ""`.
+- Response (`AuthenticationResult`): `AccessToken`, `User` (`UserDto`), `ServerId`, `SessionInfo`. Bad credentials → **401**.
+- The setup screen warns before sending a password over plain HTTP (`Client::is_secure`).
 
-- **op:** `AuthenticateUserByName`
-- **Headers:** the `MediaBrowser` header **without** `Token`; `Content-Type: application/json`.
-- **Body** (`AuthenticateUserByName` schema): `{ "Username": "<user>", "Pw": "<password>" }` — the field is **`Pw`**, not `Password`. Passwordless users send `"Pw": ""`.
-- **Response** (`AuthenticationResult`): `AccessToken` (→ goes in the `Token` field thereafter), `User` (`UserDto`, incl. `Id`), `ServerId`, `SessionInfo`. Bad credentials → **401**.
+### Quick Connect — Used (features/0011)
 
-### Quick Connect (passwordless code approval) — LATER (M5), not v1
-
-A convenience alternative to typing a password, deferred to M5. Documented here so the model is understood. Endpoints present in the spec (tag `QuickConnect` + the redeem on `User`):
-
-| Step | Call | op |
+| Step | Call | `Client` method |
 | --- | --- | --- |
-| 0. enabled? | `GET /QuickConnect/Enabled` → bool | `GetQuickConnectEnabled` |
-| 1. initiate | `POST /QuickConnect/Initiate` → `QuickConnectResult` | `InitiateQuickConnect` |
-| 2. poll | `GET /QuickConnect/Connect?secret=<Secret>` until `Authenticated == true` | `GetQuickConnectState` |
-| 3. redeem | `POST /Users/AuthenticateWithQuickConnect` body `{ "Secret": "<Secret>" }` → `AuthenticationResult` | `AuthenticateWithQuickConnect` |
+| 0. enabled? | `GET /QuickConnect/Enabled` → bool (no sign-in needed) | `quick_connect_enabled` |
+| 1. start | `POST /QuickConnect/Initiate` → `QuickConnectResult` | `quick_connect_initiate` |
+| 2. poll | `GET /QuickConnect/Connect?secret=<Secret>` until `Authenticated` | `quick_connect_state` |
+| 3. redeem | `POST /Users/AuthenticateWithQuickConnect` body `{ "Secret": … }` → `AuthenticationResult` | `authenticate_with_quick_connect` |
 
-`QuickConnectResult` gives a private **`Secret`** (we keep & poll/redeem with it) and a public **`Code`** (we display it; the user types it on an already-signed-in device). Poll ~every 5 s. (`POST /QuickConnect/Authorize` is the *server-side* approve action — that's the other device's job, not ours.)
+`QuickConnectResult` has a private **`Secret`** (kept, used to poll and redeem) and a public **`Code`** (shown; the user approves it on a device already signed in). The server reads this device's name and id from the header. A request expires after ten minutes (a 404 on poll); 401 means Quick Connect is switched off.
 
-### Session identity
+### Session identity and sign-out
 
-- **Access token** (from either flow) → a user session; this drives "now playing"/remote control. This is what Koi uses.
-- **DeviceId** → generate a UUID **once, persist it** ([doc 02 §2.6](02-ARCHITECTURE.md)). Stable id ⇒ stable session & resume continuity; a changing id orphans sessions and clutters the dashboard.
-- **`GET /Users/Me`** (`GetCurrentUser`) — fetch the current user via the token (10.11 prefers this over the legacy `/Users/{userId}` form).
+- **DeviceId:** a UUID made once and persisted ([doc 02](02-ARCHITECTURE.md)). A stable id keeps one session on the server; a changing one leaves orphaned sessions on the dashboard.
+- **`GET /Users/Me`** — Used (`current_user`). Restores a saved session: a token that still resolves to a user is valid; 401 means sign in again.
+- **`POST /Sessions/Logout`** — Used (`logout`). Ends the session on the server, so the token stops working there too, not only here.
+- **`GET /Users`**, falling back to **`GET /Users/Public`** for a non-administrator — Used (`users`). Puts faces to the names in a watch-together group.
+- **`GET /Users/{userId}/Images/Primary`** — Used (`user_image_bytes`): the avatar.
 
-## 4.2 Server discovery & URL hygiene
+## 4.2 Server discovery and URL handling
 
-- **Validate** a server with **`GET /System/Info/Public`** (`GetPublicSystemInfo`, unauthenticated) → `PublicSystemInfo` (ServerName, Version, Id…). Use it to confirm "this is really Jellyfin" and read the version.
-- **URL handling:** accept `host`, `http://host:8096`, `https://host/jellyfin`. Default to https, fall back to http (self-hosters often run plain http on `:8096`), preserve any **base path** (reverse proxies live under e.g. `/jellyfin`), strip trailing slashes before appending endpoints. Probe candidate URLs and keep the first that returns valid `System/Info/Public`.
-- Other handy system calls: `GET /System/Info` (`GetSystemInfo`, authed, fuller), `GET /System/Ping` (`GetPingSystem`, liveness).
+- **`GET /System/Info/Public`** — Used (`public_system_info`, unauthenticated) → `PublicSystemInfo` (`ServerName`, `Version`, `Id`). Confirms the address is really a Jellyfin server.
+- **`api::connect`** turns what the user typed into candidate URLs (`server_url.rs`): accepts `host`, `http://host:8096`, `https://host/jellyfin`; tries https first, then http (self-hosters often run plain http on `:8096`); keeps any base path (reverse proxies under e.g. `/jellyfin`); strips trailing slashes. The first candidate that answers as Jellyfin wins.
+- Paths are joined with `endpoint_url` and query values added through the `url` crate — never by string concatenation.
+- Not used: `GET /System/Info`, `GET /System/Ping`.
 
 ## 4.3 Browsing
 
-All list endpoints return `BaseItemDtoQueryResult` = `{ Items: [BaseItemDto], TotalRecordCount, StartIndex }`. Single items return `BaseItemDto`.
+List endpoints return `{ Items: [BaseItemDto], TotalRecordCount, StartIndex }`; a single item returns `BaseItemDto`. Every call passes `userId` as a query parameter.
 
-| What | Endpoint | op | Notes |
+| What | Endpoint | Status | Details |
 | --- | --- | --- | --- |
-| Libraries / views | `GET /UserViews` | `GetUserViews` | Top-level libraries (token-scoped in 10.11). |
-| Generic item query | `GET /Items` | `GetItems` | The workhorse — see params below. |
-| Continue Watching | `GET /UserItems/Resume` | `GetResumeItems` | **10.11 path** (not `/Items/Resume`). In-progress items. |
-| Next Up (TV) | `GET /Shows/NextUp` | `GetNextUp` | |
-| Recently Added | `GET /Items/Latest` | `GetLatestMedia` | |
-| Suggestions | `GET /Items/Suggestions` | `GetSuggestions` | |
-| Single item | `GET /Items/{itemId}` | `GetItem` | |
-| Seasons | `GET /Shows/{seriesId}/Seasons` | `GetSeasons` | |
-| Episodes | `GET /Shows/{seriesId}/Episodes` | `GetEpisodes` | |
-| Upcoming | `GET /Shows/Upcoming` | `GetUpcomingEpisodes` | |
+| Libraries | `GET /UserViews` | Used (`user_views`) | The shell's tabs and sidebar; each has a `CollectionType`. |
+| Continue watching | `GET /UserItems/Resume` | Used (`resume_items`) | `mediaTypes=Video`. The 10.11+ path (not `/Items/Resume`). |
+| Next up | `GET /Shows/NextUp` | Used (`next_up`) | Home. |
+| Next episode of one series | `GET /Shows/NextUp?seriesId=` | Used (`next_up_in`) | `limit=1`, `enableResumable=true`, and `nextUpDateCutoff=1900-01-01` so a series not watched for over a year still counts. |
+| Newest films (Home's hero) | `GET /Items` | Used (`newest_films`) | `includeItemTypes=Movie`, `imageTypes=Backdrop`, `sortBy=PremiereDate,SortName` descending, `maxPremiereDate=<today>`. |
+| Recently added films | `GET /Items` | Used (`latest_items`) | `recursive=true`, `includeItemTypes=Movie`, `sortBy=DateCreated` descending. Not `/Items/Latest`: that one did not honour `IncludeItemTypes` against a real server. |
+| Recently added in one library | `GET /Items/Latest?parentId=` | Used (`latest_in`) | Home's shelves; episodes come grouped into their series. |
+| One item | `GET /Items/{itemId}` | Used (`item`) | The detail card and page. A single item comes with all its fields: `MediaSources` and `MediaStreams`, `Chapters`, `Trickplay`, `People`, and the user's data. |
+| Seasons | `GET /Shows/{seriesId}/Seasons` | Used (`seasons`) | |
+| Episodes | `GET /Shows/{seriesId}/Episodes` | Used (`episodes`) | `fields=Overview`, `enableImageTypes=Primary,Thumb`. With `isMissing=true`: the episodes the server knows of but has no file for — the detail card shows those not aired yet as upcoming. |
+| Media segments | `GET /MediaSegments/{itemId}` | Used (`media_segments`) | Intro, credits, recap, preview — for skip (features/0017). Any signed-in user may ask. A server before 10.10 answers 404, read as none. |
+| Filter choices | `GET /Items/Filters` | Used (`filter_options`) | The genres and years on offer to the search page's filters. |
+| Suggestions, upcoming | `GET /Items/Suggestions`, `GET /Shows/Upcoming` | Not used | |
 
-**Key `GET /Items` query params** (the ones we'll use constantly):
-- `ParentId` — browse inside a library/folder.
-- `IncludeItemTypes` — `Movie`, `Series`, `Episode`, `Season`, `BoxSet`, `MusicAlbum`, `Audio`, … (comma-separated).
-- `Recursive=true` — descend the whole tree (needed when listing leaf items under a library).
-- `SortBy` (`SortName`, `DateCreated`, `CommunityRating`, `Random`, …) + `SortOrder` (`Ascending`/`Descending`).
-- `Fields` — request extras not returned by default: `Overview,Genres,MediaSources,MediaStreams,UserData,PrimaryImageAspectRatio,ChildCount`. Request `MediaSources`/`MediaStreams` when you intend to play.
-- Paging: `StartIndex` + `Limit` (use `TotalRecordCount` for paging math).
-- Filtering: `Filters` (`IsUnplayed`, `IsFavorite`, `IsResumable`…), `SearchTerm`, `Genres`, `Years`, `EnableImageTypes`, `ImageTypeLimit`.
+The list calls ask for `fields=Overview,Genres,OfficialRating,RemoteTrailers`; `RemoteTrailers` feeds the Trailer button, which opens the link in the browser (`external.rs`).
 
-**`BaseItemDto` fields we care about:** `Id`, `Name`, `Type`, `RunTimeTicks` (100-ns), `ProductionYear`, `Overview`, `Genres`, `ImageTags` (map e.g. `{Primary: "<tag>", Logo: "<tag>"}`), `BackdropImageTags` (array), `UserData` (`PlaybackPositionTicks`, `PlayCount`, `Played`, `IsFavorite`, `UnplayedItemCount`), `MediaSources` (`MediaSourceInfo[]`), `MediaStreams` (per-track `Index`/`Type`/`Codec`/`Language`/`IsDefault`), `IndexNumber`/`ParentIndexNumber` (episode/season), `SeriesId`/`SeasonId`. The image **tags** feed the image URLs (§4.4).
+**`BaseItemDto` fields Koi reads** (`models.rs`): `Id`, `Name`, `Type`, `CollectionType`, `RunTimeTicks` (100 ns), `ProductionYear`, `PremiereDate`, `Overview`, `Genres`, `OfficialRating`, `CommunityRating`, `ImageTags`, `BackdropImageTags`, `ImageBlurHashes` (blurred placeholders while a picture loads, `blurhash.rs`), `UserData` (`PlaybackPositionTicks`, `Played`, `IsFavorite`, `UnplayedItemCount`), `MediaSources` (with `MediaStreams`), `Chapters`, `Trickplay`, `People`, `IndexNumber` / `ParentIndexNumber`, `SeriesId` / `SeasonId`.
 
 ### Search
 
-`GET /Items` with `SearchTerm=` (plus `Recursive=true`, `IncludeItemTypes=`) covers v1 search. (The dedicated `Search` tag / hints endpoint exists but the `Items` query is enough to start.)
+`GET /Items` with `searchTerm`, `recursive=true` and `includeItemTypes` — Used (`search`). The search page's filters add `years`, `genres` (`|`-separated), `isPlayed`, `filters=IsResumable`, `isFavorite`, `sortBy` / `sortOrder` (`api::ItemFilter`). An empty term matches everything, so the filters alone decide. The dedicated search-hints endpoint is not used.
 
 ## 4.4 Images
 
-- **Pattern:** `GET /Items/{itemId}/Images/{imageType}` and indexed `…/Images/{imageType}/{imageIndex}` (`GetItemImage` / `GetItemImageByIndex`).
-- **`imageType`:** `Primary` (poster), `Backdrop` (usually `/Backdrop/0`), `Logo`, plus `Thumb`, `Banner`, `Art`, `Disc`.
-- **Params:** `tag` (from `ImageTags`/`BackdropImageTags`, for cache-busting & correct version), `maxWidth`/`maxHeight` or `fillWidth`/`fillHeight`, `quality` (1–100), `format` (`Webp`/`Jpg`/`Png`), `blur`, `backgroundColor`.
-- **Examples:**
-  ```
-  {server}/Items/{id}/Images/Primary?fillHeight=480&fillWidth=320&quality=90&tag={primaryTag}
-  {server}/Items/{id}/Images/Backdrop/0?maxWidth=1920&quality=90&tag={backdropTag}
-  {server}/Items/{id}/Images/Logo?maxHeight=120&tag={logoTag}
-  ```
-- Prefer `fillWidth/fillHeight` + `Webp` for grid thumbnails. Image endpoints take the `tag` and generally don't require the token (you *can* append `?api_key=`). Fetch as a tokio task (bounded by a `Semaphore`), decode via `spawn_blocking`, cache (see [doc 02 §2.6](02-ARCHITECTURE.md)).
+- **Item pictures:** `GET /Items/{itemId}/Images/{type}` — Used (`image_bytes`). Types: `Primary`, `Backdrop`, `Thumb`, `Logo`, and `Chapter/{n}` for chapter pictures. Query: `maxWidth` and the image's `tag` (from `ImageTags` / `BackdropImageTags`, for cache-busting). The request carries the `Authorization` header like any other.
+- **Trickplay tile sheets:** `GET /Videos/{itemId}/Trickplay/{width}/{sheet}.jpg` — Used (`image_bytes` with `ImageType::Trickplay`). Fetched at the size they were made (scaling would move the tiles); the layout comes from the item's `Trickplay` field.
+- **A picture URL for someone else to fetch:** `public_image_url` builds `/Items/{id}/Images/{type}?maxWidth=…&tag=…` without a token. Jellyfin serves item pictures without authentication; Discord uses it to show the poster of what is playing (features/0020).
+- Fetching and decoding are in the app (`images.rs`): a tokio task per picture, at most a few at once (a `Semaphore`), decoded with `spawn_blocking`, cached.
 
-## 4.5 Playback — the critical path
+## 4.5 Playback
 
-### Step 1 — `POST /Items/{itemId}/PlaybackInfo` (+ DeviceProfile)
+### What Koi does now
 
-- **op:** `GetPostedPlaybackInfo` (POST form, so we can send a `DeviceProfile`). Body uses `PlaybackInfoDto`.
-- Useful params/body: `UserId`, `MaxStreamingBitrate`, `StartTimeTicks`, `AudioStreamIndex`, `SubtitleStreamIndex`, `MediaSourceId`, `AutoOpenLiveStream=true`, and `DeviceProfile`.
-- **Response** (`PlaybackInfoResponse`): `MediaSources` (`MediaSourceInfo[]` with `Id`, `Container`, `SupportsDirectPlay`, `SupportsDirectStream`, `SupportsTranscoding`, `TranscodingUrl`, `DirectStreamUrl`, `MediaStreams`), and a **`PlaySessionId`** we must reuse for the stream URL *and* all reporting.
+1. The detail page has the item (`GET /Items/{id}`), with its `MediaSources[0].MediaStreams`. `tracks.rs` turns those into the audio and subtitle choices and maps the chosen ones to mpv's track numbers.
+2. The stream URL is built by hand — `direct_stream_url`:
+   ```
+   {server}/Videos/{itemId}/stream?static=true&api_key={token}
+   ```
+   `static=true` asks for the original file, with no negotiation. The token goes in the query because mpv fetches the URL itself and cannot easily add a header.
+3. An external subtitle file the user chose gets its own URL — `subtitle_url`, `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/0/Stream.{format}` (`srt`, `ass` or `vtt`), with the token in the query too — and is handed to mpv beside the video.
+4. mpv plays the file directly ([doc 05](05-MPV-INTEGRATION.md)). The reports use `PlayMethod: DirectPlay`.
 
-The server's `StreamBuilder` matches our **DeviceProfile** against each source and ranks **DirectPlay > DirectStream (remux) > Transcode**, picking the best mode our profile allows.
+> **Checked live (2026-11-29):** both URLs send the token as `api_key`, and films and subtitles play from the owner's v12 server with its default settings. The v12 refusal of `api_key` applies to the WebSocket (§4.8), not to these stream URLs. `ApiKey` is the current query name if a later server stops accepting `api_key` here too.
 
-### The DeviceProfile strategy — "MPV plays everything"
+### Planned: `POST /Items/{itemId}/PlaybackInfo` with a DeviceProfile
 
-This is the whole reason to build an MPV client. We want the server to pick **DirectPlay** for almost everything and **never transcode** unless truly necessary.
+Not built. What it would add: the server's choice of source and method, a **`PlaySessionId`** for the stream URL and every report, and a way to play what mpv cannot.
 
-- **`DirectPlayProfiles`** — broad catch-all entries:
-  - `Type: "Video"` with a long `Container` list (`mp4,mkv,webm,avi,mov,ts,m2ts,flv,wmv,3gp,mpg,mpegts,vob,ogv,m4v,…`), a long `VideoCodec` list (`h264,hevc,h265,vp8,vp9,av1,mpeg2video,mpeg4,vc1,…`), and a long `AudioCodec` list (`aac,ac3,eac3,dts,truehd,flac,mp3,mp2,opus,vorbis,pcm,alac,…`).
-  - `Type: "Audio"` with the same broad audio-codec list.
-- **`CodecProfiles`** — **empty.** Each entry adds constraints (max resolution/level/ref-frames) that, if unmet, *force* transcoding. Empty = no constraints.
-- **`ContainerProfiles`** — **empty**, same reasoning.
-- **`SubtitleProfiles`** — declare what MPV renders so embedded subs don't force a remux: `srt, ass, ssa, subrip, pgssub, dvdsub, vtt` with `Method: "Embed"` (and `"External"` for sidecars).
-- **`TranscodingProfiles`** — **empty, or a single HLS safety-net.** Empty ⇒ the server has no transcode target and won't transcode; *one* HLS/h264+aac profile lets the rare unsupported source degrade gracefully. **Whether/when to include it is an open decision — see [doc 10 §10.4](10-CONSIDERATIONS-AND-DECISIONS.md)** (don't restate a recommendation here).
-- **Bitrate** — set `MaxStreamingBitrate`/`MaxStaticBitrate` very high or omit ⇒ bitrate never triggers transcoding.
+- **op** `GetPostedPlaybackInfo`, body `PlaybackInfoDto`: `UserId`, `MaxStreamingBitrate`, `StartTimeTicks`, `AudioStreamIndex`, `SubtitleStreamIndex`, `MediaSourceId`, `AutoOpenLiveStream=true`, `DeviceProfile`.
+- **Response** (`PlaybackInfoResponse`): `MediaSources` (each with `Id`, `Container`, `SupportsDirectPlay`, `SupportsDirectStream`, `SupportsTranscoding`, `TranscodingUrl`, `DirectStreamUrl`, `MediaStreams`) and `PlaySessionId`.
+- The server matches the DeviceProfile against each source and prefers **DirectPlay > DirectStream (remux) > Transcode**.
 
-> The official web client's profile is browser-constrained on purpose. Ours should be the **opposite**: maximally permissive. Schemas to model: `DeviceProfile`, `DirectPlayProfile`, `TranscodingProfile`, `SubtitleProfile` (all present in the spec).
+**The DeviceProfile — "mpv plays everything."** The server should choose DirectPlay for almost everything:
 
-### Step 2 — build the stream URL (hand it to MPV)
+- **`DirectPlayProfiles`** — broad catch-alls: `Type: "Video"` with a long `Container` list (`mp4,mkv,webm,avi,mov,ts,m2ts,flv,wmv,3gp,mpg,mpegts,vob,ogv,m4v,…`), `VideoCodec` list (`h264,hevc,h265,vp8,vp9,av1,mpeg2video,mpeg4,vc1,…`) and `AudioCodec` list (`aac,ac3,eac3,dts,truehd,flac,mp3,mp2,opus,vorbis,pcm,alac,…`); `Type: "Audio"` with the same audio codecs.
+- **`CodecProfiles`**, **`ContainerProfiles`** — empty. Each entry is a constraint that, unmet, forces a transcode.
+- **`SubtitleProfiles`** — what mpv renders, so embedded subtitles never force a remux: `srt, ass, ssa, subrip, pgssub, dvdsub, vtt` with `Method: "Embed"` (and `"External"` for sidecar files).
+- **`TranscodingProfiles`** — empty, or one HLS h264+aac safety net. Whether to include it is open — see [doc 10 §10.1](10-CONSIDERATIONS-AND-DECISIONS.md).
+- **Bitrate** — `MaxStreamingBitrate` / `MaxStaticBitrate` very high or left out, so bitrate never triggers a transcode.
 
-- **Direct play (raw file):**
-  ```
-  GET {server}/Videos/{itemId}/stream?static=true&mediaSourceId={MediaSourceId}&playSessionId={PlaySessionId}&api_key={token}
-  ```
-  (ops `GetVideoStream` / `GetVideoStreamByContainer` for the `…/stream.{container}` form). `static=true` forces the raw file with no codec negotiation.
-- **Direct stream (remux):** same endpoint **without** `static=true` (only when `SupportsDirectStream` and not DirectPlay).
-- Alternatively, use the `DirectStreamUrl` / `TranscodingUrl` the server returns in `MediaSourceInfo` (prepend `{server}` + token). Prefer our own `static=true` URL when `SupportsDirectPlay`.
+The web client's profile is limited by the browser on purpose; Koi's should be the opposite. Schemas to model: `DeviceProfile`, `DirectPlayProfile`, `TranscodingProfile`, `SubtitleProfile`.
 
-### Step 3 — transcoding/HLS fallback (only if we kept a transcoding profile)
+With PlaybackInfo, the direct-play URL gains `mediaSourceId` and `playSessionId`; without `static=true` the same endpoint remuxes (DirectStream). The server's own `DirectStreamUrl` / `TranscodingUrl` can be used instead (prefix `{server}` and the token).
+
+### Planned: transcoding / HLS fallback (step 3)
+
+Only if a transcoding profile is kept. The player's Quality menu already lists transcodes, greyed out (`player_screen/parts.rs`).
 
 ```
-GET {server}/Videos/{itemId}/master.m3u8?DeviceId={deviceId}&MediaSourceId={id}&PlaySessionId={psid}&VideoCodec=h264&AudioCodec=aac&api_key={token}
+GET {server}/Videos/{itemId}/master.m3u8?DeviceId={deviceId}&MediaSourceId={id}&PlaySessionId={psid}&VideoCodec=h264&AudioCodec=aac&ApiKey={token}
 ```
-(tag `DynamicHls`, 9 endpoints). MPV plays the HLS playlist directly. On stop, free the transcode: `DELETE /Videos/ActiveEncodings?deviceId=…&playSessionId=…` (the Stopped report usually triggers cleanup, but explicit is safer).
 
-### Step 4 — playback reporting (keeps resume & "now playing" correct)
+mpv plays the HLS playlist directly. On stop, free the transcode: `DELETE /Videos/ActiveEncodings?deviceId=…&playSessionId=…` (the Stopped report usually does it; explicit is safer).
 
-> **Built (2026-11-29):** `api::playstate` + `app/src/playstate.rs` report start, progress (every 10 s, and at once on pause/unpause/a jump of 3 s or more) and stopped, as `DirectPlay` with `MediaSourceId` = the item. Not yet sent: `PlaySessionId` (we don't call PlaybackInfo), `AudioStreamIndex`/`SubtitleStreamIndex`, and the >90 % mark-played rule.
+### Step 4 — playback reporting — Used
 
-All POST with JSON. **`PositionTicks` are 100-ns units** (1 s = 10,000,000 ticks). Report **start once**, **progress every ~10 s** (and immediately on pause/seek/track change), **stopped once**.
+`api::playstate` sends the reports; `crates/app/src/playstate.rs` decides when (the mapping from the player's state is in [doc 05 §5.4](05-MPV-INTEGRATION.md)). They keep resume points and Continue watching right, show the film on the server's dashboard, and let the Koi server plugin tell who in a watch-together group is still watching (ADR-0011).
 
-| Event | Endpoint | op | Body schema |
+| Event | Endpoint | `Client` method | Body |
 | --- | --- | --- | --- |
-| Start | `POST /Sessions/Playing` | `ReportPlaybackStart` | `PlaybackStartInfo` |
-| Progress | `POST /Sessions/Playing/Progress` | `ReportPlaybackProgress` | `PlaybackProgressInfo` |
-| Stopped | `POST /Sessions/Playing/Stopped` | `ReportPlaybackStopped` | `PlaybackStopInfo` |
-| (Ping) | `POST /Sessions/Playing/Ping` | `PingPlaybackSession` | keep-alive |
+| Start | `POST /Sessions/Playing` | `report_playing` | `ItemId`, `MediaSourceId`, `PositionTicks`, `IsPaused`, `IsMuted`, `VolumeLevel`, `PlayMethod: "DirectPlay"`, `CanSeek: true` |
+| Progress | `POST /Sessions/Playing/Progress` | `report_progress` | the same, plus `EventName`: `TimeUpdate`, `Pause` or `Unpause` |
+| Stopped | `POST /Sessions/Playing/Stopped` | `report_stopped` | `ItemId`, `MediaSourceId`, `PositionTicks` |
 
-Fields that matter: `ItemId`, `MediaSourceId`, `PlaySessionId`, `PlayMethod` (`DirectPlay`/`DirectStream`/`Transcode`), `PositionTicks`, `IsPaused`, `IsMuted`, `VolumeLevel`, `AudioStreamIndex`, `SubtitleStreamIndex`, and `EventName` on progress (`TimeUpdate`/`Pause`/`Unpause`). Accurate `PositionTicks` on **Stopped** is what populates Continue Watching / resume.
-
-> This is the API view of reporting; the **MPV-signal → report mapping** (which `time-pos`/`pause`/`eof` event triggers which call, throttling, the >90% mark-played heuristic) is in [doc 05 §5.4](05-MPV-INTEGRATION.md) — two views of one mechanism, keep them in sync.
-
-> 10.11 also exposes item-scoped equivalents `POST /PlayingItems/{itemId}`, `POST /PlayingItems/{itemId}/Progress`, `DELETE /PlayingItems/{itemId}` (ops `OnPlaybackStart`/`OnPlaybackProgress`/`OnPlaybackStopped`). The `/Sessions/Playing*` family is the well-documented one — prefer it; treat `/PlayingItems/*` as the modern alias to evaluate.
+- **`PositionTicks` are 100-ns units** (1 ms = 10,000 ticks).
+- **When:** start once the first picture is on screen; progress every 10 s while playing, and at once on pause, unpause or a jump of more than 3 s; stopped when the player closes, the film ends, or another item replaces it. The stopped position is the resume point.
+- `MediaSourceId` is the item's own id (an item's only file), since Koi does not call PlaybackInfo.
+- Sent in order from one task on the runtime; a failed report is logged and dropped.
+- **Not sent yet:** `PlaySessionId` (needs PlaybackInfo), `AudioStreamIndex` / `SubtitleStreamIndex`, and marking the item played past ~90 % (the server's own rule decides that from the stopped position for now). `POST /Sessions/Playing/Ping` is not used.
+- The item-scoped `POST /PlayingItems/{itemId}`, `…/Progress`, `DELETE /PlayingItems/{itemId}` exist too; Koi uses the `/Sessions/Playing*` family.
 
 ## 4.6 User-data actions
 
-| Action | Endpoint | op | Notes |
-| --- | --- | --- | --- |
-| Mark played | `POST /UserPlayedItems/{itemId}` | `MarkPlayedItem` | **10.11 token-scoped** path. |
-| Mark unplayed | `DELETE /UserPlayedItems/{itemId}` | `MarkUnplayedItem` | |
-| Favourite | `POST /UserFavoriteItems/{itemId}` | `MarkFavoriteItem` | |
-| Un-favourite | `DELETE /UserFavoriteItems/{itemId}` | `UnmarkFavoriteItem` | |
-| Get/set user data | `GET`/`POST /UserItems/{itemId}/UserData` | `GetItemUserData` / `UpdateItemUserData` | played %, etc. |
+| Action | Endpoint | Status |
+| --- | --- | --- |
+| Mark played / unplayed | `POST` / `DELETE /UserPlayedItems/{itemId}?userId=` | Used (`set_played`); on a series it marks every episode |
+| Favourite / un-favourite | `POST` / `DELETE /UserFavoriteItems/{itemId}?userId=` | Used (`set_favorite`) |
+| Get / set user data | `GET` / `POST /UserItems/{itemId}/UserData` | Not used |
 
-## 4.7 Subtitles & tracks
+These are the routes since 10.9; the older `/Users/{userId}/PlayedItems/…` form is not used.
 
-- **Track selection has two layers:** (1) tell the *server* via `AudioStreamIndex`/`SubtitleStreamIndex` (in PlaybackInfo and progress reports, so the dashboard/remote reflects it); (2) tell *MPV* directly (`aid`/`sid`) when direct-playing embedded tracks. Indices come from the source's `MediaStreams[]` (`Index` + `Type`).
-- **External subtitle stream:** `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/Stream.{format}` (op `GetSubtitle`; `.srt`/`.vtt`/`.ass`). MPV can also be pointed straight at this URL as a sub file.
+## 4.7 Subtitles and tracks
 
-## 4.8 The server WebSocket (in use since features/0010)
+- **Now:** track choice is mpv's only. The detail card or the player's menus choose from the item's `MediaStreams` (`tracks.rs`, features/0014); embedded tracks become mpv's `aid`/`sid` numbers, an external subtitle becomes a URL (§4.5) loaded beside the video. The choice is remembered per item, and per series for its episodes. The server's own default pick (the user's language preferences) is the starting point.
+- **Planned:** tell the server the choice as well — `AudioStreamIndex` / `SubtitleStreamIndex` in PlaybackInfo and in the progress reports — so its dashboard shows it.
+- Indices come from `MediaStreams[]` (`Index` + `Type`, `IsExternal`).
 
-Read from the server's source, v12 (2026-11-27). Code: `api::socket`, `app::server_events`.
+## 4.8 The server WebSocket — Used (features/0010)
+
+Read from the server's source, v12 (2026-11-27). Code: `api::socket` (`Client::open_socket`, `parse`), `crates/app/src/server_events.rs` (the connection loop).
 
 - **Connect** `ws(s)://{host}{base}/socket` with the same `Authorization: MediaBrowser …` header as every request.
   - **Not `?api_key=`:** v12 refuses it by default (`EnableLegacyAuthorization` is off; it was on in 10.11). The `ApiKey` query still works, but we have the header.
   - The server reads no `deviceId` query parameter.
+  - A 401 or 403 on connecting means the token's session was ended (signed out elsewhere, features/0021); Koi stops retrying.
 - **One session:** the socket attaches to the session of the same token, `DeviceId` and `Client`. SyncPlay and remote-control messages for this device arrive on it. SyncPlay needs no capabilities call.
+- **Capabilities:** on every connection (a restarted server forgets) Koi sends `POST /Sessions/Capabilities/Full` (`report_capabilities`): `PlayableMediaTypes: [Video, Audio]`, `SupportedCommands: ["DisplayMessage"]`, `SupportsMediaControl: true` (without it the dashboard shows no controls, "Send message" among them), `SupportsPersistentIdentifier: true`, and `IconUrl` (the Koi logo) for the device list.
 - **Message format:** `{ "MessageType": "<type>", "Data": <obj> }`. The server adds `ServerId` and `MessageId`.
 - **Keep-alive:**
   - On connecting, the server sends `ForceKeepAlive` with `Data = 60` (its timeout, in seconds).
@@ -199,42 +189,61 @@ Read from the server's source, v12 (2026-11-27). Code: `api::socket`, `app::serv
 - **What Koi uses today:**
   - `UserDataChanged` (`{UserId, UserDataList: [UserItemDataDto + ItemId]}`) and `LibraryChanged` (`{ItemsAdded, ItemsUpdated, ItemsRemoved, …}`): Home reloads 2 s later, with changes folded together.
   - `ServerRestarting` / `ServerShuttingDown`: we reconnect, after 1, 2 and 5 s, then every 10 s.
-  - `SyncPlayCommand` / `SyncPlayGroupUpdate`: watch together (features/0010 has the full protocol).
-- **Later, for remote control** ("play on this device"):
-  - `GeneralCommand` (volume, audio or subtitle index, display a message…).
+  - `UserUpdated` / `UserDeleted`: the signed-in user changed or was removed on the server.
+  - `GeneralCommand` with `Name: "DisplayMessage"` (`Arguments`: `Header`, `Text`, `TimeoutMs`): the dashboard's "Send message", shown as a notice (`notice.rs`).
+  - `SyncPlayCommand` / `SyncPlayGroupUpdate`: watch together (§4.8.1).
+  - Anything else is logged by its type name and ignored.
+- **Planned, for remote control** ("play on this device"):
+  - `GeneralCommand` (volume, audio or subtitle index…), beyond `DisplayMessage`.
   - `Playstate` (PlayPause, Seek, Stop, Next…).
   - `Play` (`ItemIds`, `StartPositionTicks`, `PlayCommand`).
-  - These need capabilities advertised through `POST /Sessions/Capabilities/Full`.
+  - Each needs its command names added to `SupportedCommands`. Because `SupportsMediaControl` is already `true`, other apps can send `Play` / `Playstate` to Koi now; they are ignored until handled.
 
-Sessions endpoints also include `GET /Sessions`, `POST /Sessions/{sessionId}/Playing` (`Play`), `/Command`, `/Playing/{command}` — these are for *controlling other* sessions and are out of v1 scope.
+### 4.8.1 SyncPlay (watch together) — Used
 
-## 4.9 Implementation notes for the `api` crate
+`api::syncplay`; the group logic is in `crates/app/src/together/` (features/0010 has the full protocol).
 
-- One `Client` struct holding a **`reqwest::Client`** (async; connection-pooling, `Arc` inside so cheap to clone) + `{server}` base `Url` + the auth context (Client/Device/DeviceId/Version/Token). Calls are **async**, run as tokio tasks ([doc 02 §2.4](02-ARCHITECTURE.md)) — results marshalled back to the UI via channel + `request_repaint()`, never blocking the UI thread.
-- One header-builder; every request routes through it.
-- Models are hand-written serde structs, `#[serde(rename_all = "PascalCase")]`, nullable → `Option`. Start with only what each milestone needs; grow the model set per milestone, don't transcribe all 357 schemas up front.
-- The `api` crate implements `core::Server` (the port trait) and maps wire DTOs ↔ `core` domain types.
-- Build URLs/queries with the `url` crate; never string-concatenate query params.
-- Tick helpers (`ticks_to_duration` / `duration_to_ticks`) live in `core` and are unit-tested.
-- A thin typed-error enum (`thiserror`): network, http-status (with 401 distinguished for re-auth), decode, server-says.
+- **Requests:** `POST /SyncPlay/New` (`syncplay_new`), `GET /SyncPlay/List` (`syncplay_list`), and `POST /SyncPlay/{Join, Leave, SetNewQueue, Pause, Unpause, Stop, Seek, Buffering, Ready, SetIgnoreWait, Ping}` (one `syncplay_*` method each).
+- **Clock:** `GET /GetUtcTime` (`server_time`) — a few samples a second apart at first, then one every 30 s; the measured ping goes to the group with `Ping`.
+- **Messages in:** `SyncPlayCommand` (pause, unpause, seek, stop at a server time) and `SyncPlayGroupUpdate` (joined, left, members, state, play queue), parsed into `syncplay::Command` / `GroupUpdate`.
+- Positions are converted at the boundary (`syncplay::ticks_to_ms` / `ms_to_ticks`); the app works in milliseconds.
 
-## 4.10 The endpoint set, at a glance (v1)
+Endpoints for controlling *other* sessions — `GET /Sessions`, `POST /Sessions/{sessionId}/Playing`, `/Command`, `/Playing/{command}` — are not used.
+
+## 4.9 How the `api` crate is built
+
+- One `Client`: a `reqwest::Client` (connection pooling; cheap to clone), the base `Url`, and the `AuthContext` (Client, Device, DeviceId, Version, Token). Calls are `async` and run as tokio tasks; the app sends results to the UI thread over a channel and calls `request_repaint()` ([doc 02](02-ARCHITECTURE.md)). The UI thread never waits on one (ADR-0006).
+- One header builder (`AuthContext::header_value`); every request routes through `Client::request` / `request_with_query`.
+- Models are hand-written serde structs, `#[serde(rename_all = "PascalCase")]`, nullable fields as `Option`, grown as features need them — not all of the spec's schemas.
+- The app uses these DTOs directly. There is no `core` crate or port trait in between (ADR-0012).
+- URLs and queries are built with the `url` crate.
+- Errors (`error.rs`, `thiserror`): `Network`, `Unauthorized` (401 kept apart for re-sign-in), `Http { status }`, `Decode`, `InvalidUrl`, `NotJellyfin`, `Socket`.
+- The access token's `Debug` is redacted; it is read only to build a header or a stream URL, or to store it in the OS keychain.
+- **Ticks:** Jellyfin positions are 100-ns ticks. The conversion constant is currently written out in a few places (`api::playstate`, `api::syncplay`, and `about.rs`, `segments.rs`, `series.rs` in the app) rather than one shared helper.
+
+## 4.10 The endpoint set, at a glance
 
 ```
 Auth/session : POST /Users/AuthenticateByName · POST /Users/AuthenticateWithQuickConnect
                GET /QuickConnect/Enabled · POST /QuickConnect/Initiate · GET /QuickConnect/Connect
-               GET /Users/Me · GET /System/Info/Public · GET /System/Info
-Browse       : GET /UserViews · GET /Items · GET /UserItems/Resume · GET /Shows/NextUp
-               GET /Items/Latest · GET /Items/Suggestions · GET /Items/{id}
-               GET /Shows/{id}/Seasons · GET /Shows/{id}/Episodes
-Images       : GET /Items/{id}/Images/{type}[/{index}]
-Playback     : POST /Items/{id}/PlaybackInfo · GET /Videos/{id}/stream · (GET /Videos/{id}/master.m3u8)
+               GET /Users/Me · GET /Users · GET /Users/Public · POST /Sessions/Logout
+               GET /System/Info/Public · POST /Sessions/Capabilities/Full
+Browse       : GET /UserViews · GET /Items · GET /Items/Latest · GET /Items/{id} · GET /Items/Filters
+               GET /UserItems/Resume · GET /Shows/NextUp
+               GET /Shows/{id}/Seasons · GET /Shows/{id}/Episodes · GET /MediaSegments/{id}
+Images       : GET /Items/{id}/Images/{type} · GET /Videos/{id}/Trickplay/{width}/{sheet}.jpg
+               GET /Users/{id}/Images/Primary
+Playback     : GET /Videos/{id}/stream?static=true · GET /Videos/{id}/{src}/Subtitles/{idx}/0/Stream.{fmt}
 Reporting    : POST /Sessions/Playing · /Sessions/Playing/Progress · /Sessions/Playing/Stopped
 User data    : POST/DELETE /UserPlayedItems/{id} · POST/DELETE /UserFavoriteItems/{id}
-Subtitles    : GET /Videos/{id}/{src}/Subtitles/{idx}/Stream.{fmt}
 Live         : ws /socket (Authorization header)
-Later        : POST /Sessions/Capabilities/Full
+SyncPlay     : POST /SyncPlay/{New,Join,Leave,SetNewQueue,Pause,Unpause,Stop,Seek,Buffering,Ready,SetIgnoreWait,Ping}
+               GET /SyncPlay/List · GET /GetUtcTime
+Planned      : POST /Items/{id}/PlaybackInfo · GET /Videos/{id}/master.m3u8 · DELETE /Videos/ActiveEncodings
+               remote-control messages (GeneralCommand beyond DisplayMessage, Playstate, Play)
 ```
+
+Not Jellyfin, same crate: `GET https://api.github.com/repos/{repo}/releases/latest` and the installer download (`api::releases`, features/0019).
 
 ---
 

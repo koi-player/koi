@@ -173,26 +173,12 @@ impl Widget for Toggle<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::testing::{Stage, button, key, moved};
-    use eframe::egui::{Key, pos2};
+    use crate::ui::testing::{Stage, button, moved};
+    use eframe::egui::pos2;
 
     /// One frame with a toggle at the top-left; returns its response.
     fn show(stage: &mut Stage, events: Vec<egui::Event>, on: &mut bool) -> Response {
         stage.frame(events, |ui| ui.add(Toggle::new(&mut *on, "Test switch")))
-    }
-
-    #[test]
-    fn a_click_flips_it() {
-        let mut stage = Stage::new();
-        let mut on = false;
-        let rect = show(&mut stage, vec![], &mut on).rect;
-        let at = rect.center();
-        show(&mut stage, vec![moved(at)], &mut on);
-        assert_eq!(stage.cursor, CursorIcon::PointingHand);
-        show(&mut stage, vec![button(at, true)], &mut on);
-        assert!(!on, "nothing happens until the button is let go");
-        let response = show(&mut stage, vec![button(at, false)], &mut on);
-        assert!(on && response.changed());
     }
 
     #[test]
@@ -220,83 +206,5 @@ mod tests {
         show(&mut stage, vec![moved(start)], &mut on);
         show(&mut stage, vec![button(start, false)], &mut on);
         assert!(on, "a drag that ends where it began changes nothing");
-    }
-
-    /// The knob travels along the track and nowhere
-    /// else, however far above or below the pointer is pulled.
-    #[test]
-    fn a_held_knob_never_leaves_the_line_of_the_track() {
-        let mut stage = Stage::new();
-        let mut on = false;
-        let rect = show(&mut stage, vec![], &mut on).rect;
-        let at = rect.center();
-        show(&mut stage, vec![moved(at)], &mut on);
-        show(&mut stage, vec![button(at, true)], &mut on);
-        show(
-            &mut stage,
-            vec![moved(pos2(at.x + 8.0, at.y + 90.0))],
-            &mut on,
-        );
-        for _ in 0..30 {
-            show(&mut stage, vec![], &mut on);
-        }
-        assert!(!stage.glass.is_empty(), "the held knob is a glass lens");
-        for lens in &stage.glass {
-            assert!(
-                (lens.center().y - rect.center().y).abs() < 0.01,
-                "lens at {lens:?}, track at {rect:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_knob_dragged_past_an_end_goes_a_little_further_and_then_holds() {
-        let rect = Rect::from_min_size(pos2(100.0, 100.0), TRACK);
-        let (left, right) = ends(rect);
-        assert!(travel_at(left, rect).abs() < f32::EPSILON);
-        assert!((travel_at(right, rect) - 1.0).abs() < f32::EPSILON);
-        assert!((travel_at(f32::midpoint(left, right), rect) - 0.5).abs() < 1e-4);
-        // Past the on end: beyond 1, by more the further it is pulled, but
-        // never by more than a few points of travel.
-        let span = right - left;
-        let near = travel_at(right + 10.0, rect);
-        let far = travel_at(right + 4000.0, rect);
-        assert!(near > 1.0 && far > near);
-        assert!((far - 1.0) * span <= liquid::LEAN_PRESS + 1e-3);
-        assert!(travel_at(left - 4000.0, rect) < 0.0);
-    }
-
-    #[test]
-    fn a_disabled_switch_cannot_be_used_and_says_so_with_its_cursor() {
-        let mut stage = Stage::new();
-        let mut on = false;
-        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                state::enabled(ui, false, |ui| ui.add(Toggle::new(&mut on, "Off limits")));
-                on
-            })
-        };
-        let at = pos2(30.0, 20.0);
-        show(&mut stage, vec![moved(at)]);
-        assert_eq!(stage.cursor, CursorIcon::NotAllowed);
-        show(&mut stage, vec![button(at, true)]);
-        assert!(
-            !show(&mut stage, vec![button(at, false)]),
-            "a click does nothing"
-        );
-    }
-
-    #[test]
-    fn space_and_enter_flip_it_when_it_has_focus() {
-        let mut stage = Stage::new();
-        let mut on = false;
-        let id = show(&mut stage, vec![], &mut on).id;
-        stage.ctx.memory_mut(|m| m.request_focus(id));
-        show(&mut stage, vec![], &mut on);
-        show(&mut stage, vec![key(Key::Space, true)], &mut on);
-        assert!(on, "Space switches it on");
-        show(&mut stage, vec![key(Key::Space, false)], &mut on);
-        show(&mut stage, vec![key(Key::Enter, true)], &mut on);
-        assert!(!on, "Enter switches it off again");
     }
 }

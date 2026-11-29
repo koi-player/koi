@@ -1,8 +1,8 @@
 # Feature 0007 — Agent test harness (headless UI tests + in-app scenario runner)
 
-- **Status:** Done
+- **Status:** **Done.** In use for every feature since: headless tests under `cargo test` (`crates/app/src/ui_test.rs`) and scenarios with `cargo run -p koi -- --scenario <name>` (`crates/app/src/dev_scenario.rs`, scenarios in `crates/app/scenarios/`). The card-grid tests and screenshots it was first proved on (`library/tests.rs`, `library_grid.png`, `library_detail_open.png`) went with `library.rs` (features/0014); the scenarios' `open_card` step now opens Home's card.
 - **Milestone:** tooling (no roadmap milestone; serves all of them)
-- **Owner / last worked by:** AI agent session "silly-chaplygin" on 2026-11-23
+- **Owner / last worked by:** AI agent session "silly-chaplygin" on 2026-11-23; status brought up to date 2026-11-29
 - **Related docs:** [12 Testing §12.10](../docs/12-TESTING.md), [14 Dev Environment §14.7](../docs/14-DEV-ENVIRONMENT.md), [ADR-0007](../docs/decisions/0007-headless-ui-tests.md), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md), [13 Lessons L-0017, L-0018](../docs/13-LESSONS-LEARNED.md), [03 Tech Stack §3.2, §3.8](../docs/03-TECH-STACK.md)
 
 ## Goal
@@ -162,7 +162,7 @@ Run 2 had a 657ms stall with 0.3ms of app work in the frame. A limit on those to
 - That `ViewportCommand::InnerSize` never activates the window was read from winit's source and is consistent with every run's `disturbed:` line; it was not tested against a foreground-lock edge case.
 - A trailer preview actually playing inside a card: never seen in these runs (see "What the first live runs showed", point 5). The HTTP 403 bug itself was not looked into.
 - `cargo test --profile perf --test scenarios -- --ignored perf_standard` (the integration-test route to the perf scenario) was not run; the `cargo run` route was, and the test only wraps it.
-- No CI exists yet, so nothing here has run anywhere but locally.
+- No CI existed yet at the time, so nothing here had run anywhere but locally. (CI now runs on GitHub; whether the headless renderer works on its runner is open — features/0019.)
 
 ## Merged with features/0008 (2026-11-25)
 
@@ -188,8 +188,9 @@ This branch and the UI foundation's were merged on `main`. The harness was writt
 
 Done; nothing is half-finished. For whoever builds on it:
 
-- **Start at** [docs/14 §14.7](../docs/14-DEV-ENVIRONMENT.md) (how to run and read) and [docs/12 §12.10](../docs/12-TESTING.md) (how to write a test). The two reference module docs are `crates/app/src/ui_test.rs` and `crates/app/src/dev_scenario.rs`.
-- **Adding a screen or component?** Give every interactive widget a name (`response.widget_info`), add a headless test beside it, and a screenshot where its look matters. The component gallery (features/0008) needs nothing more than that to be testable page by page.
+- **Start at** [docs/14 §14.7](../docs/14-DEV-ENVIRONMENT.md) (how to run and read) and [docs/12 §12.10](../docs/12-TESTING.md) (how to write a test). The two reference module docs are `crates/app/src/ui_test.rs` and `crates/app/src/dev_scenario.rs`. The design system's own headless stage, for components without a picture, is `crates/ui/src/ui/testing.rs`.
+- **Adding a screen or component?** Give every interactive widget a name (`response.widget_info`), add a headless test beside it, and a screenshot where its look matters.
 - **A scenario's limits are data.** When a known hitch is fixed, lower the number in `crates/app/scenarios/perf-standard.toml` in the same change.
-- **Good next steps, none started:** a `type_text`/`key` step if a scenario ever needs the login form; wiring the headless renderer up for macOS/Linux at M4; a `kittest.toml` threshold if screenshots turn out to differ between machines; measuring the trailer preview once `yt-dlp` resolution is dependable; finding out why the compositor sometimes stops pacing the window ([docs/13 L-0017](../docs/13-LESSONS-LEARNED.md)).
+- **Steps today:** `wait_for`, `wait`, `segment`, `click`, `open_card`, `press_play`, `close_card`, `close_player`, `toggle_pause`, `scroll`, `resize`, `resize_sweep`, `screenshot`, `mute`, `seek` (`crates/app/src/dev_scenario/format.rs`); `KOI_DEV_PLAY=<item id>` plays one real item (features/0017).
+- **Good next steps, none started:** a `type`/`key` step (the setup screen, features/0011, needs it); gallery steps; the GPU-busy check the deleted scripts had (docs/13 L-0016); the headless renderer on macOS/Linux at M4; a `kittest.toml` threshold if screenshots differ between machines; why the compositor sometimes stops pacing the window ([docs/13 L-0017](../docs/13-LESSONS-LEARNED.md)).
 - **Landmine:** frame timings from a busy machine. Read `disturbed:`, the `NOT PACED` warning and the `late` vs `ours` columns before believing any number, and rerun before explaining one.

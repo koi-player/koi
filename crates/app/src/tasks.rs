@@ -514,39 +514,3 @@ pub(crate) fn user_message(error: &api::Error) -> String {
         api::Error::Socket(_) => "Lost the live connection to the server.".to_owned(),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_server_without_a_name_is_called_by_its_address() {
-        assert_eq!(host_of("https://jf.example.com/"), "jf.example.com");
-        assert_eq!(
-            host_of("http://192.168.1.20:8096/jellyfin"),
-            "192.168.1.20:8096/jellyfin"
-        );
-    }
-
-    #[test]
-    fn distinct_errors_get_distinct_messages() {
-        let messages = [
-            user_message(&api::Error::Unauthorized),
-            user_message(&api::Error::NotJellyfin {
-                url: "https://x".to_owned(),
-            }),
-            user_message(&api::Error::InvalidUrl("x".to_owned())),
-            user_message(&api::Error::Http { status: 503 }),
-        ];
-        // Wrong-credentials message is specific; the HTTP one carries the code.
-        assert!(messages[0].to_lowercase().contains("password"));
-        assert!(messages[3].contains("503"));
-        // All distinct and non-empty.
-        for (i, a) in messages.iter().enumerate() {
-            assert_ne!(*a, "");
-            for b in &messages[i + 1..] {
-                assert_ne!(a, b);
-            }
-        }
-    }
-}

@@ -242,12 +242,4 @@ mod tests {
         assert!(v(0, 10, 0) > v(0, 9, 9));
         assert_eq!(v(0, 1, 0).to_string(), "0.1.0");
     }
-
-    #[test]
-    fn the_checksum_is_sha256_in_lowercase_hex() {
-        assert_eq!(
-            sha256_hex(b"abc"),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-    }
 }

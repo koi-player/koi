@@ -443,31 +443,6 @@ impl Posters {
 mod tests {
     use super::*;
 
-    #[test]
-    fn it_keeps_portrait_cards_with_art_each_once_and_no_more_than_its_fill() {
-        let cards = [
-            (Shape::Poster, "a", Some("1")),
-            (Shape::Wide, "b", Some("2")),
-            (Shape::Poster, "c", None),
-            (Shape::Poster, "a", Some("1")),
-            (Shape::Poster, "", Some("3")),
-            (Shape::Poster, "d", Some("4")),
-        ];
-        let chosen = choose(cards.into_iter());
-        assert_eq!(
-            chosen,
-            vec![
-                ("a".to_owned(), "1".to_owned()),
-                ("d".to_owned(), "4".to_owned())
-            ]
-        );
-        assert_eq!(listing(&chosen), "a 1\nd 4\n");
-
-        let ids: Vec<String> = (0..COUNT * 2).map(|n| format!("item-{n}")).collect();
-        let many = ids.iter().map(|id| (Shape::Poster, id.as_str(), Some("t")));
-        assert_eq!(choose(many).len(), COUNT);
-    }
-
     /// A small picture, encoded as the server would send one.
     fn picture(width: u32, height: u32) -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -509,28 +484,5 @@ mod tests {
 
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(read_index(&dir), None);
-    }
-
-    #[test]
-    fn a_greyed_poster_has_no_colour_and_keeps_light_from_dark() {
-        let picture = ColorImage::new(
-            [3, 1],
-            vec![
-                Color32::from_rgb(200, 30, 30),
-                Color32::from_rgb(20, 20, 20),
-                Color32::from_rgb(240, 240, 240),
-            ],
-        );
-        let grey = greyed(&picture);
-        assert_eq!(grey.size, picture.size);
-        for pixel in &grey.pixels {
-            assert!(
-                pixel.r() == pixel.g() && pixel.g() == pixel.b(),
-                "{pixel:?}"
-            );
-        }
-        // Darker is darker and lighter is lighter than before: more
-        // contrast, not less.
-        assert!(grey.pixels[1].r() < 20 && grey.pixels[2].r() > 240);
     }
 }

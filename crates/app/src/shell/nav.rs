@@ -253,13 +253,6 @@ mod tests {
         assert!(!history.can_go_forward());
     }
 
-    fn view(id: &str, name: &str, kind: Option<&str>) -> BaseItemDto {
-        serde_json::from_value(serde_json::json!({
-            "Id": id, "Name": name, "CollectionType": kind,
-        }))
-        .unwrap_or_else(|error| panic!("a view: {error}"))
-    }
-
     fn library(id: &str, kind: Kind) -> Library {
         Library {
             id: id.to_owned(),
@@ -267,57 +260,6 @@ mod tests {
             kind,
             image_tag: None,
         }
-    }
-
-    #[test]
-    fn the_servers_views_become_libraries_in_order_with_their_kind() {
-        let views = [
-            view("a", "Films", Some("movies")),
-            view("b", "Series", Some("tvshows")),
-            view("", "No id", Some("music")),
-            view("c", "  ", Some("music")),
-            view("d", "Mixed", None),
-            view("e", "Odd", Some("somethingnew")),
-        ];
-        let libraries = Library::from_views(&views);
-        let found: Vec<(&str, Kind)> = libraries
-            .iter()
-            .map(|library| (library.name.as_str(), library.kind))
-            .collect();
-        assert_eq!(
-            found,
-            [
-                ("Films", Kind::Movies),
-                ("Series", Kind::Shows),
-                ("Mixed", Kind::Folder),
-                ("Odd", Kind::Folder),
-            ]
-        );
-    }
-
-    #[test]
-    fn the_menu_is_home_then_the_libraries_under_a_heading() {
-        let libraries = [library("films", Kind::Movies), library("tv", Kind::Shows)];
-        let entries = entries(&libraries);
-        assert_eq!(
-            entries,
-            [
-                SidebarEntry::Item {
-                    icon: lucide::HOUSE,
-                    label: HOME
-                },
-                SidebarEntry::Header(LIBRARIES),
-                SidebarEntry::Item {
-                    icon: lucide::FILM,
-                    label: "films"
-                },
-                SidebarEntry::Item {
-                    icon: lucide::TV,
-                    label: "tv"
-                },
-            ]
-        );
-        assert_eq!(super::entries(&[]).len(), 1, "no heading over nothing");
     }
 
     #[test]

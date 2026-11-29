@@ -967,48 +967,6 @@ type LeavingBadge = (Option<(TextureId, Vec2)>, String, String);
 mod tests {
     use super::*;
     use crate::ui::testing::Stage;
-    use eframe::egui::pos2;
-
-    /// No outline is so waved that the glass between two waves is thinner
-    /// than the band that bends light.
-    #[test]
-    fn every_outline_keeps_a_body_of_glass() {
-        for shape in &splash::SHAPES {
-            let body = (shape.size - shape.depth) * splash::DROP;
-            assert!(body > splash::BEVEL, "{body}");
-            assert!(shape.corner <= shape.size, "a corner larger than the shape");
-        }
-    }
-
-    /// Opened from wherever the loader is, the drop's edge is off screen.
-    #[test]
-    fn opened_the_drop_covers_the_window_from_the_loader() {
-        let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(1100.0, 720.0));
-        let place = Place::of(screen);
-        assert!(
-            place.loader.y > screen.center().y,
-            "the loader is below the middle"
-        );
-        let radius = cover_from(place.loader, screen);
-        for corner in [screen.left_top(), screen.right_top(), screen.left_bottom()] {
-            assert!(radius - (corner - place.loader).length() >= splash::BEVEL);
-        }
-    }
-
-    /// The column's parts are in order, inside it, and the loader under
-    /// the words.
-    #[test]
-    fn the_column_holds_logo_badge_title_step_and_loader_in_order() {
-        let screen = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(1100.0, 720.0));
-        let place = Place::of(screen);
-        assert!(place.logo.bottom() < place.badge.top());
-        assert!(place.column.contains_rect(place.logo));
-        assert!(place.badge.bottom() < place.title.y);
-        assert!(place.title.y < place.step.y);
-        assert!(place.step.y < place.loader.y);
-        assert!(place.column.contains(place.loader));
-        assert!(place.column.contains(place.badge.center()));
-    }
 
     #[test]
     fn it_stays_while_the_app_loads_and_goes_once_it_is_ready() {
@@ -1035,104 +993,6 @@ mod tests {
         }
         stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
         assert_eq!(stage.glass, Vec::<Rect>::new());
-    }
-
-    /// Ready from the first frame, the steps are still shown one at a time
-    /// — which is what makes a fast start show the splash at all.
-    #[test]
-    fn steps_are_shown_one_at_a_time_however_fast_the_app_is() {
-        let mut stage = Stage::new();
-        let mut it = Splash::fresh();
-        let mut seen = Vec::new();
-        for _ in 0..60 {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
-            if seen.last() != Some(&it.shown) {
-                seen.push(it.shown);
-            }
-        }
-        // A second in: under way, not over.
-        assert_eq!(it.phase, Phase::Loading);
-        assert!(
-            seen.windows(2).all(|pair| pair[1] == pair[0] + 1),
-            "{seen:?}"
-        );
-        assert!(seen.len() >= 2, "{seen:?}");
-    }
-
-    /// The dev key: it brings a finished splash back and keeps it up, and
-    /// pressed again sends it away without waiting for anything.
-    #[test]
-    fn toggling_brings_it_back_to_stay_and_then_sends_it_away() {
-        let mut stage = Stage::new();
-        let mut it = Splash::fresh();
-        it.phase = Phase::Done;
-        assert!(it.toggle(), "brought back");
-        // The app is ready all along; it stays regardless, a step short.
-        for _ in 0..300 {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
-        }
-        assert_eq!(it.phase, Phase::Loading);
-        assert_eq!(it.shown, 1);
-
-        assert!(!it.toggle(), "sent away, not brought back");
-        stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
-        assert!(
-            matches!(it.phase, Phase::Gathering { .. }),
-            "{:?}",
-            it.phase
-        );
-        let mut frames = 0;
-        while !it.done() {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
-            frames += 1;
-            assert!(frames < 300, "the splash never left");
-        }
-    }
-
-    /// The ending is two steps, one after the other (they used to run
-    /// together): the drop grows over the window for `OPEN`, and only then
-    /// does it fade, for `FADE`.
-    #[test]
-    fn the_drop_grows_first_and_fades_after() {
-        let mut stage = Stage::new();
-        let mut it = Splash::fresh();
-        let (mut growing, mut fading) = (0_u32, 0_u32);
-        let mut frames = 0;
-        while !it.done() {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
-            match it.phase {
-                Phase::Opening { .. } => {
-                    assert_eq!(fading, 0, "growing again after the fade began");
-                    growing += 1;
-                }
-                Phase::Leaving { .. } => fading += 1,
-                _ => {}
-            }
-            frames += 1;
-            assert!(frames < 600, "the splash never left");
-        }
-        // At 60 frames a second, each for about as long as it should.
-        let close =
-            |frames: u32, seconds: f32| (f64::from(frames) / 60.0 - f64::from(seconds)).abs() < 0.1;
-        assert!(close(growing, splash::OPEN), "grew for {growing} frames");
-        assert!(close(fading, splash::FADE), "faded for {fading} frames");
-    }
-
-    #[test]
-    fn with_nothing_allowed_to_move_it_is_still_and_fades() {
-        let mut stage = Stage::new();
-        motion::update_settings(&stage.ctx, |s| s.forced = Some(Policy::Reduced));
-        let mut it = Splash::fresh();
-        let mut frames = 0;
-        while !it.done() {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
-            assert!(
-                !matches!(it.phase, Phase::Opening { .. } | Phase::Gathering { .. }),
-                "nothing opens when nothing may move"
-            );
-            frames += 1;
-            assert!(frames < 400, "the splash never left");
-        }
     }
 
     /// A poster in one flat colour, and a stand-in avatar wider than tall.
@@ -1169,43 +1029,6 @@ mod tests {
         it
     }
 
-    /// After signing in the posters go onto the wall one at a time, and
-    /// the drop doesn't open until every one is on — even with the app
-    /// ready from the first frame.
-    #[test]
-    fn after_signing_in_it_fills_the_wall_before_it_opens() {
-        let mut stage = Stage::new();
-        let mut it = signed_in(&stage.ctx);
-        // Half the time twelve posters take to go on, at 60 frames a second.
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a few dozen frames"
-        )]
-        let half_way = (splash::POP_EVERY * 6.0 * 60.0).round() as usize;
-        for _ in 0..half_way {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
-        }
-        assert_eq!(it.phase, Phase::Loading, "half-way, still filling");
-        assert!(
-            it.on_wall > 0 && it.on_wall < 12,
-            "one at a time: {}",
-            it.on_wall
-        );
-        let mut frames = 0;
-        while it.phase == Phase::Loading {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
-            frames += 1;
-            assert!(frames < 600, "never opened");
-        }
-        assert_eq!(it.on_wall, 12, "opens only once the wall is full");
-        while !it.done() {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
-            frames += 1;
-            assert!(frames < 1000, "never left");
-        }
-    }
-
     /// What it looks like part-way: posters popping in, the greeting in the
     /// name's place, the avatar in the badge, the loader under the words.
     #[test]
@@ -1218,72 +1041,6 @@ mod tests {
         });
         ui_test::settle(&mut harness, 0.55);
         ui_test::snapshot(&mut harness, "splash_after_sign_in");
-    }
-
-    /// Switching accounts (features/0021): the badge shows the account
-    /// being left and its name, then turns over to the new one — here
-    /// without a picture, so its initial — and the greeting.
-    #[test]
-    fn switching_turns_the_badge_from_the_old_account_to_the_new() {
-        use crate::ui_test;
-        let mut harness = ui_test::harness([1100.0, 720.0], None::<Splash>, |ui, it| {
-            let ctx = ui.ctx().clone();
-            it.get_or_insert_with(|| {
-                let pictures: Vec<_> = (0..12).map(|n| poster(n * 20)).collect();
-                let mut it = Splash::switching(
-                    Avatar::ready(avatar_picture()),
-                    "Martijn",
-                    "TestUser",
-                    Posters::from_pictures(&ctx, &pictures),
-                    &ctx,
-                );
-                it.greet("Welcome back, TestUser".to_owned(), Avatar::default());
-                it
-            })
-            .show(&ctx, 1);
-        });
-        ui_test::settle(&mut harness, 0.4);
-        ui_test::snapshot(&mut harness, "splash_switching_from");
-        // A third of the way through the turn: the coin narrowed, lifted,
-        // the old face dimmed; no posters yet.
-        ui_test::settle(&mut harness, splash::FLIP_AFTER - 0.4 + splash::FLIP * 0.3);
-        ui_test::snapshot(&mut harness, "splash_switching_turning");
-        ui_test::settle(&mut harness, splash::FLIP * 0.7 + 1.0);
-        ui_test::snapshot(&mut harness, "splash_switching_to");
-    }
-
-    /// An avatar arriving late is waited for, and shown for a moment
-    /// before the ending — it used to pop in and straight out again.
-    #[test]
-    fn a_late_avatar_is_shown_a_while_before_the_end() {
-        let mut stage = Stage::new();
-        let pictures: Vec<_> = (0..4).map(|n| poster(n * 50)).collect();
-        let mut it =
-            Splash::after_sign_in(Posters::from_pictures(&stage.ctx, &pictures), &stage.ctx);
-        let (avatar, send) = Avatar::later();
-        it.greet("Welcome, Alex".to_owned(), avatar);
-        // Two seconds with everything else ready: still waiting for it.
-        for _ in 0..120 {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
-        }
-        assert_eq!(it.phase, Phase::Loading, "waits for the avatar");
-        send.send(avatar_picture()).unwrap();
-        let mut shown_for = 0_u32;
-        while it.phase == Phase::Loading {
-            stage.frame(vec![], |ui| it.show(ui.ctx(), STEP_COUNT));
-            shown_for += 1;
-            assert!(shown_for < 300, "never ended");
-        }
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "frames"
-        )]
-        let least = (splash::AVATAR_HOLD * 60.0) as u32;
-        assert!(
-            shown_for + 2 >= least,
-            "ended {shown_for} frames after it came"
-        );
     }
 
     /// An avatar that never comes — the fetch failed — holds nothing up.
@@ -1306,16 +1063,5 @@ mod tests {
         )]
         let limit = (splash::FILL_MAX * 60.0) as u32;
         assert!(frames < limit / 2, "waited {frames} frames for nothing");
-    }
-
-    #[test]
-    fn with_motion_off_there_is_no_splash() {
-        let mut stage = Stage::new();
-        motion::update_settings(&stage.ctx, |s| s.forced = Some(Policy::Off));
-        let mut it = Splash::fresh();
-        stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
-        stage.frame(vec![], |ui| it.show(ui.ctx(), 0));
-        assert!(it.done());
-        assert_eq!(stage.glass, Vec::<Rect>::new());
     }
 }

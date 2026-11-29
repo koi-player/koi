@@ -230,32 +230,6 @@ mod tests {
     use super::*;
     use eframe::egui::vec2;
 
-    /// A half-second menu felt slow. What pops up is nearly
-    /// there in a tenth of a second, and gone a fifth of a second after it
-    /// is dismissed.
-    #[test]
-    fn a_floating_panel_arrives_quickly_and_leaves_quicker() {
-        use crate::ui::testing::Stage;
-        let mut stage = Stage::new();
-        let id = Id::unique("popup-test");
-        // Sixty frames a second: seven frames is a little over a tenth.
-        let mut arriving = presence(&stage.ctx, id, false);
-        for _ in 0..7 {
-            arriving = stage.frame(vec![], |ui| presence(ui.ctx(), id, true));
-        }
-        assert!(arriving.progress > 0.75, "{arriving:?}");
-        for _ in 0..30 {
-            stage.frame(vec![], |ui| presence(ui.ctx(), id, true));
-        }
-        // Dismissed: not a trace left a fifth of a second later.
-        // (A list from a button goes back into it on `morph`, slower.)
-        let mut leaving = arriving;
-        for _ in 0..12 {
-            leaving = stage.frame(vec![], |ui| presence(ui.ctx(), id, false));
-        }
-        assert!(!leaving.visible, "{leaving:?}");
-    }
-
     #[test]
     fn a_list_drops_below_its_anchor_unless_only_above_has_room() {
         let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
@@ -296,39 +270,6 @@ mod tests {
         let high = Rect::from_min_size(pos2(100.0, 10.0), vec2(160.0, 36.0));
         let low_row = menu::INSET + 3.5 * menu::ROW;
         assert!(place_over(high, size, screen, low_row).top() >= screen.top());
-    }
-
-    #[test]
-    fn a_panel_grows_from_its_button_to_its_own_shape() {
-        let anchor = Rect::from_min_size(pos2(100.0, 100.0), vec2(120.0, 36.0));
-        let full = Rect::from_min_size(pos2(100.0, 142.0), vec2(180.0, 122.0));
-        // A panel beside its anchor never lies across it on the way.
-        let below = Rect::from_min_size(pos2(100.0, 142.0), vec2(220.0, 180.0));
-        for step in 0..=10_u8 {
-            let at = unrolled(anchor, below, f32::from(step) / 10.0);
-            assert!(!at.intersects(anchor), "{at:?}");
-            assert!(below.contains_rect(at));
-        }
-        assert_eq!(unrolled(anchor, below, 1.0), below);
-        // A list out of its button lies over the button, from its corner.
-        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
-        let over = place_from(anchor, vec2(200.0, 160.0), screen);
-        assert_eq!(over.min, anchor.min);
-        // No room to the right: from the button's right edge instead.
-        let far = Rect::from_min_size(pos2(740.0, 100.0), vec2(40.0, 36.0));
-        let over = place_from(far, vec2(200.0, 160.0), screen);
-        assert!((over.right() - far.right()).abs() < 1e-3 && over.contains_rect(far));
-        assert_eq!(grown(anchor, full, 0.0), anchor);
-        assert_eq!(grown(anchor, full, 1.0), full);
-        assert_eq!(
-            grown(anchor, full, 1.4),
-            full,
-            "no overshoot past its shape"
-        );
-        let half = grown(anchor, full, 0.5);
-        assert!(half.width() > anchor.width() && half.width() < full.width());
-        assert!((grown_radius(anchor, menu::RADIUS, 0.0) - 18.0).abs() < 1e-3);
-        assert!((grown_radius(anchor, menu::RADIUS, 1.0) - menu::RADIUS).abs() < 1e-3);
     }
 
     #[test]

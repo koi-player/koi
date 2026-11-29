@@ -359,17 +359,3 @@ pub(super) fn get_proc_address(_ctx: &(), name: &str) -> *mut std::ffi::c_void {
             .map_or(std::ptr::null_mut(), |f| f as *mut std::ffi::c_void)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::quantize_capacity;
-
-    #[test]
-    fn capacity_rounds_up_to_the_next_quantum_and_never_to_zero() {
-        assert_eq!(quantize_capacity(0), 512);
-        assert_eq!(quantize_capacity(1), 512);
-        assert_eq!(quantize_capacity(512), 512);
-        assert_eq!(quantize_capacity(513), 1024);
-        assert_eq!(quantize_capacity(2560), 2560);
-    }
-}

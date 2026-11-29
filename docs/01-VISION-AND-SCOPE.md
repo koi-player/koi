@@ -18,7 +18,7 @@ There are already Jellyfin clients. We are building this one anyway because:
 - **Primary user (v1):** a single self-hoster (the author) who wants to watch their own movies and TV on a desktop, on a home network or over the internet, with their existing Jellyfin account.
 - **Secondary (later):** other Jellyfin users on Windows/macOS/Linux who want a lightweight native client.
 
-We optimise for the **primary user first.** Multi-user, multi-server, and "works for everyone's exotic setup" are explicitly later concerns.
+We optimise for the **primary user first.** "Works for everyone's exotic setup" is a later concern. (Several accounts and servers were built early anyway, to test watch together with two users — [features/0021](../features/0021-accounts-and-windows.md).)
 
 ## 1.4 Product principles
 
@@ -43,20 +43,21 @@ The full v1 — reached gradually across milestones — covers:
 - Report playback (start/progress/stopped) so resume and watched state stay correct on the server.
 - Mark played/unplayed and favourite/unfavourite.
 - A settings screen (server, account, playback preferences).
-- Packaged, installable builds for Windows, macOS, and Linux, with MPV bundled or declared.
+- Packaged, installable builds for Windows, macOS, and Linux, with MPV bundled or declared. (So far only Windows is built and tested: an installer with libmpv inside and an update check — [features/0019](../features/0019-releases-installer-updates.md).)
 
 ## 1.6 Out of scope for v1 (deliberately)
 
-Naming these protects the schedule. Each may become a post-v1 feature (see [Features](08-FEATURES.md) "Later / Backlog").
+Naming these protects the schedule. Each may become a post-v1 feature (see [Features](08-FEATURES.md) §I, the backlog).
+
+**Pulled into scope by the owner since this list was written:** watch together (SyncPlay, [features/0010](../features/0010-watch-together.md)) and Discord rich presence ([features/0020](../features/0020-discord-rich-presence.md)). Both are built.
 
 - **Music as a first-class experience** (queues, gapless, lyrics). Audio playback may come, but the music *UX* is not a v1 goal.
 - **Offline downloads & sync.** No strong Rust prior art; it's a whole subsystem (local DB, sync reconciliation). Later.
 - **Being a cast *target*** ("play on this device" via the WebSocket remote-control protocol). Nice, but not core to "I want to watch something."
 - **Live TV / DVR**, despite the API exposing 41 LiveTv endpoints.
-- **SyncPlay** (watch-together).
-- **Server administration** (the dashboard, user management, library scans, plugin management). We are a *consumer* client.
+- **Server administration** (the dashboard, user management, library scans, plugin management). We are a *consumer* client. (The Koi Enhanced server plugin, scaffolded in its own repository, serves Koi data the server lacks; it is not an admin tool.)
 - **Mobile / TV form factors.** Desktop only.
-- **Older Jellyfin servers (< 10.11).** We track current.
+- **Older Jellyfin servers (< 10.11).** We track current: the server in use is v12, and 10.11 compatibility is kept where it is cheap.
 - **Plugins/extensibility within Koi itself.**
 
 ## 1.7 Explicit non-goals (not "later" — "no")
@@ -73,9 +74,9 @@ Naming these protects the schedule. Each may become a post-v1 feature (see [Feat
 
 ## 1.9 Risks to the vision (summary — full list in [doc 10](10-CONSIDERATIONS-AND-DECISIONS.md))
 
-- **MPV ↔ GUI integration is the hardest part** and is front-loaded into M2. If the egui + glow + render-API path proves too painful, the fallback is a separate MPV window via the `wid` handle, or switching the GUI toolkit. This risk should be spiked early.
+- **MPV ↔ GUI integration was the hardest part** — and is retired: libmpv's render API draws into egui's glow context on the UI thread at about 1 ms a frame ([doc 05](05-MPV-INTEGRATION.md), docs/13 L-0009 and L-0010). The `wid` fallback was never needed.
 - **Cross-platform libmpv bundling** (especially Windows DLL and macOS notarization) is fiddly and is the main packaging cost.
-- **Scope creep** toward music/offline/cast. The roadmap and this scope doc exist to resist it.
+- **Scope creep** toward music/offline/cast. The roadmap and this scope doc exist to resist it. Work pulled forward (watch together, Discord, several accounts) was the owner's deliberate choice, recorded in its feature file.
 
 ---
 

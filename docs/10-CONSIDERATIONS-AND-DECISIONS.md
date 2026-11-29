@@ -1,150 +1,115 @@
 # 10 — Considerations & Decisions
 
-The "things to think about." This doc collects **open questions, risks, and decisions you should make consciously** rather than by accident. Some are technical, some are product, some are legal. Items here graduate into [ADRs](decisions/) once decided.
+The **open questions and risks** worth deciding on purpose rather than by accident, and a record of the ones that have been decided since planning. An open item graduates into an [ADR](decisions/) or a feature file once it is decided; it then moves to the table in §10.10 with a pointer, and its discussion here is dropped.
 
-Organised as: 🔴 decide-before/early-M2 · 🟡 decide-by-M4 · 🟢 think-about-eventually.
-
----
-
-## 10.1 🔴 The MPV ↔ GUI integration (the make-or-break)
-
-**The question:** does egui + glow + the MPV render API actually work smoothly enough to build on?
-
-This is the single highest-risk part of the whole project ([doc 05](05-MPV-INTEGRATION.md)). Everything else is conventional Rust; this is novel GPU/FFI interop.
-
-**Think about:**
-- Run the **M2 spike first** ([doc 05 §5.8](05-MPV-INTEGRATION.md)). Don't design the player UI until video provably renders.
-- Decide the compositing model empirically: **FBO-to-texture** (video as an egui widget) vs **draw-then-overlay**.
-- Have the **fallback ready in your head**: `wid` child-window embedding, or switching the toolkit to **gtk4/relm4** (the most proven MPV-in-Rust path — it's what Delfin uses). Switching toolkits late is expensive, so timebox the egui spike and decide honestly.
-- GL state hygiene between MPV and egui is a real source of subtle bugs (black frames, corrupted UI). Budget time for it.
-
-**Decision owed:** ADR on "video rendering strategy" after the spike.
-
-## 10.2 🔴 Where does state live? (UI architecture)
-
-egui is immediate-mode; there's no built-in app-state story. Pick one *before* the codebase grows or you'll retrofit painfully.
-
-**Think about:**
-- Message-passing + small owned state vs one big `Arc<Mutex<World>>` (recommendation: the former — [doc 02 §2.4](02-ARCHITECTURE.md)).
-- How async results re-enter the UI (channels drained per frame + `request_repaint()`).
-- How navigation/routing works in an immediate-mode world (a screen enum + a small history stack is usually enough — don't import a router framework).
-- Request **cancellation** when the user navigates away mid-load.
-
-## 10.3 🔴 Hand-written models vs codegen (and how much to model)
-
-**Think about:**
-- Confirmed: **hand-write** the ~25–30 endpoints' models; full OpenAPI codegen breaks on Jellyfin's spec ([doc 03 §3.2](03-TECH-STACK.md)).
-- But *how much* of `BaseItemDto` do you model? It's huge. **Model only the fields you use**, add `#[serde(flatten)] extra` or just ignore unknown fields (`serde` does by default). Resist transcribing all 357 schemas.
-- Capture **real JSON fixtures** from your own 10.11 server early — the spec says one thing, servers sometimes return another (nullability especially). Your serde structs should be validated against *real* payloads, not just the schema.
-- PascalCase + nullable-everything: almost every field is effectively `Option`. Decide a convention for "missing vs null vs empty."
-
-## 10.4 🟡 The DeviceProfile is load-bearing — tune it against your real library
-
-The permissive DeviceProfile ([doc 04 §4.5](04-JELLYFIN-API.md)) is what makes or breaks "direct play everything."
-
-**Think about:**
-- Test it against your **actual files** (your weird remuxes, your TrueHD/DTS tracks, your PGS subs). Watch the server's transcode indicator — any unexpected transcode means the profile is too narrow or a CodecProfile slipped in.
-- Decide whether to ship the **single HLS safety-net** transcoding profile (graceful degradation) or none (never transcode, fail loudly). Recommendation: include the safety net by M4, omit it earlier so you *notice* direct-play failures during development.
-- Subtitle handling: confirm embedded PGS/ASS direct-play instead of forcing a remux.
-
-## 10.5 🟡 Self-signed certificates & local/remote networking
-
-Self-hosters very commonly run HTTPS with self-signed certs, or plain HTTP on the LAN.
-
-**Think about:**
-- The server-URL probing logic (https→http fallback, base paths, `:8096`) is more fiddly than it looks ([doc 04 §4.2](04-JELLYFIN-API.md)). Budget for it in M0.
-- **Cert validation bypass** is a security trade-off. If you offer "trust this self-signed cert," make it explicit, per-server, and visibly scary — never a global "disable TLS verification." Better: let the user pin a specific cert. Decide the policy deliberately.
-- LAN vs WAN behaviour (different URLs for the same server) — v1 can punt (one URL), but know it's a real-world annoyance users will hit.
-
-## 10.6 🟡 Licensing (do this before any public release)
-
-**Think about:**
-- **libmpv is LGPL-2.1** (and links FFmpeg, which may be LGPL or GPL depending on build) ([doc 03 §3.1](03-TECH-STACK.md), [doc 05 §5.1](05-MPV-INTEGRATION.md)). This constrains Koi's license and distribution:
-  - For an **open-source** Koi this is straightforward (a GPL/LGPL-compatible license).
-  - If you ever wanted to ship **closed-source**, you must honour LGPL dynamic-linking obligations (ship libmpv replaceably, provide relinking means) — and a **GPL** FFmpeg build would be more restrictive still. Pick your libmpv/FFmpeg build accordingly.
-- Choose Koi's own license early (GPL-3.0 and MIT/Apache-2.0 are the usual poles; the libmpv linkage nudges toward a copyleft-compatible choice). **Record it as an ADR.**
-- Run `cargo deny` to catch incompatible transitive licenses ([doc 09 §9.10](09-PROJECT-RULES.md)).
-
-## 10.7 🟡 Secrets, at rest and in logs
-
-**Think about:**
-- The **keyring v4 split** — **resolved at M0 ([ADR-0004](decisions/0004-keyring-crate.md))**: use mature batteries-included `keyring` 3.6.3 (`windows-native` now; macOS/Linux store features at M4), not `keyring-core`.
-- What happens when the keychain is **unavailable** (headless Linux, locked keychain)? Need a graceful fallback path or a clear error — don't crash.
-- Redact tokens in `Debug`/`Display` and error chains ([doc 06 §6.8](06-RUST-GUIDELINES.md)). It's easy to leak a token via a derived `Debug` on a session struct.
-
-## 10.8 🟡 Packaging is a project in itself
-
-**Think about:**
-- **Bundling libmpv** is the bulk of packaging work, and it's different on each OS ([doc 05 §5.7](05-MPV-INTEGRATION.md)). Windows DLL provenance (codecs!) and **macOS notarization** are the two that will eat time.
-- CI needs libmpv present on the macOS/Windows runners — a setup cost.
-- Code-signing certificates (Apple Developer ID, Windows Authenticode) cost money and time; decide if v1 ships signed or accepts the OS warnings initially.
-- Auto-update: nice via `cargo-dist`, but a P3.
-
-## 10.9 🟢 Performance & UX details that matter later
-
-- **Image-heavy grids** are the other place egui can feel bad. The async-decode-and-cache pipeline ([doc 02 §2.6](02-ARCHITECTURE.md)) is P0 at M1 for a reason.
-- **Buffering UX** from MPV's cache state without flicker.
-- **Idle CPU/GPU:** an immediate-mode UI can busy-repaint. Make sure it sleeps when nothing's happening and only repaints continuously *while video plays*.
-- **HiDPI / multi-monitor / display refresh-rate matching** (MPV can do the latter — a quality feature later).
-
-## 10.10 🟢 Resilience & correctness edge cases
-
-- **Progress reporting must survive crashes/network blips** — a dropped Stopped report leaves a stale "now playing" session and a wrong resume point. Consider reporting Stopped on app exit and on focus-loss as belt-and-braces.
-- **Clock/tick math** is a classic bug source (100-ns ticks ↔ seconds). One tested helper, used everywhere ([doc 04 §4.9](04-JELLYFIN-API.md)).
-- **Token expiry mid-session** — detect 401, refresh or prompt, don't lose the user's place.
-- **Server version drift** — you target 10.11; what's the behaviour against 10.10 or 10.12? Decide whether to detect and warn via `System/Info`.
-
-## 10.11 🟢 Product scope discipline
-
-- The seductive features (**music, offline, cast**) are each a *subsystem*. They have a milestone (M5+) and an ADR gate ([doc 08 §H](08-FEATURES.md)) precisely so they don't quietly derail movies-and-TV-that-work.
-- Decide your **personal "v1 done" line** ([doc 01 §1.8](01-VISION-AND-SCOPE.md)) and protect it.
-
-## 10.12 🟢 Accessibility, i18n, theming
-
-- egui's accessibility/IME is weaker than a webview — acceptable for v1, but know it. (If a11y were a hard requirement, that would push toward gtk4 or a webview toolkit.)
-- i18n (Delfin uses `fluent`) — P3, but cheap to *not preclude*: avoid hardcoding user-facing strings in scattered places.
-
-## 10.13 🟢 Concurrency model — RESOLVED (Tokio + reqwest)
-
-**Decided → Tokio + `reqwest`.** The decision and full rationale are in **[ADR-0002](decisions/0002-async-runtime.md)**; how it shapes the architecture is in [doc 03 Decision C](03-TECH-STACK.md) / [doc 02 §2.3](02-ARCHITECTURE.md). Recorded here only so the *still-open tuning items* below have a home:
-
-- **Feature-trim** `tokio`/`reqwest` (`default-features = false`) and **confine `async` to the I/O layer** so it doesn't "color" `core`/`ui`.
-- **rustls crypto provider:** reqwest 0.13 defaults to `aws-lc-rs` (cmake/C build dep). If Windows/CI builds hurt, switch to `ring` — verify at scaffolding ([doc 03 §3.9](03-TECH-STACK.md)).
-- Image-load concurrency (`Semaphore` bound) and per-screen cancellation tokens are tuning knobs to settle empirically in M1.
+Open items are marked 🟡 decide-by-M4 (shipping) or 🟢 think-about-eventually.
 
 ---
 
-## Resolved during planning (recorded as / promote to ADRs)
+## 10.1 🟡 PlaybackInfo, the device profile and transcoding
 
-| Decision | Outcome | Doc ref |
+Not built yet. Today the player asks for `/Videos/{id}/stream?static=true` directly ([doc 02 §2.5](02-ARCHITECTURE.md)); there is no `POST /Items/{id}/PlaybackInfo`, no device profile and no transcoding fallback ([doc 04 §4.5](04-JELLYFIN-API.md)).
+
+**To decide when it is built:**
+- A **permissive device profile** (mpv plays nearly everything) — tested against real files: remuxes, TrueHD/DTS, PGS/ASS subtitles. Any unexpected transcode on the server's dashboard means the profile is too narrow.
+- **One HLS transcoding profile as a safety net, or none** (fail loudly). Leaning: none while developing, so direct-play failures are noticed; the safety net by M4.
+
+## 10.2 🟡 Self-signed certificates and LAN/WAN addresses
+
+The server-address probing is built (`api/src/server_url.rs`: https first, then http, base paths kept). There is **no way to trust a self-signed certificate** — such a server fails to connect.
+
+- If one is added, make it explicit, per server and visibly scary, ideally pinning that one certificate — never a global "skip TLS checks".
+- One address per server for now. Different LAN and WAN addresses for the same server are a real annoyance users will hit later.
+
+## 10.3 🟡 Licensing — before any public release
+
+There is no license file yet, and the repo is already on GitHub (`koi-player/koi`).
+
+- **libmpv is LGPL-2.1**, and the FFmpeg inside it may be LGPL or GPL depending on the build ([doc 05 §5.1](05-MPV-INTEGRATION.md)). The installer ships a prebuilt libmpv ([features/0019](../features/0019-releases-installer-updates.md)); which licence that build carries has to be checked.
+- An open-source Koi under a copyleft-compatible license (GPL-3.0, or MPL/LGPL) is straightforward; shipping libmpv as a replaceable DLL keeps the LGPL obligations simple either way.
+- **Record the choice as an ADR**, and add `cargo deny` to CI to catch incompatible transitive licenses ([doc 09 §9.5](09-PROJECT-RULES.md)).
+
+## 10.4 🟡 Packaging beyond Windows
+
+Windows is done in outline: an Inno Setup installer with libmpv inside, built from a tag, and an in-app update check ([features/0019](../features/0019-releases-installer-updates.md)). The workflows have not run on GitHub yet.
+
+**Still to decide:**
+- **Code signing.** Unsigned, Windows SmartScreen warns on the installer. A certificate costs money and time; decide whether the first public release ships signed.
+- **macOS and Linux** (M4): bundling libmpv differs per OS ([doc 05 §5.7](05-MPV-INTEGRATION.md)); macOS notarization and the keychain store features (`keyring`, ADR-0004) are the parts that will take time. CI needs libmpv on those runners too.
+
+## 10.5 🟢 Resilience and correctness
+
+- **Playback reports are built** (`playstate.rs`, `api::playstate`): Started, Progress every 10 s and on pause/play/jump, Stopped. Open: whether a **Stopped is sent when the app is closed mid-film** — otherwise the server keeps a stale "now playing" and a slightly old resume point. Audio/subtitle indices are not in the reports yet.
+- **Marking watched past ~90 %** is not built; decide whether to rely on the server's own threshold from the Stopped position or set it explicitly.
+- **Token expiry** — a 401 clears the stored token and goes back to sign-in (`tasks.rs`). Fine for now; a session that expires mid-film could be gentler.
+- **Server versions.** The server in use is **12.x**; 10.11 compatibility is kept where cheap. There is no version check or warning — decide whether to read `/System/Info/Public` and warn below a version.
+
+## 10.6 🟢 Performance and UX that matter later
+
+- **Buffering UX** from mpv's cache state, without flicker.
+- **Display refresh-rate matching** during playback (mpv can do it), HiDPI across mixed monitors.
+- Per-screen **cancellation** of requests when the user navigates away is not built (image fetches are bounded by a semaphore in `images.rs`); add it if wasted requests show up in measurements.
+
+## 10.7 🟢 Product scope discipline
+
+- **Music, offline and cast** are each a *subsystem*. They sit at M5+ behind an ADR gate ([doc 08 §H](08-FEATURES.md)) so they don't derail films and series that work end to end.
+- Keep to the **v1 line** in [doc 01 §1.8](01-VISION-AND-SCOPE.md).
+- **Koi Enhanced** (a server plugin, scaffolded in a separate repo; ADR-0011 on another branch) is the place for features the stock server can't give. Decide per feature whether it needs the plugin or can be done client-side, and keep Koi working without it.
+
+## 10.8 🟢 Accessibility and i18n
+
+- egui exposes widgets to screen readers through AccessKit, and every interactive widget names itself (a project rule), so the base is there; it has not been tried with a screen reader. Keyboard use of every control is a rule of the UI foundation ([features/0008](../features/0008-ui-foundation-and-motion.md)).
+- **i18n** is not started. Cheap to keep possible: user-facing strings stay in the screens' code, not scattered through helpers.
+
+## 10.9 🟢 Concurrency tuning
+
+The model is decided ([ADR-0002](decisions/0002-async-runtime.md), [ADR-0006](decisions/0006-ui-thread-never-waits.md)). What is left is tuning, settled by measurement with the frame profiler ([doc 14 §14.7](14-DEV-ENVIRONMENT.md)): how many image fetches run at once, and whether decoding needs its own bound.
+
+---
+
+## 10.10 Decided
+
+What was an open question in planning and has been settled since. The reasoning lives at the link.
+
+| Question | Decision | Where |
 | --- | --- | --- |
-| Async runtime | **Tokio + `reqwest`** (trimmed features, rustls); no-runtime is the fallback | §10.13, [ADR-0002](decisions/0002-async-runtime.md) |
-| HTTP client | **`reqwest`** (async, rustls) | [03 §3.1](03-TECH-STACK.md) |
-| Auth flow | **Username + password** (user access token); not API keys, not Quick Connect for v1 | [04 §4.1](04-JELLYFIN-API.md) |
-| Top-level structure | Layered crates, deps inward to a dependency-free `core` (ports & adapters) | [11](11-CODE-ORGANIZATION.md), [02](02-ARCHITECTURE.md) |
-| HTTP mocking | **`wiremock`** (async, gold standard for reqwest) | [12 §12.4](12-TESTING.md) |
+| Does egui + glow + libmpv's render API hold up? (the make-or-break) | **Yes.** mpv renders into egui's own GL context on the UI thread; `video-timing-offset=0` stops `render()` waiting for the frame's display time; mpv's client API is called from a control thread only. egui stays; the gtk4 fallback is not needed. No ADR was written; an ADR recording it is still owed (§10.11). | [doc 05](05-MPV-INTEGRATION.md), [features/0005](../features/0005-player-mvp.md), [features/0015](../features/0015-player.md), [docs/13 L-0009, L-0010](13-LESSONS-LEARNED.md) |
+| Where does state live? | One owned app struct (`KoiApp`); results come back over a channel drained each frame; screens borrow state and return actions; navigation is a route plus a back/forward history (`shell/nav.rs`). | [doc 02 §2.3–2.4](02-ARCHITECTURE.md), [ADR-0006](decisions/0006-ui-thread-never-waits.md) |
+| Async runtime | **Tokio + `reqwest`**, trimmed features, rustls. | [ADR-0002](decisions/0002-async-runtime.md) |
+| Windows toolchain and TLS provider | **windows-gnu (MinGW), no Visual Studio; rustls on `ring`**, not aws-lc. | [ADR-0003](decisions/0003-windows-toolchain.md), [doc 03 §3.5](03-TECH-STACK.md) |
+| Hand-written models vs codegen | **Hand-written**, only the fields used; checked against real server JSON (`crates/api/tests/fixtures/`). | [doc 03 §3.3](03-TECH-STACK.md), [doc 04 §4.9](04-JELLYFIN-API.md) |
+| Auth flow | **Username + password and Quick Connect**, giving a user access token in the `Authorization` header. No admin API keys. | [doc 04 §4.1](04-JELLYFIN-API.md), [features/0011](../features/0011-setup-and-sign-in.md) |
+| Secret storage | **`keyring` 3.x**, Windows store now; a missing or unavailable token means "sign in again", never a crash. | [ADR-0004](decisions/0004-keyring-crate.md) |
+| Crate structure | **Five crates split along the real seams** (`api`, `koi-ui`, `koi-player`, `koi-perf`, `app`); no `core`, no port traits. Supersedes the planned ports-and-adapters layout. | [ADR-0012](decisions/0012-crate-layout.md), [doc 11 §11.5](11-CODE-ORGANIZATION.md) |
+| The UI thread and waiting | **It never waits**, with a runtime tripwire, a Clippy list and a scenario count. | [ADR-0006](decisions/0006-ui-thread-never-waits.md) |
+| How UI is tested | **Headless tests (`egui_kittest`) and scenarios**, all through `cargo`; no scripts. | [ADR-0007](decisions/0007-headless-ui-tests.md) |
+| HTTP mocking | **`wiremock`**. | [doc 12](12-TESTING.md) |
+| UI foundation, motion, glass | Components + gallery; springs with named presets; one shared glass backdrop per frame. | [ADR-0008](decisions/0008-motion-system.md), [ADR-0009](decisions/0009-ui-foundation-and-gallery.md), [ADR-0010](decisions/0010-shared-glass-backdrop.md), [ADR-0005](decisions/0005-liquid-glass-unsafe-scope.md) |
+| Image-heavy grids | Pictures fetched on the runtime (bounded), decoded off the UI thread, cached by id, BlurHash shown while loading; uploaded to egui in slices per frame. | [doc 02 §2.4](02-ARCHITECTURE.md), [features/0006](../features/0006-ui-reset-and-card-grid.md) |
+| Idle repainting | Frames are drawn on demand and paced by the display; continuous only while something moves or video plays. | [features/0006](../features/0006-ui-reset-and-card-grid.md) "Round 8" |
+| Windows packaging and updates | **Inno Setup installer from a tag; the app checks GitHub's latest release.** | [features/0019](../features/0019-releases-installer-updates.md) |
 
-## Decisions queued for ADRs
+## 10.11 Decisions still owing an ADR
 
-| Decision | Trigger | Doc ref |
+The canonical list ([doc 09 §9.9](09-PROJECT-RULES.md) points here).
+
+| Decision | When | Discussion |
 | --- | --- | --- |
-| Video render strategy — render API vs `wid`; FBO vs overlay — and whether the spike forces the **gtk4 fallback** (egui is the chosen toolkit; only the spike outcome could unseat it) | after M2 spike | [05](05-MPV-INTEGRATION.md), §10.1 |
-| App state / UI architecture pattern | start of M1 | [02](02-ARCHITECTURE.md), §10.2 |
-| Project license | before public release | §10.6 |
-| ~~keyring store-crate choice per OS~~ → **decided: [ADR-0004](decisions/0004-keyring-crate.md)** (`keyring` 3.x) | M0 ✅ | [03 §3.4](03-TECH-STACK.md), §10.7 |
-| Transcoding safety-net: include or not | M4 | [04](04-JELLYFIN-API.md), §10.4 |
-| Self-signed cert policy | M0/M4 | §10.5 |
-| Local DB for offline (if/when) | M5 offline | [08 §H](08-FEATURES.md), §10.11 |
+| Video rendering strategy — record what was built (render API into egui's context, `video-timing-offset=0`, control/events threads) | now; it is decided, only unwritten | §10.10 |
+| Project license | before a public release | §10.3 |
+| Transcoding safety net: include or not | with PlaybackInfo, by M4 | §10.1 |
+| Self-signed certificate policy | if a user needs it; by M4 | §10.2 |
+| Code signing | before a public release | §10.4 |
+| Local database for offline (if ever) | M5, offline | [doc 08 §H](08-FEATURES.md), §10.7 |
 
 ---
 
-## The short version (if you read nothing else here)
+## The short version
 
-1. **Spike the MPV render path before anything else in M2.** It's the only part that can sink the project; everything else is ordinary Rust.
-2. **Tune the DeviceProfile against your real files** — direct-play-everything is the entire value proposition.
-3. **Settle the license** (libmpv is LGPL) before you publish.
-4. **Resist music/offline/cast** until movies-and-TV genuinely work end to end.
-5. **Get tick math, progress reporting, and resume correct** — a media client that loses your place is worthless.
+1. **Build PlaybackInfo with a device profile** and tune it against real files — direct play of everything is the point.
+2. **Settle the license** (libmpv is LGPL) before the first public release.
+3. **Get resume right in every case** — including the app being closed mid-film.
+4. **Resist music, offline and cast** until films and series work end to end.
 
 ---
 

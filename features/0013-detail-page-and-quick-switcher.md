@@ -1,8 +1,8 @@
 # Feature 0013 — Detail page, back history, and the quick switcher
 
-- **Status:** In progress
+- **Status:** In progress — merged into `main` (commit `96950e2`) and used live: the quick switcher, the search page with filters, the detail page, back and forward in the bar, BlurHash placeholders and the F1 dev menu. Open: paging past 60 results, "Enlarge" from the card into the page, Seerr requests (waits for the Koi Enhanced plugin).
 - **Milestone:** M1 (item detail view; navigation with back)
-- **Owner / last worked by:** Claude, 2026-11-25
+- **Owner / last worked by:** Claude, 2026-11-25 to 2026-11-26; status brought up to date 2026-11-29
 - **Related docs:** [features/0012](0012-app-shell.md) (the shell), [docs/04 "Search"](../docs/04-JELLYFIN-API.md), [features/0008](0008-ui-foundation-and-motion.md)
 
 ## Goal
@@ -47,7 +47,7 @@ Series will get a compact layout on the card (season dropdown, a horizontal row 
 - [x] Detail page for films (+ test, screenshot `detail_page.png`)
 - [x] Quick switcher (+ tests, screenshot `shell_switcher.png`)
 - [x] fmt / clippy -D warnings / test green; release build has no warnings
-- [ ] Tried live against the real server
+- [x] Tried live against the real server (in daily use since 2026-11-27)
 - [ ] Enlarge on the card → page (step 3)
 
 ## Decision log
@@ -167,6 +167,17 @@ The owner's split: **the quick switcher is for jumping to the main things; a ful
 - **Not tried live yet.** The backdrop and logo are only seen with real images from the server.
 
 ## Resume here 👈
+
+Merged and in use. Left:
+1. Search: paging past 60 results.
+2. "Enlarge" on the Home detail card, growing it into the detail page.
+3. Seerr's "Not in your library" section with Request — needs the Koi Enhanced server plugin (STATUS "Planned").
+4. Home's cards onto `shell/results.rs`'s `draw_lines` / `ui::grid_keys`, so they get right-click menus and keyboard movement (tracked in [features/0014](0014-home.md)).
+5. Unchecked from the earlier list: the scrim's faint vertical bands on a black page with no backdrop (`crates/app/tests/snapshots/detail_page.png`).
+
+## History
+
+### Resume note as of 2026-11-26
 
 Built and tested headless. Next:
 1. Owner tries it live: search a film, open its page, Resume, Trailer, back; judge the Bar glass's contrast over real artwork (`BAR_FROST`, `BAR_DIM` in `ui/tokens.rs`).

@@ -9,7 +9,7 @@ description = "Koi's design system: tokens, motion, the Liquid Glass material an
 workspace = true
 
 [features]
-# Test helpers (`ui::testing`, a fonts check) for the app's tests too.
+# Test helpers (`ui::testing`) for the app's tests too.
 testing = []
 
 [dependencies]

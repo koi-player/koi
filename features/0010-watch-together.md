@@ -1,8 +1,8 @@
 # Feature 0010 — Watch together (SyncPlay, done properly)
 
-- **Status:** In progress — design (2026-11-27); nothing built
+- **Status:** In progress — phases 1–3 built, much of phase 4's UI too, and merged into `main` 2026-11-29. Used live by the owner with two windows on the v12 server (features/0021). Built: the server WebSocket (`crates/api/src/socket.rs`, `crates/app/src/server_events.rs`), SyncPlay requests (`api::syncplay`), the clock and group machine (`crates/app/src/together/`), the Watch together button and popover (`together_ui.rs`), the members row, notices (`notice.rs`), the Rejoin bar (`together_bar.rs`), stalls, track switches and reconnects. Open: measurement against the targets, permission handling, next episode in a group, Discord joining, and starts ~1.4 s late from an inflated ping.
 - **Milestone:** M2 playback, pulled forward by the owner (2026-11-27).
-- **Owner / last worked by:** Claude with the owner, 2026-11-27, branch `claude/watch-together`
+- **Owner / last worked by:** Claude with the owner, 2026-11-27 to 2026-11-29 (branch `claude/watch-together`, merged); status brought up to date 2026-11-29
 - **Related docs:** [docs/04](../docs/04-JELLYFIN-API.md) (API), [docs/05](../docs/05-MPV-INTEGRATION.md) (mpv), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0020](0020-discord-rich-presence.md) (Discord invites)
 
 ## Goal
@@ -317,7 +317,7 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
     - joining mid-film to both playing: about 2.8 s;
     - pause and play: all members get the same command, to the millisecond.
     - **Open issue:** the server schedules starts 1.35 s ahead, twice the highest reported ping (about 675 ms), where a real round trip is far shorter. Likely a clock sample that included opening a connection. To fix, so starts and jumps don't wait about a second longer than needed.
-- [ ] **4. UI:** start, members, status line, join list, leave; permission handling.
+- [~] **4. UI:** start, members, status line (now notices), join list and leave are built — see the owner's feedback above and `git log` 2026-11-28/29. Left: permission handling (`SyncPlayAccess`), the group's name and copy/send invite.
 - [ ] **5. Testing setup and measurement:** `KOI_DATA_DIR`, two-client runs, the targets below, a mixed group with the web client.
 - [ ] **6. Next episode in a group** (the group queue, `NextItem`).
 - [ ] **7. Discord:** party, secret and Join (features/0020).
@@ -353,12 +353,28 @@ If measurements show SyncPlay's wait-for-everyone design itself is too slow, add
 
 ## Verification
 
-Not built. Proven by the measurements above, and by the owner and friends using it for a whole film without anyone pausing to fix the group.
+Phases 1–3: timeline tests on the machine, `api` tests, and live runs with two windows (numbers above). The feature is proven by the measurements above, and by the owner and friends using it for a whole film without anyone pausing to fix the group.
 
 ## Resume here 👈
 
+Merged and used live with two windows (a dev or `perf` build; New window is in the account menu, features/0021). Next:
+1. **The late start:** the server schedules starts about 1.4 s ahead because the reported ping is inflated (likely a clock sample that included opening a connection). Fix the sampling, then measure.
+2. **Phase 5, measurement:** two clients over the internet, then Koi with the web client; check the targets below. `KOI_DATA_DIR` was not needed — windows have their own folders (`KOI_WINDOW`).
+3. **Permission handling:** no Watch together entry without `SyncPlayAccess`; Join only with `JoinGroups`.
+4. **Phase 6:** next episode in a group (`NextItem`, the group queue).
+5. **Phase 7:** Discord party and joining ([features/0020](0020-discord-rich-presence.md)).
+6. **Who is still watching** after someone closes the film needs the Koi Enhanced server plugin (ADR-0011, on another branch); playback reporting, which it reads, is built (`crates/app/src/playstate.rs`).
+7. Docs: check that docs/04 (the socket, SyncPlay) and docs/05 (timed actions, speed correction) cover what was built.
+
+The log (`together:` lines) shows every command and group update.
+
+## History
+
+### Resume note as of 2026-11-28
+
+
 **Phase 3 is wired up** (2026-11-28). To try it, with two windows (features/0021, a dev or `perf` build):
-1. Martijn: the **Watch together** button (beside search) → **Start a group**.
+1. The owner's account: the **Watch together** button (beside search) → **Start a group**.
 2. Window 2 as TestUser: **Watch together** → **Join**.
 3. Either one plays a film: both should load it, get ready, and start together. Pause, play and jumps from either should follow in both.
 

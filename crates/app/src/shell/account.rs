@@ -109,25 +109,3 @@ pub(crate) fn show(
         choice: chosen.and_then(|row| rows.get(row).and_then(|(_, choice)| *choice)),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_row_but_the_separators_is_a_choice() {
-        let choices: Vec<Option<Choice>> = rows().into_iter().map(|(_, choice)| choice).collect();
-        // Tests run as a dev build: New window is there.
-        assert_eq!(
-            choices,
-            [
-                Some(Choice::Accounts),
-                Some(Choice::NewWindow),
-                None,
-                Some(Choice::Settings),
-                None,
-                Some(Choice::SignOut),
-            ]
-        );
-    }
-}

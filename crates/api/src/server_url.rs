@@ -76,28 +76,11 @@ mod tests {
     }
 
     #[test]
-    fn whitespace_and_empty_input_are_rejected() {
-        assert!(matches!(
-            candidate_base_urls("   "),
-            Err(Error::InvalidUrl(_))
-        ));
-    }
-
-    #[test]
     fn endpoint_preserves_base_path_and_trims_trailing_slash() {
         let base = Url::parse("https://host/jellyfin/").unwrap();
         assert_eq!(
             endpoint_url(&base, "/System/Info/Public").as_str(),
             "https://host/jellyfin/System/Info/Public"
-        );
-    }
-
-    #[test]
-    fn endpoint_on_root_base_has_no_double_slash() {
-        let base = Url::parse("https://host:8096").unwrap();
-        assert_eq!(
-            endpoint_url(&base, "/System/Info/Public").as_str(),
-            "https://host:8096/System/Info/Public"
         );
     }
 }

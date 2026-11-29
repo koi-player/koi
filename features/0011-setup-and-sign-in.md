@@ -1,8 +1,8 @@
 # Feature 0011 — Setup and sign-in (server first, then sign in or Quick Connect)
 
-- **Status:** In progress
+- **Status:** In progress — built and merged into `main`; password sign-in used live on the owner's v12 server since 2026-11-25. Quick Connect (approve, expiry) and an HTTP-only address not yet tried live. Since then: Add account and Back to the previous account ([features/0021](0021-accounts-and-windows.md)), and the coin-flip splash on switching accounts.
 - **Milestone:** M0 (replaces the plain login form) — built on features/0008's components
-- **Owner / last worked by:** Claude, 2026-11-25
+- **Owner / last worked by:** Claude, 2026-11-25; status brought up to date 2026-11-29
 - **Related docs:** [docs/04 §4.1–4.2](../docs/04-JELLYFIN-API.md) (auth, discovery), [docs/16 §16.3](../docs/16-REVIEW-2026-11-25.md) (the silent HTTP fallback), [features/0008](0008-ui-foundation-and-motion.md)
 
 ## Goal
@@ -22,7 +22,7 @@ A proper first-launch setup instead of the plain three-field form: first the ser
 **Out of scope:**
 - Picking a user from the server's public user list (avatars) — a nice follow-up.
 - Server discovery on the local network.
-- Several accounts at once (parked).
+- Several accounts at once (built later, features/0021).
 
 ## Design / approach
 
@@ -86,4 +86,7 @@ Nothing on the setup screen moves when an error or a wait appears, changes or go
 
 ## Resume here 👈
 
-Built and tested headless; needs a real-server try (password sign-in, Quick Connect approve, Quick Connect expiry, an HTTP-only address). Known gaps: no public-user picker; a server reached over HTTP when the user typed `http://` gets no warning (on purpose); the wall's drift doesn't continue exactly from the splash's.
+Built, merged, password sign-in used live. Left:
+- Try live: Quick Connect approve, Quick Connect expiry ("Get a new code"), an HTTP-only address typed without `http://` (the warning step).
+- A `type`/`key` scenario step and a `data = "setup"` mode, to drive it in the real app (the scenario runner can click but not type).
+- Known gaps: no public-user picker; a server reached over HTTP when the user typed `http://` gets no warning (on purpose); the wall's drift doesn't continue exactly from the splash's.

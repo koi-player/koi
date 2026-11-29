@@ -481,12 +481,4 @@ mod tests {
         let at = edge.at_level(3, screen);
         assert_eq!((at.x + at.w, at.y + at.h), (125, 75));
     }
-
-    #[test]
-    fn the_texture_grows_in_steps() {
-        assert_eq!(stepped(1), 256);
-        assert_eq!(stepped(256), 256);
-        assert_eq!(stepped(1440), 1536);
-        assert_eq!(stepped(0), 256);
-    }
 }

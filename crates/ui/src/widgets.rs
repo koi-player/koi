@@ -1,10 +1,7 @@
-//! Reusable Koi widgets.
-//!
-//! What survived the design reset (2026-11-23, see AGENTS.md §7): the real
-//! Liquid Glass material, continuous ("squircle") corner rendering, and
-//! `motion.rs`'s spring/easing helpers. Everything brand-specific (the old
-//! "jelly" theme, its buttons/inputs/icon set) was dropped along with
-//! `shell.rs`/`home.rs`/`theme.rs` — the new UI is being rebuilt from here up.
+//! The drawing underneath the components: the Liquid Glass shader and its
+//! shared backdrop (`glass`, ADR-0005, ADR-0010), continuous corners
+//! (`shapes`) and the icon font (`icon`). Screens don't use these directly:
+//! they go through `ui::material` and `ui::components` (docs/15).
 
 pub mod glass;
 pub mod icon;

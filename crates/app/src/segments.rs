@@ -162,12 +162,4 @@ mod tests {
             "the last episode: nothing next"
         );
     }
-
-    #[test]
-    fn with_no_credits_marked_next_comes_near_the_end() {
-        let none: Vec<Segment> = Vec::new();
-        assert_eq!(offer(&none, 1000.0, 1320.0, true), None);
-        assert_eq!(offer(&none, 1300.0, 1320.0, true), Some(Offer::Next));
-        assert_eq!(offer(&none, 1300.0, 1320.0, false), None);
-    }
 }

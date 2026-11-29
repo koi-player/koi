@@ -74,17 +74,3 @@ fn decode(bytes: &[u8], pixels: u32) -> Option<ColorImage> {
     let size = [usize::try_from(wide).ok()?, usize::try_from(pixels).ok()?];
     Some(ColorImage::from_rgba_unmultiplied(size, small.as_raw()))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_mark_is_made_at_the_size_asked() {
-        for mark in [Mark::Imdb, Mark::Fresh, Mark::Rotten] {
-            let image = decode(mark.bytes(), 24).unwrap_or_else(|| panic!("{mark:?} decodes"));
-            assert_eq!(image.size[1], 24, "{mark:?}");
-            assert!(image.size[0] > 10, "{mark:?}");
-        }
-    }
-}

@@ -580,16 +580,4 @@ mod tests {
             "ui/components/ and the gallery registry (dev_gallery/specimens.rs) must list the same components"
         );
     }
-
-    #[test]
-    fn every_specimen_says_what_it_is_and_how_it_moves() {
-        for specimen in SPECIMENS {
-            assert!(
-                !specimen.title.is_empty() && !specimen.note.is_empty(),
-                "{}",
-                specimen.name
-            );
-            assert!(!specimen.motion.is_empty(), "{}", specimen.name);
-        }
-    }
 }

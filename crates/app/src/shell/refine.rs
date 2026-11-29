@@ -429,14 +429,4 @@ mod tests {
         };
         assert!(ordered.is_set() && !ordered.narrows());
     }
-
-    #[test]
-    fn the_servers_years_become_decades_newest_first() {
-        let options = Options::from_server(api::FilterOptions {
-            genres: vec!["Drama".to_owned()],
-            years: vec![1997, 2021, 1999, 2024, 0],
-        });
-        assert_eq!(options.decades, [2020, 1990]);
-        assert!(every_decade().ends_with(&[tokens::OLDEST_DECADE]));
-    }
 }

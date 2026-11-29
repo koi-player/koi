@@ -13,10 +13,7 @@
 //! - [`components`] — the shared components, one file each.
 //! - `testing` — test builds only: plays pointer and key events at a component.
 //!
-//! This module is the seed of the `ui` crate planned for M2 (docs/02).
-//!
-//! Only the dev gallery uses this so far: the existing screens move onto it
-//! one at a time (features/0008 §5).
+//! Every screen in the app is built from this (docs/15).
 #![cfg_attr(
     not(debug_assertions),
     allow(

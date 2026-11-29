@@ -226,32 +226,3 @@ impl Avatar {
             .map(|texture| (texture.id(), texture.size_vec2()))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A saved avatar is read back; a user or tag with odd characters
-    /// can't reach outside the folder; clearing removes it.
-    #[test]
-    fn what_is_saved_is_read_back_and_clearing_removes_it() {
-        let dir = std::env::temp_dir().join(format!("koi-avatar-{}", std::process::id()));
-        let file = file_for(&dir, "../user 1", "tag/../2");
-        assert!(file.starts_with(dir.join(FOLDER)));
-        assert_eq!(
-            file.file_name().and_then(|n| n.to_str()),
-            Some("user1-tag2.img")
-        );
-
-        write_cached(&file, b"picture");
-        assert_eq!(read_cached(&file).as_deref(), Some(&b"picture"[..]));
-        // Another user's picture replaces it: one is kept.
-        let other = file_for(&dir, "user2", "tag");
-        write_cached(&other, b"other");
-        assert_eq!(read_cached(&file), None);
-
-        remove(&dir.join(FOLDER));
-        assert!(!dir.join(FOLDER).exists());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}

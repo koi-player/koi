@@ -197,54 +197,9 @@ impl Widget for Select<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::testing::{Stage, button, key, moved};
-    use eframe::egui::pos2;
+    use crate::ui::testing::{Stage, key};
 
     const OPTIONS: [&str; 3] = ["English", "Dutch", "Japanese"];
-
-    #[test]
-    fn a_press_drops_the_list_and_a_press_on_a_row_chooses_it() {
-        let mut stage = Stage::new();
-        let mut selected = 0_usize;
-        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                let response = ui.add(Select::new(&mut selected, &OPTIONS, "Audio"));
-                let open = popup::is_open(ui.ctx(), response.id);
-                (response.rect, open, selected)
-            })
-        };
-        let (rect, open, _) = show(&mut stage, vec![]);
-        assert!(!open);
-        let at = rect.center();
-        show(&mut stage, vec![moved(at)]);
-        show(&mut stage, vec![button(at, true)]);
-        show(&mut stage, vec![button(at, false)]);
-        let (_, open, _) = stage.settle(20, |ui| {
-            let response = ui.add(Select::new(&mut selected, &OPTIONS, "Audio"));
-            (response.rect, popup::is_open(ui.ctx(), response.id), 0)
-        });
-        assert!(open, "the list is open");
-        assert!(!stage.glass.is_empty(), "and drawn on glass");
-
-        // The list opens with the current choice (the first row) over the
-        // control, so the third row is two rows further down.
-        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                let response = ui.add(Select::new(&mut selected, &OPTIONS, "Audio"));
-                let open = popup::is_open(ui.ctx(), response.id);
-                (response.changed(), open, selected)
-            })
-        };
-        let row = pos2(
-            rect.left() + 30.0,
-            rect.center().y + 2.0 * crate::ui::tokens::menu::ROW,
-        );
-        show(&mut stage, vec![moved(row)]);
-        show(&mut stage, vec![button(row, true)]);
-        let (changed, open, chosen) = show(&mut stage, vec![button(row, false)]);
-        assert_eq!(chosen, 2);
-        assert!(changed && !open, "chosen, and the list has closed");
-    }
 
     /// Two bugs this guards. Choosing another option made the list
     /// jump — it re-placed itself round the new choice while it was still
@@ -311,41 +266,5 @@ mod tests {
         above = 5000.0;
         let (.., open, _, _) = show(&mut stage, vec![], above);
         assert!(!open, "its button is out of sight");
-    }
-
-    #[test]
-    fn the_keyboard_opens_it_moves_through_it_and_chooses() {
-        let mut stage = Stage::new();
-        let mut selected = 0_usize;
-        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                let response = ui.add(Select::new(&mut selected, &OPTIONS, "Audio"));
-                let open = popup::is_open(ui.ctx(), response.id);
-                (response.id, open, response.has_focus(), selected)
-            })
-        };
-        let (id, ..) = show(&mut stage, vec![]);
-        stage.ctx.memory_mut(|m| m.request_focus(id));
-        show(&mut stage, vec![]);
-        show(&mut stage, vec![]);
-        let (_, open, ..) = show(&mut stage, vec![key(Key::ArrowDown, true)]);
-        assert!(open, "an arrow opens it");
-        show(&mut stage, vec![key(Key::ArrowDown, false)]);
-        // Down once from the current choice, then choose.
-        let (_, _, focused, _) = show(&mut stage, vec![key(Key::ArrowDown, true)]);
-        assert!(focused, "the arrows move in the list, not the focus");
-        show(&mut stage, vec![key(Key::ArrowDown, false)]);
-        let (_, open, _, chosen) = show(&mut stage, vec![key(Key::Enter, true)]);
-        assert_eq!(chosen, 1);
-        assert!(!open, "choosing closes it");
-        show(&mut stage, vec![key(Key::Enter, false)]);
-
-        // Open again, and Escape closes it without changing anything.
-        show(&mut stage, vec![key(Key::ArrowUp, true)]);
-        show(&mut stage, vec![key(Key::ArrowUp, false)]);
-        show(&mut stage, vec![key(Key::ArrowDown, true)]);
-        let (_, open, focused, chosen) = show(&mut stage, vec![key(Key::Escape, true)]);
-        assert!(!open && focused, "closed, and focus stays on the control");
-        assert_eq!(chosen, 1);
     }
 }

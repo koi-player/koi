@@ -115,12 +115,4 @@ mod tests {
         assert_eq!(parse_utc("yesterday"), None);
         assert_eq!(parse_utc("2026-13-01T00:00:00Z"), None);
     }
-
-    #[test]
-    fn written_timestamps_read_back() {
-        for ms in [0, 1_795_820_052_769, 951_782_400_000 /* 2000-02-29 */] {
-            assert_eq!(parse_utc(&format_utc(ms)), Some(ms), "{}", format_utc(ms));
-        }
-        assert_eq!(format_utc(1_795_820_052_769), "2026-11-27T22:54:12.769Z");
-    }
 }

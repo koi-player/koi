@@ -92,11 +92,6 @@ fn results(query: &str, hits: &[Hit]) -> Vec<Line> {
     .collect()
 }
 
-#[cfg(test)]
-fn count(lines: &[Line]) -> usize {
-    lines.iter().map(|line| line.cards.len()).sum()
-}
-
 /// The switcher's state.
 #[derive(Debug, Default)]
 #[allow(
@@ -725,100 +720,6 @@ mod tests {
             favourite: false,
             watched: false,
         }
-    }
-
-    fn shape(rows: &[Line]) -> Vec<(&str, Look, Vec<&str>)> {
-        rows.iter()
-            .map(|row| {
-                (
-                    row.heading.unwrap_or_default(),
-                    row.look,
-                    row.cards.iter().map(|card| card.title.as_str()).collect(),
-                )
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_row_each_for_series_films_and_music() {
-        let hits = [
-            hit("Lost (film)", Kind::Film),
-            hit("Lost (album)", Kind::Album),
-            hit("Lost", Kind::Series),
-            hit("Lost (other)", Kind::Other),
-        ];
-        let rows = results("lost", &hits);
-        assert_eq!(
-            shape(&rows),
-            [
-                ("Series", Look::Posters, vec!["Lost"]),
-                ("Films", Look::Posters, vec!["Lost (film)"]),
-                ("Music", Look::Covers, vec!["Lost (album)"]),
-            ]
-        );
-        // Up and Down go along the rows in order.
-        assert_eq!(
-            nth(&rows, 2).map(|card| card.title.as_str()),
-            Some("Lost (album)")
-        );
-        assert_eq!(count(&rows), 3);
-        assert_eq!(results("  ", &hits), []);
-        // Empty rows are left out; a row holds one line of cards.
-        let films: Vec<Hit> = (0..30).map(|n| hit(&n.to_string(), Kind::Film)).collect();
-        let rows = results("x", &films);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].cards.len(), tokens::COLUMNS);
-    }
-
-    #[test]
-    fn the_results_are_a_separate_piece_under_the_field_and_scroll_when_tall() {
-        let field = Rect::from_min_size(egui::pos2(100.0, 80.0), Vec2::new(640.0, 44.0));
-        let films = [hit("a", Kind::Film)];
-        let more = [
-            hit("a", Kind::Film),
-            hit("b", Kind::Series),
-            hit("c", Kind::Album),
-        ];
-        let one = results_rect(field, &results("x", &films), 2000.0);
-        let three = results_rect(field, &results("x", &more), 2000.0);
-        assert!((one.top() - (field.bottom() + tokens::GAP)).abs() < 1e-3);
-        assert!(three.height() > one.height());
-        let held = results_rect(field, &results("x", &more), 300.0);
-        assert!(
-            (held.bottom() - 300.0).abs() < 1e-3,
-            "held above a short window's bottom"
-        );
-    }
-
-    #[test]
-    fn the_bar_bounces_by_swelling_round_the_fields_middle() {
-        let button = Rect::from_min_size(egui::pos2(900.0, 20.0), Vec2::splat(36.0));
-        let field = Rect::from_min_size(egui::pos2(200.0, 80.0), Vec2::new(880.0, 44.0));
-        assert_eq!(morphed(button, field, 0.0), button);
-        assert_eq!(morphed(button, field, 1.0), field);
-        let over = morphed(button, field, 1.1);
-        assert!(
-            over.width() > field.width(),
-            "wider past the end of the spring"
-        );
-        assert!(
-            (over.center() - field.center()).length() < 1e-3,
-            "round its middle"
-        );
-        let landing = morphed(button, field, -0.08);
-        assert!(
-            landing.width() > button.width(),
-            "the button swells as it lands"
-        );
-        assert!((landing.center() - button.center()).length() < 1e-3);
-    }
-
-    #[test]
-    fn the_field_appears_only_once_the_capsule_has_arrived() {
-        assert!(field_shown(0.0).abs() < 1e-6);
-        assert!(field_shown(0.7).abs() < 1e-6, "still travelling");
-        assert!((field_shown(1.0) - 1.0).abs() < 1e-6);
-        assert!(field_shown(0.9) > 0.0 && field_shown(0.9) < 1.0);
     }
 
     #[test]

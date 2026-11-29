@@ -1,19 +1,13 @@
 # Feature 0006 — UI reset + the card grid's expand-to-detail interaction
 
-- **Status:** In progress — the reset, card interaction, design pass, player
-  preload/preview/zoom-to-fullscreen, and the Session 5 bug trio (trailer,
-  close-button-restart, lag) are implemented and verified live via the
-  `dev_automation` tool. **The lag was *not* fixed in "Round 6" as that
-  section claimed** — it was fixed in "Round 7" (2026-11-23), which is the
-  one to read; "Round 8" added the frame profiler and "Round 9" used it
-  to remove the ~0.2s freezes on close/reopen; "Round 10" made "the UI
-  thread never waits" a rule with guards (ADR-0006). One known open bug: the
-  first trailer load after launch fails (HTTP 403) — see "Round 7".
-- **Milestone:** M1 (foundational UI work, pulled forward — same as 0003/0004/0005)
-- **Owner / last worked by:** AI agent on 2026-11-23 (Round 10)
-- **Related docs:** [features/0002](0002-design-system.md) (dropped),
-  [features/0003](0003-liquid-glass-material.md) (the glass material, kept),
-  [features/0004](0004-apple-native-shell.md) (the shell/chrome, dropped)
+- **Status:** **Closed (2026-11-29).** The reset happened and its lasting results are in use; the card grid and detail overlay it built were replaced and deleted. Specifically:
+  - **Replaced:** the card grid (`library.rs`) by Home and its detail card ([features/0014](0014-home.md), `crates/app/src/home.rs`, `home/zoom.rs`); its demo items by preview data used only in scenarios. `library.rs` and its headless tests are deleted.
+  - **Removed:** the yt-dlp trailer preview (`trailer.rs`) — trailers open in the browser ([features/0013](0013-detail-page-and-quick-switcher.md)). The "first trailer load gets HTTP 403" bug went with it.
+  - **Kept:** the mpv lag fix (`video-timing-offset=0`, Round 7, docs/13 L-0009); mpv's client API off the UI thread (Round 9, `crates/player/src/player/control.rs`, L-0010); "the UI thread never waits" with its guards (Round 10, [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md)); optimised dependencies in the everyday build (L-0011); the frame profiler (`crates/app/src/dev_perf.rs`).
+  - **Gone tools:** the `dev_automation` command file and `tools/dev/*.ps1` used in Rounds 5–10 were replaced by the scenario runner ([features/0007](0007-agent-test-harness.md)).
+- **Milestone:** M1 (foundational UI work, pulled forward)
+- **Owner / last worked by:** AI agent on 2026-11-23 (Round 10); closed 2026-11-29
+- **Related docs:** [features/0002](0002-design-system.md) and [0004](0004-apple-native-shell.md) (dropped by this reset), [features/0003](0003-liquid-glass-material.md) (the glass, kept), [features/0008](0008-ui-foundation-and-motion.md) (what the UI is built from now), [docs/13](../docs/13-LESSONS-LEARNED.md) L-0008 to L-0011
 
 ## Goal
 
@@ -23,7 +17,20 @@ the new UI from a single interaction outward: clicking a poster card (e.g.
 "Friends") should smoothly pan/grow into a detail card about it, not
 navigate away. This feature is that reset plus that first interaction.
 
-## Scope
+## Resume here 👈
+
+**Closed; nothing to resume here.** Open items that started here and where they live now:
+- The small hitches the profiler still names (28–59 ms on the first frame of each new stream; the first card open of a session) — not re-measured since Home replaced the grid; [features/0015](0015-player.md) is the place for player work.
+- The concurrent-reopen hang from Session 5 (History, "Round 5") was never reproduced again.
+- Frame pacing while resizing during playback (96–98 % on time, Round 10) is unchanged.
+
+Paths in the History are the ones of the day: `crates/app/src/player.rs` and `player/…` are now in `crates/player/src/`, `widgets/…` and `motion.rs` became `crates/ui/src/`, `library.rs` and `trailer.rs` are deleted.
+
+## History
+
+The round-by-round record of this feature, unchanged apart from heading levels. Commands that drove `dev_automation` or `tools/dev/*.ps1` no longer work.
+
+### Scope
 
 **In scope:**
 - Deleting `shell.rs`, `home.rs`, `theme.rs`, and the old
@@ -55,7 +62,7 @@ navigate away. This feature is that reset plus that first interaction.
   `#[allow(dead_code)]`) for the Home rebuild that follows.
 - Real typography/color design — this is deliberately plain egui styling.
 
-## Design / approach
+### Design / approach
 
 - **Crates/modules touched:** `crates/app/src/library.rs` (new),
   `crates/app/src/dev_art.rs` (new — placeholder gradient art, moved out of
@@ -80,7 +87,7 @@ navigate away. This feature is that reset plus that first interaction.
   read as "the same card growing," matching how iOS's own shared-element
   transitions work.
 
-## Task checklist
+### Task checklist
 
 - [x] Delete `shell.rs`/`home.rs`/`theme.rs`/old `widgets::{button,input,icon}`.
 - [x] `widgets.rs` down to `glass` + `shapes`.
@@ -98,7 +105,7 @@ navigate away. This feature is that reset plus that first interaction.
 - [ ] Docs: this file. `docs/15-DESIGN-SYSTEM.md` still describes the
       dropped Apple-native shell, not this reset — not yet rewritten.
 
-## Decision log
+### Decision log
 
 - 2026-11-23 — Owner: "drop everything... besides the glass stuff" →
   interpreted (and confirmed via `AskUserQuestion`) as keep `widgets::glass`,
@@ -119,7 +126,7 @@ navigate away. This feature is that reset plus that first interaction.
   zeroed both and lightened the tint (`0.10` → `0.04` alpha) so Clear reads
   as genuinely see-through glass.
 
-## Session 2 (2026-11-24) — follow-up fixes
+### Session 2 (2026-11-24) — follow-up fixes
 
 - Split `draw_detail_content` into `draw_scrim`/`draw_close_button`/
   `draw_buttons_row`/`draw_tags_and_title`/`draw_description`/`draw_meta_row`
@@ -140,7 +147,7 @@ navigate away. This feature is that reset plus that first interaction.
   (blur_lod 3.2→0.3, face_black 0.125→0.02, tint alpha 0.10→0.05, slightly
   more specular). Not yet re-confirmed by the owner after this change.
 
-## Session 2, continued — more follow-up fixes
+### Session 2, continued — more follow-up fixes
 
 - **Fixed:** first-ever card click never animated — `motion::spring_with`
   seeds an unseen `id` at `target` itself (reasonable for hover/press, wrong
@@ -169,7 +176,7 @@ navigate away. This feature is that reset plus that first interaction.
 - Made `widgets::glass::GlassStyle`'s fields `pub(crate)` (were
   module-private) so the debug panel can construct/read styles directly.
 
-## Session 3 (2026-11-24) — dynamic glass legibility, scrim, layout revert
+### Session 3 (2026-11-24) — dynamic glass legibility, scrim, layout revert
 
 - **Reverted to the centered-card detail view** (owner: "Default view to
   centered card, with maybe a way to grow it to fullscreen in the future") —
@@ -216,7 +223,7 @@ navigate away. This feature is that reset plus that first interaction.
   work), and the in-shader/glyph-mask true-per-pixel approach the research
   flagged as the "real fix" if full fidelity is ever needed.
 
-## Session 3, continued — true smooth gradient, hover/press reactivity, cursors
+### Session 3, continued — true smooth gradient, hover/press reactivity, cursors
 
 - **Fixed visible banding for real:** stacked flat-alpha rects (any step
   count) always show hard edges since each rect is one uniform color.
@@ -235,7 +242,7 @@ navigate away. This feature is that reset plus that first interaction.
 - **Added pointing-hand cursors** on every clickable glass control and grid
   card (`on_hover_cursor`) — previously plain arrow, no hover affordance.
 
-## Session 3, continued again — scrim color direction corrected, text-color flip reverted
+### Session 3, continued again — scrim color direction corrected, text-color flip reverted
 
 Owner pushed back hard on two things, both backed by a close look at the
 same real Apple TV reference screenshot:
@@ -268,7 +275,7 @@ same real Apple TV reference screenshot:
   they're dormant. `control_style` got a modest frost bump (blur/face_black
   up slightly) to compensate for no longer having the color-flip safety net.
 
-## Session 3, continued a third time — found the real cause of the hard line
+### Session 3, continued a third time — found the real cause of the hard line
 
 Owner's screenshot showed a still-very-visible hard horizontal line, despite
 the smooth mesh gradient from the previous round. **Root cause:** it was
@@ -283,7 +290,7 @@ nothing else, per the owner's own exact framing. `scrim_glass`/
 in `glass.rs`, dead_code-allowed, in case a real glass scrim is revisited
 with shader-level blur-fade support).
 
-## Session 3, continued a fourth time — backdrop art instead of the poster
+### Session 3, continued a fourth time — backdrop art instead of the poster
 
 Owner asked "Do we have a poster without the logo?" — good catch: the
 detail view was using the item's `Primary` image (the poster) as its big
@@ -298,7 +305,7 @@ logo/bigger-poster fetches) and only falls back to the `Primary` poster for
 items that don't have one. Split `draw_grid`'s click handler out into
 `select_card` (clippy's `too_many_lines`, same as before).
 
-## Session 3, continued a fifth time — resize/close bugs + a design-polish pass
+### Session 3, continued a fifth time — resize/close bugs + a design-polish pass
 
 Owner reported two more bugs in the same breath as asking for a dedicated
 design pass, and explicitly said to fix the bugs regardless ("don't forget
@@ -362,7 +369,7 @@ detail page") on top of the bug fixes above. It:
   height (420px) with room to spare, and left `fmt`/`clippy -D warnings`/
   `test` green throughout.
 
-## Session 3, continued a fifth time — fixed the image "flash" on open
+### Session 3, continued a fifth time — fixed the image "flash" on open
 
 Owner: "I don't like that the image flashes when you initially open a new
 show, can we somehow do smart loading?" Root cause: the backdrop/bigger-
@@ -379,7 +386,7 @@ Had to seed that animation's state in `select_card` the same way as
 `animate_bool_with_time` has the identical "first use snaps straight to
 the target, no animation" behavior as the custom spring did.
 
-## Session 3, continued a sixth time — the flash fix broke closing
+### Session 3, continued a sixth time — the flash fix broke closing
 
 Owner: "It now broke the image when it goes back again" — the previous fix
 animated the crossfade toward a hardcoded `true` whenever the enriched
@@ -391,7 +398,7 @@ toward `sel.open` instead of a fixed `true`, so the same fade now reverses
 the moment the card starts closing, independently of both the loading timer
 and the expand spring `t`.
 
-## Resume here 👈
+### Resume note as of Session 3 (2026-11-24)
 
 > **2026-11-25:** the embedded trailer preview (yt-dlp) described above was **removed** in [features/0013](0013-detail-page-and-quick-switcher.md); trailers now open in the browser from the detail page. The first-trailer HTTP 403 bug went with it.
 

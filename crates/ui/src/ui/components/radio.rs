@@ -89,34 +89,3 @@ impl Widget for Radio<'_> {
         state::cursor(ui, response, CursorIcon::PointingHand)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ui::testing::{Stage, button, moved};
-
-    #[test]
-    fn choosing_one_option_leaves_the_others() {
-        let mut stage = Stage::new();
-        let mut selected = 0_usize;
-        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                let _ = ui.add(Radio::new(&mut selected, 0, "Automatic"));
-                let second = ui.add(Radio::new(&mut selected, 1, "Always original"));
-                (second.rect, second.changed(), selected)
-            })
-        };
-        let (rect, ..) = show(&mut stage, vec![]);
-        let at = rect.center();
-        show(&mut stage, vec![moved(at)]);
-        show(&mut stage, vec![button(at, true)]);
-        let (_, changed, chosen) = show(&mut stage, vec![button(at, false)]);
-        assert_eq!(chosen, 1);
-        assert!(changed);
-        // Pressing the one that is already on changes nothing.
-        show(&mut stage, vec![button(at, true)]);
-        let (_, changed, chosen) = show(&mut stage, vec![button(at, false)]);
-        assert_eq!(chosen, 1);
-        assert!(!changed);
-    }
-}

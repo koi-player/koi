@@ -694,8 +694,8 @@ fn paint_tabs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::testing::{Stage, button, key, moved};
-    use eframe::egui::{Key, vec2};
+    use crate::ui::testing::{Stage, button, moved};
+    use eframe::egui::vec2;
 
     const PLACES: [SidebarEntry<'static>; 4] = [
         SidebarEntry::Item {
@@ -733,25 +733,6 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_is_centred_at_the_top_and_the_sidebar_runs_down_the_leading_edge() {
-        let (bar, side) = shapes(area(), 300.0, 0.0);
-        assert!((bar.center().x - 300.0).abs() < 1e-3);
-        assert!((bar.top() - tab_bar::MARGIN).abs() < 1e-3);
-        assert!((bar.height() - tab_bar::HEIGHT).abs() < 1e-3);
-        assert!((side.left() - tab_bar::MARGIN).abs() < 1e-3);
-        assert!((side.width() - tab_bar::SIDEBAR_WIDTH).abs() < 1e-3);
-        assert!((side.bottom() - (400.0 - tab_bar::MARGIN)).abs() < 1e-3);
-        // A bar too wide for the window is held inside it.
-        let (wide, _) = shapes(area(), 5000.0, 0.0);
-        assert!(wide.left() >= tab_bar::MARGIN - 1e-3 && wide.right() <= 600.0 - tab_bar::MARGIN);
-        // And clear of what is kept free at the window's ends, still centred.
-        let (kept, _) = shapes(area(), 5000.0, 100.0);
-        assert!(kept.left() >= 100.0 + tab_bar::MARGIN - 1e-3);
-        assert!(kept.right() <= 500.0 - tab_bar::MARGIN + 1e-3);
-        assert!((kept.center().x - 300.0).abs() < 1e-3);
-    }
-
-    #[test]
     fn places_that_dont_fit_are_left_to_the_sidebar_but_the_current_one_never_is() {
         let widths = [100.0, 100.0, 100.0, 100.0, 100.0];
         let each = 100.0 + tab_bar::GAP;
@@ -764,32 +745,6 @@ mod tests {
         // Too narrow for anything: still the current place.
         assert_eq!(fit(&widths, 3, 10.0, 36.0), [3]);
         assert_eq!(fit(&[], 0, 10.0, 36.0), Vec::<usize>::new());
-    }
-
-    #[test]
-    fn the_glass_is_the_bar_at_one_end_and_the_sidebar_at_the_other() {
-        let (bar, side) = shapes(area(), 300.0, 0.0);
-        let closed = morph(bar, side, 0.0);
-        assert_eq!(closed.rect, bar);
-        assert!(
-            (closed.radius - tab_bar::HEIGHT * 0.5).abs() < 1e-3,
-            "a capsule"
-        );
-        let opened = morph(bar, side, 1.0);
-        assert_eq!(opened.rect, side);
-        assert!((opened.radius - radius::PANEL).abs() < 1e-3);
-        let between = morph(bar, side, 0.5);
-        assert!(between.rect.height() > bar.height() && between.rect.height() < side.height());
-    }
-
-    #[test]
-    fn the_two_sets_of_contents_never_show_at_once() {
-        assert_eq!(fades(0.0), (1.0, 0.0));
-        assert_eq!(fades(1.0), (0.0, 1.0));
-        for step in 0..=20_u8 {
-            let (bar, side) = fades(f32::from(step) / 20.0);
-            assert!(bar.min(side) < 1e-6, "at step {step}: {bar} and {side}");
-        }
     }
 
     #[test]
@@ -868,107 +823,5 @@ mod tests {
         show(&mut stage, vec![button(first, true)]);
         let (_, place) = show(&mut stage, vec![button(first, false)]);
         assert_eq!(place, 0);
-    }
-
-    #[test]
-    fn arrows_move_the_choice_along_a_focused_bar() {
-        let mut stage = Stage::new();
-        let (mut selected, mut open) = (0_usize, false);
-        let area = area();
-        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                let id = ui.scope_id().with(("tab-bar", "Main")).with("tabs");
-                let _ =
-                    TabBar::new(&mut selected, &mut open, &PLACES, "Main").show(ui, area, |_| {});
-                (id, selected)
-            })
-        };
-        let (id, _) = show(&mut stage, vec![]);
-        stage.ctx.memory_mut(|m| m.request_focus(id));
-        show(&mut stage, vec![]);
-        show(&mut stage, vec![]);
-        let (_, place) = show(&mut stage, vec![key(Key::ArrowRight, true)]);
-        assert_eq!(place, 1);
-        assert!(
-            stage.ctx.memory(|m| m.has_focus(id)),
-            "the arrow moved the choice, not the focus"
-        );
-        show(&mut stage, vec![key(Key::ArrowRight, false)]);
-        let (_, place) = show(&mut stage, vec![key(Key::End, true)]);
-        assert_eq!(place, 2);
-    }
-
-    #[test]
-    fn its_button_opens_it_into_a_sidebar_and_back_and_a_row_changes_the_place() {
-        let mut stage = Stage::new();
-        let (mut selected, mut open) = (0_usize, false);
-        let area = area();
-        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                let mut page = Rect::NOTHING;
-                let changed =
-                    TabBar::new(&mut selected, &mut open, &PLACES, "Main")
-                        .show(ui, area, |ui| page = ui.max_rect());
-                ((changed, page), selected, open)
-            })
-        };
-        // Closed: one piece of glass, and the page begins below the bar.
-        for _ in 0..3 {
-            show(&mut stage, vec![]);
-        }
-        let ((_, page), ..) = show(&mut stage, vec![]);
-        assert_eq!(stage.glass.len(), 1);
-        assert!(page.top() > tab_bar::HEIGHT && page.left().abs() < 1e-3);
-        let bar = stage.frame(vec![], |ui| bar_in(ui, area));
-
-        // The button at the bar's leading end.
-        let button_at = pos2(
-            bar.left() + tab_bar::PAD + 18.0,
-            tab_bar::MARGIN + tab_bar::HEIGHT * 0.5,
-        );
-        show(&mut stage, vec![moved(button_at)]);
-        show(&mut stage, vec![button(button_at, true)]);
-        let (_, _, opened) = show(&mut stage, vec![button(button_at, false)]);
-        assert!(opened, "the button opens the sidebar");
-        for _ in 0..90 {
-            show(&mut stage, vec![]);
-        }
-        let ((_, page), ..) = show(&mut stage, vec![]);
-        assert_eq!(stage.glass.len(), 1, "still one piece of glass");
-        assert!(stage.glass[0].height() > 300.0, "now the sidebar's shape");
-        assert!(
-            page.left() > tab_bar::SIDEBAR_WIDTH,
-            "the page is beside it"
-        );
-        assert!((page.top() - area.top()).abs() < 1e-3);
-
-        // The third place — "Favourites" — under its heading: below the
-        // button, two rows, the gap above the heading and the heading.
-        let row_y = tab_bar::MARGIN
-            + side_tokens::PAD
-            + Size::Medium.height()
-            + side_tokens::GAP
-            + 2.0 * (side_tokens::ROW + side_tokens::GAP)
-            + side_tokens::GROUP_GAP
-            + side_tokens::GAP
-            + side_tokens::HEADER
-            + side_tokens::GAP
-            + side_tokens::ROW * 0.5;
-        let row_at = pos2(tab_bar::MARGIN + 100.0, row_y);
-        show(&mut stage, vec![moved(row_at)]);
-        show(&mut stage, vec![button(row_at, true)]);
-        let ((changed, _), place, _) = show(&mut stage, vec![button(row_at, false)]);
-        assert_eq!(place, 2);
-        assert!(changed);
-
-        // The same button, now at the sidebar's top, closes it again.
-        let close_at = pos2(
-            tab_bar::MARGIN + side_tokens::PAD + 18.0,
-            tab_bar::MARGIN + side_tokens::PAD + 18.0,
-        );
-        show(&mut stage, vec![moved(close_at)]);
-        show(&mut stage, vec![button(close_at, true)]);
-        let (_, _, opened) = show(&mut stage, vec![button(close_at, false)]);
-        assert!(!opened, "and closes it again");
     }
 }

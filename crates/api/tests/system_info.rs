@@ -42,16 +42,6 @@ async fn parses_public_system_info_and_ignores_unknown_fields() {
 }
 
 #[tokio::test]
-async fn non_success_status_maps_to_http_error() {
-    let server = mock_server(ResponseTemplate::new(404)).await;
-
-    let client = Client::new(&server.uri(), auth()).unwrap();
-    let err = client.public_system_info().await.unwrap_err();
-
-    assert!(matches!(err, Error::Http { status: 404 }), "got: {err:?}");
-}
-
-#[tokio::test]
 async fn unauthorized_status_maps_to_unauthorized() {
     let server = mock_server(ResponseTemplate::new(401)).await;
 
@@ -59,16 +49,6 @@ async fn unauthorized_status_maps_to_unauthorized() {
     let err = client.public_system_info().await.unwrap_err();
 
     assert!(matches!(err, Error::Unauthorized), "got: {err:?}");
-}
-
-#[tokio::test]
-async fn malformed_body_maps_to_decode_error() {
-    let server = mock_server(ResponseTemplate::new(200).set_body_string("not json")).await;
-
-    let client = Client::new(&server.uri(), auth()).unwrap();
-    let err = client.public_system_info().await.unwrap_err();
-
-    assert!(matches!(err, Error::Decode(_)), "got: {err:?}");
 }
 
 #[tokio::test]

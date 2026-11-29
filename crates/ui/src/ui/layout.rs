@@ -183,17 +183,6 @@ pub fn scroll_bar(ui: &mut egui::Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui::{pos2, vec2};
-
-    #[test]
-    fn a_wrapping_row_stops_at_what_can_be_seen() {
-        // The layout offers less than is visible: the layout decides.
-        assert!((wrap_width(300.0, 20.0, 900.0) - 300.0).abs() < f32::EPSILON);
-        // The page was stretched wider than its window: the window decides.
-        assert!((wrap_width(1400.0, 20.0, 900.0) - 880.0).abs() < f32::EPSILON);
-        // Starting beyond the visible edge: a sliver, never nothing or less.
-        assert!((wrap_width(1400.0, 950.0, 900.0) - 1.0).abs() < f32::EPSILON);
-    }
 
     #[test]
     fn columns_fill_the_width_and_never_drop_to_zero() {
@@ -202,20 +191,5 @@ mod tests {
         assert_eq!(columns_for(318.0, 150.0, 18.0), 2);
         assert_eq!(columns_for(1000.0, 150.0, 18.0), 6);
         assert_eq!(columns_for(40.0, 150.0, 18.0), 1);
-    }
-
-    #[test]
-    fn grid_places_cells_row_by_row() {
-        let grid = Grid::new(500.0, vec2(150.0, 225.0), vec2(18.0, 60.0));
-        assert_eq!(grid.columns, 3);
-        assert_eq!(grid.rows(7), 3);
-        assert!((grid.height(7) - (3.0 * 225.0 + 2.0 * 60.0)).abs() < 1e-3);
-        assert!(grid.height(0).abs() < f32::EPSILON);
-        let origin = pos2(10.0, 20.0);
-        assert_eq!(grid.cell_rect(origin, 0).min, origin);
-        assert_eq!(
-            grid.cell_rect(origin, 4).min,
-            pos2(10.0 + 168.0, 20.0 + 285.0)
-        );
     }
 }

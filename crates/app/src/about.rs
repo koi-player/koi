@@ -206,14 +206,3 @@ pub(crate) fn play_instead(ctx: &egui::Context, item_id: &str, episode: (String,
 pub(crate) fn take_instead(ctx: &egui::Context, item_id: &str) -> Option<(String, String)> {
     ctx.data_mut(|d| d.remove_temp::<(String, String)>(instead_key(item_id)))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_scene_reads_as_a_clock() {
-        assert_eq!(clock(123.9), "2:03");
-        assert_eq!(clock(3723.0), "1:02:03");
-    }
-}

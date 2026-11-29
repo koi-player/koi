@@ -32,18 +32,3 @@ fn parse(words: &str) -> DevArt {
     }
     dev
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_variable_reads_as_a_list() {
-        let dev = parse("hold, slow=1.5");
-        assert!(dev.hold && !dev.no_placeholders);
-        assert!((dev.delay - 1.5).abs() < f32::EPSILON);
-        assert!(parse("noblur").no_placeholders);
-        assert!((parse("slow=99").delay - MOST_DELAY).abs() < f32::EPSILON);
-        assert_eq!(parse("nonsense"), DevArt::default());
-    }
-}

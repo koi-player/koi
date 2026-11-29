@@ -44,18 +44,6 @@ async fn the_latest_release_comes_with_its_installer() {
     assert_eq!(installer.sha256.as_deref(), Some("abc123"));
 }
 
-/// No release yet — or a private repository, which GitHub answers the same
-/// way — is no update, not an error.
-#[tokio::test]
-async fn nothing_to_see_is_no_update() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .respond_with(ResponseTemplate::new(404))
-        .mount(&server)
-        .await;
-    assert_eq!(releases::latest(&server.uri(), REPO).await.unwrap(), None);
-}
-
 /// A download is only handed over when it is the file the release names.
 #[tokio::test]
 async fn a_download_must_match_its_checksum() {

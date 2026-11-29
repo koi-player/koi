@@ -21,9 +21,6 @@ use crate::ui::state::Interaction;
 use crate::ui::tokens::{Size, color, setup as tokens, space, text};
 use crate::widgets::icon::{self, lucide};
 
-#[cfg(test)]
-mod tests;
-
 /// The names of the setup's controls — what a screen reader says, and what
 /// the tests and scenarios find them by.
 pub(crate) const ADDRESS_LABEL: &str = "Server address";

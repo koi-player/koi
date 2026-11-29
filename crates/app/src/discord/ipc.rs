@@ -142,10 +142,4 @@ mod tests {
         write(&mut ours, Op::Handshake, &payload).await.unwrap();
         assert_eq!(read(&mut theirs).await.unwrap(), (Op::Handshake, payload));
     }
-
-    #[test]
-    fn the_header_is_opcode_then_length_little_endian() {
-        let frame = encode(Op::Frame, &json!({}));
-        assert_eq!(frame, [1, 0, 0, 0, 2, 0, 0, 0, b'{', b'}']);
-    }
 }

@@ -1,7 +1,9 @@
 # 0019 — Releases, the Windows installer, and updates
 
-**Status:** In progress (2026-11-27). Built and tested locally (unit and
-mock-server tests); the workflows have not run on GitHub yet.
+**Status:** In progress. Built and tested locally (unit and mock-server
+tests) and merged into `main` (commit `42c8ec6`). The release workflow has
+never run on GitHub, no version tag exists, and the update flow has not been
+tried end to end.
 **Milestone:** M4 packaging, pulled forward by the owner.
 
 ## Goal
@@ -68,13 +70,18 @@ updates itself.
 - fmt, clippy and the tests: 252 in the app, plus the release tests in
   `api` (version parsing, the latest release, 404, checksum).
 
-## Resume here
+## Resume here 👈
 
-1. Push, then run **Actions → Release → Run workflow** with version `0.1.1`.
-   Check the build, the libmpv step and Inno Setup, then try the artifact:
-   install it, check the shortcuts, start Koi and uninstall.
+Unchanged since 2026-11-27 — none of these steps has been done yet:
+
+1. Run **Actions → Release → Run workflow** with version `0.1.1` on
+   `koi-player/koi`. Check the build, the libmpv step and Inno Setup, then
+   try the artifact: install it, check the shortcuts, start Koi and uninstall.
 2. Check that CI passes now that it has libmpv. The headless UI tests need
    OpenGL on the runner, which may be the next thing to fail.
 3. Try the update flow end to end against a local server
    (`KOI_UPDATE=check`, `KOI_UPDATE_API=http://127.0.0.1:<port>`).
 4. Tag `v0.1.0` when the owner says so.
+5. Since 2026-11-29 the workspace has more crates (`crates/ui`,
+   `crates/player`, `crates/perf`); check the workflows still build the
+   right package (`-p koi`) and copy libmpv next to the exe.

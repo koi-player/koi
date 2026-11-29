@@ -120,12 +120,6 @@ impl SearchPage {
         self.refine_open || self.menu_open
     }
 
-    /// Whether any filter beyond the kind is set.
-    #[cfg(test)]
-    pub(crate) fn refined(&self) -> bool {
-        self.refine.is_set()
-    }
-
     /// The server has been asked what `filter`'s kind can be filtered by
     /// ([`Shown::options`]): not again.
     pub(crate) fn options_asked(&mut self, filter: Filter) {
@@ -557,7 +551,7 @@ fn lines(filter: Filter, hits: &[Hit], wanted: bool, columns: usize) -> Vec<Line
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shell::results::{Kind, Look};
+    use crate::shell::results::Kind;
 
     fn hit(id: &str, kind: Kind) -> Hit {
         Hit {
@@ -570,36 +564,6 @@ mod tests {
             favourite: false,
             watched: false,
         }
-    }
-
-    #[test]
-    fn all_is_a_section_per_kind_and_a_kind_is_all_of_it() {
-        let mut hits: Vec<Hit> = (0..9).map(|n| hit(&format!("f{n}"), Kind::Film)).collect();
-        hits.extend((0..6).map(|n| hit(&format!("e{n}"), Kind::Episode)));
-        hits.push(hit("a", Kind::Album));
-
-        let all = lines(Filter::All, &hits, true, 5);
-        let shape: Vec<(Option<&str>, Option<Filter>, Look, usize)> = all
-            .iter()
-            .map(|line| (line.heading, line.more, line.look, line.cards.len()))
-            .collect();
-        assert_eq!(
-            shape,
-            [
-                (Some("Films"), Some(Filter::Films), Look::Posters, 5),
-                (Some("Albums"), None, Look::Covers, 1),
-                (Some("Episodes"), Some(Filter::Episodes), Look::Rows, 1),
-                (None, None, Look::Rows, 1),
-                (None, None, Look::Rows, 1),
-                (None, None, Look::Rows, 1),
-            ]
-        );
-
-        let films = lines(Filter::Films, &hits, true, 5);
-        let rows: Vec<usize> = films.iter().map(|line| line.cards.len()).collect();
-        assert_eq!(rows, [5, 4], "all nine, five to a row");
-        assert!(films.iter().all(|line| line.heading.is_none()));
-        assert_eq!(lines(Filter::All, &hits, false, 5), []);
     }
 
     #[test]

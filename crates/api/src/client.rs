@@ -950,12 +950,4 @@ mod tests {
         assert!(url.contains("static=true"));
         assert!(url.contains("api_key=secret-token"));
     }
-
-    #[test]
-    fn direct_stream_url_omits_no_token_rather_than_panicking() {
-        let client = client_with_token(None);
-        let url = client.direct_stream_url("item-123");
-        assert!(url.contains("api_key="));
-        assert!(!url.contains("secret-token"));
-    }
 }

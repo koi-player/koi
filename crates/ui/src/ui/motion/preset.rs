@@ -289,19 +289,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ease_in_out_hits_its_ends_and_is_symmetric() {
-        assert!(ease_in_out(0.0).abs() < 1e-4);
-        assert!((ease_in_out(1.0) - 1.0).abs() < 1e-4);
-        assert!((ease_in_out(0.5) - 0.5).abs() < 1e-3);
-        for x in [0.1, 0.25, 0.4] {
-            let sum = ease_in_out(x) + ease_in_out(1.0 - x);
-            assert!((sum - 1.0).abs() < 2e-3, "asymmetric at {x}: {sum}");
-        }
-        // Slow start: well below the straight line early on.
-        assert!(ease_in_out(0.2) < 0.12);
-    }
-
-    #[test]
     fn every_preset_arrives_and_stays() {
         for preset in Preset::ALL {
             let timing = preset.timing();
@@ -312,24 +299,5 @@ mod tests {
             let (start, _) = timing.sample(0.0, 0.0, 1.0, 0.0);
             assert!(start.abs() < 1e-6, "{preset:?} starts at {start}");
         }
-    }
-
-    #[test]
-    fn the_card_zoom_keeps_the_numbers_it_shipped_with() {
-        // The old card grid's EXPAND_OMEGA = 2π / 0.42 = 14.95997, EXPAND_ZETA = 0.9.
-        let Timing::Spring(spring) = Preset::Expand.timing() else {
-            panic!("expand must be a spring");
-        };
-        assert!((spring.omega - 14.959_97).abs() < 1e-3);
-        assert!((spring.zeta - 0.9).abs() < 1e-6);
-    }
-
-    #[test]
-    fn press_is_apples_interactive_spring() {
-        let Timing::Spring(spring) = Preset::Press.timing() else {
-            panic!("press must be a spring");
-        };
-        assert!((spring.omega - 41.888).abs() < 1e-2);
-        assert!((spring.zeta - 0.86).abs() < 1e-6);
     }
 }

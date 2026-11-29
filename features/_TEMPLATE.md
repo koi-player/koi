@@ -1,6 +1,6 @@
 # Feature NNNN — <short title>
 
-- **Status:** Planned | In progress | Blocked | Parked | Done
+- **Status:** Planned | In progress | Blocked | Parked | Done | Dropped — plus one line on what is true today
 - **Milestone:** M? (see [docs/07-ROADMAP.md](../docs/07-ROADMAP.md))
 - **Owner / last worked by:** <agent or person> on YYYY-MM-DD
 - **Related docs:** <links to the docs/ sections that govern this>
@@ -46,4 +46,10 @@ How we proved it works (which [roadmap exit criterion](../docs/07-ROADMAP.md), w
 
 **The most important section when stopping mid-task.** What's done, what's next, where you left off, any landmine the next session should know about. Delete/replace each time you stop.
 
-> (e.g. "Login works; token persists. Next: handle the 401 re-auth path in `api::client`. The header builder is in `api/src/auth.rs`; the failing case is a wrong-password 401 not being mapped to `Error::Unauthorized` yet.")
+> (e.g. "Login works; token persists. Next: handle the 401 re-auth path in `api::client`. The header builder is in `crates/api/src/auth.rs`; the failing case is a wrong-password 401 not being mapped to `Error::Unauthorized` yet.")
+
+When this file is finished, this section says "Done; nothing open" or lists what is left, and [STATUS.md](STATUS.md) agrees.
+
+## History
+
+(Optional.) When the file grows long, move the round-by-round notes here, below Resume here, so the top stays a true picture of today.

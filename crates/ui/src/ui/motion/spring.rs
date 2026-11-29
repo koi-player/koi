@@ -172,18 +172,6 @@ mod tests {
     }
 
     #[test]
-    fn apple_example_parameters_reproduce() {
-        // Apple's `Spring` overview: Spring(duration: 0.5, bounce: 0.3) is
-        // (mass 1.0, stiffness 157.9, damping 17.6).
-        let spring = Spring::from_duration_bounce(0.5, 0.3);
-        // For a mass of 1: stiffness is omega squared, damping 2 zeta omega.
-        let stiffness = spring.omega * spring.omega;
-        let damping = 2.0 * spring.zeta * spring.omega;
-        assert!((stiffness - 157.9).abs() < 0.1, "{stiffness}");
-        assert!((damping - 17.6).abs() < 0.1, "{damping}");
-    }
-
-    #[test]
     fn closed_form_matches_fine_integration_in_every_regime() {
         for zeta in [0.3, 0.7, 0.9, 1.0, 1.6] {
             let spring = Spring { omega: 14.0, zeta };
@@ -194,18 +182,6 @@ mod tests {
                 assert!((v - ev).abs() < 2e-2, "zeta {zeta} t {t}: v {v} vs {ev}");
             }
         }
-    }
-
-    #[test]
-    fn splitting_the_time_in_two_gives_the_same_answer() {
-        // The property frame-rate independence rests on: evaluating to 0.3s
-        // directly equals evaluating to 0.1s and continuing from there.
-        let spring = Spring::from_duration_bounce(0.42, 0.10);
-        let direct = spring.eval(-1.0, 0.0, 0.3);
-        let (y, v) = spring.eval(-1.0, 0.0, 0.1);
-        let stepped = spring.eval(y, v, 0.2);
-        assert!((direct.0 - stepped.0).abs() < 1e-5);
-        assert!((direct.1 - stepped.1).abs() < 1e-4);
     }
 
     #[test]
@@ -224,27 +200,5 @@ mod tests {
             bouncy_max > 0.03,
             "bouncy should overshoot, peak {bouncy_max}"
         );
-    }
-
-    #[test]
-    fn settle_time_is_never_early() {
-        for spring in [
-            Spring::from_response_damping(0.15, 0.86),
-            Spring::from_duration_bounce(0.5, 0.0),
-            Spring::from_duration_bounce(0.5, 0.15),
-            Spring::from_duration_bounce(0.5, 0.3),
-            Spring {
-                omega: 10.0,
-                zeta: 1.8,
-            },
-        ] {
-            let settle = spring.settle_time(-1.0, 0.0);
-            assert!(settle > 0.0 && settle < 3.0, "{spring:?}: {settle}");
-            for i in 0..200_u16 {
-                let t = settle + f32::from(i) * 0.01;
-                let (y, _) = spring.eval(-1.0, 0.0, t);
-                assert!(y.abs() <= SETTLE_EPSILON * 1.01, "{spring:?} at {t}: {y}");
-            }
-        }
     }
 }

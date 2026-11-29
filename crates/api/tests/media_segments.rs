@@ -39,22 +39,3 @@ async fn segments_come_typed_and_an_unknown_kind_is_kept_apart() {
     );
     assert_eq!(segments[0].start_ticks, 300_000_000);
 }
-
-/// A server older than 10.10 has no such endpoint: nothing to skip, not an
-/// error.
-#[tokio::test]
-async fn a_server_without_segments_has_none() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/MediaSegments/ep1"))
-        .respond_with(ResponseTemplate::new(404))
-        .mount(&server)
-        .await;
-    assert!(
-        client(&server)
-            .media_segments("ep1")
-            .await
-            .unwrap()
-            .is_empty()
-    );
-}

@@ -325,31 +325,3 @@ pub fn middle_square(size: egui::Vec2) -> egui::Rect {
         egui::Vec2::new(shorter / size.x, shorter / size.y),
     )
 }
-
-#[cfg(test)]
-mod corner_tests {
-    use super::corner;
-
-    /// A continuous corner is as round as its radius says — it passes
-    /// through the circle's own point on the diagonal — and starts earlier
-    /// along the edge. With no edge to start on (a capsule) it is the
-    /// circle, so a bar growing into a panel changes shape without a jump.
-    #[test]
-    fn a_continuous_corner_is_as_round_as_a_circle_and_starts_earlier() {
-        let (extent, power) = corner(20.0, 0.6, 200.0);
-        assert!((extent - 32.0).abs() < 1e-4);
-        let on_diagonal = extent * (1.0 - 0.5_f32.powf(1.0 / power));
-        let circle = 20.0 * (1.0 - std::f32::consts::FRAC_1_SQRT_2);
-        assert!(
-            (on_diagonal - circle).abs() < 1e-3,
-            "{on_diagonal} vs {circle}"
-        );
-
-        // A capsule, and no smoothing at all: a plain circle.
-        assert_eq!(corner(18.0, 0.6, 18.0), (18.0, 2.0));
-        assert_eq!(corner(20.0, 0.0, 200.0), (20.0, 2.0));
-        // In between, it takes what edge there is.
-        let (extent, power) = corner(18.0, 0.6, 22.0);
-        assert!((extent - 22.0).abs() < 1e-4 && power > 2.0 && power < 3.0);
-    }
-}

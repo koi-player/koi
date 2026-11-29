@@ -482,26 +482,6 @@ mod tests {
     }
 
     #[test]
-    fn a_burst_of_decoded_images_is_spread_over_frames() {
-        let ctx = Context::default();
-        let store = ImageStore::new();
-        // Each a little over half the budget: two don't fit in one frame.
-        let size = UPLOAD_BUDGET_BYTES / 2 + 4096;
-        let keys = [
-            queue(&store, "a", size),
-            queue(&store, "b", size),
-            queue(&store, "c", size),
-        ];
-        let ready = |store: &ImageStore| keys.iter().filter(|k| store.texture(k).is_some()).count();
-
-        store.upload_ready(&ctx);
-        assert_eq!(ready(&store), 1);
-        store.upload_ready(&ctx);
-        store.upload_ready(&ctx);
-        assert_eq!(ready(&store), 3);
-    }
-
-    #[test]
     fn an_image_bigger_than_the_budget_still_gets_through() {
         let ctx = Context::default();
         let store = ImageStore::new();

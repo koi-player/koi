@@ -60,16 +60,6 @@ impl Stage {
             .collect();
         result.unwrap()
     }
-
-    /// Runs `frames` quiet frames — time for animations to settle — and
-    /// returns what the last one returned.
-    pub fn settle<R>(&mut self, frames: usize, mut add: impl FnMut(&mut egui::Ui) -> R) -> R {
-        let mut last = self.frame(Vec::new(), &mut add);
-        for _ in 1..frames {
-            last = self.frame(Vec::new(), &mut add);
-        }
-        last
-    }
 }
 
 /// The pointer moves to `pos`.

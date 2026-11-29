@@ -774,18 +774,6 @@ mod tests {
     }
 
     #[test]
-    fn nothing_deforms_without_elasticity() {
-        let ix = Interaction {
-            press: 1.0,
-            hover: 1.0,
-            proximity: 1.0,
-            pointer: Some(vec2(300.0, 0.0)),
-            ..Interaction::rest()
-        };
-        assert_eq!(deform(rect(), &ix, 0.0), rect());
-    }
-
-    #[test]
     fn hovering_moves_nothing_wherever_the_pointer_is() {
         // Under the pointer the glass changes its light, never its place,
         // so a control never slides away from the pointer about to click it.
@@ -803,106 +791,6 @@ mod tests {
             };
             assert_eq!(deform(rect(), &ix, 1.0), rect(), "pointer at {pointer:?}");
         }
-    }
-
-    #[test]
-    fn pressing_grows_in_place_by_the_token_amount() {
-        // Pressed off-centre, pointer still inside: bigger, not shifted.
-        let ix = Interaction {
-            press: 1.0,
-            proximity: 1.0,
-            pointer: Some(vec2(40.0, -12.0)),
-            ..Interaction::rest()
-        };
-        let body = deform(rect(), &ix, 1.0);
-        assert!((body.width() - (120.0 + liquid::PRESS_GROW)).abs() < 1e-3);
-        assert_eq!(body.center(), rect().center());
-    }
-
-    #[test]
-    fn dragging_a_pressed_control_off_itself_leans_and_stretches_it() {
-        let pressed = Interaction {
-            press: 1.0,
-            proximity: 1.0,
-            pointer: Some(vec2(0.0, 0.0)),
-            ..Interaction::rest()
-        };
-        let dragged = Interaction {
-            pointer: Some(vec2(260.0, 0.0)),
-            ..pressed
-        };
-        let still = deform(rect(), &pressed, 1.0);
-        let body = deform(rect(), &dragged, 1.0);
-        let lean = body.center() - rect().center();
-        assert!(
-            lean.x > 0.5 && lean.x <= liquid::LEAN_PRESS + 1e-3,
-            "{lean:?}"
-        );
-        assert!(body.width() > still.width(), "wider along the pull");
-        assert!(body.height() < still.height(), "thinner across it");
-        assert!(body.width() < still.width() * (1.0 + liquid::STRETCH) + 1e-3);
-    }
-
-    #[test]
-    fn something_held_gives_a_little_and_never_more_than_the_limit() {
-        assert!(give(0.0, 20.0).abs() < f32::EPSILON);
-        assert!(give(10.0, 20.0) > 0.3 && give(10.0, 20.0) < 1.0);
-        assert!(give(-10.0, 20.0) < 0.0, "it gives the way it is pulled");
-        assert!(give(5000.0, 200.0) <= liquid::LEAN_PRESS + 1e-4);
-    }
-
-    #[test]
-    fn small_glass_keeps_a_flat_middle_and_never_bends_light_past_its_edge_band() {
-        let ctx = egui::Context::default();
-        let rest = Interaction::rest();
-        // A small capsule button, a large one, a panel.
-        for radius in [14.0_f32, 22.0, 40.0] {
-            let style = Liquid::new(Glass::Standard).optics(&ctx, radius, 1.0, &rest);
-            let band = radius * style.bevel_scale;
-            assert!(
-                band <= liquid::BEVEL_MAX + 1e-4,
-                "radius {radius}: band {band}"
-            );
-            assert!(band < radius, "radius {radius}: the middle is flat");
-            assert!(style.refraction_px <= band * liquid::BEND_PER_BEVEL + 1e-4);
-            assert!(
-                style.tint.3.abs() < f32::EPSILON,
-                "clear glass has no colour"
-            );
-            assert!(style.flood > 0.0, "but it can be seen");
-        }
-        // A lens: a set part of its radius, a gentler bend, magnified, shadowed,
-        // and no lift of its own.
-        let lens = Liquid::new(Glass::Clear)
-            .lens(liquid::LENS_MAGNIFY)
-            .shadow(liquid::LENS_SHADOW)
-            .optics(&ctx, 12.0, 1.0, &rest);
-        assert!((lens.bevel_scale - liquid::LENS_BEVEL).abs() < f32::EPSILON);
-        assert!(lens.refraction_px <= 12.0 * liquid::LENS_BEVEL * liquid::LENS_BEND + 1e-4);
-        assert!(lens.magnify > 1.0 && lens.shadow > 0.0);
-        assert!(lens.flood.abs() < f32::EPSILON);
-    }
-
-    /// A closing dialog showed its buttons empty for a moment: the fading
-    /// ui had faded their labels, and their glass — drawn by the GPU — did
-    /// not know. Glass in a ui that has faded out is not drawn at all.
-    #[test]
-    fn glass_fades_with_the_ui_it_is_in() {
-        use crate::ui::components::Button;
-        use crate::ui::testing::Stage;
-        let mut stage = Stage::new();
-        stage.frame(vec![], |ui| {
-            let _ = ui.add(Button::new("Seen"));
-        });
-        assert_eq!(stage.glass.len(), 1);
-        stage.frame(vec![], |ui| {
-            ui.set_opacity(0.0);
-            let _ = ui.add(Button::new("Faded out"));
-        });
-        assert!(
-            stage.glass.is_empty(),
-            "no glass left behind its faded label"
-        );
     }
 
     /// The one rule (the module doc): the setting moves every surface

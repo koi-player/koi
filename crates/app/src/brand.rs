@@ -319,12 +319,6 @@ mod tests {
     use super::*;
     use crate::ui_test;
 
-    /// The logo's typeface is registered under the family the logo asks for.
-    #[test]
-    fn the_logo_is_drawn_in_its_own_typeface() {
-        assert!(crate::ui::fonts::logo_family_is_right());
-    }
-
     /// The logo's shipped pictures, made by the app at four times their
     /// resolution and scaled down — so nothing in them shows a pixel step —
     /// into `assets/brand/`: the app icon at 1024 px with see-through

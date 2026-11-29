@@ -1,6 +1,6 @@
 # Liquid Glass material — shader math, constants, interaction model
 
-Implemented in `crates/app/src/widgets/glass.rs` (ADR-0005, features/0003). This
+Implemented in `crates/ui/src/widgets/glass.rs` (ADR-0005, features/0003). This
 file is the "why" and "what's sourced vs. not" behind that code — read the code
 itself for the actual current implementation; this won't be kept byte-for-byte in
 sync with it forever.

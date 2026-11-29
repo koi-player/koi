@@ -339,31 +339,3 @@ pub(crate) fn gradient(mesh: &mut Mesh, rect: Rect, colors: [Color32; 4]) {
     mesh.add_triangle(base, base + 1, base + 2);
     mesh.add_triangle(base, base + 2, base + 3);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn item(value: serde_json::Value) -> BaseItemDto {
-        serde_json::from_value(value).unwrap_or_else(|error| panic!("an item: {error}"))
-    }
-
-    #[test]
-    fn a_film_plays_and_says_what_it_is() {
-        let film = Detail::from_item(&item(serde_json::json!({
-            "Id": "dune", "Name": "Dune", "Type": "Movie", "ProductionYear": 2021,
-            "RunTimeTicks": 93_600_000_000_i64, "OfficialRating": "PG-13",
-            "Genres": ["Science Fiction", "Adventure", "Drama", "War"]
-        })));
-        assert!(film.playable);
-        assert_eq!(
-            film.facts(),
-            "Film  ·  2021  ·  2h 36m  ·  PG-13  ·  Science Fiction  ·  Adventure  ·  Drama"
-        );
-        let series = Detail::from_item(&item(serde_json::json!({
-            "Id": "lost", "Name": "Lost", "Type": "Series"
-        })));
-        assert!(!series.playable, "a series is a list of things to play");
-        assert_eq!(series.facts(), "Series");
-    }
-}

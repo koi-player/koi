@@ -60,7 +60,7 @@ Expect rough edges and missing features.
 
 You'll need:
 
-- a **Jellyfin 10.11** server and an account on it;
+- a **Jellyfin 12.x** server (10.11 is kept working where it's cheap) and an account on it;
 - **Windows 10 or 11, 64-bit**.
 
 ### Install
@@ -187,12 +187,14 @@ for contributors and AI agents.
 | Interface | [egui](https://github.com/emilk/egui) / eframe on OpenGL (glow) |
 | Video | mpv through [`libmpv2`](https://crates.io/crates/libmpv2) and its render API |
 | Network | `reqwest` (rustls) on a small Tokio runtime; the interface thread never waits |
-| Server API | Hand-written, typed models for Jellyfin 10.11 |
+| Server API | Hand-written, typed models for Jellyfin 12.x (10.11 where cheap) |
 | Glass | Our own shader: one shared backdrop, refraction, blur and colour fringes |
 
-The code is two crates: `crates/api` is the Jellyfin client, and
-`crates/app` is everything else. Design decisions are recorded as
-[ADRs](docs/decisions/).
+The code is five crates ([ADR-0012](docs/decisions/0012-crate-layout.md)):
+`crates/api` is the Jellyfin client, `crates/ui` (`koi-ui`) the design system,
+`crates/player` (`koi-player`) the video engine, `crates/perf` (`koi-perf`)
+their timing hooks, and `crates/app` is Koi itself. Design decisions are
+recorded as [ADRs](docs/decisions/).
 
 ### Documentation
 
@@ -207,9 +209,12 @@ The code is two crates: `crates/api` is the Jellyfin client, and
 | [07 Roadmap](docs/07-ROADMAP.md) | Milestones |
 | [08 Features](docs/08-FEATURES.md) | The full feature list |
 | [09 Project Rules](docs/09-PROJECT-RULES.md) | Commits, CI, Definition of Done |
+| [10 Considerations](docs/10-CONSIDERATIONS-AND-DECISIONS.md) | Open questions, and what was decided where |
+| [11 Code Organization](docs/11-CODE-ORGANIZATION.md) | Modules, files, where code and tests go |
 | [12 Testing](docs/12-TESTING.md) | Unit tests, headless UI tests and scenarios |
 | [13 Lessons Learned](docs/13-LESSONS-LEARNED.md) | Mistakes made, and the guards against them |
 | [14 Dev Environment](docs/14-DEV-ENVIRONMENT.md) | Setup, commands, profiling |
+| [15 Design System](docs/15-DESIGN-SYSTEM.md) | Building a screen: tokens, motion, glass, components |
 | [17 Liquid Glass research](docs/17-LIQUID-GLASS-RESEARCH-2026-11-26.md) | The glass material, measured |
 | [`features/`](features/STATUS.md) | What's done, in progress and next |
 

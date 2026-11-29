@@ -4,7 +4,7 @@ Koi cannot bundle or render SF Symbols (Apple-platform-licensed; see the
 skill's "Why recreate, not copy"). This file is about recreating the *visual
 language* — default rendering behavior, size/weight proportions, sidebar
 metrics — with the openly-licensed set already in the codebase (Lucide, via
-`crates/app/src/widgets/icon.rs` / `icon/lucide.rs`), and flags where Lucide's
+`crates/ui/src/widgets/icon.rs` / `icon/lucide.rs`), and flags where Lucide's
 single-weight model genuinely cannot match SF Symbols so the constraint should
 be dropped rather than faked.
 

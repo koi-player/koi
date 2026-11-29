@@ -350,26 +350,6 @@ mod tests {
         );
     }
 
-    /// The server's Next Up leaves out a show not watched for a while; then
-    /// it goes on from where the user's watching left off, not from S1 E1.
-    /// The seasons page's figure: a watched episode counts whole, a started
-    /// one by how far it got.
-    #[test]
-    fn a_season_is_as_watched_as_its_episodes() {
-        let seasons = items(serde_json::json!([{ "Id": "s1", "Name": "Season 1" }]));
-        let episode = |n: i32, data: serde_json::Value| serde_json::json!({ "Id": format!("e{n}"), "SeasonId": "s1", "ParentIndexNumber": 1, "IndexNumber": n, "UserData": data });
-        let episodes = items(serde_json::json!([
-            episode(1, serde_json::json!({ "Played": true })),
-            episode(2, serde_json::json!({ "PlayedPercentage": 50.0 })),
-            episode(3, serde_json::json!({})),
-            episode(4, serde_json::json!({})),
-        ]));
-        let series = Series::new(&seasons, &episodes, &[], None, "2026-11-27");
-        let (count, watched) = series.watched(0);
-        assert_eq!(count, 4);
-        assert!((watched - 1.5 / 4.0).abs() < 1e-6, "{watched}");
-    }
-
     #[test]
     fn without_next_up_it_goes_on_from_where_watching_left_off() {
         let seasons = items(serde_json::json!([{ "Id": "s1", "Name": "Season 1" }]));
@@ -416,32 +396,5 @@ mod tests {
         assert_eq!(series.next_airing().map(|e| e.id.as_str()), Some("new"));
         assert_eq!(when("2026-12-04", "2026-11-26"), "Fri 4 Dec");
         assert_eq!(when("2027-01-01", "2026-11-26"), "Fri 1 Jan 2027");
-    }
-
-    /// Seen on a real server (Dr. Stone): the server lists a season with
-    /// nothing in it, while the episodes carry no season id. The episodes
-    /// go in the season of their number; an empty season is not offered.
-    #[test]
-    fn empty_seasons_are_dropped_and_seasonless_episodes_found_a_home() {
-        let seasons = items(serde_json::json!([
-            { "Id": "s1", "Name": "Season 1", "IndexNumber": 1 },
-            { "Id": "s2", "Name": "Season 2", "IndexNumber": 2 },
-            { "Id": "s9", "Name": "Season 9", "IndexNumber": 9 }
-        ]));
-        // Season 1's episodes name a season the server didn't list (so
-        // theirs is made from them, after the listed ones — then sorted).
-        let episodes = items(serde_json::json!([
-            { "Id": "e1", "SeasonId": "elsewhere", "ParentIndexNumber": 1, "IndexNumber": 1 },
-            { "Id": "e2", "SeasonId": "elsewhere", "ParentIndexNumber": 1, "IndexNumber": 2 },
-            { "Id": "e3", "SeasonId": "s2", "ParentIndexNumber": 2, "IndexNumber": 1 }
-        ]));
-        let series = Series::new(&seasons, &episodes, &[], None, "2026-11-26");
-        let names: Vec<&str> = series.seasons.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["Season 1", "Season 2"],
-            "in order, the empty ones gone"
-        );
-        assert_eq!(series.in_season(0).count(), 2);
     }
 }

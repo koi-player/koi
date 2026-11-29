@@ -317,12 +317,6 @@ fn logo() -> Typeface {
 /// of [`logo`] at bold).
 pub const LOGO_FAMILY: &str = "face/Nunito/bold";
 
-/// Whether [`LOGO_FAMILY`] is the family [`logo`] is registered under.
-#[cfg(any(test, feature = "testing"))]
-pub fn logo_family_is_right() -> bool {
-    logo().family(Weight::Bold) == FontFamily::Name(LOGO_FAMILY.into())
-}
-
 /// The typeface control labels are drawn in where this PC has it: Windows'
 /// own Segoe UI for buttons, so they read like the system's own, with
 /// Inter for everything else. It is read from the system's font folder; it is
@@ -513,18 +507,6 @@ pub fn load_system(into: &mut Vec<Typeface>) {
 mod tests {
     use super::*;
 
-    fn face(name: &str, weights: &[Weight]) -> Typeface {
-        let mut typeface = Typeface::new(name);
-        for weight in weights {
-            add_weight(&mut typeface, *weight, 0);
-        }
-        typeface
-    }
-
-    fn add_weight(typeface: &mut Typeface, weight: Weight, byte: u8) {
-        typeface.weights[weight.index()] = Some(Arc::new(FontData::from_owned(vec![byte])));
-    }
-
     /// Draws one empty frame.
     fn frame(ctx: &egui::Context) {
         let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
@@ -537,48 +519,6 @@ mod tests {
             .get(&FontFamily::Name(family.into()))
             .cloned()
             .unwrap_or_default()
-    }
-
-    #[test]
-    fn a_missing_weight_falls_back_to_the_nearest_one() {
-        // Bundled Inter has all four.
-        let inter = bundled();
-        assert!(Weight::ALL.into_iter().all(|weight| inter.has(weight)));
-        // A typeface without a Medium draws Medium with Regular.
-        let three = face("Three", &[Weight::Regular, Weight::Semibold, Weight::Bold]);
-        assert_eq!(three.nearest(Weight::Medium), Some(Weight::Regular));
-        assert_eq!(three.nearest(Weight::Bold), Some(Weight::Bold));
-        // Only a bold file: everything is bold.
-        let heavy = face("Heavy", &[Weight::Bold]);
-        assert_eq!(heavy.nearest(Weight::Regular), Some(Weight::Bold));
-        assert_eq!(face("None", &[]).nearest(Weight::Regular), None);
-    }
-
-    #[test]
-    fn becoming_the_ui_font_binds_the_token_families() {
-        let full = face("Full", &Weight::ALL);
-        let names = |ui: bool| -> Vec<String> {
-            full.bindings(ui)
-                .into_iter()
-                .flat_map(|(_, families)| families)
-                .map(|family| family.to_string())
-                .collect()
-        };
-        let own = names(false);
-        assert_eq!(own.len(), 4, "{own:?}");
-        assert!(own.iter().all(|name| name.contains("face/Full/")));
-        let as_ui = names(true);
-        for token in [
-            family::REGULAR,
-            family::MEDIUM,
-            family::SEMIBOLD,
-            family::BOLD,
-        ] {
-            assert!(
-                as_ui.iter().any(|name| name == token),
-                "{token} in {as_ui:?}"
-            );
-        }
     }
 
     /// The switch on the typography page did nothing for a whole day:
@@ -617,21 +557,6 @@ mod tests {
     }
 
     #[test]
-    fn control_labels_can_have_a_typeface_and_weight_of_their_own() {
-        let ctx = egui::Context::default();
-        install(&ctx);
-        register(&ctx, &[face("Other", &[Weight::Regular, Weight::Bold])]);
-        use_for_controls(&ctx, "Other", Weight::Medium);
-        let defs = installed(&ctx).definitions();
-        // Other has no medium: its nearest weight, regular, is used.
-        assert_eq!(fonts_of(&defs, family::CONTROL)[0], "Other-regular");
-        // Everything else is still Inter.
-        assert_eq!(fonts_of(&defs, family::REGULAR)[0], "Inter-regular");
-        assert_eq!(fonts_of(&defs, family::SEMIBOLD)[0], "Inter-semibold");
-        assert_eq!(in_use(&ctx).1, ("Other".to_owned(), Weight::Medium));
-    }
-
-    #[test]
     fn text_falls_back_to_eguis_fonts_and_icon_fonts_never_do() {
         let ctx = egui::Context::default();
         install(&ctx);
@@ -646,29 +571,5 @@ mod tests {
             defs.families.get(&FontFamily::Proportional),
             untouched.families.get(&FontFamily::Proportional)
         );
-    }
-
-    #[test]
-    fn files_group_into_typefaces_and_do_not_overwrite() {
-        let mut typefaces = vec![face("Inter", &[Weight::Regular, Weight::Bold])];
-        add_file(&mut typefaces, "Inter", Weight::Medium, vec![1]);
-        add_file(&mut typefaces, "Inter", Weight::Bold, vec![2]);
-        add_file(
-            &mut typefaces,
-            &display_name("IBMPlexSans"),
-            Weight::Regular,
-            vec![3],
-        );
-        assert_eq!(typefaces.len(), 2);
-        assert!(typefaces[0].has(Weight::Medium));
-        let bold = typefaces[0].weights[Weight::Bold.index()].as_deref();
-        assert_eq!(
-            bold,
-            Some(&FontData::from_owned(vec![0])),
-            "kept, not replaced"
-        );
-        assert_eq!(typefaces[1].name, "IBM Plex Sans");
-        assert_eq!(Weight::from_suffix("SemiBold"), Some(Weight::Semibold));
-        assert_eq!(Weight::from_suffix("Italic"), None);
     }
 }

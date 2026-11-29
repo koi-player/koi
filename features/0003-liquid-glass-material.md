@@ -1,8 +1,8 @@
 # Feature 0003 — Liquid Glass material (`widgets::glass`)
 
-- **Status:** In progress (wired into the live shell's topbar; visually verified in the running app)
+- **Status:** **Superseded.** The shader built here survived the 2026-11-23 UI reset ([features/0006](0006-ui-reset-and-card-grid.md)) and lives on as `crates/ui/src/widgets/glass.rs`, but almost all of it has since been rebuilt: the pointer interaction and presets by [features/0008](0008-ui-foundation-and-motion.md) (`crates/ui/src/ui/material.rs`, `ui::motion`), the optics, blur and capture by [features/0016](0016-shared-glass-backdrop.md) (one shared backdrop, ADR-0010). The topbar and `shell.rs` it was wired into were deleted in the reset. Read below as history.
 - **Milestone:** M1 (foundational material for the design system; not a browse-screen task itself — see Scope)
-- **Owner / last worked by:** AI agent on 2026-11-22
+- **Owner / last worked by:** AI agent on 2026-11-22; status brought up to date 2026-11-29
 - **Related docs:** [15 Design System](../docs/15-DESIGN-SYSTEM.md), [ADR-0005](../docs/decisions/0005-liquid-glass-unsafe-scope.md), [13 Lessons Learned](../docs/13-LESSONS-LEARNED.md) L-0005/L-0006/L-0007, [02 Architecture §2.3–2.4](../docs/02-ARCHITECTURE.md)
 
 ## Goal
@@ -156,6 +156,13 @@ materialize-in, hover, and press interaction feedback — so the app's look isn'
   bug in the app — a human scrolling the actual window would work normally.
 
 ## Resume here 👈
+
+**Superseded; nothing to resume here.** For glass work today, start from AGENTS.md §4's glass rules, the module doc of `crates/ui/src/ui/material.rs`, [docs/17](../docs/17-LIQUID-GLASS-RESEARCH-2026-11-26.md) §17.10–17.11 and [ADR-0010](../docs/decisions/0010-shared-glass-backdrop.md). Paths in this file are the old ones: `crates/app/src/widgets/glass.rs` is now `crates/ui/src/widgets/glass.rs`; `crates/app/src/motion.rs` and `widgets.rs`'s other modules were replaced by `crates/ui/src/ui/motion.rs` and friends.
+
+## History
+
+### Resume note as of 2026-11-22
+
 
 The material is wired into `shell.rs`'s topbar (`glass_panel` + `clear_style()`,
 materialize-in only) and verified rendering correctly in the real, running app.

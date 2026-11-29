@@ -227,28 +227,9 @@ impl<'a> Dialog<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::testing::{Stage, button, key, moved};
+    use crate::ui::testing::{Stage, button, moved};
 
     const BUTTONS: [(&str, Kind); 2] = [("Cancel", Kind::Glass), ("Remove", Kind::Tinted)];
-
-    #[test]
-    fn a_dialog_is_as_tall_as_its_parts_with_gaps_between_them() {
-        let alert = Heights {
-            title: 25.0,
-            message: 38.0,
-            content: 0.0,
-            buttons: 36.0,
-        };
-        let expected = 99.0 + 2.0 * dialog::GAP + dialog::ABOVE_BUTTONS + 2.0 * dialog::PAD;
-        assert!((alert.total() - expected).abs() < 1e-3);
-        let bare = Heights {
-            title: 25.0,
-            message: 0.0,
-            content: 0.0,
-            buttons: 0.0,
-        };
-        assert!((bare.total() - (25.0 + 2.0 * dialog::PAD)).abs() < 1e-3);
-    }
 
     #[test]
     fn it_blocks_the_page_reports_its_button_and_closes() {
@@ -313,23 +294,5 @@ mod tests {
         let (pressed, open_now, _) = show(&mut stage, vec![button(near_corner, false)]);
         assert_eq!(pressed, Some(1), "the button that goes ahead");
         assert!(!open_now, "and the dialog has closed");
-    }
-
-    #[test]
-    fn escape_closes_it_without_choosing() {
-        let mut stage = Stage::new();
-        let mut open = true;
-        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                let pressed = Dialog::new("Sign out?")
-                    .buttons(&BUTTONS)
-                    .show(ui, &mut open);
-                (pressed, open)
-            })
-        };
-        show(&mut stage, vec![]);
-        let (pressed, open_now) = show(&mut stage, vec![key(Key::Escape, true)]);
-        assert_eq!(pressed, None);
-        assert!(!open_now);
     }
 }

@@ -1,9 +1,0 @@
-{
-  "Name": "alice",
-  "Id": "7e9b1c2d3e4f5a6b7c8d9e0f1a2b3c4d",
-  "ServerId": "ab0c5e3f7c1b4f0a9d2e3c4b5a6f7e8d",
-  "HasPassword": true,
-  "Policy": {
-    "IsAdministrator": false
-  }
-}

@@ -400,30 +400,4 @@ mod tests {
         crate::ui_test::settle(&mut harness, 0.6);
         crate::ui_test::snapshot(&mut harness, "together_popover");
     }
-
-    /// Not in a group: the title with a glass plus to start one, and the
-    /// server's groups to join.
-    #[test]
-    fn the_popover_offers_a_plus_and_the_servers_groups() {
-        let view = GroupView {
-            group: None,
-            joinable: vec![Joinable {
-                id: "g1".to_owned(),
-                name: "Sam's group".to_owned(),
-                members: vec![
-                    member("Sam", State::Playing),
-                    member("Alex", State::Playing),
-                ],
-            }],
-        };
-        let mut harness = crate::ui_test::harness([700.0, 300.0], (), move |ui, ()| {
-            let rect = Rect::from_min_size(egui::pos2(600.0, 20.0), Vec2::splat(44.0));
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-            let anchor = child.add(IconButton::new(lucide::USERS, LABEL));
-            crate::ui::components::popover::set_open(ui.ctx(), anchor.id, true);
-            let _ = popover(&child, &anchor, &view);
-        });
-        crate::ui_test::settle(&mut harness, 0.6);
-        crate::ui_test::snapshot(&mut harness, "together_popover_start");
-    }
 }

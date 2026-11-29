@@ -1,8 +1,8 @@
 # Feature 0021 — Several accounts, and a window per account
 
-- **Status:** In progress
+- **Status:** In progress — merged into `main` 2026-11-29 with watch together. Used live: two windows signed in as two users, for testing watch together. Not recorded as tried live: the accounts dialog, switching, signing out another account, the shared list across running windows.
 - **Milestone:** M1, pulled forward for testing watch together (features/0010)
-- **Owner / last worked by:** Claude with the owner, 2026-11-28, branch `claude/watch-together`
+- **Owner / last worked by:** Claude with the owner, 2026-11-28 (branch `claude/watch-together`, merged); status brought up to date 2026-11-29
 - **Related docs:** [features/0012](0012-app-shell.md) (the account menu), [features/0011](0011-setup-and-sign-in.md) (sign-in), [ADR-0004](../docs/decisions/0004-keyring-crate.md) (tokens in the OS store)
 
 ## Goal
@@ -75,7 +75,18 @@ Stay signed in to several accounts, on one server or several, and switch between
 
 ## Resume here 👈
 
+Built and merged. To finish, try live in a dev or `perf` build (New window isn't in release builds):
+- open **Accounts…**: the saved accounts (the owner's and a test user), with pictures where cached;
+- switch between them (the splash flips like a coin), sign one out from the dialog without switching, add one and go Back;
+- open New window as the other account, sign in or out in one window and reopen the dialog in the other: the shared `accounts.toml` should agree.
+
+Then set the status to Done.
+
+## History
+
+### Resume note as of 2026-11-28
+
 Built with the owner's changes (2026-11-28). To try:
 - run a dev or `perf` build (New window isn't in release);
-- open **Accounts…**: you see Martijn and TestUser, with pictures where cached;
+- open **Accounts…**: you see the owner's account and TestUser, with pictures where cached;
 - switch, sign one out from the dialog, and open New window.

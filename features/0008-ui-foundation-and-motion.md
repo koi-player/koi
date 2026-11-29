@@ -1,9 +1,17 @@
 # Feature 0008 — UI foundation: dev gallery, shared components, motion system
 
-- **Status:** **In progress — approved by the owner on 2026-11-23; the first version of the foundation is built** (egui 0.37, the motion core, the liquid material's pointer interaction, twenty-one components, the gallery). See [§8](#8-what-is-built-first-version) for exactly what exists and what does not, and "Resume here" at the bottom.
+- **Status:** **In progress — the foundation is built and every screen is built from it; the clean-up steps are open.** On 2026-11-29 it moved into a crate of its own, `koi-ui` (`crates/ui/src/ui/` and `crates/ui/src/widgets/`; [ADR-0012](../docs/decisions/0012-crate-layout.md)). See "Where things are now" just below and "Resume here" at the foot; §1–§8 and the appendices are the proposal and the round-by-round record, with the paths of their day (`crates/app/src/ui/…` is now `crates/ui/src/ui/…`).
 - **Milestone:** M1 (foundational UI work, same as 0003/0006)
-- **Owner / last worked by:** AI agent on 2026-11-23
-- **Related docs:** draft [ADR-0008](../docs/decisions/0008-motion-system.md) (motion), draft [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md) (components + gallery), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0006](0006-ui-reset-and-card-grid.md) (the current UI), feature 0007 (agent test harness — another session), [docs/15](../docs/15-DESIGN-SYSTEM.md) (to be rewritten; outline in Appendix B)
+- **Owner / last worked by:** AI agent on 2026-11-23 onwards; status brought up to date 2026-11-29
+- **Related docs:** [ADR-0008](../docs/decisions/0008-motion-system.md) (motion, Accepted), [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md) (components + gallery, Accepted), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0006](0006-ui-reset-and-card-grid.md) (the reset it started from), [features/0007](0007-agent-test-harness.md) (the test harness), [features/0016](0016-shared-glass-backdrop.md) (the glass's rework), [docs/15](../docs/15-DESIGN-SYSTEM.md) (the design system as built)
+
+## Where things are now (2026-11-29)
+
+- **Code:** `crates/ui/src/ui/` — `tokens.rs`, `motion.rs` (+ `motion/`), `fonts.rs`, `label.rs`, `state.rs`, `material.rs` (+ `material/system.rs`), `popup.rs`, `layout.rs`, `components/` (28 components, one file each), `testing.rs`; `crates/ui/src/widgets/` — the glass shader (`glass.rs`, `glass/backdrop.rs`, `glass/plan.rs`, `glass/drops.rs`), continuous corners (`shapes.rs`), Lucide icons (`icon.rs`). Fonts in `crates/ui/assets/fonts/` (Inter, Nunito for the logo, Lucide; Segoe UI read from the system).
+- **The gallery** (F2, or `KOI_DEV_GALLERY=1` in a dev build) is `crates/app/src/dev_gallery.rs`; a test fails if a component file has no gallery entry.
+- **The migration (§5) is done in substance:** `library.rs`, the old `motion.rs`, `connect_view` and the raw-egui player bar are gone. The setup (0011), shell (0012), detail page (0013), Home (0014), player (0015) and accounts dialog (0021) are built from these components. The steps were not done in §5's order or form — Home and the shell replaced the grid rather than migrating it.
+- **Step 0:** `design/` is deleted (2026-11-29). Not done: moving features 0002 / 0004 to `features/archive/` (they are marked Dropped in place instead); `docs/15` is being rewritten from what exists.
+- **Not done:** step 9's sweep — the player still animates with egui's `animate_bool_with_time` (`player_screen.rs`, `player_screen/cinema.rs`, `player_screen/parts.rs`) and the Clippy ban on it is not on; scenario steps for the gallery; headless screenshots of the state grids.
 
 ## Read this first
 
@@ -547,7 +555,7 @@ Built on 2026-11-23 on branch `claude/hungry-wiles-8184b5`. `cargo fmt`, `cargo 
 | Piece | Where | Verified how |
 | --- | --- | --- |
 | egui / eframe / egui_glow 0.37.0 | `Cargo.toml`, commit `8cb400d` | Builds, lints, all pre-existing tests pass |
-| Motion core: closed-form springs, the eight presets, the policy, the clock, `animate` / `presence` / `release` | `crates/app/src/ui/motion/` | 20 unit tests: the closed form against a fine numerical integration in all three damping regimes; Apple's worked example; frame-rate independence; retargeting without a jump; settle times never early; Off asks for no frames; Reduced cross-fades in place; slow motion and pause |
+| Motion core: closed-form springs, the eight presets, the policy, the clock, `animate` / `presence` / `release` | `crates/app/src/ui/motion/` (now `crates/ui/src/ui/motion/`) | 20 unit tests: the closed form against a fine numerical integration in all three damping regimes; Apple's worked example; frame-rate independence; retargeting without a jump; settle times never early; Off asks for no frames; Reduced cross-fades in place; slow motion and pause |
 | Windows animation setting → policy; `motion` in the config file; `KOI_MOTION` | `ui/motion/policy.rs`, `config.rs`, `app.rs` | Compiles; mapping unit-tested. **The Windows call itself has not been exercised with the setting switched off** |
 | Design tokens (colours, sizes, radii, spacing, type styles, every interaction amount) | `ui/tokens.rs` | Compiles; used by everything below |
 | Inter registered as the UI typeface under its own family names (egui's default font untouched, so existing screens look the same) | `ui/fonts.rs` | See §8.3 |
@@ -979,7 +987,7 @@ All are under the SIL Open Font License and may be bundled with their licence te
 
 **Decided (2026-11-24): Inter for text, Segoe UI Regular for the labels on buttons and other controls.** Segoe UI is read from the PC's own font folder at start-up (it is Microsoft's and cannot be bundled); without it, controls use Inter.
 
-**Decided (2026-11-23): Inter.** You compared the candidates on the Typography page and kept Inter. Inter 4.1 Regular, Medium, Semibold and Bold are bundled (`crates/app/assets/fonts/`). Inter Display for large titles and a tabular-digits build are not done — say if you want them. The page stays in the gallery for comparing later.
+**Decided (2026-11-23): Inter.** You compared the candidates on the Typography page and kept Inter. Inter 4.1 Regular, Medium, Semibold and Bold are bundled (`crates/app/assets/fonts/` then, `crates/ui/assets/fonts/` now). Inter Display for large titles and a tabular-digits build are not done — say if you want them. The page stays in the gallery for comparing later.
 
 What was recommended before the decision:
 
@@ -1228,6 +1236,21 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-23 — This branch was created from `origin/main`, which is eight commits behind local `main` and has none of the current UI. It was fast-forwarded to local `main` (1846b05) before any reading.
 
 ## Resume here 👈
+
+The foundation is built and in daily use. What is left for this feature, in order:
+
+1. **Step 9 sweep:** move the player's fades (`animate_bool_with_time` in `crates/app/src/player_screen.rs` and `player_screen/`) onto `ui::motion` presets, then switch on the Clippy ban on egui's `animate_*`.
+2. **Gallery in the harness:** scenario steps that open the gallery and pick a section, and headless screenshots of the state grids. Two headless stages exist — `ui::testing::Stage` (`crates/ui/src/ui/testing.rs`, events in, no picture) and `ui_test` (`crates/app/src/ui_test.rs`, found by name, rendered and compared); nobody has decided whether to fold one into the other.
+3. **Measure on a quiet machine:** late frames for the Stress section and the tab bar opening and closing; frame pacing while the window is resized (about one frame in five takes two refresh intervals).
+4. **Paper:** `docs/15` describing the design system as built; decide whether 0002 / 0004 move to `features/archive/`.
+5. **Owner picks still open:** card zoom spring vs. Apple's `.snappy` (gallery A/B switch).
+
+Rules the owner set by looking are in the History note below and in AGENTS.md §4; read them before changing a component.
+
+## History
+
+### Resume note as of 2026-11-25
+
 
 **The first version is built and the owner has tried it eight times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/koi.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `KOI_DEV_GALLERY=1`. Next, in this order:
 

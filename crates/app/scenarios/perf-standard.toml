@@ -1,6 +1,6 @@
 # The standard performance scenario: one walk through everything the app
-# does that has ever been slow — an idle grid, resizing, opening a card
-# (with its trailer preview), the zoom into fullscreen playback, steady
+# does that has ever been slow — an idle grid, resizing, opening a card,
+# the zoom into fullscreen playback, steady
 # playback, resizing while playing and while paused, and closing and
 # reopening the player — each as its own profiler segment.
 #
@@ -16,7 +16,7 @@
 # server) and the title below in "Recently Added" — one known to play.
 # To measure another title, copy this file and change it.
 
-description = "Standard performance walk: grid, resize, card + trailer, fullscreen playback, resize while playing/paused, close and reopen"
+description = "Standard performance walk: grid, resize, card, fullscreen playback, resize while playing/paused, close and reopen"
 data = "session"
 timeout_s = 240
 
@@ -41,9 +41,8 @@ expect.errors = 0
 #   - a newly loaded stream's first frame is one late frame of mpv's render
 #     (zoom-to-fullscreen [1 1 1]; close-and-reopen, three more loads of
 #     the film [6 5 4]; settle, the frame after the player closes [1 1 1]);
-#   - open-card [0 2 0] — measured WITHOUT a trailer playing: yt-dlp could
-#     not resolve one that evening. Its limit has room for a trailer's
-#     first frame, but that case has not been measured with this scenario;
+#   - open-card [0 2 0] (the card had a trailer preview then; it was
+#     removed in features/0013);
 #   - a size mpv has not rendered at before costs one (resize-playback, the
 #     window resized on every frame for 8 s [9 10 2]);
 #   - everything else [0 0 0].
@@ -73,16 +72,11 @@ steps = [
   { do = "resize", size = [1600, 1000] },
   { do = "wait", seconds = 1 },
 
-  # Opening the card fetches its backdrop, larger poster and logo, and
-  # starts resolving its trailer (through yt-dlp), which then plays, muted,
-  # inside the card — when it resolves. Check the summary's LOG section for
-  # "trailer:" warnings before reading this segment as "with a trailer".
+  # Opening the card fetches its backdrop, larger poster and logo.
   { do = "segment", label = "open-card" },
   { do = "open_card", title = "Alien: Covenant" },
   { do = "wait_for", condition = "card_open" },
   { do = "wait", seconds = 6 },
-  # Evidence of what this segment measured: is the trailer playing in the
-  # card's top half, or is it still the backdrop?
   { do = "screenshot", name = "card-open" },
 
   { do = "segment", label = "zoom-to-fullscreen" },

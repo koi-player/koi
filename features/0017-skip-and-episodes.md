@@ -1,6 +1,6 @@
 # Feature 0017 — Skip intro / credits, and the player's episode list
 
-- **Status:** In progress — built 2026-11-27, tested headless and with the preview data; not tried on the owner's server yet
+- **Status:** In progress — merged into `main` (commit `332cd25`). Tried on the owner's server: the end-of-file fix (L-0032) and the episode list's contrast over a real episode. Not yet: real Intro Skipper segments (times, the season-premiere filter, Automatic in real playback).
 - **Milestone:** M2 (playback)
 - **Owner / last worked by:** asked for by the owner on 2026-11-27
 - **Related:** [features/0015](0015-player.md) (the player), [features/0014](0014-home.md) (the card's episode rows, reused here), [docs/04](../docs/04-JELLYFIN-API.md)
@@ -54,5 +54,12 @@ Read from `intro-skipper/intro-skipper` branch `12.0` and `jellyfin/jellyfin` ma
 `fmt` / `clippy -D warnings` / `test` green; scenarios `episodes`, `player`, `card` pass. Screenshots seen: the button over the controls, the list on the season playing, season 3 chosen, the next episode playing with its own "Skip recap". **Not yet:** a real server with Intro Skipper — real segment times, the season-premiere filter, Automatic in real playback.
 
 ## Resume here 👈
+
+Try on the owner's server: an episode with Intro Skipper's segments — the button, Automatic, Next episode from the credits, switching season and episode in the list. Playback reporting now exists (2026-11-29, `crates/app/src/playstate.rs`), so the server gets each episode's stop and resume point; it still does not mark an episode watched past ~90 % (features/0015). Next episode inside a watch-together group is not built (features/0010 phase 6).
+
+## History
+
+### Resume note as of 2026-11-27
+
 
 Try on the owner's server: an episode with Intro Skipper's segments, the button, Automatic, Next episode from the credits, switching season and episode in the list. Open: playback reporting (docs/05) still doesn't exist, so switching episode doesn't mark the last one watched on the server.

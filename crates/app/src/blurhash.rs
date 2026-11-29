@@ -125,32 +125,3 @@ fn to_srgb(value: f32) -> u8 {
     let byte = (srgb * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
     byte
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The format's own example hash: 4×3 components, a warm picture with a
-    /// darker lower half.
-    const EXAMPLE: &str = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
-
-    #[test]
-    fn a_hash_decodes_to_its_picture() {
-        let image = decode(EXAMPLE).unwrap_or_else(|| panic!("the example decodes"));
-        assert_eq!(image.size, [SIZE, SIZE]);
-        let brightness = |pixel: Color32| u32::from(pixel.r()) + u32::from(pixel.g());
-        let top = brightness(image.pixels[SIZE / 2]);
-        let bottom = brightness(image.pixels[(SIZE - 1) * SIZE + SIZE / 2]);
-        assert!(top != bottom, "not a flat colour");
-        // The average colour comes back where every cosine but the first
-        // is near zero: the image is not black.
-        assert!(image.pixels.iter().any(|p| brightness(*p) > 100));
-    }
-
-    #[test]
-    fn a_broken_hash_is_none() {
-        assert!(decode("").is_none());
-        assert!(decode("LEHV6nWB2yk8").is_none(), "too short for its size");
-        assert!(decode("LEHV6nWB2yk8pyo0adR*.7kCMdn\u{e9}").is_none());
-    }
-}

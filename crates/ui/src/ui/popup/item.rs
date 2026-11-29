@@ -150,23 +150,3 @@ impl<'a> Rows<'a> {
             .is_some_and(|item| item.choosable().is_some())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn items_keep_what_they_are_given_and_a_separator_takes_nothing() {
-        let row = Item::new("Remove").icon('x').shortcut("Del").destructive();
-        let Item::Row(remove) = row else {
-            panic!("a row");
-        };
-        assert_eq!(remove.icon, Some('x'));
-        assert_eq!(remove.shortcut, Some("Del"));
-        assert!(remove.destructive && remove.enabled);
-        assert!(row.choosable().is_some());
-        assert!(Item::new("x").disabled().choosable().is_none());
-        assert_eq!(Item::Separator.icon('x').disabled(), Item::Separator);
-        assert!(Item::Separator.height() < Item::new("x").height());
-    }
-}

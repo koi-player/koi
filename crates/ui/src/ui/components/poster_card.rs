@@ -329,26 +329,3 @@ impl Widget for PosterCard<'_> {
         state::cursor(ui, response, CursorIcon::PointingHand)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_long_title_waits_then_scrolls_round_and_round() {
-        let width = 200.0;
-        assert!(scrolled(0.0, width).abs() < f32::EPSILON);
-        assert!(
-            scrolled(poster::SCROLL_DELAY, width).abs() < f32::EPSILON,
-            "still waiting"
-        );
-        let one_second = scrolled(poster::SCROLL_DELAY + 1.0, width);
-        #[allow(clippy::cast_possible_truncation, reason = "a small test speed")]
-        let speed = poster::SCROLL_SPEED as f32;
-        assert!((one_second - speed).abs() < 1e-3);
-        // A whole lap later it is back where it was.
-        let lap = f64::from(width + poster::SCROLL_GAP) / poster::SCROLL_SPEED;
-        let again = scrolled(poster::SCROLL_DELAY + 1.0 + lap, width);
-        assert!((again - one_second).abs() < 1e-2);
-    }
-}

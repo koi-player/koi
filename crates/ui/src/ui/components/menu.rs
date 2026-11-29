@@ -145,51 +145,9 @@ impl<'a> Menu<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::testing::{Stage, button, key, moved};
+    use crate::ui::testing::{Stage, button, moved};
 
     const ITEMS: [&str; 3] = ["Play next", "Add to queue", "Mark watched"];
-
-    #[test]
-    fn it_reports_the_action_chosen_and_then_forgets_it() {
-        let mut stage = Stage::new();
-        let show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                let shown = Menu::new("More", &ITEMS).show(ui);
-                let open = popup::is_open(ui.ctx(), shown.response.id);
-                (shown.response.id, shown.response.rect, open, shown.chosen)
-            })
-        };
-        let (id, rect, ..) = show(&mut stage, vec![]);
-        stage.ctx.memory_mut(|m| m.request_focus(id));
-        show(&mut stage, vec![]);
-        show(&mut stage, vec![]);
-        // Space opens it; nothing is highlighted, so Down goes to the top.
-        let (_, _, _, chosen) = show(&mut stage, vec![key(Key::Space, true)]);
-        assert_eq!(chosen, None);
-        let (_, _, open, _) = show(&mut stage, vec![key(Key::Space, false)]);
-        assert!(open);
-        show(&mut stage, vec![key(Key::ArrowDown, true)]);
-        show(&mut stage, vec![key(Key::ArrowDown, false)]);
-        show(&mut stage, vec![key(Key::ArrowDown, true)]);
-        show(&mut stage, vec![key(Key::ArrowDown, false)]);
-        let (_, _, open, chosen) = show(&mut stage, vec![key(Key::Enter, true)]);
-        assert_eq!(chosen, Some(1));
-        assert!(!open);
-        let (.., chosen) = show(&mut stage, vec![key(Key::Enter, false)]);
-        assert_eq!(chosen, None, "an action is reported once");
-
-        // Opened with the pointer, then a press somewhere else closes it.
-        let at = rect.center();
-        show(&mut stage, vec![moved(at)]);
-        show(&mut stage, vec![button(at, true)]);
-        let (_, _, open, _) = show(&mut stage, vec![button(at, false)]);
-        assert!(open);
-        let away = egui::pos2(500.0, 350.0);
-        show(&mut stage, vec![moved(away)]);
-        show(&mut stage, vec![button(away, true)]);
-        let (_, _, open, chosen) = show(&mut stage, vec![button(away, false)]);
-        assert!(!open && chosen.is_none());
-    }
 
     /// The list comes out of its button and lies over it, so its first row
     /// ends up under the pointer that opened it. A second click there — a

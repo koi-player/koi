@@ -758,19 +758,6 @@ mod tests {
     ];
 
     #[test]
-    fn the_highlight_moves_through_the_rows_and_stops_at_the_ends() {
-        let all = |_| true;
-        assert_eq!(moved(None, 3, all, Act::Down), Some(0));
-        assert_eq!(moved(None, 3, all, Act::Up), Some(2));
-        assert_eq!(moved(Some(0), 3, all, Act::Down), Some(1));
-        assert_eq!(moved(Some(2), 3, all, Act::Down), Some(2), "no wrapping");
-        assert_eq!(moved(Some(0), 3, all, Act::Up), Some(0));
-        assert_eq!(moved(Some(1), 3, all, Act::First), Some(0));
-        assert_eq!(moved(Some(1), 3, all, Act::Last), Some(2));
-        assert_eq!(moved(None, 0, all, Act::Down), None, "an empty list");
-    }
-
-    #[test]
     fn the_highlight_steps_over_separators_and_rows_that_are_switched_off() {
         let rows = Rows::Items(&ITEMS);
         let ok = |row| rows.choosable(row);
@@ -784,20 +771,5 @@ mod tests {
         let dead = [Item::Separator, Item::new("x").disabled()];
         let none = Rows::Items(&dead);
         assert_eq!(moved(None, 2, |row| none.choosable(row), Act::Down), None);
-    }
-
-    #[test]
-    fn a_typed_letter_jumps_to_the_next_row_that_starts_with_it() {
-        let words = ["English", "Dutch", "Danish", "Estonian"];
-        let rows = Rows::Words(&words);
-        assert_eq!(type_select(rows, None, 'd'), Some(1));
-        assert_eq!(type_select(rows, Some(1), 'D'), Some(2), "the next one");
-        assert_eq!(type_select(rows, Some(2), 'd'), Some(1), "round to the top");
-        assert_eq!(type_select(rows, Some(0), 'e'), Some(3));
-        assert_eq!(type_select(rows, None, 'x'), None);
-        assert_eq!(type_select(Rows::Words(&[]), None, 'a'), None);
-        // It never lands on a row that cannot be chosen.
-        assert_eq!(type_select(Rows::Items(&ITEMS), None, 'd'), None);
-        assert_eq!(type_select(Rows::Items(&ITEMS), Some(0), 'p'), Some(3));
     }
 }

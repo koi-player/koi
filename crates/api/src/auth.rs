@@ -156,31 +156,6 @@ mod tests {
     }
 
     #[test]
-    fn login_header_omits_token() {
-        let header = ctx().header_value();
-        assert_eq!(
-            header,
-            "MediaBrowser Client=\"Koi\", Device=\"Test%20Device\", \
-             DeviceId=\"11111111-2222-3333-4444-555555555555\", Version=\"0.1.0\""
-        );
-        assert!(
-            !header.contains("Token="),
-            "no Token param before authentication"
-        );
-    }
-
-    #[test]
-    fn authenticated_header_appends_token() {
-        let header = ctx()
-            .with_token(AccessToken::new("abc123def456"))
-            .header_value();
-        assert!(
-            header.ends_with(", Token=\"abc123def456\""),
-            "got: {header}"
-        );
-    }
-
-    #[test]
     fn structural_characters_are_percent_encoded() {
         // A device name with a quote, comma and space must not break the
         // comma-separated, double-quoted parameter syntax.

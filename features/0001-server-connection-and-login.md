@@ -1,11 +1,11 @@
 # Feature 0001 — Server connection & username/password login
 
-- **Status:** Planned
+- **Status:** Done. The `api` sign-in (`crates/api/src/auth.rs`, `client.rs`), the token in the OS keychain and session restore are in daily use against the owner's v12 server. The plain login form built here was replaced by the setup screen in [features/0011](0011-setup-and-sign-in.md); several accounts came with [features/0021](0021-accounts-and-windows.md).
 - **Milestone:** M0 — Walking skeleton ([docs/07-ROADMAP.md](../docs/07-ROADMAP.md#m0--walking-skeleton-connect--persist))
-- **Owner / last worked by:** — (not started)
+- **Owner / last worked by:** AI agent, 2026-06-15; status brought up to date 2026-11-29
 - **Related docs:** [04 Jellyfin API §4.1–4.2](../docs/04-JELLYFIN-API.md), [02 Architecture](../docs/02-ARCHITECTURE.md), [03 Tech Stack](../docs/03-TECH-STACK.md)
 
-> This file is **seeded as the worked example** of the per-feature handoff format ([AGENTS.md §3](../AGENTS.md)). It is the first real feature to build.
+> This file was **seeded as the worked example** of the per-feature handoff format ([AGENTS.md §3](../AGENTS.md)). It was the first feature built.
 
 ## Goal
 
@@ -24,7 +24,7 @@ The user enters their Jellyfin server URL and signs in with **username + passwor
 - Clear, specific errors for: unreachable / non-Jellyfin URL, wrong credentials (401), server down.
 
 **Out of scope (avoid creep):**
-- Quick Connect (later — see [docs/04 §4.1](../docs/04-JELLYFIN-API.md)).
+- Quick Connect (left for later at the time; built since in [features/0011](0011-setup-and-sign-in.md)).
 - Browsing, images, playback (features 0002+).
 - Multi-server / multi-user.
 
@@ -75,6 +75,18 @@ Targets the **M0 exit criteria** ([roadmap](../docs/07-ROADMAP.md#m0--walking-sk
 **Status:** automated checks all green — `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test` (20 tests). The three exit criteria above are **code-complete but need manual sign-off against a live 10.11 server** (a GUI + a server neither of which the building session had). The owner runs `cargo run -p koi`, logs in, restarts, and tries bad URL / wrong password / offline server — and swaps the synthetic fixtures for a real capture.
 
 ## Resume here 👈
+
+**Done; nothing open here.** What changed since this was written:
+- The connect/connected screens and `tasks::login` are gone; signing in is the setup flow of [features/0011](0011-setup-and-sign-in.md) (server first, then password or Quick Connect, no silent HTTP fallback).
+- Signing in works against the owner's real server (v12, not 10.11) and the session is restored at start — used daily since 2026-11-25.
+- The `core` crate and port traits planned below were never created; the crates are `api`, `koi-ui`, `koi-player`, `koi-perf` and `app` ([docs/02](../docs/02-ARCHITECTURE.md), [ADR-0012](../docs/decisions/0012-crate-layout.md)).
+- CI (`.github/workflows/ci.yml`) runs on GitHub; whether it is green with libmpv on the runner is followed in [features/0019](0019-releases-installer-updates.md).
+- Not done: replacing the spec-shaped fixtures in `crates/api/tests/fixtures/` with captured responses.
+
+## History
+
+### Resume note as of 2026-06-15
+
 
 **M0 is fully implemented and all automated checks are green** — `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, and `cargo test` (20 tests). Both crates are done: `api` (header builder, discovery/validation, login, `Users/Me`, typed errors) and `app` (eframe glow UI: connect → connecting → connected/logout; tokio runtime + `mpsc` + `request_repaint` bridge; device-id + config TOML + keychain token; session restore on launch; tracing → stderr + cache-dir log). TLS = rustls + ring (no aws-lc/cmake, `cargo tree`-confirmed). Keyring = `keyring` 3.x ([ADR-0004](../docs/decisions/0004-keyring-crate.md)).
 

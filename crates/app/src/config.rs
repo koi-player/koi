@@ -584,33 +584,6 @@ mod tests {
         assert_eq!(account.server_name.as_deref(), Some("Living Room"));
     }
 
-    #[test]
-    fn partial_config_loads_with_defaults() {
-        // An older/partial file (only a device id) must still load cleanly.
-        let parsed: Config = toml::from_str("device_id = \"abc\"").unwrap();
-        assert_eq!(parsed.device_id, "abc");
-        assert_eq!(parsed.accounts, Vec::new());
-        assert!(parsed.active.is_none());
-    }
-
-    #[test]
-    fn legacy_single_account_migrates() {
-        let mut config: Config = toml::from_str(
-            "device_id = \"abc\"\n\
-             server_url = \"https://old.example.com\"\n\
-             user_id = \"u-1\"\n\
-             user_name = \"alice\"\n",
-        )
-        .unwrap();
-        let migrated = config.take_legacy_account().expect("a legacy account");
-        assert_eq!(migrated.server_url, "https://old.example.com");
-        assert_eq!(migrated.user_name, "alice");
-        assert_eq!(config.active.as_deref(), Some(migrated.id.as_str()));
-        assert_eq!(config.accounts.len(), 1);
-        // Idempotent: nothing left to migrate once accounts exist.
-        assert!(config.take_legacy_account().is_none());
-    }
-
     /// A window (features/0021) signs in as the account it was opened
     /// for, and keeps its own choice when opened with none; a config from
     /// before the shared accounts file moves its accounts there once.

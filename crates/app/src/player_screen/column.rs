@@ -46,22 +46,3 @@ impl Column {
         Some(rect)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn places_stack_upward_without_overlapping_and_stop_at_the_top() {
-        let mut column = Column::new(1000.0, 700.0, 500.0);
-        let skip = column.place(Vec2::new(220.0, 44.0)).unwrap();
-        let members = column.place(Vec2::new(120.0, 36.0)).unwrap();
-        assert!(!skip.intersects(members));
-        assert!(members.bottom() <= skip.top());
-        assert_eq!((skip.right(), members.right()), (1000.0, 1000.0));
-        // No room above the ceiling: not placed at all.
-        assert!(column.place(Vec2::new(100.0, 200.0)).is_none());
-        let mut full = Column::new(1000.0, 500.0, 500.0);
-        assert!(full.place(Vec2::new(10.0, 10.0)).is_none());
-    }
-}

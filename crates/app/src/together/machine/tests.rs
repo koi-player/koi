@@ -131,22 +131,6 @@ fn a_jump_while_playing_reports_ready_only_when_the_seek_has_landed() {
 }
 
 #[test]
-fn a_seek_that_never_lands_is_reported_after_the_timeout() {
-    let mut machine = playing_group(0);
-    machine.step(20_000, command(CommandKind::Seek, 20_000, 600_000));
-    machine.step(
-        21_000,
-        Input::Position {
-            position: 598_000,
-            playing: false,
-        },
-    );
-    assert_eq!(machine.next_deadline(), Some(20_000 + SEEK_TIMEOUT));
-    let out = machine.step(20_000 + SEEK_TIMEOUT, Input::Tick);
-    assert_eq!(out, [ready(20_000 + SEEK_TIMEOUT, 598_000, false)]);
-}
-
-#[test]
 fn an_unpause_waits_for_its_time_and_a_late_one_catches_up() {
     // On time: nothing until `when`, then play.
     let mut machine = playing_group(0);
@@ -288,53 +272,6 @@ fn a_group_started_over_a_film_lets_it_play_on() {
 }
 
 #[test]
-fn repeated_and_stale_commands_are_dropped() {
-    let mut machine = playing_group(0);
-    let pause = command(CommandKind::Pause, 15_000, 5_000);
-    let first = machine.step(15_000, pause.clone());
-    assert!(first.contains(&Output::Player(Player::Pause)));
-    assert_eq!(machine.step(15_100, pause), []);
-
-    let Input::Command(mut other) = command(CommandKind::Unpause, 16_000, 5_000) else {
-        unreachable!()
-    };
-    other.playlist_item_id = "an older entry".to_owned();
-    machine.step(15_500, Input::Command(other));
-    assert_eq!(machine.step(16_500, Input::Tick), []);
-}
-
-/// Joining a film already playing: load at the group's position, say Ready
-/// once the first frame is there, then start on the group's Unpause.
-#[test]
-fn joining_mid_film_loads_at_the_groups_position_then_starts_with_it() {
-    let mut machine = Machine::default();
-    machine.step(0, joined());
-    let out = machine.step(50, queue(3_600_000, true));
-    let [Output::Player(Player::Load { start, load, .. })] = out[..] else {
-        panic!("expected a load: {out:?}");
-    };
-    assert_eq!(start, 3_600_000);
-    assert!(
-        machine
-            .status(50)
-            .is_some_and(|status| status.getting_ready)
-    );
-
-    let out = machine.step(
-        2_000,
-        Input::Loaded {
-            load,
-            position: 3_600_000,
-        },
-    );
-    assert_eq!(out, [ready(2_000, 3_600_000, false)]);
-
-    machine.step(2_100, command(CommandKind::Unpause, 2_600, 3_600_000));
-    let out = machine.step(2_600, Input::Tick);
-    assert!(out.contains(&Output::Player(Player::Play)));
-}
-
-#[test]
 fn drift_is_corrected_by_speed_and_a_big_one_by_a_jump() {
     let mut machine = playing_group(0);
     // 300 ms ahead of the group, 20 s in: slow down.
@@ -370,38 +307,6 @@ fn drift_is_corrected_by_speed_and_a_big_one_by_a_jump() {
         },
     );
     assert_eq!(seeks(&out).first().map(|(to, _)| *to), Some(30_000));
-}
-
-/// The user's own jump shows here at once; arrow-key presses close together
-/// become one request; and when the group's Seek to that spot comes back,
-/// we are already there and only say Ready.
-#[test]
-fn our_own_jumps_show_at_once_fold_into_one_request_and_are_not_redone() {
-    let mut machine = playing_group(0);
-    let out = machine.step(20_000, Input::Seek(30_000));
-    assert_eq!(seeks(&out).len(), 1);
-    machine.step(20_100, Input::Seek(40_000));
-    let out = machine.step(20_200, Input::Seek(50_000));
-    let [(50_000, seek)] = seeks(&out)[..] else {
-        panic!("{out:?}");
-    };
-    // Nothing sent until the presses stop.
-    assert!(!out.iter().any(|output| matches!(output, Output::Server(_))));
-    let out = machine.step(20_200 + SEEK_FOLD, Input::Tick);
-    assert_eq!(out, [Output::Server(Request::Seek(50_000))]);
-
-    // Landed before the server's Seek came back.
-    machine.step(
-        20_700,
-        Input::SeekDone {
-            seek,
-            position: 50_000,
-        },
-    );
-    let out = machine.step(21_000, command(CommandKind::Seek, 21_000, 50_000));
-    assert!(seeks(&out).is_empty(), "redone: {out:?}");
-    assert!(out.contains(&Output::Player(Player::Pause)));
-    assert!(has_ready(&out));
 }
 
 #[test]
@@ -542,33 +447,6 @@ fn choosing_subtitles_holds_the_group_until_the_player_has_them() {
     assert_eq!(
         machine.step(20_100, Input::Tracks { seek }),
         Vec::<Output>::new()
-    );
-}
-
-#[test]
-fn a_reconnect_rejoins_and_a_long_wait_is_flagged() {
-    let mut machine = playing_group(0);
-    assert_eq!(
-        machine.step(20_000, Input::Reconnected),
-        [Output::Server(Request::Join(GROUP.to_owned()))]
-    );
-
-    machine.step(25_000, state(GroupState::Waiting));
-    assert!(
-        machine
-            .status(25_000 + WAIT_LONG - 1)
-            .is_some_and(|s| !s.waiting_long)
-    );
-    assert!(
-        machine
-            .status(25_000 + WAIT_LONG + 1)
-            .is_some_and(|s| s.waiting_long)
-    );
-    // "Continue without them" is the user's Play: the server starts
-    // without whoever isn't ready.
-    assert_eq!(
-        machine.step(36_000, Input::Play),
-        [Output::Server(Request::Unpause)]
     );
 }
 

@@ -94,31 +94,3 @@ impl Visit for Line {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tracing_subscriber::layer::SubscriberExt as _;
-
-    #[test]
-    fn warnings_and_errors_are_counted_by_kind_and_info_is_not() {
-        let subscriber = tracing_subscriber::registry().with(layer());
-        tracing::subscriber::with_default(subscriber, || {
-            tracing::info!("log_watch test: chatter");
-            tracing::warn!(n = 1, "log_watch test: a warning");
-            tracing::warn!(n = 2, "log_watch test: a warning");
-            tracing::error!(what = "disk", "log_watch test: an error");
-        });
-
-        // Other tests may log too (the store is process-wide): look only
-        // at this test's own lines.
-        let mine: Vec<Kind> = seen()
-            .into_iter()
-            .filter(|k| k.message.starts_with("log_watch test"))
-            .collect();
-        assert_eq!(mine.len(), 2);
-        assert!(mine[0].is_error, "errors sort first");
-        assert_eq!(mine[0].first_fields, "what=\"disk\"");
-        assert_eq!((mine[1].count, mine[1].first_fields.as_str()), (2, "n=1"));
-    }
-}

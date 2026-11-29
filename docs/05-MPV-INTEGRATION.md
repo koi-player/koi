@@ -1,123 +1,145 @@
 # 05 — MPV Integration
 
-Video is the reason this client exists and the hardest engineering in it. This document covers how MPV gets pixels on screen, how we control it, how we keep it in sync with the Jellyfin server, and how we ship libmpv on three operating systems.
+How Koi plays video: libmpv drawing into the app's own OpenGL context, driven from two threads of its own, reporting back to the Jellyfin server, and shipped beside the executable. The engine is the `koi-player` crate (`crates/player/src/`); the player's screen and everything Jellyfin-specific are in the app (`crates/app/src/`).
 
-> This is the project's **#1 technical risk**. M2 begins with a throwaway spike that proves the render path before any UI polish is built on top of it.
+| Piece | Where |
+| --- | --- |
+| The engine's public functions, the render side, mpv's options | `crates/player/src/player.rs` |
+| The control and events threads; numbered loads and seeks | `crates/player/src/player/control.rs` |
+| The offscreen target, the quad that draws it, the GL loader | `crates/player/src/player/surface.rs` |
+| The player's own full screen | `crates/player/src/player/fullscreen.rs` |
+| The player's screen: controls, chapters, trickplay, skip, episodes | `crates/app/src/player_screen.rs`, `player_screen/` |
+| Choosing tracks and starting playback | `crates/app/src/app.rs` (`start_playing`, `player_act`), `tracks.rs` |
+| Watch together driving the player | `crates/app/src/together/driver.rs`, `app/group.rs` |
+| Playback reports to the server | `crates/app/src/playstate.rs`, `api::playstate` |
 
 ## 5.1 What we link against
 
-- **C library:** `libmpv` (ABI ≥ 2.0, i.e. mpv ≥ 0.35). This is a real native dependency — present at build time and shipped at runtime.
-- **Rust binding:** **`libmpv2`** (+ `libmpv2-sys`), the actively-maintained successor to the abandoned `libmpv-rs`. Enable its **`render`** feature for the OpenGL render context.
-- **License:** LGPL-2.1. Fine for an OSS app; respect dynamic-linking obligations if ever shipped closed-source. (Flagged in [doc 10](10-CONSIDERATIONS-AND-DECISIONS.md).)
+- **C library:** `libmpv` (ABI ≥ 2.0, mpv ≥ 0.35), linked dynamically. Koi is developed and shipped with shinchiro's mpv-winbuild dev build `20261111` (`libmpv-2.dll`, mpv v0.42.0-38) — see §5.7.
+- **Rust binding:** **`libmpv2`** 7.x with only its **`render`** feature (`default-features = false`). The older `libmpv-rs` is abandoned.
+- **License:** LGPL-2.1 (and FFmpeg inside it). Fine for an open-source app; see [doc 10](10-CONSIDERATIONS-AND-DECISIONS.md). `packaging/windows/THIRD-PARTY-NOTICES.txt` ships with the installer.
 
-The `player` crate wraps all of this so the rest of the app never touches raw FFI.
+All of mpv's `unsafe` is in `koi-player`, each block with a `// SAFETY:` comment. The app calls only the safe functions in `koi_player::player` (re-exported as `crate::player`).
 
-## 5.2 Two ways to embed video — and which we pick
+## 5.2 How video gets on screen
 
-MPV can put video into our app two ways:
+**libmpv's OpenGL render API (`mpv_render_context`), on the UI thread, in egui's own GL context.** Decided in features/0005 and features/0006 "Round 7"; this is the M2 spike's outcome (§5.8).
 
-### (a) Render API — `mpv_render_context` (OpenGL) — **PRIMARY**
+- `player::paint(ui, rect, alpha)` adds an `egui_glow` paint callback. Inside it, mpv renders its current frame into an **offscreen texture** (`surface.rs`, `Target`), which is then drawn as a textured quad into the callback's rectangle. The video is "just another thing egui paints": the controls, popovers and glass are drawn over it in the normal order, and `alpha` lets it fade in.
+- The texture only grows, in steps of 512 px, so a window-resize drag reallocates it a handful of times, not every frame. While the size keeps changing with no new video frame (a paused picture during a drag), it re-renders at most every 30 ms and stretches the last picture in between.
+- mpv is created on the app's **first frame** (`player::service`, called every frame on every screen), so its ~0.25 s start-up (mostly loading the hardware-decoding interop) disappears into start-up rather than freezing the first Play.
+- `service` also keeps mpv answered when no video is on screen: with `AdvancedControl` on, mpv requires `update()` after each of its update callbacks, and its video thread waits for a handed-over frame to be rendered. mpv's update callback calls `request_repaint()`, so a sleeping UI wakes for it.
+- **mpv's options** (`PlayerState::new`): `vo=libmpv`, `hwdec=auto-safe`, `video-timing-offset=0`, `keep-open=yes` with `keep-open-pause=no` (at the end of a file it stays on the last picture, still seekable, without pausing behind the app's back — docs/13 L-0032). Debug builds: `KOI_MPV_LOG=<file>` writes mpv's own verbose log.
 
-We create an MPV render context bound to **our** OpenGL context (eframe's `glow` backend) and ask MPV to render a frame into our framebuffer each paint. 
-
-- **Pro:** we composite our own UI *over* the video — transport bar, OSD, dialogs. This is what a real media UI needs.
-- **Pro:** MPV upstream *recommends* this over window embedding precisely because window embedding "causes issues with GUI toolkits."
-- **Con:** requires an **OpenGL** context (hence egui + `glow`, not wgpu). Some GL-state hygiene needed so MPV and egui don't stomp each other's GL state.
-- **Fit:** egui + glow is a direct fit; a working proof-of-concept (`mpv-egui`) exists to learn from (treat it as reference, build on `libmpv2`'s safe `render` module rather than its raw approach).
-
-**Compositing approach (decide in the M2 spike):**
-1. **Render MPV into an offscreen FBO → use the texture as an egui image.** Cleanest: the video becomes "just another widget" in egui's paint, so z-order, resizing, and overlay UI are natural. Preferred if performance is fine.
-2. **Render MPV to the default framebuffer first, then paint egui on top.** Simpler to wire, but overlay compositing and layout are more manual.
-
-**Decided (features/0005, features/0006 "Round 7"):** approach 1, rendered **on the UI thread** inside an `egui_glow` paint callback — MPV draws into our offscreen texture, which is then drawn as a quad.
-
-> **Required option: `video-timing-offset=0`.** By default MPV hands the render API each frame up to 50ms early and then blocks inside `mpv_render_context_render()` until the frame's display time — about one video-frame interval per call, which pins the whole UI to the video's frame rate if the call is made on the UI thread. MPV documents this on the function itself. With the offset at 0 the call costs only its real GPU work (~1ms here). Do not remove it, and do not "solve" a slow `render()` with a render thread before checking this — that mistake cost two rounds ([docs/13 L-0009](13-LESSONS-LEARNED.md)). A dedicated render thread (context created on that thread, double-buffered handoff) is only the fallback if real render cost ever exceeds the frame budget on weak hardware.
+> **Required: `video-timing-offset=0`.** By default mpv hands the render API each frame up to 50 ms early and then blocks inside `mpv_render_context_render()` until the frame's display time — about one video-frame interval per call, which pins the whole UI to the video's frame rate when called on the UI thread. mpv documents this on the function itself. With the offset at 0, `render()` costs only its real GPU work (~1 ms here). Do not remove it, and do not "solve" a slow `render()` with a render thread before checking this ([docs/13 L-0009](13-LESSONS-LEARNED.md)). A render thread with a second, shared GL context was built once and deleted: it gave half-drawn frames, a cross-thread GL error and no speed-up. A dedicated render thread stays a fallback only if real render cost ever exceeds the frame budget on weak hardware (ADR-0006).
 >
-> **And never call MPV's client API from the UI thread** (`loadfile`, `stop`, property reads/writes). Those calls wait for MPV's core, which can itself be waiting for the UI thread to render a frame — a 200ms freeze per call at the wrong moment. They go through a control thread, and state comes back through events (`player/control.rs`, [docs/13 L-0010](13-LESSONS-LEARNED.md)). This is how §5.3/§5.4 below must be implemented too: observe properties and events, don't poll them from a frame.
->
-> **GL-state hygiene, concretely:** MPV expects GL state at its defaults on entry and leaves the viewport and scissor rectangle undefined on exit, so the callback disables scissoring/blending and unbinds egui's program/VAO before `render()`, then restores egui's framebuffer binding, viewport and scissor before drawing the quad (`player.rs`).
+> **GL state:** mpv expects GL state at its defaults on entry and leaves the viewport and scissor undefined on exit. Before `render()` the callback disables scissoring and blending and unbinds egui's program and VAO; afterwards it rebinds egui's framebuffer and restores the viewport and scissor before drawing the quad (`player.rs`, `render` / `present`). A `render()` over 8 ms is logged as a warning, and its time goes to the frame profiler (`koi_perf`, slice `mpv_render`).
 
-### (b) `wid` window embedding — **FALLBACK**
+**Full screen** (`fullscreen.rs`): on Windows the player makes the window full screen by hand — frame off, sized to the monitor **plus one pixel** — instead of winit's `ViewportCommand::Fullscreen`. A window exactly the monitor's size gets "independent flip" from Windows, and switching into that froze the app for seconds inside mpv's and the glass's GL calls and then crashed it ([docs/13 L-0028](13-LESSONS-LEARNED.md)). The style and placement are saved and put back on the way out. Other platforms use winit's full screen.
 
-Give MPV a native window handle (HWND / X11 Window / NSView) via the `wid` option; MPV renders a child window itself.
+**Not used:** `wid` window embedding (mpv drawing its own child window). It was the fallback if the render API had failed; overlay UI over a child window is the problem it brings.
 
-- **Pro:** works regardless of GUI backend; simplest to get *a picture*.
-- **Con:** MPV owns that child surface — overlay UI, z-order, and resize get glitchy; fighting the toolkit's compositor.
-- **Use it if:** the render-API spike stalls, or for a dedicated full-screen/pop-out window where overlay isn't needed.
+## 5.3 Controlling mpv — the control and events threads
 
-**Decision:** target (a) render API + FBO-to-texture. Keep (b) as the documented escape hatch. The `Player` trait is designed so the rendering strategy is an implementation detail behind it.
+**The UI thread never calls mpv's client API** (`loadfile`, `stop`, any property get or set). Those calls wait for mpv's core, which can itself be waiting for the UI thread to render a frame — a 200 ms freeze per call at the wrong moment ([docs/13 L-0010](13-LESSONS-LEARNED.md), ADR-0006). `control.rs` starts two threads that live for the rest of the process:
 
-## 5.3 Controlling MPV — commands & properties
+- **`mpv-control`** takes `Command`s from a channel and makes the blocking calls, in order: `Load`, `Play`, `SetPause`, `SetMute`, `Seek`, `SetVolume`, `SetSpeed`, `SetSubPos`, `SetTracks`, `Stop`. A call over 50 ms is logged (harmless off the UI thread, but it is how long the user waited).
+- **`mpv-events`** observes properties and listens to mpv's events, and publishes what it learns:
+  - observed: `time-pos`, `duration`, `demuxer-cache-duration`, `volume`, `mute`, `speed`, `paused-for-cache`, `eof-reached` → the shared `Playback` (position, duration, buffered, volume, muted, speed, waiting, ended);
+  - `PlaybackRestart` → the first frame of a load (or the end of a seek) is there;
+  - `EndFile` → ended.
+  - It wakes the UI on any change it shows (not on cache progress alone).
 
-When embedded via libmpv we use the **C client API directly** (not the JSON IPC socket — that's for the standalone `mpv` process).
+The UI thread keeps its **own record** of what it asked for (`PlayerState`: loaded URL, chosen tracks, paused) and reads mpv's state only from what the events thread published. Nothing is polled per frame.
 
-- **Commands** (`mpv_command` / async): `loadfile <url>`, `seek <pos> absolute`, `cycle pause`, `set aid <n>`, `set sid <n>`, `stop`.
-- **Properties** — the heart of both control and state:
-  - **Set/get:** `pause`, `volume`, `aid` (audio track), `sid` (subtitle track), `speed`.
-  - **Observe** (subscribe to changes): **`time-pos`** (current position), **`duration`**, **`pause`**, **`eof-reached`** (or `idle-active`), `demuxer-cache-state` (buffering), `track-list` (available tracks).
-- **Events:** each MPV handle has an async event queue; we pump it from the UI thread (per frame and/or via a wakeup callback) and translate events into our own `PlayerEvent` enum.
+**Numbered loads ("generations").** Every load or stop gets the next number. A queued command for an older number is dropped instead of reaching whatever is loaded now (e.g. un-pausing a film that was closed before mpv got to it); `Stop`, mute, volume, speed and subtitle position are never stale. A picture counts as ready only when mpv announces the first frame of the *current* number, matched by URL — so a new item never shows the previous one's last frame.
 
-The `player` crate exposes something like: load(url, start_ticks), play/pause, seek(pos), set_audio_track / set_subtitle_track, stop, and a stream/callback of `PlayerEvent { PositionChanged, DurationKnown, Paused, Ended, Buffering, … }` — this is the `core::Player` port. The rest of the app speaks only that vocabulary.
+**Numbered seeks.** `seek` and `set_tracks` return a number; `seek_landed()` reaches it once mpv has finished (the next `PlaybackRestart` after a seek; at once after a track switch, since `sub-add` returns when the file is in). Watch together uses this to say Ready only once a jump has landed.
 
-## 5.4 Mapping MPV state → Jellyfin reporting
+### The engine's functions (`koi_player::player`)
 
-This is the playback coordinator in `core`, the bridge between [doc 04 §4.5](04-JELLYFIN-API.md) and the `Player`:
-
-| MPV signal | Koi reaction |
+| Function | What it does |
 | --- | --- |
-| `loadfile` succeeded, playback started | `POST /Sessions/Playing` (start), with `PlayMethod`, `PlaySessionId`, `PositionTicks` |
-| `time-pos` changed | throttle to **~every 10 s** → `POST /Sessions/Playing/Progress`; update scrubber UI every frame |
-| `pause` toggled | immediate `Progress` with `IsPaused` + `EventName=Pause/Unpause` |
-| user seeked | immediate `Progress` with new `PositionTicks` (+ `EventName`) |
-| audio/sub track changed | `Progress` with new `AudioStreamIndex`/`SubtitleStreamIndex` |
-| `eof-reached` / user stops | `POST /Sessions/Playing/Stopped` with final `PositionTicks`; consider mark-played if > ~90% |
-| resume requested | on load, seek MPV to `UserData.PlaybackPositionTicks` (converted to seconds) |
+| `load(url, &PlayOptions)` | Loads a stream **paused and muted**; a no-op if that URL with those tracks is already loaded. Tracks and start position are set as options for this file only (`aid`, `sid`, `start`, `sub-files`), so one item's choice never carries over. |
+| `commit_playback()` | Unmutes and plays — the user pressed Play. |
+| `unmute_paused()` | Heard but still paused — a watch-together group's film waiting for the group's start. |
+| `stop()` | Unloads (`stop`), so nothing stays loaded behind a closed player. |
+| `toggle_pause()`, `set_paused(bool)` | The controls toggle; watch together says which. |
+| `seek(seconds, exact)` | `absolute+exact` for a click or key, `absolute+keyframes` for a drag (fast enough to follow the pointer). Shows the new position at once (`assume_position`). |
+| `set_tracks(&PlayOptions)` | Switches audio/subtitles without reloading; an external subtitle file is added once (`sub-add … select`) and reselected after. |
+| `set_volume`, `set_mute`, `set_speed` | As named. |
+| `lift_subtitles(covered, height)` | Moves subtitles above the controls while they show (`sub-pos`, in fractions of a percent; mpv 0.37+). |
+| `playback()`, `video_ready()`, `seek_landed()` | What the screen, the reports and watch together read each frame. |
+| `paint(ui, rect, alpha)`, `service(ui)` | §5.2. |
+| `fullscreen::{set, is_on, remember_window}` | §5.2. |
 
-**Tick conversion lives in one place** (`core` helpers): seconds ↔ 100-ns ticks (×/÷ 10,000,000). MPV speaks seconds (float); Jellyfin speaks ticks. Never scatter the magic number.
+### How the app drives it
 
-**Progress throttling** must also fire on the discrete events above, not only the 10-s timer, or the server's "now playing" lags reality.
+- **Play** (`app.rs`, `start_playing`): the URL is `api::Client::direct_stream_url` ([doc 04 §4.5](04-JELLYFIN-API.md)). The tracks come from the detail card's choice, or the series' choice for an episode, or the server's default (`tracks.rs` maps Jellyfin's `MediaStreams` to mpv's track numbers; an external subtitle becomes a URL). The start is a chosen scene or Start over, else the resume point. Then `load`, then `commit_playback` (or `unmute_paused` for a group's item), then the volume last used.
+- **The player screen** (`player_screen.rs`, layout in `player_screen/cinema.rs`, pieces in `parts.rs`) paints the video, shows the backdrop until `video_ready()`, and draws the controls on glass: the bar with chapters and trickplay, play, skip ±10 s, volume, subtitles, audio, quality (original only; transcodes listed but disabled), speed, episodes, full screen, and intro/credits skip (`skip.rs`, from media segments). It never talks to mpv itself: it returns `Act`s, and `App::player_act` carries them out.
+- **Watch together** (`together/driver.rs`): a pure state machine runs on the UI thread. Each frame `watch_player` feeds it the first frame of its load (`video_ready`), landed seeks (`seek_landed`), stalls (`Playback::waiting`) and the position; its `Output::Player` orders (`Load`, `Pause`, `Play`, `Seek`, `Speed`, `Stop`) are carried out in `app/group.rs` through the same functions above. features/0010 has the protocol.
 
-## 5.5 Direct play vs transcode, from the player's side
+## 5.4 Mapping player state → Jellyfin reporting
 
-- Default: PlaybackInfo → DirectPlay URL (`static=true`) → `loadfile`. MPV decodes the original file. `PlayMethod=DirectPlay`.
-- If the chosen `MediaSourceInfo` only supports DirectStream/Transcode, use the server-provided `TranscodingUrl` (HLS) → `loadfile`. `PlayMethod=Transcode`. On stop, ensure the server-side transcode is released (Stopped report and/or explicit `DELETE /Videos/ActiveEncodings`).
-- MPV-side hardware decoding (`hwdec`) is a later optimisation toggle; default to MPV's auto behaviour first, expose a setting in M4.
+Built (2026-11-29). `crates/app/src/playstate.rs` holds a `Tracker` that looks at the player once a frame on the UI thread (pure and quick) and a `Sender` that posts the reports in order from one task on the runtime (`api::playstate`, [doc 04 §4.5](04-JELLYFIN-API.md)).
 
-## 5.6 Subtitles & audio tracks
+What the tracker sees each frame (`App::report_playstate`): the item playing in this window, **only once `video_ready()`** and until `Playback::ended` — its position (ms), paused, muted and volume from `player::playback()`.
 
-- **Embedded tracks (direct play):** the file already contains them; switch with MPV `sid`/`aid` *and* report the index to the server.
-- **External subtitles:** point MPV at the Jellyfin subtitle stream URL ([doc 04 §4.7](04-JELLYFIN-API.md)) as a sub-file, or download and `sub-add`.
-- **Font rendering:** MPV renders ASS/SSA/PGS/etc. natively — that's a key advantage over browser playback and why our DeviceProfile declares broad `SubtitleProfiles`.
+| Player change | Report |
+| --- | --- |
+| An item's first picture is on screen | `POST /Sessions/Playing` (start) |
+| Playing, 10 s since the last report | `Progress`, `EventName: TimeUpdate` |
+| Paused / unpaused | `Progress` at once, `Pause` / `Unpause` |
+| Position more than 3 s from where it should be (a seek, a skip, a chapter) | `Progress` at once, `TimeUpdate` |
+| Player closed, film ended, or nothing playing any more | `POST /Sessions/Playing/Stopped` with the last position |
+| Another item replaces it (next episode) | `Stopped` for the old one, then start for the new |
 
-## 5.7 Shipping libmpv per OS (the packaging cost)
+- **Resume:** the stopped position is what the server keeps; on the next Play the detail page's resume point becomes mpv's `start` option.
+- **Units:** mpv speaks seconds (float), the app milliseconds, Jellyfin 100-ns ticks. The conversion to ticks happens in `api` (`playstate.rs`, `syncplay.rs`).
+- **Not done yet:** audio/subtitle indices in the reports, a `PlaySessionId`, and marking the item played past ~90 % on Koi's side.
 
-| OS | What to ship | Gotchas |
+## 5.5 Direct play vs transcode
+
+- **Now:** always direct play — `GET /Videos/{id}/stream?static=true` handed to mpv, which decodes the original file. Reports say `PlayMethod: DirectPlay`. Nothing asks the server first.
+- **Planned:** `POST /Items/{id}/PlaybackInfo` with a permissive DeviceProfile, and, where a source only allows DirectStream or Transcode, the server's `TranscodingUrl` (HLS) handed to mpv the same way, reported as `Transcode`; on stop, release the transcode (the Stopped report and/or `DELETE /Videos/ActiveEncodings`). The Quality menu already lists the transcodes, disabled. Details in [doc 04 §4.5](04-JELLYFIN-API.md).
+- **Hardware decoding:** `hwdec=auto-safe`. `hwdec=no` once reliably hung the app shortly after playback started (under the old blocking render path, not re-tested); do not change it without re-investigating. The decoder actually in use (`hwdec-current`) is logged once.
+
+## 5.6 Subtitles and audio tracks
+
+- **Embedded tracks:** mpv numbers each kind from 1 in the file's order; `tracks.rs` maps the chosen Jellyfin stream to that number (`aid` / `sid`, or `sid=no` for off).
+- **External subtitles:** the Jellyfin subtitle URL ([doc 04 §4.7](04-JELLYFIN-API.md)) is passed as a subtitle file — in `sub-files` on load, or `sub-add … select` on a switch while playing.
+- **Rendering:** mpv renders ASS/SSA/PGS and the rest itself — a key reason to use mpv rather than a browser engine.
+- **Planned:** tell the server the chosen indices too (PlaybackInfo and progress reports).
+
+## 5.7 Shipping libmpv
+
+**Windows — built.**
+
+- **Development:** `vendor/mpv/` holds `libmpv-2.dll` and its import library `libmpv.a` (gitignored). `crates/app/build.rs` links against it, copies the DLL into `OUT_DIR` (so `cargo run` and `cargo test` find it) and next to the executable in `target/<profile>/`, and falls back to the main checkout's `vendor/mpv/` from a git worktree ([doc 14 §14.8](14-DEV-ENVIRONMENT.md)). `KOI_MPV_DIR` points it elsewhere.
+- **CI and releases** (features/0019): `.github/actions/libmpv` downloads shinchiro's mpv-winbuild dev build `20261111`, checks its SHA-256 and unpacks it into `vendor/mpv/`; `ci.yml` and `release.yml` both use it. Bumping it means changing the URL, the hash and the notice together.
+- **Installer:** `packaging/windows/koi.iss` (Inno Setup) installs `koi.exe`, `libmpv-2.dll` and `THIRD-PARTY-NOTICES.txt` side by side. The workflows have not yet run on GitHub (features/0019).
+- Use official, full builds: stripped builds silently lose codecs. Code-signing (SmartScreen) is not done.
+
+**Linux and macOS — planned, not built.**
+
+| OS | What to ship | Notes |
 | --- | --- | --- |
-| **Linux** | Depend on distro `libmpv` (pkg-config) **or** bundle `libmpv.so.2` (+ codec deps) in an AppImage | Easiest platform. Declare runtime dep in `.deb`/`.rpm`. |
-| **Windows** | `libmpv-2.dll` next to the `.exe` | Use **official** mpv shared/dev builds (e.g. shinchiro) — stripped builds silently lose codecs. Provide the import lib at build time or load dynamically. Code-sign to dodge SmartScreen. **Most setup-heavy target.** |
-| **macOS** | Bundle `libmpv.2.dylib` in `Contents/Frameworks` | Fix `@rpath` (`install_name_tool`/`dylibbundler`), then **codesign + notarize** the `.app`/DMG for Gatekeeper. **Fiddliest CI step.** |
+| Linux | Distro `libmpv` (pkg-config), or `libmpv.so.2` bundled in an AppImage | Declare the runtime dependency in `.deb` / `.rpm`. |
+| macOS | `libmpv.2.dylib` in `Contents/Frameworks` | Fix `@rpath` (`install_name_tool` / `dylibbundler`), then codesign and notarize. The fiddliest step. |
 
-Build-side: `libmpv2-sys` links dynamically; on Unix it can use `pkg-config`, on Windows point it at the import lib / DLL. Pin to libmpv ABI ≥ 2.0 to match `libmpv2`.
+`fullscreen.rs` already uses winit's own full screen off Windows; nothing else in the engine is Windows-only.
 
-## 5.8 The M2 spike — definition of "the risk is retired"
+## 5.8 The M2 spike — done
 
-Before building player UI, prove in a throwaway branch:
+The spike was to prove, before building player UI: an eframe **glow** window gives a usable GL context; `libmpv2` with `render` draws video into it through an offscreen texture; egui can draw over the video; position updates arrive and seeking works. All four held (features/0005, features/0006), so egui + the render API stayed; neither the `wid` fallback nor the gtk4 alternative was needed.
 
-1. eframe window with the **glow** backend gives us a usable GL context.
-2. `libmpv2` + `render` feature renders a local test video into that context (FBO-to-texture path).
-3. We can draw an egui rectangle/button **over** the video.
-4. `time-pos` observation ticks up and we can `seek`.
-5. It runs on at least the author's primary OS; note any per-OS surprises.
+## 5.9 Open questions
 
-If 1–4 work, the architecture in [doc 02](02-ARCHITECTURE.md) holds. If they don't, fall back to `wid` (§5.2b) or reconsider the toolkit (gtk4/relm4 is the proven-MPV alternative) — and record the decision as an ADR.
-
-## 5.9 Open questions for implementation
-
-- FBO-to-texture vs draw-then-overlay — settle empirically in the spike.
-- GL state save/restore boundaries between MPV render and egui paint.
-- Where to pump MPV events: per-frame poll vs `mpv_set_wakeup_callback` waking the UI via `request_repaint`.
-- `hwdec` defaults per OS (and whether to expose it as a setting).
-- Buffering UX: surfacing `demuxer-cache-state` as a spinner without flicker.
+- **First-frame hitches:** 28–59 ms on the first rendered frame of each new stream (features/0006 "Round 9"), still unexplained.
+- **Repaint while paused:** `paint` asks for a repaint every frame while a video is on screen; a paused or hidden picture could let the UI sleep.
+- **Buffering UX:** `Playback::waiting` (`paused-for-cache`) and `buffered` exist; how they show without flicker.
+- **hwdec** per OS, and whether it becomes a setting.
+- **PlaybackInfo and transcoding** (§5.5) — the largest missing piece of playback.
 
 ---
 

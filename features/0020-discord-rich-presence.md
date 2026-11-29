@@ -1,8 +1,8 @@
 # Feature 0020 — Discord Rich Presence, and joining a watch-along from Discord
 
-- **Status:** In progress
+- **Status:** In progress — presence merged into `main` 2026-11-29 and seen in Discord (Watching *title*, the poster, time left; local IPC, no new crates). Not built: Playing with a party while in a watch-together group, joining a group from Discord, a Settings switch.
 - **Milestone:** presence alongside M2 playback; joining after [0010 — Watch together](0010-watch-together.md)
-- **Owner / last worked by:** Claude, 2026-11-27
+- **Owner / last worked by:** Claude, 2026-11-27; status brought up to date 2026-11-29
 - **Related docs:** [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0010](0010-watch-together.md) (SyncPlay), [docs/03](../docs/03-TECH-STACK.md) (dependency budget)
 
 ## Goal
@@ -44,7 +44,7 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 **Presence (built):**
 - `discord.rs`: one tokio task owns the IPC connection (ADR-0006). If Discord isn't there, it tries again every 15 s, quietly. The UI hands it the newest `Watching` through a `watch` channel. A change is only a change when the title, subtitle, play/pause, or the clock moves by more than 2 s, so a film playing normally sends nothing. Updates are at least 2 s apart.
 - `discord/ipc.rs` handles frames and connecting; `discord/activity.rs` turns `Watching` into Discord's JSON (pure, tested).
-- `app.rs` (`JellyrsApp::watching`) builds `Watching` every frame from the open player: the item's card title and subtitle, plus `player::playback()`.
+- `app.rs` (`KoiApp::watching`) builds `Watching` every frame from the open player: the item's card title and subtitle, plus `player::playback()`.
 - Config: a `[discord]` table with `enabled` (default on) and `client_id` (empty means Koi's own application). `KOI_DISCORD_CLIENT_ID` overrides it for one run. Scenario runs never show presence.
 
 **Joining (next, after 0010):**
@@ -73,8 +73,8 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 - [x] Invite test, sending side: **works** as Playing with a public party (see "Invite test results").
 - [ ] Invite test, receiving side: a friend's Koi receiving `ACTIVITY_JOIN` with the secret (round trip).
 - [ ] Decide: Playing whenever joinable (invites), or Watching without invites (owner).
-- [ ] Verify live with Discord running: shows, counts down, Paused, clears on close and on quit.
-- [ ] Settings page switch (when Settings exists).
+- [~] Verify live with Discord running: shown with its poster during the invite tests (2026-11-27); counting down, Paused, clearing on close and on quit not recorded.
+- [ ] Settings page switch (the Settings page exists now — `crates/app/src/shell/settings.rs`; the switch is only in the config, `[discord] enabled`).
 - [ ] Joining, after 0010's groups exist (design above).
 
 ## Decision log
@@ -115,8 +115,19 @@ What this shows:
 
 ## Verification
 
-6 unit tests (`cargo test -p koi discord`); `cargo check` clean. **Not yet seen in Discord**: it needs an application ID.
+6 unit tests (`cargo test -p koi discord`). Seen in Discord with Koi's own application ID during the invite tests (2026-11-27).
 
 ## Resume here 👈
+
+Presence is merged and works. Next:
+1. While in a watch-together group: Playing with a public party, a join secret carrying the server and group (features/0010's "Discord" section), and subscribing to `ACTIVITY_JOIN` always, not only in the invite test.
+2. Handle `ACTIVITY_JOIN`: join the group if signed in to that server, otherwise "Sign in to *Server* to join"; one instance only.
+3. The receiving side of the invite test was never seen (`JOIN received … round_trip=true`).
+4. A switch on the Settings page.
+5. A window opened for another account (features/0021) has presence off on purpose.
+
+## History
+
+### Resume note as of 2026-11-27
 
 Presence is built with posters, using the owner's Discord application. It reads `player::playback()` from origin/main's new player. Next: run the invite test above and write down what Discord did. Then, once SyncPlay groups exist (0010), put the group in the secret and handle `ACTIVITY_JOIN` for real.

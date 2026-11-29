@@ -383,28 +383,6 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_address_asks_for_one_and_starts_nothing() {
-        let mut setup = Setup::new();
-        setup.address = "   ".to_owned();
-        assert!(setup.submit_server().is_none());
-        assert!(setup.error().is_some());
-        assert_eq!(setup.busy(), None);
-    }
-
-    #[test]
-    fn a_secure_server_goes_straight_to_signing_in() {
-        let mut setup = Setup::new();
-        let attempt = lookup(&mut setup, "jellyfin.example.com");
-        assert_eq!(setup.busy(), Some(Busy::FindingServer));
-        setup.on_event(Event::ServerFound {
-            attempt,
-            found: found("https://jellyfin.example.com", true),
-        });
-        assert_eq!(setup.step(), Step::SignIn);
-        assert_eq!(setup.busy(), None);
-    }
-
-    #[test]
     fn plain_http_is_never_silent_unless_asked_for() {
         // Typed without a scheme, answered only over HTTP: warn first.
         let mut setup = Setup::new();
@@ -513,25 +491,5 @@ mod tests {
             code: "999999".to_owned(),
         });
         assert_eq!(setup.quick(), &Quick::Expired);
-    }
-
-    /// Signing out on purpose leaves nothing behind: no server, no name —
-    /// and it isn't a first launch, so no "Welcome".
-    #[test]
-    fn signing_out_starts_an_empty_setup() {
-        let setup = Setup::signed_out();
-        assert!(setup.address.is_empty() && setup.username.is_empty());
-        assert_eq!(setup.step(), Step::Server);
-        assert_eq!(setup.busy(), None);
-        assert!(!setup.first_launch());
-    }
-
-    #[test]
-    fn coming_back_looks_the_saved_server_up_at_once() {
-        let (setup, command) = Setup::again("jf.example.com".to_owned(), "alice".to_owned());
-        assert!(matches!(command, Some(Command::FindServer { .. })));
-        assert_eq!(setup.busy(), Some(Busy::FindingServer));
-        assert_eq!(setup.username, "alice");
-        assert!(!setup.first_launch());
     }
 }

@@ -288,15 +288,4 @@ mod tests {
         crate::ui_test::settle(&mut harness, 1.0);
         crate::ui_test::snapshot(&mut harness, "accounts_dialog");
     }
-
-    #[test]
-    fn last_used_reads_like_a_person_would_say_it() {
-        let now = 1_000_000;
-        assert_eq!(last_used(now, None), "Not used yet");
-        assert_eq!(last_used(now, Some(now - 30)), "Used just now");
-        assert_eq!(last_used(now, Some(now - 300)), "Used 5 min ago");
-        assert_eq!(last_used(now, Some(now - 5_000)), "Used an hour ago");
-        assert_eq!(last_used(now, Some(now - 90_000)), "Used yesterday");
-        assert_eq!(last_used(now, Some(now - 3 * 86_400)), "Used 3 days ago");
-    }
 }

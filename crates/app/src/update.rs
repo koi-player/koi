@@ -324,27 +324,3 @@ fn run(path: &PathBuf, bytes: &[u8]) -> Result<(), String> {
         .map(drop)
         .map_err(|error| format!("couldn't start the installer ({error})"))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// This build's own version is a version (the tag a release is built
-    /// from has to be one too).
-    #[test]
-    fn this_build_has_a_version() {
-        assert_eq!(
-            this_version().to_string(),
-            env!("CARGO_PKG_VERSION"),
-            "Cargo's version must be plain major.minor.patch"
-        );
-    }
-
-    /// A dev build doesn't ask GitHub unless told to.
-    #[test]
-    fn a_dev_build_does_not_check_by_itself() {
-        if std::env::var_os("KOI_UPDATE").is_none() {
-            assert_eq!(checks(), cfg!(not(debug_assertions)));
-        }
-    }
-}

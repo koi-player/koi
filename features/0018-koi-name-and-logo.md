@@ -1,6 +1,6 @@
 # 0018 — The name Koi, and its logo
 
-**Status:** Done (2026-11-27), committed and pushed to `main`.
+**Status:** Done (2026-11-27), on `main`. Since 2026-11-29 the repository is `koi-player/koi` on GitHub and the local folder is `koi`, so the last `jellyrs` names below are gone too.
 **Milestone:** brand (no roadmap milestone)
 
 ## Goal
@@ -12,7 +12,7 @@ is simple, about films, and made of the app's own Liquid Glass.
 
 - **The rename.** Every `JellyRS`/`jellyrs`/`JELLYRS_` became
   `Koi`/`koi`/`KOI_` (the crate is `koi`, the binary `koi.exe`, dev switches
-  `KOI_*`). GitHub URLs and local checkout paths keep `jellyrs`. Existing
+  `KOI_*`). GitHub URLs and local checkout paths kept `jellyrs` at the time (both renamed since). Existing
   installs move over on first start: `config::move_old_dirs` moves the old
   config/cache folders, `secrets::read_old` reads a sign-in saved under the
   old credential-store name (`OLD_SERVICE`). Checked live: the sign-in
@@ -58,8 +58,6 @@ fmt/clippy/tests green (251). The splash was screenshotted live through a
 scenario with `KOI_SPLASH=hold`. **Not looked at yet:** the taskbar and
 `.exe` icons in Explorer.
 
-## Resume here
+## Resume here 👈
 
-Nothing left open. Possible further places for the
-logo: the setup (sign-in) screen's header, an About section in Settings,
-the README.
+Done; nothing left open. Possible further places for the logo: the setup (sign-in) screen's header, an About section in Settings.

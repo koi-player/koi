@@ -2,7 +2,7 @@
 //!
 //! Owns the wire DTOs, the async [`reqwest`] client, and the
 //! `Authorization: MediaBrowser …` header that every request carries
-//! (see `docs/04-JELLYFIN-API.md`). Targets Jellyfin 10.11.x.
+//! (see `docs/04-JELLYFIN-API.md`). Built against Jellyfin 12.x; 10.11 is kept working where it costs little.
 //!
 //! Async is confined to this layer (`docs/02 §2.7`); the UI crate stays
 //! synchronous and only ever polls for results.

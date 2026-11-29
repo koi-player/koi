@@ -1,6 +1,6 @@
 # Feature 0016 — Glass: accuracy fixes and the shared backdrop
 
-- **Status:** Done (merged into `main` 2026-11-27)
+- **Status:** Done (merged into `main` 2026-11-27). The files named below are in the `koi-ui` crate since 2026-11-29: `crates/ui/src/widgets/glass.rs` (+ `glass/backdrop.rs`, `glass/plan.rs`) and `crates/ui/src/ui/material.rs` (+ `material/system.rs`).
 - **Milestone:** UI foundation (alongside [features/0008](0008-ui-foundation-and-motion.md))
 - **Owner / last worked by:** Claude on 2026-11-27
 - **Related docs:** [docs/17 — Liquid Glass research](../docs/17-LIQUID-GLASS-RESEARCH-2026-11-26.md) (the findings, §17.10–17.11 what was done), [ADR-0010](../docs/decisions/0010-shared-glass-backdrop.md), [docs/13 L-0030](../docs/13-LESSONS-LEARNED.md)
@@ -53,6 +53,13 @@ The glass is drawn more accurately and costs a fraction of what it did: a screen
 - Numbers: docs/17 §17.11.
 
 ## Resume here 👈
+
+**Done; nothing open in this feature.** Left on purpose (docs/17 §17.11): glass that flips light or dark with what is behind it, an adaptive shadow, a group's panels in one draw call. Not measured: integrated graphics, 4K, 200 % scaling. If something looks wrong live, first try `tokens::liquid::DISPERSION` (the fringe; a slider in the F1 dev menu), then the gallery's Material → Flat to tell a glass problem from a layout one. Later glass work (grouped controls answering as one piece, `GlassGroup` in `crates/ui/src/ui/components/toolbar.rs`) came with features/0010's merge.
+
+## History
+
+### Resume note as of 2026-11-27
+
 
 Done, green and **merged into `main` on 2026-11-27**. The owner tried it in a preview build; most of it was judged from screenshots.
 

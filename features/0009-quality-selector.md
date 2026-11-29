@@ -1,6 +1,6 @@
 # Feature 0009 — Quality selector (resolution first, then High / Medium / Low)
 
-- **Status:** Planned
+- **Status:** Planned — design agreed 2026-11-25, nothing built. Blocked on `POST /Items/{id}/PlaybackInfo` and transcoding, which do not exist yet: every stream is a direct stream (`api::Client::direct_stream_url`), and the player's Quality menu offers only "Original" (features/0015).
 - **Milestone:** M4 (transcoding; see [docs/07-ROADMAP.md](../docs/07-ROADMAP.md)). Replaces the "Bitrate cap setting" row in [docs/08](../docs/08-FEATURES.md).
 - **Owner / last worked by:** design agreed with the owner on 2026-11-25; nothing built
 - **Related docs:** [docs/04 §Playback](../docs/04-JELLYFIN-API.md) (PlaybackInfo, `master.m3u8`), [docs/05](../docs/05-MPV-INTEGRATION.md) (direct play by default), [features/0008](0008-ui-foundation-and-motion.md) (menu component)
@@ -63,16 +63,16 @@ Why three tiers and no more: each step is about 1.6× the one before, close to t
 ### Talking to Jellyfin
 
 - Send **both** the bitrate and the maximum resolution. Sending only `MaxStreamingBitrate` lets the server pick the resolution itself, so the person never gets what they chose.
-- `PlaybackInfo` with `MaxStreamingBitrate` set to the tier's rate, then the transcode URL (`/Videos/{id}/master.m3u8`) with `MaxWidth`/`MaxHeight` (or `MaxHeight` alone) and `VideoBitrate`. Check the exact parameter names against the 10.11 OpenAPI spec before building.
+- `PlaybackInfo` with `MaxStreamingBitrate` set to the tier's rate, then the transcode URL (`/Videos/{id}/master.m3u8`) with `MaxWidth`/`MaxHeight` (or `MaxHeight` alone) and `VideoBitrate`. Check the exact parameter names against the server's OpenAPI spec before building (the owner's server is v12; keep 10.11 working where cheap).
 - Pick the codec multiplier from the codec the server actually returns in `TranscodingUrl`, not the one we asked for.
 - On a quality change, stop the old transcode (`DELETE /Videos/ActiveEncodings`) and restart at the current position.
 
-- Crates/modules touched: `api` (PlaybackInfo parameters, transcode URL), `app` player (restart at position), the menu component from features/0008.
+- Crates/modules touched: `api` (PlaybackInfo parameters, transcode URL), `app` player (restart at position), the `Select` / `Menu` components in `crates/ui/src/ui/components/` and the player's Quality menu (`crates/app/src/player_screen/parts.rs`).
 - New dependencies: none.
 
 ## Task checklist
 
-- [ ] Confirm the transcode parameter names against the 10.11 OpenAPI spec.
+- [ ] Confirm the transcode parameter names against the v12 OpenAPI spec (and 10.11 where cheap).
 - [ ] Pure function: source (resolution, bitrate, codec) → list of offered options. Unit-test the two hiding rules.
 - [ ] `api`: request a transcode for a given resolution and bitrate.
 - [ ] Player: switch quality at the current position; stop the old transcode.
@@ -97,8 +97,8 @@ Why three tiers and no more: each step is about 1.6× the one before, close to t
 
 ## Verification
 
-Not built. To prove it: with a real 10.11 server, each option produces a stream at the chosen resolution and close to the chosen bitrate (mpv's `video-params` and `video-bitrate`), a 1080p source never offers 4K, and switching quality resumes within a few seconds at the same position.
+Not built. To prove it: with the real server, each option produces a stream at the chosen resolution and close to the chosen bitrate (mpv's `video-params` and `video-bitrate`), a 1080p source never offers 4K, and switching quality resumes within a few seconds at the same position.
 
 ## Resume here 👈
 
-Design only. Start with the option-list function and its tests; it needs no server.
+Design only; nothing built. Start with the option-list function and its tests (it needs no server). Then `PlaybackInfo` with a device profile and the transcode URL in `api` — that is also the M2 transcoding fallback (docs/05 §5.5), so it may be worth its own feature file first.

@@ -1,56 +1,60 @@
-# 14 — Development Environment & Editor / MCP Integration
+# 14 — Development Environment
 
-How to set up a machine to build Koi, and how the AI assistant works with the editor (**RustRover**) and **MCP** tooling to open files, run builds, and guide the user.
+How to set up a machine to build Koi, how to build and run it, and how to drive, test and measure it with `cargo` alone. The dev machine is Windows; the checkout is `C:\Users\Gebruiker\Projects\koi` (it used to be called `JellyRS`), and the repository is `koi-player/koi` on GitHub.
 
 ## 14.1 Prerequisites
 
 ### All platforms
-- **Rust toolchain** via `rustup`, **latest stable** — we ride the newest ([doc 06 §6.1](06-RUST-GUIDELINES.md)). Install from <https://rustup.rs>; keep current with `rustup update`. (Edition 2024 needs ≥ 1.85; `resolver = "3"` needs ≥ 1.84.)
+- **Rust via `rustup`.** The toolchain is pinned to an exact release in `rust-toolchain.toml` (currently **1.100.0**, with `clippy` and `rustfmt`); `rustup` installs it on the first build. It is moved on purpose, fixing what the new lints find in the same change ([doc 06 §6.1](06-RUST-GUIDELINES.md)).
 - **Git.**
-- **A real Jellyfin 10.11.x server** to develop and verify against — M0+ exit criteria require a live login/session ([doc 07](07-ROADMAP.md)).
+- **A Jellyfin server** to develop against. The one in use is **v12**; 10.11 compatibility is kept where it is cheap. Most UI work needs no server at all: the preview data (`KOI_DEV_PREVIEW_SHELL=1`, or a scenario with `data = "preview"`) stands in for it.
 
-### Windows (primary dev OS here) — GNU toolchain, no Visual Studio
-We use the **`x86_64-pc-windows-gnu`** (MinGW) toolchain — **no Visual Studio / MSVC build tools** ([ADR-0003](decisions/0003-windows-toolchain.md)). Make it the default **toolchain *and* host**:
+### Windows — GNU toolchain, no Visual Studio
+Koi builds with **`x86_64-pc-windows-gnu`** (MinGW) — no Visual Studio or MSVC build tools ([ADR-0003](decisions/0003-windows-toolchain.md)). Make it the default **toolchain and host**:
 
 ```
 rustup default stable-x86_64-pc-windows-gnu
 rustup set default-host x86_64-pc-windows-gnu
 ```
 
-> **Set the default *host*, not just the default toolchain.** `rust-toolchain.toml` pins a portable `channel = "stable"` (so it resolves correctly on every OS), and a bare channel resolves against rustup's **default host triple** — which defaults to `…-msvc` even after `rustup default …-gnu`. If the host is left at MSVC, `channel = "stable"` silently selects the linker-less MSVC toolchain and every build fails with ``linker `link.exe` not found``. See [docs/13 L-0002](13-LESSONS-LEARNED.md). *(This machine: aligned to GNU on 2026-06-15.)*
+> **Set the default *host*, not just the default toolchain.** `rust-toolchain.toml` names only a version, and a bare version resolves against rustup's **default host triple** — which stays `…-msvc` even after `rustup default …-gnu`. Left at MSVC, every build fails with ``linker `link.exe` not found`` ([docs/13 L-0002](13-LESSONS-LEARNED.md)).
 
-- **Pure Rust links with zero external tooling** — rustup's gnu toolchain bundles the MinGW linker. *Verified 2026-06-15:* a hello-world built with **no `gcc`/`cc` on PATH**. So **M0/M1 (egui + reqwest, rustls + ring) build as-is.**
-- **TLS:** use the rustls **`ring`** provider so no cmake/NASM is needed (the `aws-lc-rs` default would require them) — [doc 03 §3.5](03-TECH-STACK.md).
-- **WinLibs — installed** (the full GCC/MinGW-w64 toolchain, [winlibs.com](https://winlibs.com/)) for crates that compile C and for **M2** libmpv linking (`dlltool`). Set up proactively 2026-06-15: **GCC 16.1.0, UCRT, x86_64** at `%LOCALAPPDATA%\Programs\winlibs\mingw64\bin` (on user PATH); `gcc`/`g++`/`dlltool` verified. *(A new shell/session picks up the PATH automatically; an already-open RustRover needs a restart to see it.)*
-  - **CRT note:** WinLibs here is **UCRT** (the latest WinLibs release is UCRT-only); the Rust target is classic `windows-gnu` (**MSVCRT**). This is safe because **(a)** pure-Rust links via rustup's *self-contained* MSVCRT MinGW (WinLibs isn't invoked), and **(b)** libmpv loads as a **DLL via its CRT-safe C API** (CRT-agnostic — we just need `dlltool`/linker). The only residual risk is *statically* linking C (a `cc`-rs crate) compiled UCRT into the MSVCRT binary; if that ever bites, switch the Rust target to **`x86_64-pc-windows-gnullvm`** (UCRT) to match. See [ADR-0003](decisions/0003-windows-toolchain.md).
-  - **RustRover link error (``cannot find -lshlwapi``)?** A build launched from the IDE can resolve a *different* `x86_64-w64-mingw32-gcc` than your shell (whatever is first on the IDE process' PATH) — an incomplete MinGW missing the Windows import libs, so the project links from the CLI but not from RustRover. Fix: pin the linker to WinLibs in a **gitignored `.cargo/config.toml`** — `[target.x86_64-pc-windows-gnu]` `linker = "…/winlibs/mingw64/bin/x86_64-w64-mingw32-gcc.exe"` (cargo reads it for every launcher). See [docs/13 L-0004](13-LESSONS-LEARNED.md).
+- **WinLibs** (GCC/MinGW-w64, [winlibs.com](https://winlibs.com/)): GCC 16.1.0, UCRT, x86_64, at `%LOCALAPPDATA%\Programs\winlibs\mingw64\bin`, on the user PATH. Needed for `ring`'s C code, for linking libmpv, and for `windres`, which compiles the app's icon into the exe (`crates/app/build.rs`; without it the build goes on with a warning and the default icon).
+  - **CRT note:** WinLibs is UCRT; the Rust target is classic `windows-gnu` (MSVCRT). That is safe because libmpv is loaded as a DLL through its C API. The one risk is statically linking C compiled against UCRT; if that ever bites, move the target to `x86_64-pc-windows-gnullvm` ([ADR-0003](decisions/0003-windows-toolchain.md)).
+- **TLS** is rustls with the **`ring`** provider, so no cmake or NASM ([doc 03 §3.5](03-TECH-STACK.md)).
 
-### macOS / Linux (for cross-platform later)
-- macOS: Xcode Command Line Tools (`xcode-select --install`).
-- Linux: a C toolchain (`build-essential` / `gcc`) + `pkg-config`.
+### libmpv
+Needed for every build: `koi-player` links it. It lives in **`vendor/mpv/`** (gitignored): `libmpv-2.dll` and its import library `libmpv.a`. Use the build CI uses — the shinchiro `mpv-winbuild-cmake` x86_64 *dev* archive pinned in `.github/actions/libmpv/action.yml` (the action shows the URL, the checksum, and which file is copied to which name). `crates/app/build.rs` finds it (or `KOI_MPV_DIR`), adds it to the link path, and copies the DLL next to the exe. This is a development shortcut; packaging per OS is [doc 05 §5.7](05-MPV-INTEGRATION.md).
 
-### M2+ only — libmpv (NOT needed for M0/M1)
-Required once video work begins ([doc 05 §5.7](05-MPV-INTEGRATION.md)):
-- Windows: `libmpv-2.dll` from official mpv shared/dev builds, placed beside the exe.
-- macOS: `brew install mpv` for dev; bundle `libmpv.2.dylib` for release.
-- Linux: `libmpv-dev` (or distro equivalent).
+### `.cargo/config.toml` (gitignored, per machine)
+The main checkout has a `.cargo/config.toml` with absolute paths for this machine. On a new machine, create it with the same three things:
 
-## 14.2 Preferred editor — RustRover (JetBrains)
+```toml
+[target.x86_64-pc-windows-gnu]
+# Pin the linker to WinLibs: an IDE can otherwise pick up an incomplete MinGW
+# and fail with "cannot find -lshlwapi" (docs/13 L-0004).
+linker = "C:/Users/<you>/AppData/Local/Programs/winlibs/mingw64/bin/x86_64-w64-mingw32-gcc.exe"
+# Where libmpv's import library is.
+rustflags = ["-L", "C:/<checkout>/vendor/mpv"]
 
-**RustRover is the preferred IDE for this project** (first-class Rust analysis, integrated debugger, and an MCP/automation surface the assistant can drive).
+[build]
+# One build directory for this checkout and all its worktrees (§14.8).
+build-dir = "C:/<checkout>/target/shared-build"
+```
 
-By default the assistant should:
-- **Open the file (and line) under discussion in RustRover** so the user sees exactly what's referenced or changed.
-- **Run builds/tests through the editor or terminal** and surface the diagnostics.
-- Treat RustRover's inspections + the compiler as the source of truth for "does it build."
+### macOS / Linux (later)
+Not built or tested yet. They will need a C toolchain (Xcode Command Line Tools; `build-essential` + `pkg-config`) and libmpv (`brew install mpv`; `libmpv-dev`) — [doc 05 §5.7](05-MPV-INTEGRATION.md).
 
-*(VS Code + rust-analyzer is an acceptable fallback, but these instructions assume RustRover.)*
+## 14.2 The editor — RustRover
 
-## 14.3 MCP integration — RustRover (JetBrains IDE)
+RustRover is the preferred IDE (first-class Rust analysis, a debugger, and an MCP server the assistant can drive); VS Code + rust-analyzer is a fine fallback.
 
-The assistant drives the **running RustRover instance** through JetBrains' built-in MCP server (`com.intellij.mcpserver`), so it can open files, read diagnostics, and run actions in the IDE rather than editing blind.
+## 14.3 MCP integration — RustRover
 
-**Server:** `rustrover`, configured in **`.mcp.json`** at the repo root. RustRover's built-in MCP server exposes a standard **MCP HTTP+SSE** endpoint, and Claude Code connects to it **directly by URL** — no helper process:
+The assistant drives the running RustRover through JetBrains' built-in MCP server, to open files at a line, read diagnostics and run actions.
+
+**Server:** `rustrover`, in **`.mcp.json`** at the repo root (gitignored — the port is per machine). Claude Code connects straight to the SSE endpoint:
+
 ```json
 {
   "mcpServers": {
@@ -62,50 +66,85 @@ The assistant drives the **running RustRover instance** through JetBrains' built
 }
 ```
 
-**Prerequisites to use it:**
-- RustRover is **running with this project open**, and the **MCP Server plugin/setting is enabled** (Settings → Tools → **MCP Server**).
-- The port in the URL (**64342**) **matches** RustRover's MCP Server port (Settings → Tools → MCP Server) — re-check that setting if it won't connect. Verify quickly with `curl http://127.0.0.1:64342/sse` → it should stream `event: endpoint`.
-- Claude Code loads MCP servers at **session start** and asks to **approve** new ones once. So `rustrover` becomes available in a **fresh session** after approval — **not** the session that just edited `.mcp.json`. Restart Claude Code after changing it.
+- RustRover must be **running with this project open**, with Settings → Tools → **MCP Server** enabled, and the port there must match the URL. Check with `curl http://127.0.0.1:64342/sse` — it should stream `event: endpoint`.
+- Claude Code loads MCP servers at **session start**; a changed `.mcp.json` takes effect in the next session.
+- **Do not use the `McpStdioRunnerKt` stdio bridge** (bundled JBR `java` against `mcpserver-frontend`): on this machine it dies with `Unable to establish loopback connection` and hangs "connecting" for ever. The SSE URL avoids the JVM entirely ([docs/13 L-0003](13-LESSONS-LEARNED.md)).
 
-**`.mcp.json` is gitignored** (machine-specific port). Recreate it from the snippet above.
+## 14.4 Building and running
 
-> **⚠️ Do not use the `McpStdioRunnerKt` stdio-bridge config** (the older approach: launch the bundled JBR `java` against the `mcpserver-frontend` classpath with `IJ_MCP_SERVER_PORT`). On this machine that bridge dies at startup with `java.io.IOException: Unable to establish loopback connection` — a freshly-spawned JBR `java` can't create the loopback self-pipe its NIO selector needs (independent of the selector provider, IPv4/IPv6, and the Claude Code sandbox; security/firewall software blocking the JVM's loopback self-connection is the likely cause). The bridge then hangs "connecting" forever and no tools appear. The SSE URL above sidesteps the JVM entirely. See [docs/13 L-0003](13-LESSONS-LEARNED.md).
+Five crates under `crates/` ([doc 02 §2.1](02-ARCHITECTURE.md), [ADR-0012](decisions/0012-crate-layout.md)):
 
-**Once connected, the assistant uses it to:** open files/lines in the IDE so the user follows along; read the IDE's diagnostics/inspections; run build/run/test actions; and navigate the project — mapping results back to concrete fixes (see [§14.5](#145-how-the-assistant-should-work-with-the-editor-conventions)). Exact tool names appear under the `rustrover` server once it's loaded.
+| Folder | Package | What it is |
+| --- | --- | --- |
+| `crates/api` | `api` | the Jellyfin client: auth, items, socket, SyncPlay, playback reports, releases |
+| `crates/ui` | `koi-ui` | the design system: tokens, motion, the Liquid Glass material and shader, fonts, icons, components |
+| `crates/player` | `koi-player` | the libmpv engine and its control and events threads |
+| `crates/perf` | `koi-perf` | timing hooks the frame profiler listens to |
+| `crates/app` | `koi` | the app: screens, shell, player screen, watch together, accounts, Discord, config, dev tools |
 
-## 14.4 Standard commands
+### Commands
 
 From the workspace root:
+
 ```
-cargo build                                  # debug build
-cargo run -p koi                         # run the app binary (crates/app) — once it exists
-cargo test                                   # unit + integration tests, headless UI tests included
+cargo check                                  # while iterating — usually all you need
+cargo run -p koi                             # run the app (dev build, dev tools included)
+cargo build --profile perf                   # optimized, dev tools kept: target/perf/koi.exe
+cargo build --release -p koi                 # what ships: no dev tools
+```
+
+Before a merge (not after every edit — [doc 12 §12.1](12-TESTING.md), [doc 09 §9.6](09-PROJECT-RULES.md)):
+
+```
+cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
-cargo fmt --all
-cargo run -p koi -- --scenario smoke                          # drive the real app; results in target/scenario-runs/smoke/
-cargo run -p koi --profile perf -- --scenario perf-standard   # the performance scenario
+cargo test
 ```
-For a performance question use the `perf` profile (optimized, dev tools kept), not `--release` and never the everyday build — [§14.7](#147-testing-driving-and-measuring-the-app--with-cargo-alone) says why, and covers everything about testing and looking at the UI.
 
-## 14.5 How the assistant should work with the editor (conventions)
+CI (`.github/workflows/ci.yml`) runs the same three on Windows after fetching libmpv.
 
-- **Show, don't just tell.** When explaining or changing code, open the file/line in RustRover via MCP so the user follows along.
-- **Verify by building.** After a change, run `build` + `clippy` + the relevant `test` (via MCP/terminal) and report the *actual* result — never claim it compiles without checking ([Definition of Done, doc 09 §9.6](09-PROJECT-RULES.md)).
-- **Surface errors verbatim.** Paste the compiler/clippy output that matters, then map it to the fix.
-- **Respect the workflow.** Keep the active [`features/`](../features/) file current; if a mistake surfaces, log it in [docs/13](13-LESSONS-LEARNED.md) ([AGENTS.md](../AGENTS.md)).
+There are three builds, and which one a number comes from matters:
 
-## 14.6 Verifying the toolchain (run once on a new machine)
+| Build | Command | Use it for |
+| --- | --- | --- |
+| `dev` | `cargo build` / `cargo run` | Everyday work. Our crates unoptimized, **dependencies optimized** (`[profile.dev.package."*"] opt-level = 3`), so the UI behaves close to a release build. Dev tools included. |
+| `perf` | `cargo build --profile perf` | **Any performance question.** A release build with debug assertions on, so the dev tools stay. |
+| `release` | `cargo build --release` | What ships. No dev tools, no scenarios. |
 
-A minimal end-to-end build proves Rust **and** the native linker are present:
+In `dev` and `perf`, `egui_glow` is built without debug assertions, as in a release build: with them it calls `glGetError` after every draw, which makes the driver catch up each time and paces the app differently from what ships (docs/13 L-0015, L-0020).
+
+A build with unoptimized dependencies is 10–25× slower at exactly what a UI does every frame, which is why dependencies are optimized even in `dev` and why a number from anything but `perf` is not evidence ([docs/13 L-0011](13-LESSONS-LEARNED.md)).
+
+### Dev tools in a running dev build
+
+Everything behind `cfg(debug_assertions)` — in `dev` and `perf`, never in `release`.
+
+| Key | What it does | Code |
+| --- | --- | --- |
+| **F1** | **The dev menu**: every dev setting, remembered between runs in `dev-tools.toml` in the cache folder (a scenario starts from the defaults and saves nothing). *Glass* — glass off (drawn flat, to see what the shader costs), the edge's colour fringes and corner smoothing as sliders; *Art loading* — hold art (placeholders only), placeholders on/off, slow fetch, reload art, with counts of pictures loading, shown and failed; *Frame readout* — what it shows, and it can be dragged anywhere. | `dev_menu.rs` |
+| **F2** | **The gallery**: every shared component in every state and every motion preset; needs no server and no login. Its bar acts on the whole app (motion policy, slow motion, pause and step, glass or flat, glassiness), so set it there, press F2, and the real screens run that way. | `dev_gallery.rs` |
+| **F3** | **The frame readout** (the profiler's overlay): cycles graph → text → off. | `dev_perf.rs` |
+| **F4** | Shows the splash screen, to stay, and sends it away again. | `app.rs`, `splash.rs` |
+
+How frosted glass is for real users is **Settings → Glass** (config `glass_intensity`), not a dev setting.
+
+Dev builds start **muted** (§14.7), and do not check for updates unless `KOI_UPDATE=check`.
+
+## 14.5 Working with the editor
+
+- Open the file and line under discussion in RustRover so the owner can follow.
+- Report the compiler's and Clippy's actual output; never say "it compiles" without checking. While iterating, `cargo check` is the check; the full set is for before a merge (§14.4).
+- Keep the active [`features/`](../features/) file current; log a mistake in [docs/13](13-LESSONS-LEARNED.md) ([AGENTS.md](../AGENTS.md)).
+
+## 14.6 Checking a new machine
+
 ```
-rustup show          # confirm latest stable is active
-cargo new --bin _toolchain_check && cd _toolchain_check && cargo build
-# success ⇒ rustc + the (MSVC/clang/gcc) linker work. Then delete the throwaway.
+rustup show                  # the pinned toolchain, host x86_64-pc-windows-gnu
+cargo check                  # links ring's C with WinLibs; finds libmpv
+cargo run -p koi -- --scenario smoke
 ```
-If linking fails on Windows, ensure the **gnu** toolchain is the default (`rustup default stable-x86_64-pc-windows-gnu`); for C-compiling crates / libmpv add **WinLibs** (§14.1). *This machine is verified* (2026-06-15: gnu default, hello-world links with no external tooling) — see [features/0001](../features/0001-server-connection-and-login.md) pre-flight.
 
----
-*See also: [03 Tech Stack](03-TECH-STACK.md) (deps & TLS), [05 §5.7](05-MPV-INTEGRATION.md) (libmpv per OS), [AGENTS.md](../AGENTS.md) (workflow).*
+`smoke` needs no server: it opens the app's window (unactivated), clicks a card, takes a screenshot and exits 0 if all is well (`target/scenario-runs/smoke/summary.txt`). If linking fails, check the default host (§14.1), the linker pin in `.cargo/config.toml`, and `vendor/mpv`.
 
 ## 14.7 Testing, driving and measuring the app — with `cargo` alone
 
@@ -119,18 +158,11 @@ If linking fails on Windows, ensure the **gnu** toolchain is the default (`rustu
 | measure performance | `cargo run -p koi --profile perf -- --scenario perf-standard` | `target/scenario-runs/perf-standard/summary.txt` |
 | try something of my own in the real app | write a scenario file (below), `cargo run -p koi -- --scenario path/to/it.toml` | `target/scenario-runs/<its name>/` |
 
-The scenario commands **exit 0 when every check passed, 1 when a step or check failed, 2 when the scenario could not be run** (bad file; window closed by hand) **and 3 when the app hung** and its watchdog ended it. `cargo run` passes that code on. Writing headless tests is [doc 12 §12.10](12-TESTING.md).
+The scenario commands **exit 0 when every check passed, 1 when a step or check failed, 2 when the scenario could not be run** (bad file; window closed by hand) **and 3 when the app hung** and its watchdog ended it. `cargo run` passes that code on. Writing headless tests is [doc 12 §12.4](12-TESTING.md).
 
-### Two builds — and which one counts
+### Which build
 
-Scenarios and the profiler exist only in builds with debug assertions on (`cfg(debug_assertions)`). There are two, and which one you measure with matters:
-
-| Build | Command | Use it for |
-| --- | --- | --- |
-| `dev` | `cargo build` / `cargo run` | Everyday work. Our crates unoptimized, **dependencies optimized** (`[profile.dev.package."*"] opt-level = 3`), so the UI behaves close to a release build. |
-| `perf` | `cargo build --profile perf` | **Any performance question.** A release build with the dev tools kept (`target/perf/koi.exe`). |
-
-A build with unoptimized dependencies is 10–25× slower at exactly the things a UI does every frame (measured: 45–75ms to fill the grid with placeholder art and ~85ms to open a card, against 3ms and 7ms). That is why dependencies are optimized even in `dev`, and why a number from anything but `perf` is not evidence ([docs/13 L-0011](13-LESSONS-LEARNED.md)). Every scenario summary names the build it ran on, on its fifth line.
+Scenarios and the profiler exist only in `dev` and `perf` builds (§14.4). A performance number comes from `perf` and nothing else; every scenario summary names the build it ran on, on its fifth line.
 
 ### Scenarios — the real app, driven from a file
 
@@ -163,7 +195,7 @@ steps = [
 | `app.log` | This run's log lines only. |
 | `<name>.png` | Each `screenshot` step — the window's real rendered frame, glass and video included. `failure.png` is taken automatically when a step fails. |
 
-**How it clicks.** Steps name widgets, never pixels: the runner finds the widget in egui's accessibility tree and feeds a real move–press–release into egui's input (`eframe::App::raw_input_hook`), so a click goes through hit-testing like a person's. A widget is findable when it says what it is — stock egui widgets do; a custom-painted one calls `response.widget_info(…)` ([doc 12 §12.10](12-TESTING.md)). The headless tests find widgets the same way, so one name serves both.
+**How it clicks.** Steps name widgets, never pixels: the runner finds the widget in egui's accessibility tree and feeds a real move–press–release into egui's input (`eframe::App::raw_input_hook`), so a click goes through hit-testing like a person's. A widget is findable when it says what it is — stock egui widgets do; a custom-painted one calls `response.widget_info(…)` ([doc 12 §12.4](12-TESTING.md)). The headless tests find widgets the same way, so one name serves both.
 
 **The rule that shapes all of it: never take keyboard/mouse focus from whoever is using the machine.** A scenario's window is created without being activated and never given focus; the cursor never moves; resizing is asked of the app itself (an egui viewport command), not done to it from outside. And while a scenario runs, the *real* mouse and keyboard are ignored by the app — so a person clicking in the test window cannot change what the scenario does. The summary's `disturbed:` line says whether anyone did; if so the steps are still valid, but treat the timings with suspicion.
 
@@ -173,31 +205,32 @@ steps = [
 | `KOI_DEV_REFRESH_HZ=<hz>` | Override the profiler's estimate of the display's refresh rate. |
 | `KOI_DEV_NO_ACTIVATE=1`, `KOI_DEV_WINDOW_POS=x,y` | For a run *without* a scenario: open the window unactivated, at a position. A scenario needs neither. |
 | `KOI_DEV_PREVIEW_SHELL=1` | For a run without a scenario: placeholder items instead of the saved session (a scenario says `data = "preview"`). |
+| `KOI_DEV_PLAY=<item id>` | Plays that item once Home has loaded — for reaching one item on the real server from a scenario. |
+| `KOI_MPV_DIR=<dir>` | At build time: where `libmpv-2.dll` and `libmpv.a` are, in place of `vendor/mpv` (§14.1). |
+| `KOI_UPDATE=off` / `check` | Turns the update check off; a dev build checks only with `check`. `KOI_UPDATE_API` points it at another API, to try the flow locally. |
 
 Dev builds start **muted** and stay so unless a scenario's `mute` step says otherwise.
 
-### The component and motion gallery (`dev_gallery`)
+### Switches for the gallery, glass, motion and the splash
 
-One page showing every shared component in every state and every motion preset (features/0008 §1). Dev builds only.
+The gallery (**F2**, `dev_gallery.rs`, features/0008 §1) shows every shared component in every state and every motion preset; F3 works on top of it. These environment variables set things for one run, mostly so a screenshot or a scenario can start in a known state:
 
-- **F2** toggles it from any screen; it needs no server and no login. F3 (the profiler) works on top of it.
 - `KOI_DEV_GALLERY=1` starts the app in it; `KOI_DEV_GALLERY=slider` (a component's file name, or `motion`, `transitions`, `neighbours`, `stress`) also scrolls to that section — which is how to screenshot one section without a pointer.
 - `KOI_MOTION=full|reduced|off|system` sets the motion policy for one run (it otherwise comes from `motion` in the config file, default `system`). **A test or a scenario should always set it**: with `system`, a machine with Windows animations switched off runs with motion off.
-- `KOI_GLASS=0`…`1` sets how frosted the standard glass is for one run (it otherwise comes from `glass_intensity` in the config file, default `0`, clear). The gallery bar has the same control as a slider.
-- `KOI_GLASS_MODE=flat` draws glass flat (no shader) for one run — the baseline a measurement of the material is set against; the dev menu's "Glass off" is the same switch. `KOI_GLASS_DISPERSION=0`…`1` sets how far colours part at the edge of glass for one run (otherwise `tokens::liquid::DISPERSION`; the dev menu has a slider). `KOI_GLASS_CORNERS=0`…`1` sets how much glass's corners are smoothed for one run (`0` is plain circular corners; otherwise `tokens::liquid::CORNER_SMOOTHING`), also a slider in the dev menu.
+- `KOI_GLASS=0`…`1` sets the user's glass setting for one run (it otherwise comes from `glass_intensity` in the config, Settings → Glass; default `0`). The gallery bar has the same control as a slider.
+- `KOI_GLASS_MODE=flat` draws glass flat (no shader) for one run — the baseline a measurement of the material is set against; the dev menu's glass off is the same switch. `KOI_GLASS_DISPERSION=0`…`1` sets how far colours part at the edge of glass for one run (otherwise `tokens::liquid::DISPERSION`; the dev menu has a slider). `KOI_GLASS_CORNERS=0`…`1` sets how much glass's corners are smoothed for one run (`0` is plain circular corners; otherwise `tokens::liquid::CORNER_SMOOTHING`), also a slider in the dev menu.
 - `KOI_DEV_VSYNC=off` (dev-tools builds only) draws as fast as the app can instead of at the display's rate — **for a benchmark's headroom only**: "how many frames a second with this on screen" shows differences that a rate held at 144 cannot. Frames tear, the summary says `NOT PACED BY THE DISPLAY`, and "late" means nothing; read `frames / seconds` and `gpu_ms` from `perf.json`. Never judge smoothness with it. The stress benchmark and its numbers are in [docs/17 §17.10](17-LIQUID-GLASS-RESEARCH-2026-11-26.md).
-- `KOI_CONTROL_FONT=Geist:medium` (typeface, then weight) sets the font of button labels for one run, and `KOI_TEXT=hinting=0,subpixel=0` how glyphs are fitted to pixels — the same switches the gallery's Typography page has, for screenshots and scenarios. Section names for `KOI_DEV_GALLERY` now include `typography`.
+- `KOI_CONTROL_FONT=Geist:medium` (typeface, then weight) sets the font of button labels for one run, and `KOI_TEXT=hinting=0,subpixel=0` how glyphs are fitted to pixels — the same switches the gallery's Typography page has, for screenshots and scenarios. Section names for `KOI_DEV_GALLERY` include `typography`.
 - Candidate typefaces for the Typography page are read from the app's cache folder, never from the repository: `font-candidates/` (`Family-Weight.ttf`).
 - `KOI_GALLERY_BACKDROP=moving` (or any backdrop's name) starts the gallery on that backdrop. The moving one keeps the app drawing, which is what a benchmark of steady animation needs.
-- **The splash screen** plays when the app starts and covers the window for about two seconds. A scenario run (`--scenario`) starts without it unless `KOI_SPLASH` is set, so screenshots and measurements do not begin under it; for a run by hand, `KOI_SPLASH=off` skips it. `KOI_SPLASH=hold` keeps it loading for ever, for looking at it; **F4** in a dev build shows it, to stay, and sends it away again. A splash held that way has two sliders, bottom-left — how fast the drop turns and changes, and how fast the droplets go round; the numbers go in `tokens::splash::DROP_SPEED` and `DROPLETS_SPEED`.
-- **The dev menu (F1)** holds every dev setting, remembered from one run to the next in `dev-tools.toml` in the cache folder (a scenario starts from the defaults and saves nothing): **Glass** — override the card grid's control glass, Clear ↔ Frosted; **Frame readout** — graph, text or off (F3 still cycles it), and **the readout can be dragged anywhere** — it stays there; **Art loading**, for pictures from the server: *Hold art* shows only the placeholders (each picture's `BlurHash`, blurred) and never the pictures; *Placeholders* off shows the plain grey instead, to compare; *Slow fetch* waits up to 5s before each picture is fetched; *Reload art* forgets every picture and loads them all again, to watch them arrive and fade in. It counts pictures loading, shown and failed, and placeholders. `KOI_ART` sets the same for one run, a comma list: `hold`, `noblur`, `slow=<seconds>` (`KOI_ART=hold`, `KOI_ART=slow=2`). The dev preview's made-up items (`KOI_DEV_PREVIEW_SHELL`) carry `BlurHash`'s sample hashes, so with `hold` the placeholders show without a server. Code: `dev_menu.rs` (the menu), `dev_loading.rs` (`KOI_ART`).
+- **The splash screen** plays when the app starts and covers the window for about two seconds. A scenario run (`--scenario`) starts without it unless `KOI_SPLASH` is set, so screenshots and measurements do not begin under it; for a run by hand, `KOI_SPLASH=off` skips it. `KOI_SPLASH=hold` keeps it loading for ever, for looking at it; **F4** shows it, to stay, and sends it away again. A splash held that way has two sliders, bottom-left — how fast the drop turns and changes, and how fast the droplets go round; the numbers go in `tokens::splash::DROP_SPEED` and `DROPLETS_SPEED`.
+- **The dev menu (F1)** is described in §14.4. Its *Art loading* switches in detail: *Hold art* shows only the placeholders (each picture's `BlurHash`, blurred) and never the pictures; *Placeholders* off shows the plain grey instead, to compare; *Slow fetch* waits up to 5s before each picture is fetched; *Reload art* forgets every picture and loads them all again, to watch them arrive and fade in. `KOI_ART` sets the same for one run, a comma list: `hold`, `noblur`, `slow=<seconds>` (`KOI_ART=hold`, `KOI_ART=slow=2`). The preview data (`KOI_DEV_PREVIEW_SHELL`) carries `BlurHash`'s sample hashes, so with `hold` the placeholders show without a server. Code: `dev_menu.rs`, `dev_loading.rs`.
 - `KOI_MOTION_SPEED=0.2` runs every animation at a fifth of its speed for one run (any positive number). With screenshots taking about half a second each, that is how a two-second animation is photographed frame by frame.
 - **Measure on a quiet graphics card.** A game, a video or a second copy of the app running beside a measurement takes frames from it (docs/13 L-0016). **Nothing names the other program for you any more:** the PowerShell check that did (`Test-JellyGpuQuiet`) went with `tools/dev/` when the scenario runner replaced the scripts (features/0007), and has not been rebuilt inside the app. What a scenario's `summary.txt` does say: its late frames are split into `ours` and the rest, and many late frames that are not `ours` mean the machine was busy, not the app (see "Frame pacing" below, docs/13 L-0017). Close the game first, and rerun before believing a regression.
 - **Reading the profiler for glass.** The `perf` profile builds the renderer (egui_glow) without debug assertions, as a release build does; with them it would call `glGetError` after every draw and pace the app quite differently from what ships (docs/13 L-0015). The consequence: the `glass` slice is only the time to *issue* the GL calls — the driver carries them out afterwards, on its own thread — so judge glass by UI-thread time per frame and by late frames. Judge pace with steady animation, not with the resize benchmark: resizing misses frames for its own reasons.
-- `KOI_GALLERY_POPUP=1` opens the sample Select's list on the first frame, so a screenshot can show an open list. Section names for `KOI_DEV_GALLERY` now also include `checkbox`, `radio`, `select`, `menu`, `progress` and `badge`. `KOI_GALLERY_POPUP=menu` opens the sample Menu instead. Either waits until its control has scrolled into view — a list whose control is out of sight closes at once.
+- `KOI_GALLERY_POPUP=1` opens the sample Select's list on the first frame, so a screenshot can show an open list. Section names for `KOI_DEV_GALLERY` also include `checkbox`, `radio`, `select`, `menu`, `progress` and `badge`. `KOI_GALLERY_POPUP=menu` opens the sample Menu instead. Either waits until its control has scrolled into view — a list whose control is out of sight closes at once.
 - `KOI_GALLERY_DIALOG=1` starts with the sample alert open, for the same reason. More section names: `search_field`, `tooltip`, `popover`, `dialog`. And `list_row`, `sidebar`, `toolbar`, `tab_bar`.
 - `KOI_GALLERY_SIDEBAR=1` starts with the sample tab bar open as a sidebar; `KOI_GALLERY_SIDEBAR=cycle` makes it open and close on its own, for catching the change in a screenshot or measuring it; `KOI_GALLERY_SIDEBAR=held` draws the bar as if it were being held, its pill lifted into a lens.
-- The bar at the top of the gallery acts on the whole app — motion policy, slow motion, pause and step, which spring the card zoom uses — so set it there, press F2, and the real screens run that way.
 
 ### Frame pacing — the model
 
@@ -217,7 +250,7 @@ Records every frame: the gap to the next one, time inside `App::ui`, its total m
 - **In `koi.log`**: an `fps` line every half second while drawing, and a `jank: late frame` warning for a hitch, naming the slices that frame spent its time in.
 - **As a report**: every scenario ends by writing `perf.json` (overall and per-segment statistics — segments are the scenario's `segment` steps — and the 40 worst frames with their slices) and printing the per-segment table in `summary.txt`.
 
-To attribute time in code that isn't covered yet, wrap it: `let _s = crate::dev_perf::scope("name");` (behind `#[cfg(debug_assertions)]` outside the dev modules).
+To attribute time in code that isn't covered yet, wrap it: in the app, `let _s = crate::dev_perf::scope("name");` (behind `#[cfg(debug_assertions)]` outside the dev modules); in `koi-ui` or `koi-player`, `let _s = koi_perf::scope("name");` — the hook costs a clock read and goes nowhere until the app plugs the profiler in.
 
 ### One command: the standard performance scenario
 
@@ -225,7 +258,7 @@ To attribute time in code that isn't covered yet, wrap it: `let _s = crate::dev_
 cargo run -p koi --profile perf -- --scenario perf-standard
 ```
 
-Walks startup → idle grid → resizing the grid → opening a card (its art, and its trailer playing in the card) → the zoom into fullscreen playback → steady playback → resizing while playing → resizing while paused → closing and reopening the player three times, each as its own segment (`crates/app/scenarios/perf-standard.toml`; about 70 seconds). It needs the saved login and its title in the server's "Recently Added".
+Walks startup → idle grid → resizing the grid → opening a card (its art) → the zoom into fullscreen playback → steady playback → resizing while playing → resizing while paused → closing and reopening the player three times, each as its own segment (`crates/app/scenarios/perf-standard.toml`; about 70 seconds). It needs the saved login and its title in the server's "Recently Added".
 
 It **fails** on any UI-thread rule violation ([ADR-0006](decisions/0006-ui-thread-never-waits.md)), any error-level log line, a step that cannot be carried out, or more late frames *of the app's own doing* in a segment than that segment's limit. The limits in the file are not targets: each is what the app does today plus headroom, so a regression fails while the known hitches below do not. When you fix one, lower its limit in the same change.
 
@@ -245,7 +278,7 @@ The resize segments resize the window on **every frame**. That is harder on the 
 - **The first frame of every newly loaded stream is late**: one `mpv_render` of 19–35ms — on the zoom into fullscreen, on every reopen, and once more just after the player closes.
 - **Resizing during playback**: with the window resized on every frame, 97.5–99.0% of frames were on time (11–28 late of ~1,150; 2–10 of those the app's own — `mpv_render` of ~28–30ms at a size it has not rendered at before). On a busy machine the same segment ran 76–94% on time, nearly all of the difference outside the app's code.
 - **Opening a card**: once in four runs, 15ms in `egui_pre_paint` as the card's large art was uploaded (a single image over the 1MB-a-frame share cannot be split).
-- **The trailer preview is not measured by these runs.** In three of them `yt-dlp` could not resolve either of the title's trailers (its JavaScript-challenge step failed). In two it did — and `card-open.png`, taken two seconds later, still shows the backdrop with no video in the card: consistent with the open bug "the first trailer load after launch never shows" ([features/0006](../features/0006-ui-reset-and-card-grid.md) "Round 7"), which was not investigated here. So "open-card" is the cost of opening a card *without* a trailer playing in it.
+- **Opening a card is measured without video in it.** These runs were made while the card still played a trailer preview through `yt-dlp`, which rarely resolved; that preview has since been removed (features/0013 — Trailer now opens the browser), so "open-card" is the cost of opening a card, art only.
 
 Steady playback itself: 144.0fps, and no late frame of the app's own in 10 seconds, in all four runs (0, 0, 0 and 3 late in all).
 
@@ -261,15 +294,20 @@ Several agents work on this repo at once, each in its own git worktree (under `.
 
 ```toml
 [build]
-build-dir = "C:/Users/Gebruiker/Projects/Koi/target/shared-build"
+build-dir = "C:/Users/Gebruiker/Projects/koi/target/shared-build"
 ```
 
-Cargo's `build-dir` holds *intermediate* artifacts — compiled dependencies, incremental data — separately from the *final* ones (the exe), which still go to each checkout's own `target/`. With every checkout pointing at the same build directory, the ~400 dependency crates are compiled once per profile for the whole machine, and a fresh worktree compiles only our own two crates. Measured (cargo 1.96, `dev` profile): a full build 2m50s; the first build in a new worktree 33s, compiling `api` and `koi` only; rebuilding in either checkout afterwards compiles nothing — they do not invalidate each other.
+Cargo's `build-dir` holds *intermediate* artifacts — compiled dependencies, incremental data — separately from the *final* ones (the exe), which still go to each checkout's own `target/`. With every checkout pointing at the same build directory, the ~400 dependency crates are compiled once per profile for the whole machine, and a fresh worktree compiles only our own five crates. Measured when there were two of them (cargo 1.96, `dev` profile): a full build 2m50s; the first build in a new worktree 33s, compiling only `api` and `koi`; rebuilding in either checkout afterwards compiles nothing — they do not invalidate each other.
 
-**libmpv comes along too.** `vendor/mpv/` is gitignored, so worktrees have none. `crates/app/build.rs` finds the main checkout's through the worktree's `.git` file (or `KOI_MPV_DIR`), adds it to the link path, and copies `libmpv-2.dll` both next to the worktree's own exe and onto cargo's library path for `cargo run`/`cargo test`.
+**libmpv comes along too.** `vendor/mpv/` is gitignored, so worktrees have none. `crates/app/build.rs` finds the main checkout's through the worktree's `.git` file (or `KOI_MPV_DIR`), adds it to the link path, and copies `libmpv-2.dll` both next to the worktree's own exe and onto cargo's library path for `cargo run` and `koi`'s own tests.
+
+**Running the tests in a worktree:** that copy covers `koi` only. Another crate's test executable that links libmpv (`koi-player`'s) can fail to start with `STATUS_DLL_NOT_FOUND`. Put the main checkout's `vendor/mpv` on `PATH` for the run, e.g. in Git Bash `PATH="/c/Users/Gebruiker/Projects/koi/vendor/mpv:$PATH" cargo test`.
 
 Things to know:
 - **Cargo does not document sharing a build directory between checkouts**; the layout is described as internal and subject to change. It works on 1.96 as measured above, and on 1.100. If a toolchain update breaks it, delete the `build-dir` line — everything falls back to per-checkout builds. (Cargo's documented tool for this is `sccache`; not installed here, and it would not share proc-macro crates.)
 - Two builds running at the same moment from different worktrees are expected to queue on the directory's lock rather than run in parallel. Not measured.
 - `cargo clean` in any checkout may empty the shared directory for all of them; the next build anywhere is a full one.
-- On a new machine: create `.cargo/config.toml` in the main checkout with the linker pin ([§14.1](#141-prerequisites)), the `-L` to `vendor/mpv`, and this `[build]` section with that machine's own absolute path.
+- On a new machine: create `.cargo/config.toml` in the main checkout as in [§14.1](#141-prerequisites), with that machine's own absolute paths.
+
+---
+*See also: [03 Tech Stack](03-TECH-STACK.md) (dependencies, TLS), [05 §5.7](05-MPV-INTEGRATION.md) (libmpv per OS), [12 Testing](12-TESTING.md), [AGENTS.md](../AGENTS.md) (workflow).*

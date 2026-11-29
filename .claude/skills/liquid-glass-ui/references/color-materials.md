@@ -2,7 +2,7 @@
 
 Liquid Glass itself (the refractive shader material) is covered in
 `liquid-glass-material.md` and is already implemented
-(`crates/app/src/widgets/glass.rs`, ADR-0005, features/0003). **This file does
+(`crates/ui/src/widgets/glass.rs`, ADR-0005, features/0003). **This file does
 not repeat that.** It covers the other half of Apple's visual system: semantic
 color naming, the older/simpler *vibrancy* and *standard materials* system
 Liquid Glass sits alongside (not inside), accent-color conventions, and the
@@ -166,8 +166,7 @@ colors (§1.4) for anything that doesn't.**
   two-tier look (some surfaces genuinely refractive, others a flat scrim).
 - The one legitimate lighter-weight case: surfaces with **no background to
   sample at all** — a solid modal backdrop, or anything drawn opaque for
-  performance (`design/SKILL.md` already notes blur is expensive in
-  immediate-mode egui). There, just use flat §1.4 label colors directly —
+  performance (blur is expensive in immediate-mode egui). There, just use flat §1.4 label colors directly —
   vibrancy only exists to solve legibility *against a material*; with no
   material, there's nothing for it to do.
 
@@ -275,8 +274,7 @@ neutral, not less.
 
 ### 4.2 Concretely, what changes from Koi's old approach
 
-Current state (`design/readme.md`, `docs/15-DESIGN-SYSTEM.md`,
-`crates/app/src/theme.rs`/`shell.rs`): `--violet-500 #7c5cff` is used broadly
+The old "jelly" approach this research replaced (now gone from the code; history only): `--violet-500 #7c5cff` is used broadly
 — primary action, active-nav indicator, toggles, sliders, focus rings, the
 sidebar wordmark, active-nav text (`violet-200`), plus a dedicated ambient
 "violet bloom" glow (`glow-brand`) on any focus/active/now-playing state.

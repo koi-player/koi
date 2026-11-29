@@ -1,196 +1,288 @@
-# 15 — Design System (Liquid Glass / Apple-native direction)
+# 15 — Design System
 
-> **Stale — rewrite proposed (2026-11-23).** This document still describes the
-> shell, tab bar and theme that were deleted in the 2026-11-23 reset
-> ([features/0006](../features/0006-ui-reset-and-card-grid.md)), and files
-> (`shell.rs`, `home.rs`, `theme.rs`) that no longer exist. Its replacement is
-> outlined in [features/0008, Appendix B](../features/0008-ui-foundation-and-motion.md#appendix-b--outline-of-the-rewritten-docs15-design-systemmd)
-> and will be written once that proposal is approved. Until then, trust the
-> code and features/0006 over anything below; §15.5 (the glass material) is
-> the only section that still matches the code.
+Koi's design system is the **`koi-ui` crate** (`crates/ui`). Every screen in
+`crates/app` is built from it. This doc is a guide for someone building a
+screen: what to use for what, and where the details live. It does not repeat
+the code — the module docs in `crates/ui/src` are the reference, and they are
+kept current.
 
-**This replaces the "jelly" design system this doc previously described**
-(grape-violet brand, Sora/Plus Jakarta Sans, the vendored `design/` HTML/CSS
-spec as canonical source of truth). That system was dropped on 2026-11-23 —
-explicit owner feedback: *"Let's throw away the entire shell we have right
-now. It sucks, look ugly and lets drop that design language. ... I want a
-clean new UI style with liquid glass and no sidebar by default like iPadOS
-apps."*
+The look in one line: an Apple-style app (iPadOS / macOS 26) recreated for
+Windows — real Liquid Glass over posters and backdrops, Inter for text, Lucide
+icons, a dark page, one accent colour used sparingly, continuous corners, and
+motion on Apple's published springs. Dark only for now; there is no light
+appearance.
 
-**The new source of truth is [`.claude/skills/liquid-glass-ui`](../.claude/skills/liquid-glass-ui/SKILL.md)**,
-not `design/`. That skill holds five researched reference files (navigation/
-chrome, typography, iconography, color/materials, spacing/layout) plus the
-Liquid Glass material's own shader math and interaction model — each claim
-tagged as Apple-sourced or this project's own inference, never blurred
-together. **Read that skill before touching `shell.rs`, `home.rs`, `theme.rs`,
-`motion.rs`, or `widgets/glass.rs`.** This doc is a short orientation on top of
-it, not a duplicate of its content.
+| Where the details are | What it covers |
+| --- | --- |
+| [features/0008](../features/0008-ui-foundation-and-motion.md) | The foundation: why it is built this way, the owner's decisions, the component research (Appendix D), the font choice (Appendix C), and what is built (§8) |
+| [ADR-0008](decisions/0008-motion-system.md) | The motion system |
+| [ADR-0009](decisions/0009-ui-foundation-and-gallery.md) | Components, tokens and the dev gallery — the rules below |
+| [ADR-0010](decisions/0010-shared-glass-backdrop.md), [features/0016](../features/0016-shared-glass-backdrop.md) | How glass shares one picture of the frame; the glass rules |
+| [docs/17](17-LIQUID-GLASS-RESEARCH-2026-11-26.md) | The Liquid Glass research: what is Apple's, what is ours, the measured cost |
+| [`liquid-glass-ui` skill](../.claude/skills/liquid-glass-ui/SKILL.md) | Apple research per topic (navigation, typography, icons, colour, spacing) and the shader maths |
+| [ADR-0012](decisions/0012-crate-layout.md), [docs/02](02-ARCHITECTURE.md) | Where `koi-ui` sits among the crates |
 
-`design/` (the vendored Astra-based kit) is **no longer the design source for
-this app** — it predates the Liquid Glass direction and isn't kept in sync
-with it. Don't treat anything under it as current guidance for Koi's own
-UI; features/0002 (the feature that built the dropped system) is marked
-superseded in `features/STATUS.md`.
+## 15.1 The rules for a screen
 
-## 15.1 Identity in one breath
+From ADR-0009 and the owner's decisions in features/0008:
 
-**A genuinely Apple-native-feeling app, recreated (not copied) for a
-Windows-native Rust/egui client with no Apple assets available** — see the
-skill's "Why recreate, not copy" for the licensing constraints (no SF Pro, no
-SF Symbols) this shapes everything around. Real Liquid Glass chrome (actual
-GPU refraction/blur/specular, not a flat tint), an iPadOS-style shell (no
-permanent sidebar — a glass top bar doubling as the window's own titlebar,
-plus a floating glass tab bar for primary navigation), **Inter** as the single
-UI typeface (OFL-licensed, the common SF Pro substitute), Lucide icons, a
-neutral system palette with one accent color used sparingly, and continuous
-("squircle") corners on large/prominent shapes. Dark by default, matching the
-content type (posters/backdrops) the same way Apple's own media apps do.
+1. **Build screens from `ui::components`.** No one-off widgets in a screen.
+   If a screen needs something new, it becomes a component.
+2. **Every number is a token** (`ui::tokens`). A literal colour, size or
+   spacing in a screen is a bug.
+3. **Every animation goes through `ui::motion` with a named preset.** Never a
+   duration or spring constant of your own, never egui's `animate_*`.
+4. **A component is not done until it is in the dev gallery** (§15.9). A test
+   enforces it.
+5. **Hovering never moves a control.** Under the pointer the glass changes its
+   light and lensing; only a press changes the shape.
+6. **Every control works from the keyboard and answers a drag.**
+7. **Every interactive widget names itself** (`response.widget_info(...)` for a
+   custom-painted one). The headless tests and scenarios find widgets by that
+   name, and a screen reader reads it ([docs/12 §12.10](12-TESTING.md)).
+8. **Content inside something that grows or shrinks is laid out once at its
+   final size and clipped** — never laid out in the changing rectangle.
 
-## 15.2 Where things live
+## 15.2 Where things are in `crates/ui`
 
-| What | Where | Authority |
+The crate root is `crates/ui/src/lib.rs`. Two modules:
+
+| Module | What it is |
+| --- | --- |
+| `ui::tokens` | Every colour, size, radius, spacing step and interaction amount |
+| `ui::motion` | Springs, the named presets, the full / reduced / off policy |
+| `ui::material` | The Liquid Glass material (`Liquid`, `Glass`), how a body answers the pointer, the flat fallback |
+| `ui::material::system` | Windows' transparency and contrast settings |
+| `ui::fonts` | Installing the typefaces; which one draws what |
+| `ui::label` | Drawing and measuring text (one line, cut short with "…", ink-centred glyphs) |
+| `ui::state` | What a control knows about the pointer and its neighbours (`Interaction::track`, `Hold`, forced states for the gallery) |
+| `ui::popup` | What floats over the page: the panel, where it goes, how it comes and goes, the drop-down list |
+| `ui::layout` | Pages, sections, rows, wrapping rows and reflowing grids |
+| `ui::components` | The shared components, one file each (§15.8) |
+| `ui::debounce`, `ui::grid_keys`, `ui::marks` | Debounced typing, keyboard movement through result rows, the rating sites' marks |
+| `ui::testing` | Test builds only: plays pointer and key events at a component |
+| `widgets::glass` | The glass shader, the shared backdrop (`backdrop.rs`), the per-frame plan of which panels share a copy (`plan.rs`), and the splash's drops (`drops.rs`) |
+| `widgets::shapes` | Continuous ("squircle") corners |
+| `widgets::icon` | Lucide icons (`icon::lucide::PLAY`, …) |
+
+Bundled assets are in `crates/ui/assets/` (`fonts/`, `ratings/`).
+
+## 15.3 Tokens
+
+`ui::tokens` (`crates/ui/src/ui/tokens.rs`). Each group says where its
+numbers come from: "Apple" means read on an Apple page, "ours" means Apple
+publishes nothing and the value was tuned by eye in the gallery.
+
+- **`color`** — text in three levels (`TEXT`, `TEXT_SECONDARY`,
+  `TEXT_TERTIARY`), text on glass over a picture (`ON_GLASS_*`), the page,
+  the prominent (solid white) control, the flat stand-in for glass, separator,
+  track, `ACCENT` / `POSITIVE` / `DESTRUCTIVE`, `FOCUS_RING`.
+- **`space`** — a 4-point scale (`XS` 4 … `XXL` 32) and `PAGE`, the margin
+  around a page.
+- **`radius`** — card, panel, field, chip. Controls are capsules.
+- **`Size`** — a control's height, label padding, text and icon size.
+- **`family`** and **`text`** — font families and text styles (`title`,
+  `heading`, `body`, `caption`, `label`, `control`, …).
+  `text::line_height(size)` is one rule for all text: 1.3 × the size,
+  rounded, so a line never changes height with what is in it.
+- **`liquid`** — the glass: frost floors per role, corner smoothing, colour
+  fringes (`DISPERSION`), drag and press amounts.
+- **Per-component and per-screen groups** — `menu`, `list`, `sidebar`,
+  `tab_bar`, `toolbar`, `tooltip`, `popover`, `dialog`, `poster`, `home`,
+  `switcher`, `search_page`, `splash`, `setup`, and others.
+
+## 15.4 Motion
+
+`ui::motion` (`crates/ui/src/ui/motion.rs` and `motion/`;
+[ADR-0008](decisions/0008-motion-system.md)). Springs are solved exactly
+(`spring.rs`), so the result is the same at 30, 60 or 144 Hz.
+
+Everything that animates goes through three calls with a named `Preset`:
+`motion::animate` (a value towards a target), `motion::presence` (something
+appearing and leaving) and `motion::release` (a value let go with a
+velocity). The policy is applied there, so no component checks a flag.
+
+The presets (`motion/preset.rs`, each number labelled Apple or ours):
+
+| Preset | For | Source |
 | --- | --- | --- |
-| Shader math, Apple-sourced vs. feel-tuned constants, interaction model | `.claude/skills/liquid-glass-ui/references/liquid-glass-material.md` | **Canonical** for `widgets/glass.rs` |
-| Navigation/window-chrome research (sidebar-vs-tab-bar, undecorated-window rationale) | `.../references/navigation-chrome.md` | Structural reference for `shell.rs` |
-| Type scale + Inter licensing | `.../references/typography.md` | Canonical for `theme.rs`'s `TEXT_*` constants |
-| Icon sizing/weight guidance | `.../references/iconography.md` | Reference for `widgets/icon.rs` usage |
-| Semantic color/materials system | `.../references/color-materials.md` | Canonical for `theme.rs`'s palette |
-| Spacing/sizing/corner-radius conventions | `.../references/spacing-layout.md` | Canonical for layout constants |
-| The actual Rust implementation | `crates/app/src/theme.rs`, `motion.rs`, `shell.rs`, `home.rs`, `widgets/glass.rs`, `widgets/shapes.rs` | **Runtime truth** — read the code for exact current values; this doc won't stay byte-for-byte in sync forever |
-| Feature tracking / decision log | `features/0003-liquid-glass-material.md`, `features/0004-apple-native-shell.md` | What's done, what's open, why |
+| `Press` | Press and release; anything following the pointer | Apple `interactiveSpring` |
+| `Hover` | Hover highlight, glass waking up | ours |
+| `Snappy` | Small state changes: a toggle, a sliding pill; a list coming out of its button and going back | Apple `.snappy` |
+| `Smooth` | The default for larger things that must not bounce | Apple `.smooth` |
+| `Bouncy` | Glass materialising and morphing, nothing else | Apple `.bouncy` |
+| `Wobble` | A dragged knob's squash and stretch | ours |
+| `Pop` | A popover or dialog arriving | ours |
+| `PopQuick` | A right-click menu opening at the pointer | ours |
+| `Morph` | A control changing into another and back (the search button into its field) | ours |
+| `Expand` | Card → detail → fullscreen | ours (the original card zoom) |
+| `Fade`, `FadeQuick` | Cross-fades; what is dismissed leaves on `FadeQuick` | ours |
 
-## 15.3 Color
+**The policy** (`motion/policy.rs`): *Full*, *Reduced* (movement becomes a
+short cross-fade, no bounce) or *Off* (every value jumps; no frames
+requested). It follows Windows' animation setting by default; the config key
+`motion` and the `KOI_MOTION` environment variable override it.
 
-`theme.rs` follows Apple's real mechanism (color-materials.md §1/§1.4), not a
-flat hand-picked palette:
+## 15.5 Liquid Glass
 
-- **Labels** (`TEXT_STRONG`/`DEFAULT`/`SECONDARY`/`MUTED`/`FAINT`) are one base
-  near-white color at decreasing **alpha** (~100/85/60/38/25%) over whatever's
-  behind them — not five independently-tuned RGBs. This is also what makes
-  vibrant text over the real glass material legible "for free."
-- **Surfaces** follow Apple's depth-of-nesting model: `BG_APP` (window) →
-  `SURFACE_1` (a card) → `SURFACE_2` (nested within a card) —
-  `systemBackground`/`secondarySystemBackground`/`tertiarySystemBackground`-
-  equivalent.
-- **Accent**: one token (`BRAND`/`ACCENT_*`, currently a neutral placeholder
-  blue — not yet a deliberate final choice), used sparingly: a primary action,
-  one active-state indicator (sidebar-style single cue; a tab bar's selected
-  icon+label is the one place Apple's own apps *do* color routinely), and
-  focus rings. No ambient "glow/bloom" — a focus cue is a ring, not a
-  saturated shadow.
-- **Standard materials** (`MATERIAL_ULTRA_THIN`/`THIN`/`REGULAR`/`THICK`) are
-  flat alpha tints for content-layer surfaces that don't warrant the full
-  glass shader — defined in `theme.rs`, **not yet wired into any real
-  surface** (features/0004).
+`ui::material` (`crates/ui/src/ui/material.rs`) draws every piece of glass,
+with the shader in `widgets::glass`. A component hands over its rectangle and
+its `Interaction`; the material decides how the light changes under the
+pointer, how far the body grows when pressed and how strong the lensing is,
+and returns the `Body` the control ended up with so the label can be placed
+on it. All glass panels in a frame share one picture of the window
+(`widgets/glass/backdrop.rs`, ADR-0010); `widgets/glass/plan.rs` works out
+from the frame's shapes which panels can share a copy — no screen declares
+anything.
 
-## 15.4 Typography
+**Choose glass by what the surface is for:**
 
-**Inter** (OFL 1.1, self-hosted in `crates/app/assets/fonts/`) is the single
-UI family — body, buttons/labels, and display/headings, at different weights
-(`Inter`/`InterSemiBold`/`InterBold`), not a second "display" font. This
-replaces Sora + Plus Jakarta Sans (both deleted 2026-11-23). `JetBrains Mono`
-remains for any technical/monospace readout.
+| Role | For |
+| --- | --- |
+| `Glass::Standard` | A control |
+| `Glass::Panel` | What floats with words on it: a list, a popover, a dialog, a sidebar |
+| `Glass::Bar` | The app's chrome, or a control whose label has to read over artwork |
 
-`theme.rs` defines Apple's macOS-column point-size scale as named constants
-(`TEXT_LARGE_TITLE`, `TEXT_TITLE_2`/`_3`, `TEXT_HEADLINE`, `TEXT_BODY`,
-`TEXT_SUBHEADLINE`, `TEXT_FOOTNOTE`, plus `TEXT_HERO` — an explicit, documented
-oversized exception for the home hero) — see typography.md §1 for the full
-table and usage guidance, and §2 for why hierarchy should come from *weight*
-as much as size.
+How frosted a surface is follows one formula, `frost = floor + (1 − floor) ×
+setting`, with the floors in `tokens::liquid::{CONTROL,PANEL,BAR}_FROST`.
+The setting is the user's (Settings → Glass, config `glass_intensity`);
+Windows' transparency (off → frosted) and contrast-theme (on → flat)
+settings come on top (`ui/material/system.rs`). Everything has to work in
+`Mode::Flat`.
 
-## 15.5 The Liquid Glass material
+**The ten glass rules are in [AGENTS.md §4](../AGENTS.md)** and in
+`material.rs`'s module doc; tests in `material.rs` enforce the first three.
+The ones that matter most when building a screen:
 
-`widgets::glass` is a real GPU material — `egui_glow::CallbackFn` running
-*inside* egui's own render pass, capturing already-drawn content
-(`glCopyTexSubImage2D`), mip-blurring it, and running a fragment shader that
-reproduces Apple's reverse-engineered Liquid Glass (SDF shape, two-band
-refraction, face-color matrix, two-sided specular, bleed glow) — not a flat
-translucent tint. Two presets, `regular_style()` (blur-dominant, "frosted")
-and `clear_style()` (near-sharp), plus `style_from_intensity(t)` which
-interpolates between them for the Settings page's glass-intensity slider.
+- Only the material draws glass — use a component, or `Liquid` when building
+  one. Never call `widgets::glass` or name `Glass::Frosted` / `Glass::Clear`
+  from a screen.
+- No glass on glass: what sits on a bar or a panel is plain
+  (`IconButton::plain()`, `ButtonKind::Plain`). The one exception is a held
+  knob lifting into a lens.
+- Lines along glass follow its edge (`material::edge_line`,
+  `material::focus_ring`), never `rect_stroke`. Darkening is `Liquid::dim`,
+  the hairline is `Liquid::rim`.
+- Draw a page's content first and its glass after, where there is a choice.
 
-Interaction (materialize-in, hover, press) is built on `motion::spring_with`/
-`motion::smooth_approach`. The press-spring *curve* is Apple-sourced
-(SwiftUI's documented `interactiveSpring()`); the press-scale *target* and the
-hover boost/timing are **not** — Apple has never published those numbers
-(confirmed by checking both Apple's own docs and the actual reverse-
-engineering projects this shader's math came from), so they're feel-tuned and
-documented as such in `widgets/glass.rs` rather than implied to be sourced.
+Before changing the shader, read docs/17 and rule 10 (measure on the stress
+page, look at enlarged screenshots).
 
-Full math, every constant's provenance, and the real bugs found building it:
-`.claude/skills/liquid-glass-ui/references/liquid-glass-material.md`.
+**Continuous corners.** Glass panels have continuous corners
+(`tokens::liquid::CORNER_SMOOTHING`, the corner maths in `widgets::shapes`).
+Large non-glass shapes such as card art use `widgets::shapes` too; small
+chips and buttons are capsules or plain rounded rectangles.
 
-## 15.6 Motion
+## 15.6 Fonts and icons
 
-`motion.rs` provides three primitives, all egui-memory-backed (state lives
-under an `Id`, like egui's own `animate_bool_with_time`):
+`ui::fonts` (`crates/ui/src/ui/fonts.rs`). Fonts are installed only through
+this module — never `Context::add_font`, which cannot change a binding
+([docs/13 L-0013](13-LESSONS-LEARNED.md)).
 
-- **`spring`** — the house "jelly" feel (`omega=30, zeta=0.82`, a small
-  controlled overshoot), for hover-lift/press-shrink on ordinary widgets.
-- **`spring_with(omega, zeta)`** — the same stepper with explicit parameters,
-  for when a *specific* documented curve applies (e.g. SwiftUI's
-  `interactiveSpring()` for the glass material's press feedback, or
-  `.bouncy` for its shape-morph/materialize-in).
-- **`smooth_approach`** — exponential, no-overshoot approach (e.g. hover
-  intensity), for state that should glide but never bounce.
-- **`ease_out`/`ease_jelly`** — closed-form easing curves for driving a
-  0→1 progress value (shape unchanged from the original design system; still
-  useful, not specific to the old "jelly" branding despite the name).
+- **Inter** (4.1, four weights, bundled in `crates/ui/assets/fonts/`) for all
+  text. Hierarchy comes from weight as much as size.
+- **Segoe UI Regular for control labels** (`fonts::use_system_for_controls`):
+  read from Windows' font folder at start-up, never bundled — it is
+  Microsoft's. Without it, labels fall back to Inter.
+- The logo has its own face: Nunito Bold, bundled and registered by
+  `ui::fonts` (`LOGO_FAMILY`), drawn by `crates/app/src/brand.rs`
+  (features/0018). Nothing else uses it.
 
-## 15.7 Layout: no sidebar, iPadOS-style
+**Icons are Lucide** (`crates/ui/assets/fonts/lucide.ttf`, registered as its
+own font family so text can never pick up icon glyphs). Use
+`widgets::icon::lucide::*` for the glyph and `widgets::icon::font(size)` or
+`icon::text` to draw it; components take an icon as an argument
+(`Button::new("Play").icon(lucide::PLAY)`). Icons are monochrome, like SF
+Symbols' default rendering.
 
-The shell (`shell.rs`) has **no permanent sidebar** — per explicit owner
-direction. Structure:
+## 15.7 Popups
 
-- **A glass top bar**, full window width, that is now also the app's real
-  **window chrome**: the app runs undecorated
-  (`ViewportBuilder::with_decorations(false)`), and this bar provides
-  drag-to-move, double-click-to-maximize, and Windows-idiomatic minimize/
-  maximize/close buttons (deliberately not macOS traffic lights — see
-  navigation-chrome.md §3 for why). Carries the brand mark, search, and the
-  account avatar/menu.
-- **Content**, full width, comparatively flat (glass is for chrome, not
-  content — color-materials.md §2.2/§4.1: this app's content, posters and
-  backdrops, is exactly the "colorful background" case HIG says to keep
-  chrome neutral against).
-- **A floating glass capsule tab bar**, docked near the bottom
-  (`egui::Area`, not a `Panel` — it floats over scrolled content rather than
-  reserving layout space), iPadOS 18+-style, with the active tab's icon+label
-  colored by the accent.
+`ui::popup` (`crates/ui/src/ui/popup.rs`, `popup/list.rs`, `popup/item.rs`).
+Everything that floats over the page — lists, popovers, tooltips, dialogs —
+is built on it, so they all look and move alike.
 
-Card art and the home hero use continuous ("squircle") corners
-(`widgets::shapes`) rather than egui's plain circular `CornerRadius` — the
-"large, prominent shape" case Apple reserves that treatment for
-(spacing-layout.md §5); small chips/buttons stay on plain `CornerRadius`,
-where the visual difference is imperceptible.
+- **The panel** is `Glass::Panel`: it follows the glass setting but is never
+  perfectly clear, because it carries text over other content.
+- **Where it goes.** A panel belongs to the control that opened it and grows
+  out of it. It is placed once, when it opens, keeps its place relative to
+  the control (so it scrolls with the page), and closes when the control is
+  out of sight.
+- **How it moves.** A popover or dialog pops in (`popup::presence`) and leaves
+  quicker. A list that opens from a button is the button changing shape: it
+  comes out of the button and goes back into it on `.snappy` both ways
+  (`popup::morph`). The player's lists open beside their button; both cases
+  go through one `How` in `popup/list.rs`.
 
-## 15.8 Icons
+## 15.8 Components
 
-**Lucide** (already in use, `widgets/icon.rs`) stands in for SF Symbols —
-monochrome, single-stroke, no weight axis. Per iconography.md: this already
-matches SF Symbols' *default* chrome treatment (monochrome is Apple's own
-default rendering mode too), so no rendering-mode emulation is needed;
-weight-matching to adjacent text is a real SF Symbols feature Lucide
-structurally can't do and is a deliberately dropped constraint, not an
-oversight. The existing size ladder (16/18–20/20–26px) already tracks Apple's
-Small/Medium/Large sidebar-icon scale closely enough.
+`ui::components` (`crates/ui/src/ui/components/`, one file each). Each
+file's module doc says when to use it and when to use something else.
 
-## 15.9 Voice & content
+| Component | What it is |
+| --- | --- |
+| `Button` | A label, optionally with an icon, that acts at once. `ButtonKind`: `Glass`, `Prominent` (solid white), `Tinted`, `Plain` (for use on glass) |
+| `IconButton` | A round button that is only an icon; `plain()` for one that sits on glass |
+| `AvatarButton` | A round glass button with a person's picture or initial; opens the account menu |
+| `Toolbar` | A capsule of glass holding a few controls that belong together (and `GlassGroup`, below) |
+| `TabBar` | The app's top-level places as a floating capsule that opens into a sidebar |
+| `Sidebar` | Top-level places down the side of the window, in headed groups |
+| `Surface` | A piece of glass that holds other things: a bar, a panel, a dialog's sheet |
+| `TextField` | One line of typed input on glass, with optional debounce |
+| `SearchField` | A capsule text field with a magnifying glass and a clear button |
+| `Toggle` | An on/off switch for a setting that takes effect at once |
+| `Checkbox` | An on/off choice in a dense list or a form confirmed afterwards |
+| `Radio` | One of a few exclusive options, each needing its own line |
+| `Segmented` | One of a few closely related options; the pill becomes a lens while held |
+| `Select` | One option from a drop-down list (audio track, sort order) |
+| `Menu` | A button that drops down three or more related actions |
+| `ContextMenu` | What a right-click offers, opening at the pointer |
+| `Slider` | A value picked by dragging a thumb that swells into a lens |
+| `Chip` | A small capsule filter, on or off; `menu()` adds a chevron |
+| `Badge` | A short fact (`4K`, `HDR`, a count); never pressed |
+| `Progress` | A bar when the amount is known, a spinner when not, a sweeping line for a list that is loading |
+| `GlassLoader` | The splash's drop of liquid glass, at any size, for a wait |
+| `StepDots` | A row of dots saying how far along a flow is |
+| `Tooltip` | A few words naming a control the pointer rests on |
+| `Popover` | A small panel of controls that opens from its control |
+| `Dialog` | A centred panel that must be answered first; the page behind is dimmed |
+| `ListRow` | One line of a list or settings form: icon, title, second line, value or control |
+| `MediaRow` | A landscape still with a title and a second line (episodes) |
+| `PosterCard` | A poster (or a square cover) with its title and a second line; shows the `BlurHash` while loading |
 
-Unchanged from the prior system and still reasonable: warm, confident,
-address the user as "you," action-first verbs (*Play*, *Resume*), no
-exclamation points, errors plain and non-blaming, no emoji.
+**Groups of controls on one piece of glass answer as a whole.** A `Toolbar`'s
+controls are one `GlassGroup` (`components/toolbar.rs`), as Apple's grouped
+glass controls are: no button lights up on its own. The glass under them
+answers instead — its light follows the pointer along it, and a press on any
+of its controls swells all of it. The player's pills are groups too. To make
+a group of your own, open it with `GlassGroup::begin` before adding the plain
+controls, close it with `end`, and paint the glass with
+`GlassGroup::glass_interaction`.
 
-## 15.10 Status / how this gets built
+## 15.9 The dev gallery
 
-Tracked in **[features/0003](../features/0003-liquid-glass-material.md)**
-(the material itself) and **[features/0004](../features/0004-apple-native-shell.md)**
-(the shell rebuild, its decision log, and what's genuinely still open — read
-its "Resume here" rather than assuming this doc is exhaustive). As of
-2026-11-23: the material, the shell restructure, window decoration, the font/
-type-scale/color rework, and continuous corners are done and verified by
-self-captured screenshot; Snap Layouts (`WM_NCHITTEST`), the standard-
-materials tier's real usage, and per-screen content beyond Home remain open.
+`crates/app/src/dev_gallery.rs` and `dev_gallery/` (dev builds only).
+**F2** toggles it from any screen; it needs no server and no login.
+`KOI_DEV_GALLERY=1` starts the app in it and `KOI_DEV_GALLERY=<section>`
+scrolls to a section — `stress` is the page of 79 glass panels used to
+measure the shader.
+
+It shows every component in every state side by side (states are forced
+through `ui::state::force`), every motion preset with a lab to replay and
+slow it, a typography page comparing typefaces, and the glass over different
+backdrops. The bar at the top acts on the whole app: set motion to
+"Reduced, 1/4 speed" there, press F2, and the real screens run that way.
+F1 opens the dev menu, with the glass, corner smoothing and colour-fringe
+sliders.
+
+**Every file in `ui/components/` has a gallery entry under its own name**
+(`dev_gallery/specimens.rs`); the test `every_component_is_in_the_gallery`
+fails otherwise. Adding a component means adding its specimen.
+
+## 15.10 Voice and content
+
+Warm and plain; address the user as "you"; action-first verbs (*Play*,
+*Resume*); no exclamation marks; errors say what happened without blaming
+anyone; no emoji.
 
 ---
-*Source of truth: [`.claude/skills/liquid-glass-ui`](../.claude/skills/liquid-glass-ui/SKILL.md). See also [03 Tech Stack](03-TECH-STACK.md) (egui/eframe), [05 MPV Integration](05-MPV-INTEGRATION.md) (video behind egui), [02 Architecture](02-ARCHITECTURE.md).*
+*See also [03 Tech Stack](03-TECH-STACK.md) (egui/eframe), [05 MPV Integration](05-MPV-INTEGRATION.md) (video behind egui), [12 Testing §12.10](12-TESTING.md) (headless UI tests), [14 Dev Environment §14.7](14-DEV-ENVIRONMENT.md) (dev switches and scenarios).*

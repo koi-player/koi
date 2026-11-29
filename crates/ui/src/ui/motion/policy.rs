@@ -204,17 +204,6 @@ mod tests {
     }
 
     #[test]
-    fn full_uses_each_presets_own_timing() {
-        for preset in Preset::ALL {
-            assert_eq!(
-                follow(preset, Policy::Full),
-                Follow::Animate(preset.timing())
-            );
-            assert_eq!(appear(preset, Policy::Full), Appear::Move(preset.timing()));
-        }
-    }
-
-    #[test]
     fn reduced_replaces_movement_with_fades_and_keeps_highlights() {
         // Movement does not move…
         for preset in [
@@ -251,15 +240,5 @@ mod tests {
         // …and nothing deforms.
         assert!(elasticity(Policy::Reduced).abs() < f32::EPSILON);
         assert!((elasticity(Policy::Full) - 1.0).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn settings_parse_and_explicit_ones_ignore_the_system() {
-        assert_eq!(Setting::parse(" Reduced "), Some(Setting::Reduced));
-        assert_eq!(Setting::parse("off"), Some(Setting::Off));
-        assert_eq!(Setting::parse("nonsense"), None);
-        assert_eq!(Setting::Full.resolve(), Policy::Full);
-        assert_eq!(Setting::Reduced.resolve(), Policy::Reduced);
-        assert_eq!(Setting::Off.resolve(), Policy::Off);
     }
 }

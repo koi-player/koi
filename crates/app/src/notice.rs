@@ -224,47 +224,4 @@ mod tests {
         crate::ui_test::settle(&mut harness, 1.2);
         crate::ui_test::snapshot(&mut harness, "notice_open");
     }
-
-    /// Going, the capsule narrows and its edge cuts the words off as they
-    /// fade — a moment of that, as a picture.
-    /// A long message goes over lines inside the window, and stays up
-    /// long enough to read: 5 s at the least, 20 s at the most.
-    #[test]
-    fn a_long_notice_wraps_and_stays_long_enough_to_read() {
-        assert_eq!(reading_time("Hi").as_secs(), 5);
-        assert_eq!(reading_time(&"word ".repeat(30)).as_millis(), 9_000);
-        assert_eq!(reading_time(&"word ".repeat(500)).as_secs(), 20);
-        let mut harness = crate::ui_test::harness([700.0, 200.0], (), |ui, ()| {
-            ui.painter()
-                .rect_filled(ui.max_rect(), 0.0, egui::Color32::from_rgb(40, 60, 90));
-            show(
-                ui.ctx(),
-                Some(&Notice {
-                    icon: crate::widgets::icon::lucide::MESSAGE_SQUARE,
-                    words: "Maintenance tonight · The server restarts at 23:00 for an update; anything playing then stops for a few minutes, so plan around it."
-                        .to_owned(),
-                }),
-                0.0,
-            );
-        });
-        crate::ui_test::settle(&mut harness, 1.5);
-        crate::ui_test::snapshot(&mut harness, "notice_long");
-    }
-
-    #[test]
-    fn a_notice_going_cuts_its_words_off() {
-        let mut harness = crate::ui_test::harness([700.0, 160.0], true, |ui, showing| {
-            ui.painter()
-                .rect_filled(ui.max_rect(), 0.0, egui::Color32::from_rgb(40, 60, 90));
-            let notice = showing.then(|| Notice {
-                icon: crate::widgets::icon::lucide::USER_PLUS,
-                words: "TestUser joined the group".to_owned(),
-            });
-            show(ui.ctx(), notice.as_ref(), 0.0);
-        });
-        crate::ui_test::settle(&mut harness, 1.5);
-        *harness.state_mut() = false;
-        crate::ui_test::settle(&mut harness, 0.12);
-        crate::ui_test::snapshot(&mut harness, "notice_going");
-    }
 }

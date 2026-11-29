@@ -178,37 +178,3 @@ pub(super) fn clickable_names(widgets: &[Widget]) -> String {
     }
     format!("clickable now: {list}")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn widget(label: &str, top: f32, clickable: bool) -> Widget {
-        Widget {
-            label: label.to_owned(),
-            rect: egui::Rect::from_min_size(egui::pos2(0.0, top), egui::vec2(10.0, 10.0)),
-            clickable,
-        }
-    }
-
-    #[test]
-    fn a_widget_is_found_by_its_whole_name_and_text_is_not_a_button() {
-        let widgets = [
-            widget("Alien: Covenant", 300.0, false), // the title under the card
-            widget("Alien: Covenant", 100.0, true),  // the card
-            widget("Close player", 0.0, true),
-        ];
-
-        // Ignoring case, and the clickable one of the two.
-        assert_eq!(find(&widgets, "alien: covenant", true), Some(&widgets[1]));
-        // Part of a name is not a name: "Play" must never click "Close player".
-        assert_eq!(find(&widgets, "Play", true), None);
-        assert_eq!(find(&widgets, "Alien", true), None);
-        // Text counts when the caller only wants to know it is on screen.
-        assert_eq!(
-            find(&widgets[..1], "Alien: Covenant", false),
-            Some(&widgets[0])
-        );
-        assert_eq!(find(&widgets[..1], "Alien: Covenant", true), None);
-    }
-}

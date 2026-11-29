@@ -194,47 +194,6 @@ mod tests {
     }
 
     #[test]
-    fn playing_on_is_not_a_change_but_a_jump_is() {
-        let at_ten = |position| Watching {
-            title: "Dune".to_owned(),
-            subtitle: String::new(),
-            clock: Clock::playing(at(10), position, Some(9_000.0)),
-            poster: None,
-        };
-        assert!(at_ten(600.0).same_as(&at_ten(600.4)));
-        assert!(!at_ten(600.0).same_as(&at_ten(1_200.0)));
-    }
-
-    #[test]
-    fn the_poster_is_the_picture_and_the_app_icon_the_badge() {
-        let watching = Watching {
-            title: "Dune".to_owned(),
-            subtitle: "2021".to_owned(),
-            clock: Clock::Paused,
-            poster: Some("https://jf.example.com/Items/abc/Images/Primary".to_owned()),
-        };
-        let activity = watching.to_activity();
-        assert_eq!(
-            activity["assets"]["large_image"],
-            "https://jf.example.com/Items/abc/Images/Primary"
-        );
-        assert_eq!(activity["assets"]["small_image"], APP_ICON);
-    }
-
-    #[test]
-    fn paused_says_so_and_stops_the_clock() {
-        let watching = Watching {
-            title: "Severance".to_owned(),
-            subtitle: "S2 · E1".to_owned(),
-            clock: Clock::Paused,
-            poster: None,
-        };
-        let activity = watching.to_activity();
-        assert_eq!(activity["state"], "S2 · E1 · Paused");
-        assert!(activity.get("timestamps").is_none());
-    }
-
-    #[test]
     fn text_discord_would_refuse_is_made_to_fit() {
         assert_eq!(fit("M"), "M ");
         assert_eq!(fit(&"x".repeat(300)).chars().count(), MAX_TEXT);

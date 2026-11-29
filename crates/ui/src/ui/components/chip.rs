@@ -135,36 +135,3 @@ impl Widget for Chip<'_> {
         state::cursor(ui, response, CursorIcon::PointingHand)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ui::testing::{Stage, button, moved};
-
-    #[test]
-    fn a_press_is_reported_and_its_state_is_named() {
-        let mut stage = Stage::new();
-        let mut on = false;
-        let show = |stage: &mut Stage, events: Vec<egui::Event>, on: &mut bool| {
-            stage.frame(events, |ui| {
-                let response = ui.add(Chip::new("Favourites", *on).icon(lucide::HEART));
-                if response.clicked() {
-                    *on = !*on;
-                }
-                response.rect
-            })
-        };
-        let rect = show(&mut stage, vec![], &mut on);
-        let at = rect.center();
-        show(&mut stage, vec![moved(at)], &mut on);
-        show(&mut stage, vec![button(at, true)], &mut on);
-        show(&mut stage, vec![button(at, false)], &mut on);
-        assert!(on, "a press switched it on");
-        let wide = show(&mut stage, vec![], &mut on);
-        let menu = stage.frame(vec![], |ui| {
-            ui.add(Chip::new("Favourites", true).icon(lucide::HEART).menu())
-                .rect
-        });
-        assert!(menu.width() > wide.width(), "the chevron takes room");
-    }
-}

@@ -1,12 +1,11 @@
-//! Minimal MVP video player (M2 pulled forward, features/0005). Deliberately minimal — no OSD, no subtitle/audio track
-//! UI, no Jellyfin playback-progress reporting yet. See docs/05 for the real
-//! M2 player this is a first slice of, and features/0005's "Resume here" for
-//! exactly what's missing.
+//! The video engine (docs/05). Loads, plays, seeks and switches tracks;
+//! the player's screen (controls, chapters, tracks) and the playback reports
+//! to the server are the app's (`player_screen`, `playstate.rs`).
 //!
 //! # Architecture
 //!
 //! libmpv's OpenGL **render API** (not `wid` window embedding), composited
-//! the same way `widgets::glass` composites its own material: an
+//! the same way the glass (`koi-ui`) composites its own material: an
 //! `egui_glow::CallbackFn` running raw GL calls inside egui's own render
 //! pass. Each UI frame that callback asks mpv whether a new video frame is
 //! due, has mpv render it into an offscreen texture if so, and draws that
@@ -473,17 +472,10 @@ impl Default for PlayOptions {
 }
 
 /// Start loading `url` — a direct Jellyfin stream URL (see
-/// `api::Client::direct_stream_url`) — *without* playing it: always leaves
-/// the stream paused and muted, whether this is a detail-card preload or
-/// the first step of the user actually pressing Play (see
-/// `commit_playback`). A no-op if `url` is already the loaded item, so
-/// calling this repeatedly (e.g. once per frame while a detail card is
-/// open) is cheap. Returns at once; mpv does the work on its own time.
-///
-/// This is what "preloading" actually is here: mpv begins demuxing/
-/// buffering the instant this is called — well before the user presses
-/// Play — rather than only starting that work on the click itself, so the
-/// film is already buffered and starts at once when Play is pressed.
+/// `api::Client::direct_stream_url`) — *without* playing it: the stream is
+/// left paused and muted until `commit_playback` (or, in a watch-together
+/// group, until the group starts). A no-op if `url` is already the loaded
+/// item. Returns at once; mpv does the work on its control thread.
 pub fn load(url: &str, pick: &PlayOptions) {
     let mut guard = lock_player();
     let Some(PlayerStateCell(state)) = guard.as_mut() else {

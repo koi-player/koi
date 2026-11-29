@@ -1,9 +1,9 @@
 # Feature 0002 — Design system (egui theme, motion, widgets)
 
-- **Status:** **Dropped (2026-11-23).** The "jelly" grape-violet look this feature built was explicitly rejected by the project owner ("sucks, looks ugly") in favor of a Liquid Glass / Apple-native direction — see [features/0004](0004-apple-native-shell.md) and [`.claude/skills/liquid-glass-ui`](../.claude/skills/liquid-glass-ui/SKILL.md), which supersede this feature and [docs/15](../docs/15-DESIGN-SYSTEM.md). `design/` is no longer this app's design source of truth. Left as a historical record below — don't use it as current guidance.
+- **Status:** **Dropped (2026-11-23).** The owner rejected the "jelly" grape-violet look. Its code (`theme.rs`, the old `motion.rs`, the Sora / Plus Jakarta Sans fonts) was deleted in the UI reset ([features/0006](0006-ui-reset-and-card-grid.md)), and the vendored `design/` folder was deleted on 2026-11-29. The design system that exists is [features/0008](0008-ui-foundation-and-motion.md) (`crates/ui`), described in [docs/15](../docs/15-DESIGN-SYSTEM.md). Everything below is a historical record — don't use it as guidance.
 - **Milestone:** M1 — UI foundation (theme can start before M1 screens; player styling is M2)
 - **Owner / last worked by:** assistant on 2026-06-15 (vendored + documented)
-- **Related docs:** [15 Design System](../docs/15-DESIGN-SYSTEM.md) · source of truth in [`design/`](../design/) · [02 Architecture](../docs/02-ARCHITECTURE.md) · [05 MPV](../docs/05-MPV-INTEGRATION.md)
+- **Related docs:** at the time, docs/15 and the `design/` folder (now deleted) · [02 Architecture](../docs/02-ARCHITECTURE.md)
 
 ## Goal
 
@@ -12,7 +12,7 @@ Give Koi a real, branded look that matches the authored design system — dark c
 ## Scope
 
 **In scope (this feature):**
-- Vendor the design system as source of truth → **done** ([`design/`](../design/)).
+- Vendor the design system as source of truth → done at the time (`design/`, deleted 2026-11-29).
 - Bridge doc with the egui translation → **done** ([docs/15](../docs/15-DESIGN-SYSTEM.md)).
 - A Rust **`theme`** module: tokens (colors/radii/spacing/type as consts) + an `egui::Style`/`Visuals` builder, applied globally at startup.
 - A **`motion`** module: `ease_out` / `ease_jelly` easing + duration consts + a reduced-motion flag + the frame-time interpolation pattern.
@@ -54,6 +54,13 @@ Give Koi a real, branded look that matches the authored design system — dark c
 Theme foundation: app launches with dark cool-ink surfaces + violet accents + rounded controls; the connect screen looks on-brand; a button visibly lifts on hover and shrinks on press with the jelly feel; reduced-motion snaps. Build + clippy green.
 
 ## Resume here 👈
+
+**Dropped; nothing to resume.** The UI is built from [features/0008](0008-ui-foundation-and-motion.md)'s components in `crates/ui`. The note below is the one left when this feature stopped, kept as history.
+
+## History
+
+### Resume note as of 2026-06-15
+
 
 Theme foundation **done + green** (build/clippy/test/fmt): `design/` vendored, [docs/15](../docs/15-DESIGN-SYSTEM.md) written, `theme`+`motion` modules live, brand fonts self-hosted, applied globally at startup. The existing M0 connect screen now renders in the Koi look (verify visually on first run, alongside M0 sign-off).
 

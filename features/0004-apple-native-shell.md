@@ -1,8 +1,8 @@
 # Feature 0004 — Apple-native shell rebuild (drop the "jelly" design language)
 
-- **Status:** In progress (shell rebuilt a second time onto an iPadOS tab-bar pattern, no sidebar; font/full color system + window decoration still open)
+- **Status:** **Dropped (2026-11-23).** The owner dropped this whole shell in the UI reset ([features/0006](0006-ui-reset-and-card-grid.md)): `shell.rs`, `home.rs`, `theme.rs`, the custom titlebar and the old widgets were deleted, not stashed. The ideas came back in other forms — the tab bar that opens into a sidebar is a component of [features/0008](0008-ui-foundation-and-motion.md), the shell is [features/0012](0012-app-shell.md), the glass slider is Settings → Glass ([features/0016](0016-shared-glass-backdrop.md)). The window uses plain OS decorations. Read below as history.
 - **Milestone:** M1 (the app shell — sidebar/topbar/navigation — is foundational, not a specific browse-screen task)
-- **Owner / last worked by:** AI agent on 2026-11-23
+- **Owner / last worked by:** AI agent on 2026-11-23; status brought up to date 2026-11-29
 - **Related docs:** [`.claude/skills/liquid-glass-ui`](../.claude/skills/liquid-glass-ui/SKILL.md), [features/0003](0003-liquid-glass-material.md), [docs/15](../docs/15-DESIGN-SYSTEM.md), features/0002 (dropped — see STATUS.md)
 
 ## Goal
@@ -224,6 +224,13 @@ values differ exactly as designed either way. A future check against real,
 more varied Jellyfin artwork would likely show a more dramatic difference.
 
 ## Resume here 👈
+
+**Dropped; nothing to resume.** None of the files named in this feature exist any more. The research it relied on is kept in the `liquid-glass-ui` skill's reference files.
+
+## History
+
+### Resume note as of 2026-11-23 (before the reset)
+
 
 The shell's **structure** is rebuilt and verified (see Verification) — unified
 full-width glass toolbar doubling as a real custom titlebar, glass tab bar,

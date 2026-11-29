@@ -1,120 +1,124 @@
 # 09 — Project Rules
 
-How we *work* on Koi: the process rules, as distinct from the code style rules in [doc 06](06-RUST-GUIDELINES.md). These keep the project coherent and the history clean even as a solo or small effort.
-
-> The working directory is **not yet a git repository.** These rules apply from the moment it is initialised (an early M0 step). Nothing here has been set up yet.
+How we *work* on Koi: the process rules, as distinct from the code style rules in [doc 06](06-RUST-GUIDELINES.md) and the file conventions in [doc 11](11-CODE-ORGANIZATION.md). They keep the project coherent and the history clean, for the owner and for every agent session that picks it up.
 
 ## 9.1 Repository conventions
 
-- **One repository, Cargo workspace** (layout in [doc 02 §2.2](02-ARCHITECTURE.md)).
+- **One repository, a Cargo workspace of five crates** ([doc 02 §2.1](02-ARCHITECTURE.md)).
+- **Published on GitHub as `koi-player/koi`** (an organisation, not a personal account). Commits, the remote and anything published carry the project's own identity — **never the owner's personal name or personal account**, in commits, docs, code comments or release notes. The local folder is `C:\Users\Gebruiker\Projects\koi`.
 - **Commit `Cargo.lock`** — this is an application, not a library.
-- **`.gitignore`** covers `/target`, OS cruft, local env files, and any bundled `libmpv` binaries (those are fetched/produced by the build/packaging step, not committed).
-- **License file** at root (decision pending — see [doc 10 §10.6](10-CONSIDERATIONS-AND-DECISIONS.md); the LGPL libmpv linkage informs it).
-- The planning docs in `docs/` are **living documents** — update them when reality diverges from the plan, in the same PR that causes the divergence.
+- **`.gitignore`** covers `target/`, editor and OS files, and native libraries: `vendor/` (the dev copy of libmpv) and any `libmpv*` binary are never committed. CI and the installer fetch libmpv themselves (`.github/actions/libmpv`).
+- **No license file yet** — the choice is still open ([doc 10 §10.3](10-CONSIDERATIONS-AND-DECISIONS.md)); it must be settled before a public release. The LGPL libmpv linkage informs it.
+- The docs in `docs/` are **living documents** — update them when reality changes, in the same change that changes it.
 
 ## 9.2 Branching
 
-- **`main` is always green** — it builds, clippy is clean, tests pass. `main` is protected; no direct pushes once CI exists.
-- **Work on short-lived feature branches**: `feature/m2-playback`, `fix/resume-ticks`, `docs/api-notes`, `chore/ci`, `spike/mpv-render`.
-- **Spikes are branches prefixed `spike/`** and are throwaway — their learnings land as an ADR and/or real code on a proper branch, not the spike itself ([doc 05 §5.8](05-MPV-INTEGRATION.md)).
-- Rebase or merge to keep history readable; prefer a tidy history over preserving every WIP commit.
+- **`main` is always green** — it builds, Clippy is clean, tests pass.
+- **Work happens on short-lived branches**, merged into `main` when done. Agent sessions work in a git worktree on a `claude/<name>` branch ([doc 14 §14.8](14-DEV-ENVIRONMENT.md)); other branches use a type prefix (`feature/…`, `fix/…`, `docs/…`, `spike/…`).
+- **Spikes are throwaway** — what they teach lands as an ADR, a lessons-learned entry or real code on a proper branch, not as the spike itself.
+- Prefer a readable history over keeping every work-in-progress commit; a `wip(…)` commit is fine on a branch, but say what state it leaves.
 
 ## 9.3 Commits
 
 - **[Conventional Commits](https://www.conventionalcommits.org/)**: `type(scope): summary`.
-  - Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `build`, `ci`, `perf`, `spike`.
-  - Scopes mirror crates/areas: `api`, `player`, `core`, `ui`, `build`, `docs`.
-  - Examples: `feat(player): direct-play loadfile via PlaybackInfo`, `fix(api): use Authorization header not X-Emby-Authorization`, `docs(roadmap): mark M1 exit criteria`.
-- **Imperative mood**, concise summary; body explains *why* when non-obvious.
-- **Small, focused commits.** One logical change each. No "misc fixes" dumping grounds.
-- Don't commit commented-out code or `dbg!`/`println!` debug noise.
+  - Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `build`, `ci`, `perf`, `spike`, `wip`.
+  - Scopes name the crate or area touched: `api`, `ui`, `player`, `shell`, `home`, `splash`, `accounts`, `playback`, `watch-together`, `discord`, `crates`, `docs`, … — whatever a reader of the log would look for.
+  - Examples from the log: `feat(playback): report what plays to the server — …`, `fix(accounts): …`, `docs: docs/02 rewritten for the code as it is; …`.
+- **Say what changed for the user or the code, in plain words.** The body explains *why* when it isn't obvious.
+- **One logical change per commit.** No "misc fixes".
+- No commented-out code or `dbg!`/`println!` noise.
 
-## 9.4 Pull requests / changes
+## 9.4 Merging into `main`
 
-Even solo, route non-trivial work through a PR for the CI gate and a written rationale.
+- A change merged into `main` says **what, why, and how it was verified** (which test, scenario or manual check), and links its feature file ([`features/`](../features/)) or milestone ([doc 07](07-ROADMAP.md)).
+- **It passes the full checks first** (§9.5–9.6). Large work is merged in pieces where it can be.
+- The relevant `docs/` are updated in the same change.
 
-- **PR description states:** what, why, and how it was verified (which exit criteria / manual test). Link the milestone ([doc 07](07-ROADMAP.md)) or feature ([doc 08](08-FEATURES.md)).
-- **PR is green before merge** (CI below). 
-- **Keep PRs reviewable** — split large work. A milestone is many PRs, not one.
-- Update the relevant `docs/` file in the same PR when behaviour or plan changes.
+## 9.5 Checks and CI
 
-## 9.5 Continuous Integration (the gate)
+**When to run them (the owner, 2026-11-26):** the full checks — fmt, Clippy, the test suite, accepting screenshots — are for **when a change is about to be merged**, not after every edit. While iterating, `cargo check` and launching the build is enough; running everything each time "massively slows down development".
 
-CI runs on every PR and on `main`. A PR cannot merge unless all pass:
+The full checks:
 
 ```
 1. cargo fmt --all --check
 2. cargo clippy --all-targets --all-features -- -D warnings
 3. cargo test --all
-4. cargo deny check            # advisories + licenses (the LGPL libmpv linkage matters)
-5. cargo build --release       # at least the primary OS; ideally a matrix
+4. the scenarios the change touches (smoke, home, player, …;
+   perf-standard for UI, image or playback work)  — doc 14 §14.7
 ```
 
-- **Build matrix** grows over time: primary OS from M0; add macOS + Windows by M4 (they need libmpv available in CI — a setup cost budgeted in M4).
-- **No merging on red.** No disabling a check to get a merge through; fix the cause.
-- Caching (`Swatinem/rust-cache` or similar) to keep CI fast.
+**CI** (`.github/workflows/ci.yml`) runs 1–3 on every pull request and every push to `main`, on Windows with the GNU toolchain (ADR-0003), with libmpv from `.github/actions/libmpv`. Scenarios need a GPU and, for some, the real server, so they are run locally, not in CI. **Neither workflow has been run on GitHub yet** — the first run is still owed.
+
+**Releases** (`.github/workflows/release.yml`, [features/0019](../features/0019-releases-installer-updates.md)): pushing a version tag builds the Windows installer with libmpv inside and publishes a GitHub release; run by hand, it builds the installer without releasing.
+
+**Not set up yet:** `cargo deny` (advisories and licenses — wanted before a public release, because of the libmpv linkage); macOS and Linux builds (M4).
+
+- **No merging on red.** Never disable a check to get a merge through; fix the cause.
 
 ## 9.6 Definition of Done
 
+**This list is canonical** — [AGENTS.md §5](../AGENTS.md) is a short reminder of it. It is checked **when the change is about to be merged** (§9.5), not after every edit.
+
 A change/feature is **Done** when *all* hold:
 
-- [ ] Code compiles on the primary OS in release mode.
-- [ ] `cargo fmt`, `cargo clippy -D warnings`, `cargo test` all green locally and in CI.
+- [ ] Code compiles on the primary OS (Windows) in release mode.
+- [ ] `cargo fmt`, `cargo clippy --all-targets --all-features -D warnings`, `cargo test` all green locally (and in CI once it runs).
 - [ ] No `unwrap`/`expect`/`panic!` in non-test code (except justified, commented `expect`).
 - [ ] New public library items have doc comments ([doc 06 §6.9](06-RUST-GUIDELINES.md)).
-- [ ] Pure logic added/changed has unit tests.
+- [ ] Logic added or changed has tests that test real behaviour and the bugs that were found — a few that matter, not one per tweak ([doc 12](12-TESTING.md)).
 - [ ] No secrets logged; errors are user-presentable at the UI boundary.
 - [ ] **Nothing new waits on the UI thread** ([ADR-0006](decisions/0006-ui-thread-never-waits.md)): anything that can block starts with `ui_thread::must_not_block`, and for a change that touches the UI, images or playback, the standard scenario (`cargo run -p koi --profile perf -- --scenario perf-standard`, [doc 14 §14.7](14-DEV-ENVIRONMENT.md)) passes: 0 rule violations, no error lines, late frames within its per-segment limits.
-- [ ] **UI changes are tested through the harness** ([doc 12 §12.10](12-TESTING.md)): new interactive widgets name themselves (`widget_info`), behaviour has a headless test, and a changed screenshot was looked at before being accepted.
+- [ ] **UI changes are tested through the harness** ([doc 12 §12.4](12-TESTING.md)): new interactive widgets name themselves (`widget_info`), behaviour has a headless test, a new component is in the gallery, and a changed screenshot was looked at before being accepted.
 - [ ] The **feature file** in [`features/`](../features/) is updated (status, decision log, **Resume here** note), and `features/STATUS.md` reflects it.
-- [ ] Relevant `docs/` updated (roadmap checkbox, API notes, or an ADR).
+- [ ] Relevant `docs/` updated (roadmap checkbox, API notes, or an ADR), and [AGENTS.md §7](../AGENTS.md) if the project's status changed.
 - [ ] If this change revealed or fixed a **mistake/anti-pattern**: it's logged in [docs/13 Lessons Learned](13-LESSONS-LEARNED.md), **fixed retroactively** across the codebase, and a guard (lint/test/rule) added where possible.
 - [ ] The milestone **exit criterion** it claims to satisfy actually demonstrably works (manually verified for UI/playback).
 
-"It compiles" is not Done. "I watched a movie and the server shows the right resume point" is Done for that feature.
+"It compiles" is not Done. "I watched a film and the server shows the right resume point" is Done for that feature.
 
 ## 9.7 Versioning & releases
 
-- **SemVer-ish for the app:** `0.x` through v1; `0.MINOR` roughly tracks milestones (e.g. `0.2` ≈ M2 playback works), patch for fixes. Reaching the [doc 01 §1.8](01-VISION-AND-SCOPE.md) v1 success bar → `1.0`.
-- **Tag releases**; `cargo-dist` builds artifacts from tags (M4+).
-- **Changelog** maintained (`CHANGELOG.md`, Keep-a-Changelog style) from the first release.
-- Record the **supported Jellyfin server version** in the release notes (v1 targets 10.11.x).
+- **`0.x` until v1**; `0.MINOR` roughly tracks milestones, patch for fixes. Reaching the [doc 01 §1.8](01-VISION-AND-SCOPE.md) v1 bar → `1.0`.
+- **Releases are tags** — `v0.1.0`, `v0.1` or `0.1` — built by `release.yml` into `Koi-Setup-<version>.exe`, which is what the in-app update check looks for ([features/0019](../features/0019-releases-installer-updates.md)). No release has been published yet.
+- **Release notes** say what changed and which Jellyfin server versions were tried. The server in use is **12.x**; 10.11 compatibility is kept where it is cheap.
+- A `CHANGELOG.md` (Keep-a-Changelog style) starts with the first published release. It does not exist yet.
 
-## 9.8 Issue / work tracking & the `features/` workflow
+## 9.8 Work tracking & the `features/` workflow
 
-- **Every feature gets a Markdown file in [`features/`](../features/)** (copy [`_TEMPLATE.md`](../features/_TEMPLATE.md)), kept current as work proceeds, with a **Resume here** note whenever you stop. This is the cross-session handoff mechanism — see [AGENTS.md §3](../AGENTS.md). `features/STATUS.md` is the board.
-- Optionally also track work as issues grouped by milestone (GitHub milestones M0–M5); the `features/` file is the source of truth for *where work stands*.
-- Label by `area:` (core/api/player/ui/build) and `type:` (feat/bug/chore).
-- A feature isn't "started" until its dependencies (earlier milestone exit criteria) are met — respect the roadmap ordering.
+- **Every feature gets a Markdown file in [`features/`](../features/)** (copy [`_TEMPLATE.md`](../features/_TEMPLATE.md)), kept current as work goes, with a **Resume here** note whenever work stops. This is how one session hands over to the next — see [AGENTS.md §3](../AGENTS.md). `features/STATUS.md` is the board.
+- The feature file is the source of truth for *where work stands*. GitHub issues are optional; if used, label them by area (`api`, `ui`, `player`, `app`, `build`) and type (`feat`, `bug`, `chore`).
+- Respect the roadmap's order: don't build ahead of the current milestone ([doc 07](07-ROADMAP.md)) without the owner asking for it.
 
 ## 9.9 Decision records (ADRs)
 
 - **Architecturally significant decisions get an ADR** in [`docs/decisions/`](decisions/) — see the [template](decisions/0000-template.md) and [ADR-0001](decisions/0001-record-architecture-decisions.md).
-- "Significant" = hard to reverse, adds a subsystem/major dependency, or settles a contested choice. **The live queue of decisions owing an ADR is the table in [doc 10 — Decisions queued for ADRs](10-CONSIDERATIONS-AND-DECISIONS.md) (canonical — don't maintain a second list here).**
+- "Significant" = hard to reverse, adds a subsystem or major dependency, or settles a contested choice. Smaller choices go in the feature file's decision log.
+- **The list of decisions still owing an ADR is the table in [doc 10](10-CONSIDERATIONS-AND-DECISIONS.md)** (canonical — don't keep a second list here).
 - ADRs are append-only: supersede, don't delete. The reasoning we had *at the time* is the point.
 
 ## 9.10 Dependency & supply-chain hygiene
 
-- New dependency = a line in the PR description justifying it (role, maintenance status, license).
-- `cargo deny` / `cargo audit` in CI; address advisories promptly.
-- Watch licenses given the LGPL libmpv linkage ([doc 10 §10.6](10-CONSIDERATIONS-AND-DECISIONS.md)).
-- Prefer maintained crates for load-bearing roles; **new deps must respect the [dependency budget](03-TECH-STACK.md#38-dependency-budget--what-each-major-choice-costs)** — feature-trim heavy crates (`tokio`/`reqwest` with `default-features = false`) and justify each addition.
-- **Stay current (standing goal, not one-time):** bump the toolchain and run `cargo update` regularly; track new releases of the load-bearing crates (`egui`/`eframe`, `libmpv2`, `reqwest`, `tokio`) and upgrade promptly; adopt new editions and newly-stabilized language features as they land ([doc 06 §6.1](06-RUST-GUIDELINES.md)). When a newer idiom supersedes an old one, **refactor existing code to it** (§9.12).
+- A new dependency gets a one-line justification in the change (role, maintenance, license) and a comment in the workspace `Cargo.toml` where it is declared.
+- **New deps must respect the [dependency budget](03-TECH-STACK.md#38-dependency-budget--what-each-major-choice-costs)** — feature-trim heavy crates (`tokio`/`reqwest` with `default-features = false`) and prefer what is already in the build.
+- Watch licenses, given the LGPL libmpv linkage ([doc 10 §10.3](10-CONSIDERATIONS-AND-DECISIONS.md)); `cargo deny` is to be added before a public release (§9.5).
+- **Stay current (a standing goal):** bump the toolchain (`rust-toolchain.toml`) and run `cargo update` regularly; upgrade the load-bearing crates (`egui`/`eframe`, `libmpv2`, `reqwest`, `tokio`) promptly; adopt new editions and newly-stabilised features ([doc 06 §6.1](06-RUST-GUIDELINES.md)). When a newer idiom replaces an old one, **refactor existing code to it** (§9.12).
 
 ## 9.11 Documentation upkeep
 
-- These `docs/` files are part of the product; stale docs are a bug.
-- When the plan changes, change the doc in the same PR and note it (don't silently drift).
-- The `README.md` index, [AGENTS.md](../AGENTS.md) §7 (project status), and `features/STATUS.md` stay accurate as things change — they're how the next session orients.
+- The `docs/` files are part of the product; **stale docs are a bug**.
+- When the plan or the code changes, change the doc in the same change.
+- The `README.md` index, [AGENTS.md](../AGENTS.md) §7 (project status) and `features/STATUS.md` stay accurate — they are how the next session gets its bearings.
+- Docs describe what exists and mark plans as plans. A design that was dropped is deleted from the docs, not left beside the current one.
 
 ## 9.12 Retroactive fixes & learning from mistakes
 
-We hold a high quality bar even though this is a non-production experiment, and we get there over time by **not repeating mistakes**:
+We hold a high quality bar, and get there over time by **not repeating mistakes**:
 
-- **Fix retroactively.** When we learn that a pattern, assumption, API usage, or dependency choice was wrong, we sweep the **whole codebase** and fix every occurrence — same change or a fast follow-up — not just new code. This includes modernizing to newer Rust idioms as the toolchain advances (§9.10, [doc 06 §6.1](06-RUST-GUIDELINES.md)).
-- **Document every lesson** in [docs/13 — Lessons Learned](13-LESSONS-LEARNED.md): what happened, the root cause, the fix (and whether applied retroactively), and the guard added. This is how a future session learns *why* and avoids the repeat.
-- **Prefer a mechanical guard over a doc note.** Where a lesson can be enforced by a Clippy lint, a test, or a CI check, add it — a failing build beats a forgotten paragraph.
-- **Read the log at session start** (also in [AGENTS.md §1](../AGENTS.md)) so past lessons are inherited.
+- **Fix retroactively.** When a pattern, assumption, API use or dependency choice turns out wrong, sweep the **whole codebase** and fix every occurrence — in the same change or a quick follow-up — not just new code.
+- **Log every lesson** in [docs/13 — Lessons Learned](13-LESSONS-LEARNED.md): what happened, the root cause, the fix (and whether it was applied everywhere), and the guard added.
+- **Prefer a mechanical guard over a doc note.** Where a lesson can be enforced by a Clippy lint, a test or a CI check, add it — a failing build beats a forgotten paragraph.
+- **Read the log at session start** ([AGENTS.md §1](../AGENTS.md)) so past lessons are inherited.
 
 ---
 

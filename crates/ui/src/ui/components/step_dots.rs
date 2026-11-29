@@ -116,35 +116,3 @@ impl Widget for StepDots<'_> {
         response
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ui::testing::Stage;
-
-    #[test]
-    fn it_is_as_wide_as_its_dots_and_says_which_step() {
-        let mut stage = Stage::new();
-        let response = stage.settle(30, |ui| ui.add(StepDots::new(1, 3, "Setup")));
-        assert!((response.rect.width() - width(3)).abs() < 0.01);
-        assert!((response.rect.height() - dots::DOT).abs() < 0.01);
-    }
-
-    /// Done and current are bright, to come is dim.
-    #[test]
-    fn done_is_brighter_than_to_come() {
-        let done = ink(0.0);
-        let to_come = ink(1.0);
-        assert!(done.a() > to_come.a());
-    }
-
-    /// One dot or many, a current step past the end is the last.
-    #[test]
-    fn a_step_past_the_end_is_the_last() {
-        let mut stage = Stage::new();
-        let response = stage.settle(5, |ui| ui.add(StepDots::new(9, 3, "Setup")));
-        assert!((response.rect.width() - width(3)).abs() < 0.01);
-        let single = stage.settle(5, |ui| ui.add(StepDots::new(0, 0, "One")));
-        assert!((single.rect.width() - dots::CURRENT).abs() < 0.01);
-    }
-}

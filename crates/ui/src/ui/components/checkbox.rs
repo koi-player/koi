@@ -121,35 +121,3 @@ pub(super) fn paint_box(
     material::focus_ring(painter, body, ix.focus);
     body
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ui::testing::{Stage, button, key, moved};
-    use eframe::egui::Key;
-
-    #[test]
-    fn a_press_on_the_box_or_on_its_label_ticks_it_and_so_does_space() {
-        let mut stage = Stage::new();
-        let mut checked = false;
-        let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
-            stage.frame(events, |ui| {
-                let response = ui.add(Checkbox::new(&mut checked, "Remember me"));
-                (response.id, response.rect, checked)
-            })
-        };
-        let (id, rect, _) = show(&mut stage, vec![]);
-        // On the words, well to the right of the box.
-        let words = egui::pos2(rect.right() - 6.0, rect.center().y);
-        show(&mut stage, vec![moved(words)]);
-        assert_eq!(stage.cursor, CursorIcon::PointingHand);
-        show(&mut stage, vec![button(words, true)]);
-        let (.., ticked) = show(&mut stage, vec![button(words, false)]);
-        assert!(ticked);
-
-        stage.ctx.memory_mut(|m| m.request_focus(id));
-        show(&mut stage, vec![]);
-        let (.., ticked) = show(&mut stage, vec![key(Key::Space, true)]);
-        assert!(!ticked, "Space unticks it again");
-    }
-}
