@@ -47,6 +47,12 @@ pub(crate) enum Spot {
     Back,
     /// The detail card's Enlarge corner.
     Enlarge,
+    /// The player's controls: play and the volume, the timeline, the
+    /// tracks and the rest, and the Skip intro button.
+    PlayerControls,
+    PlayerBar,
+    PlayerTracks,
+    PlayerSkip,
 }
 
 /// Says where `spot` is on this frame. Cheap; called by the parts the tour
@@ -77,11 +83,13 @@ enum Stage {
     Card,
     /// On the film's detail page — how it opens with Settings saying so.
     Page,
+    /// In the demo player, full screen (`crate::demo`).
+    Player,
 }
 
 impl Stage {
     fn film(self) -> bool {
-        self != Self::Home
+        matches!(self, Self::Card | Self::Page)
     }
 }
 
@@ -93,7 +101,7 @@ struct Step {
     words: &'static str,
 }
 
-const STEPS: [Step; 14] = [
+const STEPS: [Step; 18] = [
     Step {
         stage: Stage::Home,
         spot: None,
@@ -186,6 +194,34 @@ const STEPS: [Step; 14] = [
         words: "Takes you back to where you were, like in a browser.",
     },
     Step {
+        stage: Stage::Player,
+        spot: Some(Spot::PlayerControls),
+        glyph: lucide::PLAY,
+        title: "The player",
+        words: "Play, pause, skip back or ahead, and the volume. Space plays and pauses.",
+    },
+    Step {
+        stage: Stage::Player,
+        spot: Some(Spot::PlayerBar),
+        glyph: lucide::GALLERY_HORIZONTAL,
+        title: "The timeline",
+        words: "Drag to jump anywhere. Pictures show where you'll land.",
+    },
+    Step {
+        stage: Stage::Player,
+        spot: Some(Spot::PlayerTracks),
+        glyph: lucide::CAPTIONS,
+        title: "Audio, subtitles and more",
+        words: "Change the language or subtitles, the quality or the speed while it plays.",
+    },
+    Step {
+        stage: Stage::Player,
+        spot: Some(Spot::PlayerSkip),
+        glyph: lucide::CHEVRONS_RIGHT,
+        title: "Skip intros",
+        words: "When your server knows where an intro or the credits are, a button skips them.",
+    },
+    Step {
         stage: Stage::Home,
         spot: None,
         glyph: lucide::SLIDERS_HORIZONTAL,
@@ -201,6 +237,12 @@ pub(crate) enum Outcome {
     OpenFilm,
     /// Go back from the film's page.
     LeaveFilm,
+    /// Open the demo player, for the player's steps (`crate::demo`).
+    OpenDemo,
+    /// Close the demo player.
+    CloseDemo,
+    /// Back to the demo film's opening titles, where Skip intro shows.
+    DemoToIntro,
     /// The tour is over — finished or skipped: remember it was seen.
     Done,
 }
@@ -224,6 +266,8 @@ pub(crate) struct Welcome {
     forward: bool,
     /// The film is open for the tour.
     on_film: bool,
+    /// The demo player is open for the tour.
+    in_demo: bool,
     /// Items open in the detail card (the default), not the page.
     card: bool,
     /// Counts the steps shown, so each one's words fade in afresh.
@@ -232,8 +276,8 @@ pub(crate) struct Welcome {
     started: bool,
 }
 
-/// How many frames a film page's part may be missing (the page loading)
-/// before its step is passed by.
+/// How many frames a film page's or the demo player's part may be missing
+/// (still loading) before its step is passed by.
 const FILM_WAIT: u32 = 240;
 
 impl Welcome {
@@ -311,8 +355,13 @@ impl Welcome {
                 let card = spotlight::Card {
                     index: shown,
                     count: STEPS.len(),
-                    part: usize::from(step.stage.film()),
-                    parts: 2,
+                    part: match step.stage {
+                        Stage::Home if shown + 1 == STEPS.len() => 2,
+                        Stage::Home => 0,
+                        Stage::Card | Stage::Page => 1,
+                        Stage::Player => 2,
+                    },
+                    parts: 3,
                     glyph: step.glyph,
                     title: step.title,
                     words: step.words,
@@ -380,6 +429,7 @@ impl Welcome {
             let skip = match candidate.stage {
                 Stage::Card => !has_film || !self.card,
                 Stage::Page => !has_film || self.card,
+                Stage::Player => false,
                 Stage::Home => candidate
                     .spot
                     .is_some_and(|spot| spot_rect(ctx, spot).is_none()),
@@ -402,13 +452,25 @@ impl Welcome {
         self.step = step;
         self.waited = 0;
         self.forward = forward;
-        let wants_film = current(step).stage.film();
+        let stage = current(step).stage;
+        let wants_film = stage.film();
         if wants_film && !self.on_film {
             out.push(Outcome::OpenFilm);
             self.on_film = true;
         } else if !wants_film && self.on_film {
             out.push(Outcome::LeaveFilm);
             self.on_film = false;
+        }
+        let wants_demo = stage == Stage::Player;
+        if wants_demo && !self.in_demo {
+            out.push(Outcome::OpenDemo);
+            self.in_demo = true;
+        } else if !wants_demo && self.in_demo {
+            out.push(Outcome::CloseDemo);
+            self.in_demo = false;
+        }
+        if current(step).spot == Some(Spot::PlayerSkip) {
+            out.push(Outcome::DemoToIntro);
         }
     }
 
@@ -417,6 +479,10 @@ impl Welcome {
         if self.on_film {
             out.push(Outcome::LeaveFilm);
             self.on_film = false;
+        }
+        if self.in_demo {
+            out.push(Outcome::CloseDemo);
+            self.in_demo = false;
         }
         out.push(Outcome::Done);
     }

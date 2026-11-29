@@ -1,5 +1,4 @@
-//! Headless tests of the first-run setup (see `crate::ui_test`). There is
-//! no mpv here, so the film behind stays black; the card is what is tested.
+//! Headless tests of the first-run setup (see `crate::ui_test`).
 
 use super::*;
 use crate::segments::SkipMode;
@@ -8,8 +7,6 @@ use crate::ui_test::{self, Queryable as _, Role};
 struct State {
     setup: FirstSetup,
     prefs: Prefs,
-    images: ImageStore,
-    group: crate::together_ui::GroupView,
     outcomes: Vec<Outcome>,
 }
 
@@ -17,21 +14,18 @@ fn setup<'a>() -> egui_kittest::Harness<'a, State> {
     let state = State {
         setup: FirstSetup::default(),
         prefs: Prefs::default(),
-        images: ImageStore::new(),
-        group: crate::together_ui::GroupView::default(),
         outcomes: Vec::new(),
     };
     let mut harness = ui_test::harness([1280.0, 760.0], state, |ui, s| {
         s.setup.opening(ui.ctx());
-        for outcome in s.setup.show(ui, s.prefs, &s.images, &s.group) {
+        for outcome in s.setup.show(ui, s.prefs) {
             if let Outcome::Prefs(prefs) = outcome {
                 s.prefs = prefs;
             }
             s.outcomes.push(outcome);
         }
     });
-    let ctx = harness.ctx.clone();
-    harness.state_mut().setup.open(&ctx);
+    harness.state_mut().setup.open();
     harness
 }
 

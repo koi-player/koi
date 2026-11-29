@@ -28,6 +28,7 @@ mod app;
 mod blurhash;
 mod brand;
 mod config;
+mod demo;
 mod detail;
 mod dev_art;
 mod dev_chrome;

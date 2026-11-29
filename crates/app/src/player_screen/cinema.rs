@@ -229,6 +229,8 @@ fn bar_row(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, bar_mid: f32) -> (R
         color::TEXT,
     );
     parts::end_time(ui, pos2(bar_pill.right() - BAR_PILL_PAD, bar_mid), shown);
+    // Where the welcome tour points (features/0023).
+    crate::welcome::spot(ui.ctx(), crate::welcome::Spot::PlayerBar, bar_pill);
     let bar = Rect::from_min_max(
         pos2(bar_pill.left() + BAR_PILL_PAD + TIME_W, bar_mid - 10.0),
         pos2(bar_pill.right() - BAR_PILL_PAD - TIME_W, bar_mid + 10.0),
@@ -275,6 +277,7 @@ fn left_pill(
         pos2(rect.left() + MARGIN - PILL_PAD, pills_mid - pill_h * 0.5),
         vec2(left_w, pill_h),
     );
+    crate::welcome::spot(ui.ctx(), crate::welcome::Spot::PlayerControls, left_pill);
     let light = ui.scope_id().with("cinema-left-light");
     parts::panel(
         ui,
@@ -324,6 +327,7 @@ fn right_pill(
         ),
         vec2(right_w, pill_h),
     );
+    crate::welcome::spot(ui.ctx(), crate::welcome::Spot::PlayerTracks, right_pill);
     let light = ui.scope_id().with("cinema-right-light");
     parts::panel(
         ui,

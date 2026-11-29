@@ -169,8 +169,10 @@ pub(crate) struct KoiApp {
     /// The welcome tour, the first time someone is signed in
     /// (features/0023).
     welcome: crate::welcome::Welcome,
-    /// The setup after it: the player on a sample film (features/0023).
+    /// The setup after it (features/0023).
     first_setup: crate::first_setup::FirstSetup,
+    /// The player on a sample film, for the tour's player steps.
+    demo: crate::demo::Demo,
     /// Check now was pressed (the clock's seconds), and when its answer
     /// came: the notice at the top says so, and the answer a moment.
     update_notice: Option<(f64, Option<f64>)>,
@@ -324,6 +326,7 @@ impl KoiApp {
             accounts_dialog: crate::accounts_dialog::AccountsDialog::default(),
             welcome: crate::welcome::Welcome::default(),
             first_setup: crate::first_setup::FirstSetup::default(),
+            demo: crate::demo::Demo::default(),
             update_notice: None,
             together: crate::together::driver::Together::default(),
             groups: Vec::new(),
@@ -1497,10 +1500,13 @@ impl KoiApp {
                         let _ = self.shell.back();
                     }
                 }
+                crate::welcome::Outcome::OpenDemo => self.demo.open(ctx),
+                crate::welcome::Outcome::CloseDemo => self.demo.close(ctx),
+                crate::welcome::Outcome::DemoToIntro => self.demo.to_intro(),
                 crate::welcome::Outcome::Done => {
                     // The setup comes after the tour, every time.
                     if !testing {
-                        self.first_setup.open(ctx);
+                        self.first_setup.open();
                     }
                     self.config.welcome_seen = true;
                     self.persist
@@ -1867,7 +1873,7 @@ impl KoiApp {
                 UiAction::None
             }
             Some(shell::Action::Setup) => {
-                self.first_setup.open(&self.egui_ctx);
+                self.first_setup.open();
                 UiAction::None
             }
             Some(shell::Action::CheckUpdates) => {
@@ -2161,10 +2167,12 @@ impl eframe::App for KoiApp {
                 })
                 .filter(|acts| !acts.is_empty())
                 .map_or(UiAction::None, UiAction::Player),
+            (false, Screen::Connected(_)) if self.demo.is_open() => {
+                self.demo.show(ui, &self.images, &self.group_view);
+                UiAction::None
+            }
             (false, Screen::Connected(_)) if self.first_setup.is_open() => {
-                let outcomes =
-                    self.first_setup
-                        .show(ui, self.config.prefs(), &self.images, &self.group_view);
+                let outcomes = self.first_setup.show(ui, self.config.prefs());
                 self.setup_outcomes(outcomes);
                 UiAction::None
             }

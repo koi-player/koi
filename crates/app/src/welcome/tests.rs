@@ -57,7 +57,8 @@ fn next(harness: &mut egui_kittest::Harness<'_, State>) {
 /// straight on; the controls at the top right come in the order they are
 /// on the screen; the film is opened for its steps, and left when they
 /// can't be shown (the stand-in has none of its parts); the tour ends on a
-/// card leading to the setup.
+/// card leading to the setup — after the player's steps, in the demo
+/// player.
 #[test]
 fn the_tour_lights_each_part_and_opens_the_film() {
     let mut harness = tour(true);
@@ -90,10 +91,18 @@ fn the_tour_lights_each_part_and_opens_the_film() {
         current(harness.state().welcome.shown).spot,
         Some(Spot::Account)
     );
-    harness.run_steps(FILM_WAIT as usize * 4 + 30);
+    // The film's steps, then the player's (the stand-in has neither's
+    // parts, so each is passed by after its wait).
+    harness.run_steps(FILM_WAIT as usize * 8 + 60);
     assert_eq!(
         harness.state().outcomes,
-        vec![Outcome::OpenFilm, Outcome::LeaveFilm]
+        vec![
+            Outcome::OpenFilm,
+            Outcome::LeaveFilm,
+            Outcome::OpenDemo,
+            Outcome::DemoToIntro,
+            Outcome::CloseDemo,
+        ]
     );
     assert_eq!(
         harness.state().welcome.step,
@@ -116,14 +125,14 @@ fn skip_ends_the_tour_and_no_film_passes_its_steps_by() {
 
     let mut harness = tour(false);
     harness.run_steps(40);
-    // Libraries, Together, Search, Account, then past the film's steps.
+    // Libraries, Together, Search, Account, then past the film's steps to
+    // the player's.
     for _ in 0..5 {
         next(&mut harness);
     }
-    assert!(harness.state().outcomes.is_empty(), "no film opened");
     assert_eq!(
-        harness.state().welcome.step,
-        STEPS.len() - 1,
-        "the last card"
+        harness.state().outcomes,
+        vec![Outcome::OpenDemo],
+        "no film opened"
     );
 }

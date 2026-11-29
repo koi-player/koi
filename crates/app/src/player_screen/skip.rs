@@ -133,6 +133,7 @@ pub(super) fn show(
             .size(Size::Large),
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LABEL));
+    crate::welcome::spot(&ctx, crate::welcome::Spot::PlayerSkip, response.rect);
     if timing {
         drain(&child, response.rect, elapsed);
     }

@@ -1,15 +1,14 @@
-//! The first-run setup (features/0023): after the welcome tour, full
-//! screen, the real player plays Big Buck Bunny (muted) while a card at the
-//! side walks through the choices that change what you see in it — skipping
-//! intros, the next episode, subtitles, the glass, Discord — each with a
-//! live example on the film behind. It can be skipped, and Settings → About
-//! runs it again.
+//! The first-run setup (features/0023): after the welcome tour, on the
+//! sign-in screen's grey wall, a card in the middle walks through the
+//! choices that change what you see — skipping intros, the next episode,
+//! subtitles, the glass, Discord — with an example where one helps (a line
+//! of subtitle at the size chosen, a Discord status). The logo at its top
+//! builds a part per step; Done flies it to the middle, lights it, and its
+//! O opens onto Home. It can be skipped, and Settings → About runs it
+//! again.
 //!
-//! The player is the app's own (`player_screen`), on a film from the
-//! internet rather than the server: nothing is reported to the server or to
-//! Discord, and the made-up intro over the film's opening titles is what
-//! the real Skip button offers. The card's rows are the Settings page's own
-//! (`shell::settings`), so a choice made here is the setting there.
+//! The card's rows are the Settings page's own (`shell::settings`), so a
+//! choice made here is the setting there.
 
 #[cfg(test)]
 mod tests;
@@ -19,10 +18,6 @@ use eframe::egui::{
 };
 
 use crate::config::{LANGUAGES, Prefs, SubtitleMode, SubtitleSize};
-use crate::images::ImageStore;
-use crate::player_screen::Act;
-use crate::segments::Segment;
-use crate::session::NowPlaying;
 use crate::shell::settings;
 use crate::ui::components::{Button, ButtonKind, Segmented, Select};
 use crate::ui::label;
@@ -32,16 +27,6 @@ use crate::ui::popup;
 use crate::ui::state::Interaction;
 use crate::ui::tokens::{Size, color, space, text, welcome as tokens};
 use crate::widgets::icon::{self, lucide};
-
-/// Big Buck Bunny (Blender Foundation, CC BY 3.0): Wikimedia Commons'
-/// 1080p VP9, about 3.8 Mbit/s (the owner found 720p at 0.8 Mbit/s too
-/// soft).
-pub(crate) const FILM_URL: &str = "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.1080p.vp9.webm";
-const FILM_TITLE: &str = "Big Buck Bunny";
-/// Not a server item: the player screen only needs a name for it.
-const FILM_ID: &str = "koi-setup-big-buck-bunny";
-/// The film's opening titles, offered as an intro to skip.
-const INTRO: (f64, f64) = (0.0, 26.0);
 
 /// The names of the setup's controls.
 pub(crate) const NEXT: &str = "Next";
@@ -54,7 +39,7 @@ const STEPS: [(char, &str, &str); 4] = [
     (
         lucide::CHEVRONS_RIGHT,
         "Intros and credits",
-        "The bunny's opening titles count as an intro here, so you can try it out.",
+        "What happens when your server knows where an intro or the credits are.",
     ),
     (
         lucide::CAPTIONS,
@@ -64,7 +49,7 @@ const STEPS: [(char, &str, &str); 4] = [
     (
         lucide::BLEND,
         "Glass",
-        "The player's controls and this card change as you drag.",
+        "How see-through Koi's glass is. This card changes as you drag.",
     ),
     (
         lucide::GAMEPAD_2,
@@ -87,8 +72,6 @@ pub(crate) enum Outcome {
 pub(crate) struct FirstSetup {
     open: bool,
     step: usize,
-    /// How full screen the window was before.
-    was_fullscreen: bool,
     /// Counts the steps entered, so each one comes in afresh.
     entered: u32,
     /// Done was pressed at this time: the finale's first part is playing.
@@ -99,16 +82,11 @@ pub(crate) struct FirstSetup {
 }
 
 impl FirstSetup {
-    /// Starts the setup: full screen, the film playing, muted.
-    pub(crate) fn open(&mut self, ctx: &egui::Context) {
-        self.was_fullscreen = crate::player::fullscreen::is_on(ctx);
+    /// Starts the setup, from its first step.
+    pub(crate) fn open(&mut self) {
         self.open = true;
         self.step = 0;
         self.finishing = None;
-        crate::player::fullscreen::set(ctx, true);
-        crate::player::load(FILM_URL, &crate::player::PlayOptions::default());
-        crate::player::commit_playback();
-        crate::player::set_mute(true);
     }
 
     pub(crate) fn is_open(&self) -> bool {
@@ -116,13 +94,7 @@ impl FirstSetup {
     }
 
     /// Draws the setup over the whole of `ui`: the player, and the card.
-    pub(crate) fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        prefs: Prefs,
-        images: &ImageStore,
-        group: &crate::together_ui::GroupView,
-    ) -> Vec<Outcome> {
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui, prefs: Prefs) -> Vec<Outcome> {
         let mut out = Vec::new();
         if !self.open {
             return out;
@@ -130,53 +102,11 @@ impl FirstSetup {
         let ctx = ui.ctx().clone();
         let screen = ui.max_rect();
 
-        // The real player, on the film, with its opening titles as an intro.
-        let intro = [Segment {
-            kind: api::SegmentKind::Intro,
-            start: INTRO.0,
-            end: INTRO.1,
-        }];
-        let extras = crate::player_screen::Extras {
-            segments: &intro,
-            series: None,
-            skip: prefs.skip,
-            autoplay_next: prefs.autoplay_next,
-            group,
-            // The demo keeps its controls up: they are what it shows.
-            keep_controls: true,
-            picks: &[],
-        };
-        let playing = NowPlaying {
-            item_id: FILM_ID.to_owned(),
-            title: FILM_TITLE.to_owned(),
-        };
-        // (Not in the headless tests: with no mpv there, the video's paint
-        // callback leaves the test's frame black. The card is what they
-        // test.)
-        let acts = if cfg!(test) {
-            Vec::new()
-        } else {
-            crate::player_screen::show(ui, &playing, None, images, extras)
-        };
-        let mut close = false;
-        for act in acts {
-            match act {
-                Act::Pause => crate::player::toggle_pause(),
-                Act::Seek { to, exact } => {
-                    let _ = crate::player::seek(to, exact);
-                }
-                Act::Volume(volume) => crate::player::set_volume(volume.clamp(0.0, 100.0)),
-                Act::Mute(mute) => crate::player::set_mute(mute),
-                Act::Speed(speed) => crate::player::set_speed(speed),
-                Act::Close => close = true,
-                // Full screen it stays; no tracks, episodes or group here.
-                Act::Fullscreen(_)
-                | Act::Tracks(_)
-                | Act::Episode(_)
-                | Act::Group(_)
-                | Act::Play(..) => {}
-            }
-        }
+        // The sign-in screen's grey wall, still, and a dim pool where the
+        // card is.
+        crate::splash::plain_wall(ui, Id::unique("koi.first-setup.wall"), screen, 0.0);
+        crate::setup::view::dim_behind(ui.painter(), card_place(&ctx, screen, self.step));
+        let close = false;
 
         if self.step == 1 {
             subtitle_example(ui, screen, prefs.subtitle_size);
@@ -197,7 +127,7 @@ impl FirstSetup {
                 .unwrap_or_else(|| centre_logo(screen));
             finale(&ctx, screen, from, now - since);
             if now - since >= tokens::FINALE_HOLD {
-                self.close(&ctx);
+                self.close();
                 self.opening = Some(now);
                 out.push(Outcome::Done);
             }
@@ -205,7 +135,7 @@ impl FirstSetup {
         }
         let escape = ctx.input(|i| i.key_pressed(Key::Escape));
         if close || asked.skip || escape {
-            self.close(&ctx);
+            self.close();
             out.push(Outcome::Done);
         } else if asked.next && self.step + 1 == STEPS.len() {
             self.finishing = Some(now);
@@ -220,20 +150,14 @@ impl FirstSetup {
     fn go(&mut self, step: usize) {
         self.step = step.min(STEPS.len() - 1);
         self.entered = self.entered.wrapping_add(1);
-        // Back to the opening titles, so the intro can be tried again.
-        if self.step == 0 {
-            let _ = crate::player::seek(INTRO.0, true);
-        }
     }
 
-    fn close(&mut self, ctx: &egui::Context) {
+    fn close(&mut self) {
         self.open = false;
-        crate::player::stop();
-        crate::player::fullscreen::set(ctx, self.was_fullscreen);
     }
 
-    /// The card at the right: the step's title and words, its rows, and the
-    /// way on. What its buttons asked.
+    /// The card in the middle: the step's title and words, its rows, and
+    /// the way on. What its buttons asked.
     fn card(&self, ctx: &egui::Context, screen: Rect, prefs: &mut Prefs) -> Asked {
         let id = Id::unique("koi.first-setup");
         let width = tokens::WIDE.min(screen.width() - 2.0 * tokens::MARGIN);
@@ -251,26 +175,17 @@ impl FirstSetup {
         let height = ctx
             .data(|d| d.get_temp::<f32>(measured))
             .unwrap_or(tokens::CALLOUT);
-        let wanted = Rect::from_min_size(
-            pos2(
-                screen.right() - tokens::MARGIN - width,
-                // Under the player's own buttons at the top right.
-                screen.top() + tokens::MARGIN * 2.0 + Size::Large.height(),
-            ),
-            Vec2::new(width, height),
-        );
         let rise = motion::animate(ctx, id.with("height-glide"), height, Preset::Smooth);
-        let rect = Rect::from_min_size(wanted.min, Vec2::new(width, rise));
+        let rect = Rect::from_center_size(screen.center(), Vec2::new(width, rise));
         let mut asked = Asked::default();
         let _ = Area::new(id.with("area"))
             .order(Order::Foreground)
             .fixed_pos(rect.min)
             .show(ctx, |ui| {
-                // It pops in as the setup starts. Bar glass, not a panel's:
-                // its words have to read over a playing film (AGENTS.md
-                // §4.2), and the bar's is darker.
+                // It pops in as the setup starts: a panel's glass, words on
+                // it over the wall.
                 let arrival = popup::presence(ctx, id.with("arrival"), true);
-                let _ = Liquid::new(Glass::Bar)
+                let _ = Liquid::new(Glass::Panel)
                     .radius(tokens::RADIUS)
                     .appear(arrival.progress)
                     .opacity(arrival.opacity * (1.0 - fading))
@@ -500,6 +415,17 @@ impl FirstSetup {
             });
         ctx.request_repaint();
     }
+}
+
+/// Where the card is, last frame's height of this step's card, in the
+/// middle of `screen`: for the dim pool behind it.
+fn card_place(ctx: &egui::Context, screen: Rect, step: usize) -> Rect {
+    let id = Id::unique("koi.first-setup");
+    let width = tokens::WIDE.min(screen.width() - 2.0 * tokens::MARGIN);
+    let height = ctx
+        .data(|d| d.get_temp::<f32>(id.with(("height", step))))
+        .unwrap_or(tokens::CALLOUT);
+    Rect::from_center_size(screen.center(), Vec2::new(width, height))
 }
 
 /// Where the card's logo is: where the finale's logo flies from.
@@ -750,7 +676,7 @@ fn discord_example(ui: &egui::Ui, screen: Rect, on: bool) {
         painter,
         words + Vec2::new(0.0, 16.0),
         Align2::LEFT_TOP,
-        FILM_TITLE,
+        "The film you're watching",
         text::body(),
         color::TEXT,
     );

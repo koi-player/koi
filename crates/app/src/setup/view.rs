@@ -548,7 +548,7 @@ fn code(ui: &mut egui::Ui, digits: &str, current: bool) {
 
 /// A soft dark pool behind the column, so its words and fields read over
 /// the wall, fading out round it.
-fn dim_behind(painter: &egui::Painter, column: Rect) {
+pub(crate) fn dim_behind(painter: &egui::Painter, column: Rect) {
     const SPOKES: u32 = 48;
     let centre = column.center();
     let radii = column.size() * 0.5 + Vec2::splat(tokens::DIM_REACH);
