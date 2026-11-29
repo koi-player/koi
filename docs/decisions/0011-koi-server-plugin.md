@@ -74,7 +74,8 @@ GET /Koi/SyncPlay/Members?since=<v>  → optional long-poll: returns when the ve
       "IgnoreGroupWait": false,
       "PingMs": 38,                 // GroupMember.Ping (500 = the default until the client reports one)
       "PositionTicks": 123400000,   // best known: last Buffering/Ready report, else PlayState
-      "PositionAt": "2026-11-28T…Z"
+      "PositionAt": "2026-11-28T…Z",
+      "Watching": "Away"            // Watching | Away | Unknown: has a player open on the group's item (see below)
     }
   ],
   "WaitDeadlineMs": 21500           // optional: time left before the server gives up waiting (see below)
@@ -94,13 +95,24 @@ GET /Koi/SyncPlay/Members?since=<v>  → optional long-poll: returns when the ve
 
 The flags alone already give `Waiting-for` vs `Ready`. The filter only splits `Loading` from `Buffering` and supplies positions, so the plugin still works, with less detail, if the filter part is dropped.
 
+**Watching or away** (added 2026-11-29 at the watch-together session's request). Koi keeps a member in the group after they close the player: it sends `SetIgnoreWait(true)` and shows a Rejoin bar. Stock Jellyfin has no signal that a member stopped watching. `SyncPlayManager` listens only to `SessionEnded` (`SyncPlayManager.cs:102`, `:455-464`), and a member leaves a group only through `SessionLeave`. So once everyone has closed the film, the group still says `Playing` and every client shows a Rejoin bar with a live position that nobody is watching. Non-admins cannot see the other members' sessions through `GET /Sessions`.
+
+The plugin **can** see this, with no reflection beyond the two fields above. It reads each member's `SessionInfo` (via `GroupMember.SessionId` → `ISessionManager.Sessions`) and compares `SessionInfo.NowPlayingItem?.Id` with the group's current item, `IGroupStateContext.PlayQueue.GetPlayingItemId()` (`MediaBrowser.Controller/SyncPlay/Queue/PlayQueueManager.cs:240`, public):
+
+- `NowPlayingItem` is set by the ordinary playback reports (`POST /Sessions/Playing`, `/Progress`, `Emby.Server.Implementations/Session/SessionManager.cs:430`). `POST /Sessions/Playing/Stopped` clears it: `OnPlaybackStopped` (`:1064`) calls `RemoveNowPlayingItem` (`:466-476`), which nulls the item and resets `PlayState`. A client that closes its player without a stop report is caught by the server's idle check: no progress check-in for 5 minutes → a synthetic stop (`CheckForIdlePlayback`, `:639-675`, on a 5-minute timer, so up to ~10 minutes late).
+- **Watching** = `NowPlayingItem.Id` equals the group's playing item. **Away** = no now-playing item, or a different one. The plugin does not say *what* the other item is, so this shows group members no more than the fact that the person is not on the film. **Unknown** = the member's client has never sent a playback report in this session (`LastPlaybackCheckIn` unset), so silence cannot be read as away.
+- **Faster than polling:** the plugin subscribes to `ISessionManager.PlaybackStart`/`PlaybackStopped` (public events; raised at `SessionManager.cs:830` and `:1173`) and bumps `Version` immediately, so a long-poll returns within a moment of someone closing the film.
+- **The catch, for Koi itself:** Koi does not report playback to the server yet. The `claude/watch-together` branch never calls `/Sessions/Playing*`; that reporting is planned M2 work, doc 05 §5.4. Until it does, every Koi member would show as `Unknown`. So **Koi must send playback start/progress/stop reports**, as it should anyway for resume points and "now playing" on the server. jellyfin-web and JMP report playback normally. Whether they keep doing so inside a SyncPlay group, and whether closing the player there sends a stop, still has to be checked live.
+- `IgnoreGroupWait` is **not** a usable "away" signal. jellyfin-web also lets a user set it as a preference while still watching.
+- The plugin *could* also act: pause or stop the group when nobody is watching, through the public `ISyncPlayManager.HandleRequest` with a `PauseGroupRequest` on one member's session. The owner chose to keep the current behaviour (the film stops when the last member left in the group closes it), so this ADR proposes only the signal. Clients decide what to do with it.
+
 **Auth and permissions.** The controller carries Jellyfin's normal `[Authorize]` (the user token Koi already sends). The endpoint takes **no group id**: it answers for the group the caller's session is in, found by scanning the members for the caller's `SessionId`, and returns 404 when the caller is in no group. A user therefore sees members only of a group they are already in, the same people `GroupInfoDto` already names to them, and no new information leaks to outsiders. Session ids are only ever shown to members of that group. (If a `{groupId}` form is wanted later, it must check membership the same way, not just `SyncPlayHasAccess`.) No admin rights are needed.
 
 **Reading the state.** At start-up, resolve `ISyncPlayManager` and look up `_groups` on its runtime type and `_participants` on `Group`. If either is missing, log once and serve `Members: null` with a `"degraded": true` flag. Per request: for each `Group` in `_groups.Values`, `lock (group)`, copy `GroupMember`s plus `IGroupStateContext.PositionTicks`/`LastActivity`, and unlock. The group state comes from `ISyncPlayManager.GetGroup` (public), outside the lock. The optional `WaitDeadlineMs` would read the `internal` property `Group.GroupWaitDeadline` (`Group.cs:138`). That one is new (backported to 12.z in September 2026), so treat it as best-effort.
 
-**Change detection** for `Version`/long-poll: a 250 ms timer hashes the snapshot. The groups are few, so this is cheap. No hooks into Jellyfin.
+**Change detection** for `Version`/long-poll: a 250 ms timer hashes the snapshot, and the playback start/stop events bump it at once. The groups are few, so this is cheap. No hooks into Jellyfin beyond those public events.
 
-**Koi's side** (later, in features/0010): poll every 1 s while in a group, every 250 ms (or long-poll) while the group is `Waiting`; show "waiting for alice, bob" from `Blocking`; fall back to today's group-only view when the plugin is absent (`404` on `/Koi/SyncPlay/Members` → no plugin). **Koi should also send `POST /SyncPlay/Ping`**, otherwise its own ping shows as the 500 ms default. Whether jellyfin-web sends it reliably should be checked when the plugin is built.
+**Koi's side** (later, in features/0010): poll every 1 s while in a group, every 250 ms (or long-poll) while the group is `Waiting`; show "waiting for alice, bob" from `Blocking`; hide Rejoin and show "nobody is watching" when every member is `Away`; fall back to today's group-only view when the plugin is absent (`404` on `/Koi/SyncPlay/Members` → no plugin). **Koi should also send `POST /SyncPlay/Ping`**, otherwise its own ping shows as the 500 ms default. Whether jellyfin-web sends it reliably should be checked when the plugin is built.
 
 **Plugin shape.** A C# project targeting the server's framework (`net10.0`, `Directory.Build.props:36`), referencing the `Jellyfin.Controller` and `Jellyfin.Model` NuGet packages of the 12.x line, and distributed through a plugin repository manifest. It is the same plugin STATUS.md plans for ratings, Seerr and upcoming episodes. This ADR covers only its SyncPlay part and the plugin's existence. Those other features need their own decisions.
 
@@ -114,12 +126,12 @@ The flags alone already give `Waiting-for` vs `Ready`. The filter only splits `L
 
 ## Consequences
 
-- **Positive:** every member's state and "who are we waiting for", for members on any client, with a small plugin (one controller, one reader, one filter) and no change to Jellyfin. It degrades cleanly to today's behaviour when the plugin is missing or a server version breaks the reflection.
+- **Positive:** every member's state, "who are we waiting for" and who is still watching the film, for members on any client, with a small plugin (one controller, one reader, one filter) and no change to Jellyfin. It degrades cleanly to today's behaviour when the plugin is missing or a server version breaks the reflection.
 - **Negative / costs:**
   - A second codebase in another language (C#/.NET), with its own build, release and plugin-repository manifest, to keep compatible with each Jellyfin major (plugins pin a `targetAbi`, so each major needs at least a rebuild).
   - Reflection on private fields: stable for five years, but no promise. Needs a start-up check and a test against each new Jellyfin release.
   - Taking `lock (group)` from outside the server. It is safe if the lock is held only to copy, but a mistake here could stall SyncPlay for the whole server.
   - Server admins have to install it. Friends on other servers never see it. Koi must treat it as optional.
 - **Risks:** (1) the filter registration route needs to be confirmed (see the Context section); (2) the semantics of `IsBuffering` could change upstream without the field changing; (3) pings and positions are only as good as what each client reports.
-- **Estimate:** about **3–4 days** for a first version. Plugin skeleton, build and repository manifest: ~1 day (once, shared with the plugin's other future features). Reflection reader, endpoint, auth and tests against a real 12.x server: ~1 day. Request filter for loading/buffering and positions: ~0.5–1 day. Koi client (polling, "waiting for …" UI, fallback): ~1 day, as part of features/0010.
+- **Estimate:** about **3.5–4.5 days** for a first version. Plugin skeleton, build and repository manifest: ~1 day (once, shared with the plugin's other future features). Reflection reader, endpoint, auth and tests against a real 12.x server: ~1 day. Request filter for loading/buffering and positions: ~0.5–1 day. Watching/away (session lookup, playback events): ~0.5 day. Koi client (polling, "waiting for …" UI, fallback): ~1 day, as part of features/0010. Not counted: Koi reporting playback to the server (M2 work, needed for its own members to show as watching).
 - **Follow-ups:** if Accepted, open `features/NNNN-koi-server-plugin.md` and update the STATUS.md entry (no longer postponed, at least for this part). Propose the upstream `GroupInfoDto` member-state change. Re-check the reflected fields on each Jellyfin major.
