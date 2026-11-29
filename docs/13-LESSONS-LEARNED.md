@@ -35,6 +35,15 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0033 — The release build didn't compile, and nothing built one
+
+- **Date:** 2026-11-29 · **Type:** bug · **Severity:** high (every release and beta would have failed to build)
+- **What happened:** `cargo run --release -p koi` failed: `main.rs` handed the frame profiler (`dev_perf`, a debug-only module) to `koi_perf` in every build. With that fixed, `clippy --release` found `dev_art` unused (its only users are debug-only).
+- **Root cause:** the crate split (ADR-0012) moved the timing sink into `koi-perf` and wired it in `main` without the `cfg(debug_assertions)` its module has. CI only ever built the dev profile; the perf profile keeps debug assertions, so it hid it too.
+- **Fix:** the sink is set in dev builds only; `dev_art` is `#![cfg(debug_assertions)]` like the other dev tools. **Applied retroactively?** yes — `clippy --release` is clean.
+- **Guard against recurrence:** CI's Windows job also runs `cargo clippy --release -p koi -- -D warnings`.
+- **Refs:** features/0022.
+
 ### L-0032 — Jumping near the end of an episode turned the picture black and broke the player
 
 - **Date:** 2026-11-27 · **Type:** bug · **Severity:** high (playback dead until the player was closed)

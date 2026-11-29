@@ -81,7 +81,8 @@ pub(crate) const LOG_FILE_NAME: &str = "koi.log";
 
 fn main() -> Result<()> {
     // The UI and the player time their work through `koi_perf`; the frame
-    // profiler collects it.
+    // profiler (a dev tool) collects it. A release build has no sink.
+    #[cfg(debug_assertions)]
     koi_perf::set_sink(dev_perf::add);
     // First, before anything is set up: a scenario that cannot be run should
     // say so and stop, not open a window.

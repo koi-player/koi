@@ -40,6 +40,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
+      # A release build leaves out the dev tools: check it compiles without
+      # them (docs/13 L-0033).
+      - name: Clippy (release)
+        run: cargo clippy --release -p koi -- -D warnings
+
       - name: Test
         run: cargo test --workspace
 

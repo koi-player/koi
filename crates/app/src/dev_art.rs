@@ -8,6 +8,7 @@
 //! Numeric casts throughout are small-magnitude, bounded-range math (pixel
 //! dims in the hundreds, colors in 0..255) — allowed in bulk at the function
 //! level rather than annotated line-by-line.
+#![cfg(debug_assertions)]
 #![allow(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
