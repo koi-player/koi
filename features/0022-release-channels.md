@@ -54,7 +54,8 @@ Two ways to get Koi: **Stable**, the releases, and **Beta**, a build of `main` e
 - [x] `cargo run -p xtask -- setup`; libmpv per system; CI uses it
 - [x] Linux/macOS compile checks in CI (allowed to fail for now)
 - [ ] First run of each workflow on GitHub (the repository is public: Actions minutes are free)
-- [ ] Tag `v0.0.1` and check the release, the portable zip and the in-app update end to end — **not yet: it is tagged when Koi is stable enough** (until then there are betas only, `0.0.1-<commit>`)
+- [x] Tag `v0.0.1`: tagged 2026-11-30 on `750bc66`; the release workflow published the installer and the portable zip ([v0.0.1](https://github.com/koi-player/koi/releases/tag/v0.0.1))
+- [ ] Check the in-app update end to end from `v0.0.1` to the next release
 - [ ] ARM64: `aarch64-pc-windows-gnullvm` with llvm-mingw, shinchiro's aarch64 libmpv pinned in xtask, a matrix in `build-windows.yml`, `/DArch=arm64`
 - [ ] Make the Linux/macOS checks pass, then package (AppImage, `.app`) — the code still has Windows-only parts
 
@@ -71,4 +72,9 @@ Two ways to get Koi: **Stable**, the releases, and **Beta**, a build of `main` e
 
 ## Resume here
 
-Next: check CI on GitHub and the first nightly beta (`0.0.1-<commit>`: the installer and the portable zip on its pre-release page, and the update from the app on the Beta channel). Do **not** tag `v0.0.1` until Koi is stable enough. Then ARM64 (task above).
+`v0.0.1` is released (2026-11-30). Next:
+1. **CI is red**, as it has been since 2026-11-29, and the release workflow doesn't run these checks:
+   - The Windows test job fails, because the screenshot tests need OpenGL 2.0+ and GitHub's Windows runners have none (`egui_glow requires opengl 2.0+`). Either give the job a software OpenGL (Mesa's llvmpipe) or skip the GL tests there.
+   - The Ubuntu compile check stops in `winit` (`platform_impl/mod.rs:78`, no platform chosen), and macOS was cancelled with it.
+2. Check the in-app update from `v0.0.1` to the next beta or release.
+3. Then ARM64 (task above).
