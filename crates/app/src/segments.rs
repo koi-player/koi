@@ -138,19 +138,56 @@ const CREDITS_WORDS: [&str; 6] = [
     "epilogue credits",
 ];
 
+/// A guess from a last chapter with no name to go on: it is at most this
+/// share of the file, at least this long (seconds), and the file has at
+/// least this many chapters.
+const CREDITS_GUESS_SHARE: f64 = 0.08;
+const CREDITS_GUESS_LEAST: f64 = 45.0;
+const CREDITS_GUESS_CHAPTERS: usize = 3;
+
 /// Where the credits start, from the chapters, when the server marked none
 /// (owner, 2026-11-30: "End titles" wasn't seen): the last chapter, if it
-/// is named like credits and lasts at most ten minutes of a `duration`
-/// (seconds) long file. `(start, name)` per chapter, in order.
+/// lasts at most ten minutes of a `duration` (seconds) long file and is
+/// named like credits — or, named only "Chapter 12" or a time, short enough
+/// for a guess (owner: "sometimes it's just the chapter name, so bet it").
+/// `(start, name)` per chapter, in order.
 pub(crate) fn credits_from_chapters<'a>(
     chapters: impl IntoIterator<Item = (f64, &'a str)>,
     duration: f64,
 ) -> Option<f64> {
-    let (start, name) = chapters.into_iter().last()?;
+    let chapters: Vec<(f64, &str)> = chapters.into_iter().collect();
+    let &(start, name) = chapters.last()?;
     let length = duration - start;
+    if duration <= 0.0 || length <= 0.0 || length > CREDITS_CHAPTER_MOST {
+        return None;
+    }
     let name = name.trim().to_lowercase();
     let named = CREDITS_WORDS.iter().any(|word| name.contains(word)) || name == "ed";
-    (duration > 0.0 && length > 0.0 && length <= CREDITS_CHAPTER_MOST && named).then_some(start)
+    let guess = unnamed(&name)
+        && chapters.len() >= CREDITS_GUESS_CHAPTERS
+        && length >= CREDITS_GUESS_LEAST
+        && length <= duration * CREDITS_GUESS_SHARE;
+    (named || guess).then_some(start)
+}
+
+/// A chapter name that says nothing: empty, a number, a time, or "Chapter
+/// 12" / "Scene 12" (and the same in a few languages).
+fn unnamed(name: &str) -> bool {
+    const WORDS: [&str; 7] = [
+        "chapter",
+        "scene",
+        "hoofdstuk",
+        "chapitre",
+        "kapitel",
+        "capitulo",
+        "capítulo",
+    ];
+    let rest = WORDS
+        .iter()
+        .find_map(|word| name.strip_prefix(word))
+        .unwrap_or(name);
+    rest.chars()
+        .all(|c| c.is_ascii_digit() || c.is_whitespace() || matches!(c, ':' | '.' | '#' | '-'))
 }
 
 #[cfg(test)]
@@ -192,10 +229,11 @@ mod tests {
         );
     }
 
-    /// The last chapter is the credits when it is named so and short; a
-    /// long last chapter, or one named otherwise, is not.
+    /// The last chapter is the credits when it is named so and short, or
+    /// named only by number and short enough to guess; a long one, or one
+    /// with a real name, is not.
     #[test]
-    fn the_last_chapter_is_the_credits_when_named_so_and_short() {
+    fn the_last_chapter_is_the_credits_when_named_so_or_short_enough_to_guess() {
         let film = 7200.0;
         let chapters =
             |last: (f64, &'static str)| vec![(0.0, "Opening"), (3000.0, "The Middle"), last];
@@ -213,9 +251,19 @@ mod tests {
             "20 minutes"
         );
         assert_eq!(
-            credits_from_chapters(chapters((7000.0, "Chapter 12")), film),
+            credits_from_chapters(chapters((6900.0, "Chapter 12")), film),
+            Some(6900.0),
+            "no name to go on, and short: a guess"
+        );
+        assert_eq!(
+            credits_from_chapters(chapters((6900.0, "The Farewell")), film),
             None,
-            "not named so"
+            "named otherwise"
+        );
+        assert_eq!(
+            credits_from_chapters(chapters((6500.0, "Chapter 12")), film),
+            None,
+            "too long a share for a guess"
         );
         assert_eq!(credits_from_chapters(Vec::new(), film), None);
     }
