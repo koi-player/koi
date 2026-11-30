@@ -121,14 +121,14 @@ mod tests {
         let path = dir.join(FILE);
         let _ = fs::remove_dir_all(&dir);
 
-        apply(&path, &Change::Upsert(account("a", "Martijn"))).unwrap();
-        // Window 2 signs in as TestUser; the main window renames Martijn.
+        apply(&path, &Change::Upsert(account("a", "Alex"))).unwrap();
+        // Window 2 signs in as TestUser; the main window renames Alex.
         apply(&path, &Change::Upsert(account("b", "TestUser"))).unwrap();
-        let mut renamed = account("a", "Martijn M.");
+        let mut renamed = account("a", "Alex B.");
         renamed.last_used = Some(42);
         let both = apply(&path, &Change::Upsert(renamed)).unwrap();
         let names: Vec<&str> = both.iter().map(|a| a.user_name.as_str()).collect();
-        assert_eq!(names, ["Martijn M.", "TestUser"]);
+        assert_eq!(names, ["Alex B.", "TestUser"]);
 
         let left = apply(&path, &Change::Remove("b".to_owned())).unwrap();
         assert_eq!(left.len(), 1);

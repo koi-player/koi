@@ -267,10 +267,7 @@ mod tests {
     /// how both look, compared with the stored pictures.
     #[test]
     fn the_dialog_and_an_initials_avatar_look_right() {
-        let accounts = vec![
-            account("a", "Martijn", 1_000),
-            account("b", "TestUser", 400),
-        ];
+        let accounts = vec![account("a", "Alex", 1_000), account("b", "TestUser", 400)];
         let dialog = AccountsDialog {
             open: true,
             ..AccountsDialog::default()
