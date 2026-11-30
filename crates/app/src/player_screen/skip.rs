@@ -183,20 +183,6 @@ fn go(offer: Offer, shown: &Shown<'_>, acts: &mut Vec<Act>) {
     }
 }
 
-/// Whole seconds left of the next episode's countdown for `item_id`, while
-/// it runs (for the credits view's "Starts in 4").
-pub(super) fn countdown(ctx: &egui::Context, item_id: &str) -> Option<u32> {
-    let since = ctx.data(|d| d.get_temp::<f64>(egui::Id::unique(("next-countdown", item_id))))?;
-    let time = ctx.input(|i| i.time);
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a few seconds"
-    )]
-    let left = (COUNTDOWN - (time - since)).max(0.0).ceil() as u32;
-    Some(left)
-}
-
 /// The button's words; with Automatic, "Next episode in 4".
 fn words_for(
     ctx: &egui::Context,

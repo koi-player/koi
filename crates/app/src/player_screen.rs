@@ -171,7 +171,13 @@ pub(crate) fn show(
     });
     // A marked credits segment: the picture shrinks and what to watch
     // next comes beside it (features/0024).
-    let credits = credits::place(&ctx, rect, &playing.item_id, now, extras, next);
+    let chapters = detail.and_then(|d| {
+        crate::segments::credits_from_chapters(
+            d.about.scenes.iter().map(|s| (s.start, s.name.as_str())),
+            now.duration,
+        )
+    });
+    let credits = credits::place(&ctx, rect, &playing.item_id, now, extras, (next, chapters));
 
     ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
     // The credits view's art: the main pick's, or this film's or show's.
@@ -310,7 +316,12 @@ pub(crate) fn show(
             &mut column,
             &shown,
             &playing.item_id,
-            extras,
+            // While the end screen is up its own countdown plays the next
+            // episode, not the skip button's.
+            Extras {
+                autoplay_next: extras.autoplay_next && credits.shown <= 0.01,
+                ..extras
+            },
             credits.shown > 0.01,
             &mut acts,
         );

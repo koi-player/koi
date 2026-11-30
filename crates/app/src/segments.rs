@@ -124,6 +124,35 @@ pub(crate) fn offer(
         .then_some(Offer::Next)
 }
 
+/// The longest a last chapter can be and still be the credits, in seconds.
+const CREDITS_CHAPTER_MOST: f64 = 600.0;
+
+/// What a credits chapter is called, in part (lower case): "End Credits",
+/// "End titles", "Closing credits", "Credits", "Outro", "Ending".
+const CREDITS_WORDS: [&str; 6] = [
+    "credit",
+    "end title",
+    "closing",
+    "outro",
+    "ending",
+    "epilogue credits",
+];
+
+/// Where the credits start, from the chapters, when the server marked none
+/// (owner, 2026-11-30: "End titles" wasn't seen): the last chapter, if it
+/// is named like credits and lasts at most ten minutes of a `duration`
+/// (seconds) long file. `(start, name)` per chapter, in order.
+pub(crate) fn credits_from_chapters<'a>(
+    chapters: impl IntoIterator<Item = (f64, &'a str)>,
+    duration: f64,
+) -> Option<f64> {
+    let (start, name) = chapters.into_iter().last()?;
+    let length = duration - start;
+    let name = name.trim().to_lowercase();
+    let named = CREDITS_WORDS.iter().any(|word| name.contains(word)) || name == "ed";
+    (duration > 0.0 && length > 0.0 && length <= CREDITS_CHAPTER_MOST && named).then_some(start)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,5 +190,33 @@ mod tests {
             Some("Skip credits"),
             "the last episode: nothing next"
         );
+    }
+
+    /// The last chapter is the credits when it is named so and short; a
+    /// long last chapter, or one named otherwise, is not.
+    #[test]
+    fn the_last_chapter_is_the_credits_when_named_so_and_short() {
+        let film = 7200.0;
+        let chapters =
+            |last: (f64, &'static str)| vec![(0.0, "Opening"), (3000.0, "The Middle"), last];
+        assert_eq!(
+            credits_from_chapters(chapters((6900.0, "End titles")), film),
+            Some(6900.0)
+        );
+        assert_eq!(
+            credits_from_chapters(chapters((6800.0, "End Credits")), film),
+            Some(6800.0)
+        );
+        assert_eq!(
+            credits_from_chapters(chapters((6000.0, "End Credits")), film),
+            None,
+            "20 minutes"
+        );
+        assert_eq!(
+            credits_from_chapters(chapters((7000.0, "Chapter 12")), film),
+            None,
+            "not named so"
+        );
+        assert_eq!(credits_from_chapters(Vec::new(), film), None);
     }
 }

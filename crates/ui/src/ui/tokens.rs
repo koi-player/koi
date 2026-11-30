@@ -631,6 +631,10 @@ pub mod welcome {
     pub const FINALE_OPEN: f64 = 1.0;
     pub const FINALE_LOGO: f32 = 150.0;
     pub const FINALE_DARK: f32 = 0.85;
+    /// The rim of light along the end's widening opening: its width, and
+    /// how bright it starts (of 1).
+    pub const FINALE_RIM: f32 = 2.0;
+    pub const FINALE_RIM_LIGHT: f32 = 0.5;
 }
 
 /// Step dots (`ui::components::StepDots`). Ours, in the proportions of
@@ -913,6 +917,12 @@ pub mod credits {
     /// Room kept at the top right for the player's corner (Watch together,
     /// Cast).
     pub const CORNER_ROOM: f32 = 110.0;
+    /// A series' end screen: how long the next episode counts down, in
+    /// seconds; how dark the countdown fills its button (of 255); how wide
+    /// a still in the row of more episodes is.
+    pub const COUNTDOWN: f64 = 8.0;
+    pub const COUNTDOWN_FILL: u8 = 40;
+    pub const STILL_ROW: f32 = 260.0;
 }
 
 /// The settings page. Ours.

@@ -364,9 +364,8 @@ fn dark_outside(
 
 impl FirstSetup {
     /// The finale's end, after the setup has closed and Home is drawn
-    /// underneath: the logo's O grows into a drop of glass that spreads
-    /// over the window — Home seen through it, the dark outside it going —
-    /// as the splash opens onto the app; the rest of the logo and the
+    /// underneath: the dark opens in a widening circle from the logo's O,
+    /// a soft rim of light along its edge, onto Home; the logo and the
     /// words fade. Call every frame; it draws only then.
     pub(crate) fn opening(&mut self, ctx: &egui::Context) {
         let Some(start) = self.opening else {
@@ -401,16 +400,24 @@ impl FirstSetup {
                         255.0 * tokens::FINALE_DARK * (1.0 - k),
                     )),
                 );
-                // The glass thins to nothing as it reaches the edges.
-                let mut glass = ui.new_child(UiBuilder::new().max_rect(screen));
-                glass.multiply_opacity(1.0 - k);
-                crate::brand::bare_lens(&glass, lens.center(), radius * 2.0);
-                // Over the glass, not under it (seen through it, they
-                // doubled): the rest of the logo and the words, fading.
-                let rest = 1.0 - ease((k * 4.0).min(1.0));
+                // A soft rim of light along the opening's edge. (Not a drop
+                // of glass grown over the window: at that size the glass
+                // glitched.)
+                ui.painter().circle_stroke(
+                    lens.center(),
+                    radius,
+                    egui::Stroke::new(
+                        tokens::FINALE_RIM,
+                        Color32::from_white_alpha(crate::ui::material::to_u8(
+                            255.0 * tokens::FINALE_RIM_LIGHT * (1.0 - k),
+                        )),
+                    ),
+                );
+                // The logo — its O too — and the words fade where they are.
+                let rest = 1.0 - ease((k * 3.0).min(1.0));
                 let mut parts = ui.new_child(UiBuilder::new().max_rect(screen));
                 parts.multiply_opacity(rest);
-                crate::brand::koi_building(&mut parts, logo, 1.0, false);
+                crate::brand::koi_building(&mut parts, logo, 1.0, true);
                 all_set(ui, screen, logo, rest);
             });
         ctx.request_repaint();

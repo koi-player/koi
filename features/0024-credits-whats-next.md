@@ -17,6 +17,8 @@ The owner (2026-11-30): "when credits are playing of a movie I want the player t
 
 **Since (owner, 2026-11-30):** large art behind it all (the main pick's, or the show's for an episode), rounded corners on the picture, words on the art; the next episode's length, air date, story and still; every pick in a row that scrolls sideways (24 asked for); Watch together stays at the top right; a film played to the end with nothing next closes the player by itself (not in a group, not in the tour's demo); Settings → Playback → What's next during credits turns it off (`config.credits_view`).
 
+**Since (owner, 2026-11-30, later):** credits are also found without a segment, from the last chapter — at most 10 minutes long and named like the credits ("End titles", "Credits", "Closing", "Outro", "Ending", "ED"; `segments::credits_from_chapters`). A series has its own end screen: the next episode's still large behind it, its number, length, air date and story, a "Play in N" button that fills as an 8-second countdown runs (while autoplay is on; the skip button's own countdown stays quiet meanwhile), and the season's later episodes in a row underneath.
+
 ## Design / approach
 
 - `api::Client::similar` — `GET /Items/{id}/Similar` (9, the user's played ones dropped in `tasks::load_similar`).

@@ -95,12 +95,6 @@ pub(crate) fn lens_in(ui: &egui::Ui, rect: Rect) -> Rect {
     parts(ui, rect).lens
 }
 
-/// The O's glass alone, `d` across round `o`, with no play on it — what
-/// the setup's finale grows over the window.
-pub(crate) fn bare_lens(ui: &egui::Ui, o: Pos2, d: f32) {
-    lens(ui, o, d, false);
-}
-
 /// The wordmark being built, `progress` of the way (`0.0..=1.0`): the
 /// setup's progress (features/0023). A faint outline of the whole mark
 /// first; then the K, the lens and the I come up in turn; last the lamp in

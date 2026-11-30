@@ -51,10 +51,13 @@ pub(super) fn place(
     item_id: &str,
     now: Now,
     extras: Extras<'_>,
-    next: Option<usize>,
+    (next, chapters): (Option<usize>, Option<f64>),
 ) -> Credits {
+    // A credits segment from the server; else the last chapter, if it is
+    // named and timed like the credits (`segments::credits_from_chapters`).
     let in_credits = crate::segments::at(extras.segments, now.position)
-        .is_some_and(|segment| segment.kind == api::SegmentKind::Outro);
+        .is_some_and(|segment| segment.kind == api::SegmentKind::Outro)
+        || chapters.is_some_and(|start| now.position >= start);
     let something = !extras.picks.is_empty() || next.is_some();
     let dismissed = ctx.data(|d| d.get_temp::<bool>(dismissed_id(item_id)).unwrap_or(false));
     let wanted = extras.credits_view && in_credits && something && !dismissed;
@@ -96,22 +99,29 @@ pub(super) struct Art {
     aspect: f32,
 }
 
-/// The art for the background: the main pick's for a film; the current
-/// show's (or film's) for an episode — `current` are the keys it may be
-/// cached under; the first found wins.
+/// The art for the background: the main pick's for a film; the next
+/// episode's still for an episode, else the show's — `current` are the
+/// keys this film's or show's art may be cached under; the first found
+/// wins.
 pub(super) fn art(
     images: &ImageStore,
     extras: Extras<'_>,
     credits: Credits,
     current: &[ImageKey],
 ) -> Option<Art> {
-    let pick = credits
-        .next
-        .is_none()
-        .then(|| extras.picks.first())
-        .flatten()
-        .map(|pick| crate::home::zoom::backdrop_key(&pick.item_id));
-    pick.into_iter()
+    let first = match credits.next {
+        // The next episode's own still, large.
+        Some(n) => extras
+            .series
+            .and_then(|s| s.episodes.get(n))
+            .map(crate::series::Episode::image_key),
+        None => extras
+            .picks
+            .first()
+            .map(|pick| crate::home::zoom::backdrop_key(&pick.item_id)),
+    };
+    first
+        .into_iter()
         .chain(current.iter().cloned())
         .find_map(|key| images.texture(&key))
         .map(|texture| Art {
@@ -246,19 +256,14 @@ pub(super) fn show(
             small.bottom(),
         ),
     );
-    let next_episode = credits.next.and_then(|n| {
-        extras
-            .series
-            .and_then(|s| s.episodes.get(n))
-            .map(|e| (n, e))
-    });
-    if let Some((n, episode)) = next_episode {
+    let next_episode = credits.next.zip(extras.series);
+    if let Some((n, series)) = next_episode {
         next_up(
             &mut layer,
             (beside, rect),
             item_id,
-            (n, episode),
-            images,
+            (n, series),
+            (extras.autoplay_next, images),
             acts,
         );
     } else if let Some(first) = extras.picks.first() {
@@ -341,17 +346,25 @@ fn featured(ui: &mut egui::Ui, area: Rect, item_id: &str, pick: &MediaCard, acts
     });
 }
 
-/// The next episode: what it is — its number, length, when it aired — its
-/// story, Play now with the countdown, and its still, rounded, under the
-/// picture. `(area, rect)`: beside the picture, and the window.
+/// The next episode, as a series' end screen: its still large behind it
+/// all (`art`); beside the picture its number, length and air date, its
+/// story, and Play — counting down while autoplay is on, the button filling
+/// as it goes; under the picture the season's episodes after it.
 fn next_up(
     ui: &mut egui::Ui,
     (area, rect): (Rect, Rect),
     item_id: &str,
-    (n, episode): (usize, &crate::series::Episode),
-    images: &ImageStore,
+    (n, series): (usize, &crate::series::Series),
+    (autoplay, images): (bool, &ImageStore),
     acts: &mut Vec<Act>,
 ) {
+    let Some(episode) = series.episodes.get(n) else {
+        return;
+    };
+    // Its still, for the art behind (`art`).
+    if let Some(wanted) = episode.image() {
+        ImageStore::want(ui.ctx(), [wanted]);
+    }
     let mut facts: Vec<String> = Vec::new();
     if !episode.code().is_empty() {
         facts.push(episode.code());
@@ -362,53 +375,150 @@ fn next_up(
     if let Some(airs) = &episode.airs {
         facts.push(airs.clone());
     }
-    let above = super::skip::countdown(ui.ctx(), item_id).map_or_else(
-        || "Next episode".to_owned(),
-        |left| format!("Next episode · starts in {left}"),
-    );
     words(
         ui,
         area,
-        &above,
+        "Next episode",
         &episode.name,
         &facts.join(" · "),
         &episode.overview,
     );
+    let left = autoplay.then(|| countdown(ui.ctx(), item_id));
+    // Once, when it runs out.
+    let fired = Id::unique(("player-credits-countdown-fired", item_id));
+    if left.is_some_and(|left| left <= 0.0)
+        && !ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(fired).unwrap_or(false))
+    {
+        ui.ctx().data_mut(|d| d.insert_temp(fired, true));
+        acts.push(Act::Episode(n));
+    }
     buttons(ui, area, item_id, acts, |ui, acts| {
-        if ui
-            .add(
-                Button::new(PLAY_NEXT)
-                    .icon(lucide::PLAY)
-                    .kind(ButtonKind::Prominent)
-                    .size(Size::Large),
-            )
-            .clicked()
-        {
+        let words = left.map_or_else(
+            || PLAY_NEXT.to_owned(),
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a few seconds"
+            )]
+            |left| format!("Play in {}", left.ceil() as u32),
+        );
+        let response = ui.add(
+            Button::new(&words)
+                .icon(lucide::PLAY)
+                .kind(ButtonKind::Prominent)
+                .size(Size::Large),
+        );
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, PLAY_NEXT));
+        // The countdown fills the button from the left.
+        if let Some(left) = left {
+            #[allow(clippy::cast_possible_truncation, reason = "a fraction")]
+            let done = (1.0 - left / tokens::COUNTDOWN).clamp(0.0, 1.0) as f32;
+            let fill = Rect::from_min_size(
+                response.rect.min,
+                Vec2::new(response.rect.width() * done, response.rect.height()),
+            );
+            ui.painter().with_clip_rect(fill).rect_filled(
+                response.rect,
+                response.rect.height() * 0.5,
+                Color32::from_black_alpha(tokens::COUNTDOWN_FILL),
+            );
+        }
+        if response.clicked() {
             acts.push(Act::Episode(n));
         }
     });
-    // Its still, under the picture.
-    if let Some(wanted) = episode.image() {
-        ImageStore::want(ui.ctx(), [wanted]);
+    episodes_row(ui, rect, series, n, images, acts);
+}
+
+/// Seconds left of the next episode's countdown for `item_id`, started the
+/// first frame the end screen is up.
+fn countdown(ctx: &egui::Context, item_id: &str) -> f64 {
+    let id = Id::unique(("player-credits-countdown", item_id));
+    let now = ctx.input(|i| i.time);
+    let since = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
+    ctx.request_repaint();
+    tokens::COUNTDOWN - (now - since)
+}
+
+/// The season's episodes after the next one, as wide stills in a row that
+/// scrolls sideways; one plays at once.
+fn episodes_row(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    series: &crate::series::Series,
+    next: usize,
+    images: &ImageStore,
+    acts: &mut Vec<Act>,
+) {
+    let Some(this) = series.episodes.get(next) else {
+        return;
+    };
+    let after: Vec<(usize, &crate::series::Episode)> = series
+        .episodes
+        .iter()
+        .enumerate()
+        .skip(next + 1)
+        .filter(|(_, e)| e.season_id == this.season_id && !e.upcoming)
+        .collect();
+    if after.is_empty() {
+        return;
     }
-    if let Some(still) = images.texture(&episode.image_key()) {
-        let small = small(rect);
-        let width = small.width().min(tokens::STILL_WIDTH);
-        let place = Rect::from_min_size(
-            pos2(small.left(), small.bottom() + tokens::GAP),
-            Vec2::new(width, width * 9.0 / 16.0),
-        );
-        if place.bottom() < rect.bottom() - tokens::MARGIN {
-            crate::widgets::shapes::paint_continuous_texture_cover_tinted(
-                ui.painter(),
-                place,
-                tokens::RADIUS,
-                still.id(),
-                still.aspect_ratio(),
-                Color32::WHITE,
-            );
-        }
-    }
+    let small = small(rect);
+    let top = small.bottom() + tokens::GAP;
+    let heading = this.season.map_or_else(
+        || "More episodes".to_owned(),
+        |s| format!("More in season {s}"),
+    );
+    label::draw(
+        ui.painter(),
+        pos2(rect.left() + tokens::MARGIN, top),
+        Align2::LEFT_TOP,
+        &heading,
+        text::subheading(),
+        color::TEXT,
+    );
+    let area = Rect::from_min_max(
+        pos2(
+            rect.left() + tokens::MARGIN,
+            top + text::line_height(text::subheading().size) + space::S,
+        ),
+        pos2(
+            rect.right() - tokens::MARGIN,
+            rect.bottom() - tokens::MARGIN,
+        ),
+    );
+    let mut row = ui.new_child(
+        UiBuilder::new()
+            .id_salt("player-credits-episodes")
+            .max_rect(area),
+    );
+    crate::ui::layout::scroll_bar(&mut row);
+    egui::ScrollArea::horizontal()
+        .id_salt("player-credits-episodes-scroll")
+        .auto_shrink([false, true])
+        .show(&mut row, |ui| {
+            ui.horizontal_top(|stills| {
+                stills.spacing_mut().item_spacing.x = tokens::ROW_GAP;
+                for (n, episode) in after {
+                    if let Some(wanted) = episode.image() {
+                        ImageStore::want(stills.ctx(), [wanted]);
+                    }
+                    let picture = images
+                        .texture(&episode.image_key())
+                        .map(|texture| (texture.id(), texture.size_vec2()));
+                    let title = format!("{} · {}", episode.code(), episode.name);
+                    let card = PosterCard::new(&title, lucide::TV)
+                        .wide()
+                        .picture(picture)
+                        .width(tokens::STILL_ROW);
+                    if stills.add(card).clicked() {
+                        acts.push(Act::Episode(n));
+                    }
+                }
+            });
+        });
 }
 
 /// The main button `add` draws, then Watch credits, along the foot of

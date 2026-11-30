@@ -100,7 +100,6 @@ fn the_tour_lights_each_part_and_opens_the_film() {
             Outcome::OpenFilm,
             Outcome::LeaveFilm,
             Outcome::OpenDemo,
-            Outcome::DemoToIntro,
             Outcome::CloseDemo,
         ]
     );

@@ -637,12 +637,31 @@ impl KoiApp {
         }
         // A film whose credits are marked: what to watch after it, for the
         // credits (features/0024).
-        let film = matches!(self.details.get(&item_id), Some(detail::State::Ready(found)) if found.kind == "Film");
-        let credits = self
-            .segments
-            .get(&item_id)
-            .and_then(Option::as_ref)
-            .is_some_and(|found| found.iter().any(|s| s.kind == api::SegmentKind::Outro));
+        let found = match self.details.get(&item_id) {
+            Some(detail::State::Ready(found)) => Some(found.as_ref()),
+            _ => None,
+        };
+        let film = found.is_some_and(|found| found.kind == "Film");
+        // Credits marked by the server, or a last chapter named and timed
+        // like them.
+        let by_chapters = found.is_some_and(|found| {
+            let seconds = f64::from(found.card.runtime_minutes.unwrap_or(0)) * 60.0;
+            crate::segments::credits_from_chapters(
+                found
+                    .about
+                    .scenes
+                    .iter()
+                    .map(|s| (s.start, s.name.as_str())),
+                seconds,
+            )
+            .is_some()
+        });
+        let credits = by_chapters
+            || self
+                .segments
+                .get(&item_id)
+                .and_then(Option::as_ref)
+                .is_some_and(|found| found.iter().any(|s| s.kind == api::SegmentKind::Outro));
         if film
             && credits
             && !self.similar.contains_key(&item_id)
@@ -1502,7 +1521,6 @@ impl KoiApp {
                 }
                 crate::welcome::Outcome::OpenDemo => self.demo.open(ctx),
                 crate::welcome::Outcome::CloseDemo => self.demo.close(ctx),
-                crate::welcome::Outcome::DemoToIntro => self.demo.to_intro(),
                 crate::welcome::Outcome::Done => {
                     // The setup comes after the tour, every time.
                     if !testing {

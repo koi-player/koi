@@ -34,7 +34,7 @@ The owner (2026-11-29): a real Settings page, a welcome tour, and a preference s
 3. Glass: the stepped slider; the player's controls and the card change as you drag.
 4. Discord: on/off and when paused, with a sample status card.
 
-The logo at the top of the card builds a part per step (`brand::koi_building`: the K, the lens, the I). Done plays the finale: the card fades, the film darkens, the logo flies from the card to the middle and its beam turns the screen on, "You're all set" comes under it; then the setup closes and the O grows into a drop of glass that spreads over the window and opens onto Home, as the splash does (`FirstSetup::opening`). The player's controls work (pause, seek, volume); Close ends the setup.
+The logo at the top of the card builds a part per step (`brand::koi_building`: the K, the lens, the I). Done plays the finale: the card fades, the film darkens, the logo flies from the card to the middle and its beam turns the screen on, "You're all set" comes under it; then the setup closes and the logo fades while a circle with a light rim opens from the O onto Home (`FirstSetup::opening`; a giant drop of glass glitched as it grew, owner 2026-11-30). The tour's player part is two steps: the player's bar, and its tracks. The player's controls work (pause, seek, volume); Close ends the setup.
 
 **Design system:** `OptionCard` (new); `Segmented::plain`, `Select::plain`; `slider::ends`; `tab_bar::last_rect`; tokens `settings::*`, `welcome::*`, `option_card::*`, `segmented::PLAIN_TRACK`.
 

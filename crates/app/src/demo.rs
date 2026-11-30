@@ -58,13 +58,6 @@ impl Demo {
         self.open
     }
 
-    /// Back to the opening titles, where the Skip intro button shows.
-    pub(crate) fn to_intro(&self) {
-        if self.open {
-            let _ = crate::player::seek(INTRO.0, true);
-        }
-    }
-
     /// Draws the player over `ui`, and does what its controls ask (play,
     /// pause, seek, volume, speed; nothing that leaves it).
     pub(crate) fn show(

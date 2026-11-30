@@ -384,14 +384,15 @@ fn set_tracks(mpv: &Mpv, pick: &super::PlayOptions) -> libmpv2::Result<()> {
 
 /// Says, once per file, what mpv has of it: every track (its kind, number,
 /// language, title, codec, whether it is a file of its own and whether it
-/// is selected) and how subtitles are shown — for finding out why one
-/// isn't (owner, 2026-11-30: "English" chosen, nothing on screen).
+/// is selected — at debug level, a film can have forty) and how subtitles
+/// are shown — for finding out why one isn't (owner, 2026-11-30:
+/// "English" chosen, nothing on screen).
 fn log_tracks(mpv: &Mpv) {
     let text = |name: &str| mpv.get_property::<String>(name).unwrap_or_default();
     let count = mpv.get_property::<i64>("track-list/count").unwrap_or(0);
     for n in 0..count {
         let at = |field: &str| text(&format!("track-list/{n}/{field}"));
-        tracing::info!(
+        tracing::debug!(
             kind = at("type"),
             id = at("id"),
             lang = at("lang"),

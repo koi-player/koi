@@ -101,7 +101,7 @@ struct Step {
     words: &'static str,
 }
 
-const STEPS: [Step; 18] = [
+const STEPS: [Step; 16] = [
     Step {
         stage: Stage::Home,
         spot: None,
@@ -195,17 +195,10 @@ const STEPS: [Step; 18] = [
     },
     Step {
         stage: Stage::Player,
-        spot: Some(Spot::PlayerControls),
-        glyph: lucide::PLAY,
-        title: "The player",
-        words: "Play, pause, skip back or ahead, and the volume. Space plays and pauses.",
-    },
-    Step {
-        stage: Stage::Player,
         spot: Some(Spot::PlayerBar),
         glyph: lucide::GALLERY_HORIZONTAL,
-        title: "The timeline",
-        words: "Drag to jump anywhere. Pictures show where you'll land.",
+        title: "The player",
+        words: "Play and pause with Space, drag the timeline to jump: pictures show where you'll land.",
     },
     Step {
         stage: Stage::Player,
@@ -213,13 +206,6 @@ const STEPS: [Step; 18] = [
         glyph: lucide::CAPTIONS,
         title: "Audio, subtitles and more",
         words: "Change the language or subtitles, the quality or the speed while it plays.",
-    },
-    Step {
-        stage: Stage::Player,
-        spot: Some(Spot::PlayerSkip),
-        glyph: lucide::CHEVRONS_RIGHT,
-        title: "Skip intros",
-        words: "When your server knows where an intro or the credits are, a button skips them.",
     },
     Step {
         stage: Stage::Home,
@@ -241,8 +227,6 @@ pub(crate) enum Outcome {
     OpenDemo,
     /// Close the demo player.
     CloseDemo,
-    /// Back to the demo film's opening titles, where Skip intro shows.
-    DemoToIntro,
     /// The tour is over — finished or skipped: remember it was seen.
     Done,
 }
@@ -468,9 +452,6 @@ impl Welcome {
         } else if !wants_demo && self.in_demo {
             out.push(Outcome::CloseDemo);
             self.in_demo = false;
-        }
-        if current(step).spot == Some(Spot::PlayerSkip) {
-            out.push(Outcome::DemoToIntro);
         }
     }
 
