@@ -5,7 +5,7 @@ version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Koi — a native Rust desktop Jellyfin client."
+description = "Koi — Jellyfin, beautifully native."
 
 [lints]
 workspace = true

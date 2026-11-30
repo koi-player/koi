@@ -3,8 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>A fast, native desktop client for <a href="https://jellyfin.org/">Jellyfin</a>.</strong><br>
-  Written in Rust, plays everything through <a href="https://mpv.io/">mpv</a>, dressed in Liquid Glass.
+  <strong><a href="https://jellyfin.org/">Jellyfin</a>, beautifully native.</strong>
 </p>
 
 ---
