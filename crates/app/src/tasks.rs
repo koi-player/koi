@@ -298,6 +298,55 @@ pub(crate) fn today_utc() -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+/// One page of library `id`, `start` items in, for the filters in `refine`
+/// (features/0026). A failure is logged and comes back as `None`.
+pub(crate) async fn load_library_page(
+    client: Client,
+    user_id: String,
+    id: String,
+    attempt: u32,
+    start: usize,
+    refine: crate::shell::refine::Refine,
+) -> AppEvent {
+    let start_index = u32::try_from(start).unwrap_or(u32::MAX);
+    let filter = refine.to_filter();
+    let page = match client
+        .library_items(&user_id, &id, start_index, crate::library::PAGE, &filter)
+        .await
+    {
+        Ok(page) => Some(page),
+        Err(error) => {
+            tracing::warn!(%error, library = id, "couldn't load a page of a library");
+            None
+        }
+    };
+    AppEvent::LibraryPage {
+        id,
+        attempt,
+        start,
+        page,
+    }
+}
+
+/// What library `id` can be filtered by: its genres and years. A failure is
+/// logged and the filters offer what they can without it.
+pub(crate) async fn load_library_options(
+    client: Client,
+    user_id: String,
+    id: String,
+) -> Option<AppEvent> {
+    match client.library_filters(&user_id, &id).await {
+        Ok(found) => Some(AppEvent::LibraryOptions {
+            id,
+            options: crate::shell::refine::Options::from_server(found),
+        }),
+        Err(error) => {
+            tracing::warn!(%error, library = id, "couldn't load a library's filters");
+            None
+        }
+    }
+}
+
 /// Asks the server whether Koi Enhanced is installed and what is on (once
 /// per server, after signing in), and whether the user administers it
 /// (features/0025). A failure is logged and means "couldn't ask".

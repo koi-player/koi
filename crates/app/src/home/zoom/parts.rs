@@ -19,7 +19,7 @@ use crate::widgets::shapes;
 /// The names of the card's controls — for a screen reader and the tests.
 pub(crate) const AUDIO: &str = "Audio";
 pub(crate) const SUBTITLES: &str = "Subtitles";
-pub(crate) const START_OVER: &str = "Start over";
+pub(crate) const START_OVER: &str = "Start from beginning";
 
 // ---- the title block -----------------------------------------------------
 
@@ -215,8 +215,7 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
         }
         if started {
             let again = ui.add(IconButton::new(lucide::ROTATE_CCW, START_OVER).size(Size::Large));
-            crate::ui::components::Tooltip::new("Start over: play from the beginning")
-                .show(ui, &again);
+            crate::ui::components::Tooltip::new(START_OVER).show(ui, &again);
             if again.clicked() {
                 go(ui, Some(0.0));
                 play = true;
@@ -239,7 +238,6 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
                 reason = "minutes"
             )]
             let left = crate::media::format_runtime((left / 60.0).round() as u32);
-            ui.add_space(space::XS);
             words(
                 ui,
                 &format!("{left} left"),
@@ -304,7 +302,6 @@ fn drop_downs(ui: &mut egui::Ui, streams: &Streams, item_id: &str, series: Optio
     // the next: a wrapped row moves single widgets only, so the chips are
     // measured first and the line ended by hand. Both go down together
     // when they do not fit side by side, rather than part.
-    let gap = ui.spacing().item_spacing.x;
     let chip_width = |ui: &egui::Ui, icon: char, full: &[&str], short: &[&str]| {
         let mut probe = 0;
         Select::new(&mut probe, full, "")
@@ -322,7 +319,6 @@ fn drop_downs(ui: &mut egui::Ui, streams: &Streams, item_id: &str, series: Optio
     if ui.available_size_before_wrap().x < together {
         ui.end_row();
     }
-    let mut first = true;
     for (has, icon, full, short, label_) in pairs {
         if !has {
             continue;
@@ -339,13 +335,8 @@ fn drop_downs(ui: &mut egui::Ui, streams: &Streams, item_id: &str, series: Optio
         let width = chip_width(ui, icon, full, short);
         if ui.available_size_before_wrap().x < width + space::L {
             ui.end_row();
-        } else if ui.cursor().left() > ui.max_rect().left() + 1.0 {
-            // A gap from what is before it on the line: wider from Play,
-            // close between the two chips.
-            let wanted = if first { space::L } else { space::S };
-            ui.add_space((wanted - gap).max(0.0));
         }
-        first = false;
+        // The same gap as between every other control on the line.
         // Centred on the line's height, which Play sets.
         ui.add(select);
     }

@@ -42,45 +42,45 @@ pub(crate) struct Feature {
 pub(crate) const FEATURES: [Feature; 7] = [
     Feature {
         id: "syncplay-members",
-        name: "Watch together: who is ready",
-        icon: lucide::USERS,
-        what: "Shows who the group waits for, and who is still watching",
+        name: "Group status",
+        icon: lucide::USERS_ROUND,
+        what: "Watch together: see who is ready and who is still watching",
     },
     Feature {
         id: "watchlist",
         name: "Watchlist",
-        icon: lucide::BOOKMARK,
-        what: "Watched items leave your watchlist at once, in every app",
+        icon: lucide::BOOKMARK_CHECK,
+        what: "Removes an item from your watchlist as soon as you watch it",
     },
     Feature {
         id: "trakt",
         name: "Trakt",
-        icon: lucide::LINK,
-        what: "Link your own Trakt account from here",
+        icon: lucide::ACTIVITY,
+        what: "Link your Trakt account to track what you watch",
     },
     Feature {
         id: "letterboxd",
         name: "Letterboxd",
-        icon: lucide::LINK,
-        what: "Link your own Letterboxd account from here",
+        icon: lucide::CLAPPERBOARD,
+        what: "Link your Letterboxd account to log what you watch",
     },
     Feature {
         id: "ratings",
         name: "More ratings",
         icon: lucide::STAR,
-        what: "The Rotten Tomatoes audience score, among others",
+        what: "Shows Rotten Tomatoes audience scores and more",
     },
     Feature {
         id: "requests",
         name: "Requests",
         icon: lucide::TICKET_PLUS,
-        what: "Ask for what isn't in the library, and follow its download",
+        what: "Request films and shows that aren't on the server, and follow their download",
     },
     Feature {
         id: "upcoming",
         name: "Upcoming episodes",
         icon: lucide::CALENDAR_CLOCK,
-        what: "Episodes that haven't aired yet, with their air dates",
+        what: "Shows the episodes that haven't aired yet, with their dates",
     },
 ];
 
@@ -112,11 +112,11 @@ impl Status {
     /// What it means, in the spec's words (§4); `None` when On or unknown.
     pub(crate) fn explained(self) -> Option<&'static str> {
         match self {
-            Self::NotInstalled => Some(
-                "Needs the Koi Enhanced plugin on your server. Ask your server's admin to install it.",
-            ),
+            Self::NotInstalled => {
+                Some("The plugin isn't installed. Ask your server's admin to install it.")
+            }
             Self::Off => Some("Turned off by your server's admin."),
-            Self::NeedsSetup => Some("Your server's admin still has to set this up."),
+            Self::NeedsSetup => Some("Your server's admin has to set this up."),
             Self::Unavailable => Some("Doesn't work with this server's Jellyfin version yet."),
             Self::On | Self::Unknown => None,
         }

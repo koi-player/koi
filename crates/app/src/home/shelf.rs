@@ -47,10 +47,13 @@ pub(crate) const SEE_ALL: &str = "See all";
 /// Draws `row` in `ui`. Returns what was asked for.
 pub(super) fn show(ui: &mut egui::Ui, row: &Row<'_>, images: &ImageStore) -> Option<Action> {
     let mut action = heading(ui, row);
-    let width = match row.look {
-        Look::Wide => tokens::WIDE_WIDTH,
-        Look::Posters | Look::Covers => tokens::POSTER_WIDTH,
-    };
+    let width = crate::poster_size::scaled(
+        ui.ctx(),
+        match row.look {
+            Look::Wide => tokens::WIDE_WIDTH,
+            Look::Posters | Look::Covers => tokens::POSTER_WIDTH,
+        },
+    );
     let height = match row.look {
         Look::Wide => PosterCard::wide_height(width),
         Look::Posters => PosterCard::height(width),
@@ -89,20 +92,7 @@ pub(super) fn show(ui: &mut egui::Ui, row: &Row<'_>, images: &ImageStore) -> Opt
         .inner
     });
     if let Some((card, picked)) = shown.inner {
-        let (id, title) = (card.item_id.clone(), card.title.clone());
-        action = Some(match (row.look, picked) {
-            // A wide card plays; its info button shows its details.
-            // Resume: the card grows to fill the window, then plays.
-            (Look::Wide, Picked::Card(art)) => {
-                Action::Fetch(super::zoom::play(&ctx, card, row.id, art))
-            }
-            // Into its detail card, from where it is — or straight to its
-            // page, as the setting says.
-            (_, Picked::Card(art) | Picked::Info(art)) if row.zoom => {
-                Action::Fetch(super::zoom::open(&ctx, card, row.id, art))
-            }
-            _ => Action::Open { id, title },
-        });
+        action = Some(action_for(&ctx, row, card, picked));
     }
 
     // The arrows, over the ends, while the pointer is on the row.
@@ -140,6 +130,46 @@ pub(super) fn show(ui: &mut egui::Ui, row: &Row<'_>, images: &ImageStore) -> Opt
         }
     }
     action
+}
+
+/// What pressing `picked` on `card` of `row` asks for.
+fn action_for(ctx: &egui::Context, row: &Row<'_>, card: &MediaCard, picked: Picked) -> Action {
+    let (id, title) = (card.item_id.clone(), card.title.clone());
+    match (row.look, picked) {
+        // A wide card plays; its info button shows its details.
+        // Resume: the card grows to fill the window, then plays.
+        (Look::Wide, Picked::Card(art)) => Action::Fetch(super::zoom::play(ctx, card, row.id, art)),
+        // Into its detail card, from where it is — or straight to its
+        // page, as the setting says.
+        (_, Picked::Card(art) | Picked::Info(art)) if row.zoom => {
+            Action::Fetch(super::zoom::open(ctx, card, row.id, art))
+        }
+        _ => Action::Open { id, title },
+    }
+}
+
+/// One poster of a grid (a collection page): the same card as in a row —
+/// its right-click menu, its check, its detail card — `width` wide, for
+/// the grid `grid_id`. Square for `cover` (music). What was pressed.
+pub(crate) fn grid_card(
+    ui: &mut egui::Ui,
+    grid_id: &str,
+    card: &MediaCard,
+    width: f32,
+    cover: bool,
+    zoom: bool,
+    images: &ImageStore,
+) -> Option<Action> {
+    let row = Row {
+        id: grid_id,
+        heading: "",
+        cards: &[],
+        look: if cover { Look::Covers } else { Look::Posters },
+        library: None,
+        zoom,
+    };
+    let picked = card_ui(ui, &row, card, width, images)?;
+    Some(action_for(ui.ctx(), &row, card, picked))
 }
 
 /// How tall a card's two lines are, under its picture.

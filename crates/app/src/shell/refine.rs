@@ -86,6 +86,15 @@ pub(crate) struct Refine {
     pub(crate) watched: Seen,
     pub(crate) favourites: bool,
     pub(crate) order: Order,
+    // The rest are Jellyfin's web client's filters, which a library's page
+    // offers (features/0026); the search page leaves them alone.
+    pub(crate) ratings: Vec<String>,
+    pub(crate) tags: Vec<String>,
+    pub(crate) features: Vec<api::ItemFeature>,
+    pub(crate) video: Vec<api::VideoFilter>,
+    pub(crate) series_status: Option<api::SeriesStatus>,
+    pub(crate) liked: bool,
+    pub(crate) disliked: bool,
 }
 
 impl Refine {
@@ -118,6 +127,13 @@ impl Refine {
             resumable: self.watched == Seen::InProgress,
             favourite: self.favourites,
             sort: self.order.sort(),
+            official_ratings: self.ratings.clone(),
+            tags: self.tags.clone(),
+            features: self.features.clone(),
+            video: self.video.clone(),
+            series_status: self.series_status,
+            liked: self.liked,
+            disliked: self.disliked,
         }
     }
 }
@@ -128,6 +144,9 @@ pub(crate) struct Options {
     pub(crate) genres: Vec<String>,
     /// Decades, newest first, by their first year.
     pub(crate) decades: Vec<u32>,
+    /// Parental ratings and tags, for a library's page.
+    pub(crate) ratings: Vec<String>,
+    pub(crate) tags: Vec<String>,
 }
 
 impl Options {
@@ -145,6 +164,8 @@ impl Options {
         Self {
             genres: found.genres,
             decades,
+            ratings: found.official_ratings,
+            tags: found.tags,
         }
     }
 }
@@ -374,7 +395,7 @@ fn genre_chip(ui: &mut egui::Ui, refine: &mut Refine, genres: &[String]) -> (boo
 
 /// Where each genre's chip goes, flowed into lines `width` wide, from the
 /// top-left corner.
-fn flow(ui: &egui::Ui, genres: &[String], width: f32) -> Vec<Rect> {
+pub(crate) fn flow(ui: &egui::Ui, genres: &[String], width: f32) -> Vec<Rect> {
     let height = Size::Small.height();
     let font = text::control(Size::Small.text());
     let gap = tokens::GENRES_GAP;
@@ -408,6 +429,7 @@ mod tests {
             watched: Seen::InProgress,
             favourites: true,
             order: Order::Newest,
+            ..Refine::default()
         };
         let filter = refine.to_filter();
         assert_eq!(filter.years, (1990..=1999).collect::<Vec<_>>());

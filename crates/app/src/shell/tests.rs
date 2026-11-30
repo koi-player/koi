@@ -353,10 +353,10 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     assert_eq!(page_name(&harness), "Settings");
     ui_test::snapshot(&mut harness, "settings_page");
     // Appearance: the glass preview, the stepped slider, Motion's cards.
-    settings::go_to(&harness.ctx, 3);
+    settings::go_to(&harness.ctx, 2);
     harness.run_steps(10);
     ui_test::snapshot(&mut harness, "settings_appearance");
-    settings::go_to(&harness.ctx, 4);
+    settings::go_to(&harness.ctx, 3);
     harness.run_steps(10);
 
     harness
@@ -372,10 +372,10 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     harness.run_steps(10);
     ui_test::snapshot(&mut harness, "settings_discord_off");
 
-    // Koi Enhanced (nothing answered yet), then About.
-    settings::go_to(&harness.ctx, 6);
+    // The server's section (Koi Enhanced: nothing answered yet), then About.
+    settings::go_to(&harness.ctx, 5);
     harness.run_steps(10);
-    ui_test::snapshot(&mut harness, "settings_enhanced");
+    ui_test::snapshot(&mut harness, "settings_server");
     settings::go_to(&harness.ctx, 7);
     harness.run_steps(10);
     ui_test::snapshot(&mut harness, "settings_about");

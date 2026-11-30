@@ -114,6 +114,9 @@ pub struct UserPolicy {
 pub(crate) struct QueryResult {
     #[serde(default)]
     pub(crate) items: Vec<BaseItemDto>,
+    /// How many items match in all (when asked for), not just this page.
+    #[serde(default)]
+    pub(crate) total_record_count: u32,
 }
 
 /// `GET /MediaSegments/{itemId}`'s answer.
@@ -164,6 +167,7 @@ impl MediaSegmentDto {
 /// What narrows an item query beyond its words and kinds — `GET /Items`'s
 /// own filters. The default narrows nothing and keeps the server's order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools, reason = "independent filter switches")]
 pub struct ItemFilter {
     /// Released in one of these years (`years`).
     pub years: Vec<u32>,
@@ -177,6 +181,19 @@ pub struct ItemFilter {
     pub favourite: bool,
     /// The order; `None` keeps the server's own (best match first).
     pub sort: Option<Sort>,
+    /// With any of these parental ratings (`officialRatings`).
+    pub official_ratings: Vec<String>,
+    /// With any of these tags (`tags`).
+    pub tags: Vec<String>,
+    /// Having every one of these (`hasSubtitles` …).
+    pub features: Vec<ItemFeature>,
+    /// Of these kinds of video (`isHd`, `is4K`, `is3D`, `videoTypes`).
+    pub video: Vec<VideoFilter>,
+    /// A series that is continuing, or has ended (`seriesStatus`).
+    pub series_status: Option<SeriesStatus>,
+    /// Liked, or disliked, by the user (`filters=Likes`, `Dislikes`).
+    pub liked: bool,
+    pub disliked: bool,
 }
 
 impl ItemFilter {
@@ -184,6 +201,35 @@ impl ItemFilter {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
+}
+
+/// Something an item can have, to filter by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemFeature {
+    Subtitles,
+    Trailer,
+    SpecialFeatures,
+    ThemeSong,
+    ThemeVideo,
+}
+
+/// A kind of video, to filter by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoFilter {
+    Hd,
+    FourK,
+    /// Not HD.
+    Sd,
+    ThreeD,
+    BluRay,
+    Dvd,
+}
+
+/// Whether a series is still being made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeriesStatus {
+    Continuing,
+    Ended,
 }
 
 /// An order for an item query (`sortBy`, `sortOrder`).
@@ -225,6 +271,11 @@ pub struct FilterOptions {
     pub genres: Vec<String>,
     #[serde(default)]
     pub years: Vec<u32>,
+    /// Parental ratings ("PG-13", "TV-MA").
+    #[serde(default)]
+    pub official_ratings: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 /// A library item — a movie, series, episode, or a user view/library — as

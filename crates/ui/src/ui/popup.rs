@@ -12,7 +12,8 @@
 //! *anchor*) and grows out of it — Apple: "buttons fluidly morph into menus
 //! and popovers". It is placed once, when it opens; from then on it keeps
 //! that place relative to its anchor, so it scrolls with the page, and it
-//! closes once its anchor is out of sight.
+//! closes once its anchor is out of sight. A panel beside its control
+//! reaches from it towards the side with more room ([`place_beside`]).
 //!
 //! [`Menu`]: crate::ui::components::Menu
 //! [`Select`]: crate::ui::components::Select
@@ -25,7 +26,7 @@ use eframe::egui::{self, Id, Rect, Vec2, pos2};
 use super::material::{self, Body, Glass, Liquid};
 use super::motion::{self, Preset};
 use super::state::Interaction;
-use super::tokens::menu;
+use super::tokens::{menu, popover};
 
 pub use item::{Item, Rows};
 #[cfg(test)]
@@ -104,23 +105,50 @@ pub fn fade_of(presence: motion::Presence) -> f32 {
     presence.opacity * ramp(presence.progress, 0.0, 0.5)
 }
 
-/// Where a panel `size` big goes for an anchor at `anchor` on a screen
-/// `screen`: below the anchor and lined up with its left edge; above it when
-/// there is no room below but there is above; and always inside the screen.
+/// Where a panel `size` big goes that opens at the point `anchor` on a
+/// screen `screen` (a right-click menu): below the point and reaching right
+/// from it; above it when there is no room below but there is above; and
+/// always inside the screen.
 #[must_use]
 fn place(anchor: Rect, size: Vec2, screen: Rect) -> Rect {
+    place_keeping(anchor, size, screen, menu::MARGIN, anchor.left())
+}
+
+/// Where a panel `size` big goes that opens beside the control `anchor` —
+/// a menu under its button, a popover: below it (above it when only above
+/// has room), keeping `margin` from the screen's edges, and reaching out
+/// from the control towards the side of the screen with more room. A
+/// control in the right half has the panel's right edge on its own and
+/// the panel reaching left; one in the left half, the left edges lined up.
+/// Lined up with the left edge alone, a panel from a control near the
+/// right edge (the toolbar's, a library's Filter chip) was pushed back
+/// against the window's edge and no longer seemed to come from its control.
+#[must_use]
+pub fn place_beside(anchor: Rect, size: Vec2, screen: Rect, margin: f32) -> Rect {
+    let left = if anchor.center().x > screen.center().x {
+        anchor.right() - size.x
+    } else {
+        anchor.left()
+    };
+    place_keeping(anchor, size, screen, margin, left)
+}
+
+/// A panel `size` big below `anchor` (above it when only above has room),
+/// its left edge at `left` as far as `margin` from the screen's edges
+/// allows.
+#[must_use]
+fn place_keeping(anchor: Rect, size: Vec2, screen: Rect, margin: f32, left: f32) -> Rect {
     let below = anchor.bottom() + menu::GAP;
     let above = anchor.top() - menu::GAP - size.y;
-    let fits_below = below + size.y <= screen.bottom() - menu::MARGIN;
-    let top = if fits_below || above < screen.top() + menu::MARGIN {
+    let fits_below = below + size.y <= screen.bottom() - margin;
+    let top = if fits_below || above < screen.top() + margin {
         below
     } else {
         above
     };
-    let left = anchor
-        .left()
-        .min(screen.right() - menu::MARGIN - size.x)
-        .max(screen.left() + menu::MARGIN);
+    let left = left
+        .min(screen.right() - margin - size.x)
+        .max(screen.left() + margin);
     Rect::from_min_size(pos2(left, top), size)
 }
 
@@ -167,15 +195,12 @@ fn place_over(anchor: Rect, size: Vec2, screen: Rect, row_centre: f32) -> Rect {
     Rect::from_min_size(pos2(left, top), size)
 }
 
-/// Like [`place`], with the panel centred on its anchor rather than lined
-/// up with its left edge — for a popover or a tooltip.
+/// Like [`place`], with the panel centred on its anchor — for a tooltip,
+/// which is small enough to sit centred under its control.
 #[must_use]
 pub fn place_centred(anchor: Rect, size: Vec2, screen: Rect) -> Rect {
-    let centred = Rect::from_min_max(
-        pos2(anchor.center().x - size.x * 0.5, anchor.top()),
-        pos2(anchor.center().x + size.x * 0.5, anchor.bottom()),
-    );
-    place(centred, size, screen)
+    let left = anchor.center().x - size.x * 0.5;
+    place_keeping(anchor, size, screen, popover::MARGIN, left)
 }
 
 /// The panel part-way through growing out of its anchor: the anchor's own
@@ -244,7 +269,7 @@ mod tests {
         let placed = place(low, size, screen);
         assert!((placed.bottom() - (low.top() - menu::GAP)).abs() < 1e-3);
 
-        // Near the right edge: pulled back inside.
+        // At the pointer near the right edge: pulled back inside.
         let right = Rect::from_min_size(pos2(740.0, 50.0), vec2(50.0, 28.0));
         let placed = place(right, size, screen);
         assert!(placed.right() <= screen.right() - menu::MARGIN + 1e-3);
@@ -253,6 +278,27 @@ mod tests {
         let short = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 120.0));
         let anchor = Rect::from_min_size(pos2(100.0, 40.0), vec2(120.0, 28.0));
         assert!(place(anchor, size, short).top() > anchor.bottom());
+    }
+
+    #[test]
+    fn a_panel_beside_its_control_reaches_from_it_towards_the_room() {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+        let size = vec2(300.0, 200.0);
+        // A control at the top right (the toolbar's): the panel's right
+        // edge on the control's, reaching left — not pushed to the
+        // window's edge.
+        let right = Rect::from_min_size(pos2(700.0, 12.0), vec2(36.0, 44.0));
+        let placed = place_beside(right, size, screen, menu::MARGIN);
+        assert!((placed.right() - right.right()).abs() < 1e-3);
+        assert!((placed.top() - (right.bottom() + menu::GAP)).abs() < 1e-3);
+        // One at the left: the left edges lined up.
+        let left = Rect::from_min_size(pos2(40.0, 12.0), vec2(36.0, 44.0));
+        let placed = place_beside(left, size, screen, menu::MARGIN);
+        assert!((placed.left() - left.left()).abs() < 1e-3);
+        // Hard against an edge: kept the margin from it.
+        let edge = Rect::from_min_size(pos2(780.0, 12.0), vec2(20.0, 44.0));
+        let placed = place_beside(edge, size, screen, menu::MARGIN);
+        assert!(placed.right() <= screen.right() - menu::MARGIN + 1e-3);
     }
 
     #[test]

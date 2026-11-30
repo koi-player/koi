@@ -342,6 +342,8 @@ pub(crate) struct Prefs {
     pub(crate) subtitles: SubtitleMode,
     pub(crate) subtitle_language: usize,
     pub(crate) subtitle_size: SubtitleSize,
+    /// How big the cover art is, everywhere (features/0026).
+    pub(crate) poster_size: crate::poster_size::PosterSize,
 }
 
 /// The Discord choices Settings shows (features/0020, 0023).
@@ -427,6 +429,15 @@ pub(crate) struct Config {
     pub subtitle_language: String,
     /// How large subtitles are: small, normal, large, larger.
     pub subtitle_size: SubtitleSize,
+    /// How big the cover art is: `"small"`, `"medium"` (the default),
+    /// `"large"` or `"extra-large"`.
+    pub poster_size: crate::poster_size::PosterSize,
+    /// Libraries left out of the top navigation (their ids). Settings →
+    /// General.
+    pub hidden_libraries: Vec<String>,
+    /// The order of the libraries in the top navigation (their ids); any
+    /// not listed come after, in the server's order.
+    pub nav_order: Vec<String>,
     /// The first-run setup has been done or skipped (features/0023).
     pub setup_seen: bool,
     /// The welcome tour has been shown — finished or skipped — so it isn't
@@ -553,6 +564,7 @@ impl Config {
                 .position(|(_, codes)| codes.contains(&self.subtitle_language.as_str()))
                 .unwrap_or(0),
             subtitle_size: self.subtitle_size,
+            poster_size: self.poster_size,
         }
     }
 
@@ -571,6 +583,7 @@ impl Config {
             .map_or("eng", |(_, codes)| codes[0])
             .clone_into(&mut self.subtitle_language);
         self.subtitle_size = prefs.subtitle_size;
+        self.poster_size = prefs.poster_size;
         self.glass_intensity = f32::from(prefs.glass.min(100)) / 100.0;
     }
 

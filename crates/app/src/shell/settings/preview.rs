@@ -113,20 +113,107 @@ fn samples(ui: &mut egui::Ui, rect: Rect) {
         );
     }
     let top = panel_body.rect.left_top() + Vec2::splat(space::M);
-    label::draw(
-        painter,
-        top,
-        Align2::LEFT_TOP,
-        "Panel",
-        text::body(),
-        color::TEXT,
+    // Over the bright picture the words keep a dark edge, so they read at
+    // every glass setting.
+    let lines = [
+        (top, "Panel", text::body()),
+        (
+            top + Vec2::new(0.0, text::line_height(text::body().size)),
+            "With some text on it",
+            text::caption(),
+        ),
+    ];
+    for (at, words, font) in lines {
+        for shadow in [
+            Vec2::new(0.0, 1.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(-1.0, 0.0),
+            Vec2::new(0.0, -1.0),
+        ] {
+            label::draw(
+                painter,
+                at + shadow,
+                Align2::LEFT_TOP,
+                words,
+                font.clone(),
+                egui::Color32::from_black_alpha(150),
+            );
+        }
+        label::draw(painter, at, Align2::LEFT_TOP, words, font, color::TEXT);
+    }
+}
+
+/// The poster size as it looks: three cards of a made-up row, at the size
+/// chosen, on the page's own fill.
+pub(super) fn poster_example(ui: &mut egui::Ui, size: crate::poster_size::PosterSize) {
+    // The largest size's cards define the room, so the group doesn't change
+    // height as the choice does.
+    let widest = crate::poster_size::PosterSize::ExtraLarge.scale();
+    let base = tokens::POSTER_EXAMPLE;
+    let room = base * 1.5 * widest + 2.0 * space::S;
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), room), Sense::hover());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Image, true, "A preview of the poster size")
+    });
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let width = base * size.scale();
+    let painter = ui.painter();
+    let mut x = rect.left() + space::S;
+    for n in 0..8_usize {
+        if x + width > rect.right() - space::S {
+            break;
+        }
+        let card = Rect::from_min_size(
+            pos2(x, rect.top() + space::S),
+            Vec2::new(width, width * 1.5),
+        );
+        painter.rect_filled(
+            card,
+            crate::ui::tokens::poster::RADIUS * 0.6,
+            tokens::PREVIEW_INKS[n % tokens::PREVIEW_INKS.len()].gamma_multiply(0.7),
+        );
+        x += width + space::M;
+    }
+}
+
+/// How subtitles look at the size chosen: a line over a dark picture.
+pub(super) fn subtitle_example(ui: &mut egui::Ui, scale: f32) {
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), tokens::SUBTITLE_EXAMPLE),
+        Sense::hover(),
     );
-    label::draw(
-        painter,
-        top + Vec2::new(0.0, text::line_height(text::body().size)),
-        Align2::LEFT_TOP,
-        "With some text on it",
-        text::caption(),
-        color::TEXT_SECONDARY,
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Image, true, "A preview of the subtitles")
+    });
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let painter = ui.painter();
+    painter.rect_filled(rect, tokens::PREVIEW_RADIUS, tokens::PREVIEW_NIGHT);
+    let font = egui::FontId::proportional(tokens::SUBTITLE_FONT * scale);
+    let at = pos2(rect.center().x, rect.bottom() - space::L);
+    // A soft outline, as subtitles have, then the words.
+    for offset in [
+        Vec2::new(1.0, 1.0),
+        Vec2::new(-1.0, 1.0),
+        Vec2::new(0.0, 2.0),
+    ] {
+        painter.text(
+            at + offset,
+            Align2::CENTER_BOTTOM,
+            "Subtitles look like this",
+            font.clone(),
+            egui::Color32::from_black_alpha(200),
+        );
+    }
+    painter.text(
+        at,
+        Align2::CENTER_BOTTOM,
+        "Subtitles look like this",
+        font,
+        egui::Color32::WHITE,
     );
 }

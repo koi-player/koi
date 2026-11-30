@@ -30,9 +30,11 @@ pub enum Policy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Setting {
-    /// Follow the operating system's animation setting.
-    #[default]
+    /// Follow the operating system's animation setting. Settings no longer
+    /// offers it (2026-11-30); `KOI_MOTION=system` and older configs
+    /// still mean it.
     System,
+    #[default]
     Full,
     Reduced,
     Off,

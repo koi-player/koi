@@ -201,7 +201,12 @@ is built on it, so they all look and move alike.
 - **Where it goes.** A panel belongs to the control that opened it and grows
   out of it. It is placed once, when it opens, keeps its place relative to
   the control (so it scrolls with the page), and closes when the control is
-  out of sight.
+  out of sight. A menu or popover *beside* its control (`popup::place_beside`)
+  opens below it and reaches from it towards the side of the window with more
+  room: from a control in the right half, its right edge is the control's.
+  A control on a bar of glass (the toolbar, the player's pill) passes the
+  bar's height, so the panel clears the glass by `menu::GAP`. Panels keep
+  `menu::MARGIN` from the window's edges, the bars' own margin.
 - **How it moves.** A popover or dialog pops in (`popup::presence`) and leaves
   quicker. A list that opens from a button is the button changing shape: it
   comes out of the button and goes back into it on `.snappy` both ways

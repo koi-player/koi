@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use eframe::egui::{self, Align2, Area, Order, Response, Sense, Vec2, pos2};
+use eframe::egui::{self, Align2, Area, Order, Rect, Response, Sense, Vec2, pos2};
 
 use crate::ui::label;
 use crate::ui::motion::{self, Preset};
@@ -76,7 +76,16 @@ impl<'a> Tooltip<'a> {
             words.x + 2.0 * tooltip::PAD_X,
             text::line_height(font.size) + 2.0 * tooltip::PAD_Y,
         );
-        let rect = popup::place_centred(response.rect, size, ctx.content_rect());
+        // Above the control; below only where there is no room above.
+        let screen = ctx.content_rect();
+        let above_top = response.rect.top() - tooltip::GAP - size.y;
+        let rect = if above_top >= screen.top() {
+            let left = (response.rect.center().x - size.x * 0.5)
+                .clamp(screen.left(), (screen.right() - size.x).max(screen.left()));
+            Rect::from_min_size(pos2(left, above_top), size)
+        } else {
+            popup::place_centred(response.rect, size, screen)
+        };
         Area::new(id.with("area"))
             .order(Order::Tooltip)
             .fixed_pos(rect.min)

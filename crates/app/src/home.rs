@@ -153,6 +153,8 @@ pub(crate) fn show(
     action
 }
 
+pub(crate) use shelf::grid_card;
+
 /// A card's poster.
 pub(crate) fn poster_key(id: &str) -> ImageKey {
     ImageKey::new(id, ImageType::Primary, tokens::POSTER_PX)

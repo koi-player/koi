@@ -88,8 +88,14 @@ const AVATAR: f32 = 36.0;
 
 /// The popover of the Watch together button `anchor`: in a group, who is
 /// in it and Leave; otherwise Start a group and the server's groups to
-/// join.
-pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Option<Ask> {
+/// join. `bar` is the glass the button sits on: the popover opens below
+/// all of it, reaching out from the button.
+pub(crate) fn popover(
+    ui: &egui::Ui,
+    anchor: &Response,
+    bar: egui::Rect,
+    view: &GroupView,
+) -> Option<Ask> {
     let mut ask = None;
     ui.ctx().data_mut(|d| {
         let anchors: &mut Vec<egui::Id> = d.get_temp_mut_or_default(anchors_id());
@@ -113,7 +119,8 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
     };
     // Either way the heading carries a round glass button at its end.
     let heading_height = heading_height.max(Size::Medium.height());
-    let height = 2.0 * space::M + heading_height + space::S + body;
+    // The panel's own padding top and bottom, so both are the same.
+    let height = 2.0 * crate::ui::tokens::popover::PAD + heading_height + space::S + body;
     // Starting, joining or leaving changes what it holds: its height
     // follows on a spring, and the new content fades in (it
     // used to just replace the ui).
@@ -135,7 +142,9 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
     }
     ctx.data_mut(|d| d.insert_temp(mode_id, in_group));
     let fade = motion::animate(&ctx, fade_id, 1.0, Preset::Fade);
-    let _ = Popover::new(Vec2::new(WIDTH, height)).show(ui, anchor, |ui| {
+    let around = egui::Rect::from_x_y_ranges(anchor.rect.x_range(), bar.y_range());
+    let popover = Popover::new(Vec2::new(WIDTH, height)).around(around);
+    let _ = popover.show(ui, anchor, |ui| {
         ui.set_opacity(fade);
         ui.spacing_mut().item_spacing = Vec2::new(space::S, space::S);
         if let Some((name, members)) = &view.group {
@@ -389,9 +398,9 @@ mod tests {
     fn the_popover_and_the_members_row_look_right() {
         let view = GroupView {
             group: Some((
-                "Martijn's group".to_owned(),
+                "Alex's group".to_owned(),
                 vec![
-                    member("Martijn", State::Ready),
+                    member("Alex", State::Ready),
                     member("TestUser", State::Loading),
                     member("Sam", State::Waiting),
                 ],
@@ -403,7 +412,7 @@ mod tests {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
             let anchor = child.add(IconButton::new(lucide::USERS, LABEL).selected(true));
             crate::ui::components::popover::set_open(ui.ctx(), anchor.id, true);
-            let _ = popover(&child, &anchor, &view);
+            let _ = popover(&child, &anchor, anchor.rect, &view);
             let mut column = crate::player_screen::column::Column::new(670.0, 390.0, 0.0);
             player_row(ui, &mut column, &view, 1.0);
         });

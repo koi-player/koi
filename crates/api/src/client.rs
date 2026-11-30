@@ -15,8 +15,9 @@ use url::Url;
 use crate::auth::{AccessToken, AuthContext};
 use crate::error::{Error, Result};
 use crate::models::{
-    AuthenticationResult, BaseItemDto, FilterOptions, ImageType, ItemFilter, MediaSegmentDto,
-    PublicSystemInfo, QueryResult, QuickConnectResult, SegmentList, UserDto,
+    AuthenticationResult, BaseItemDto, FilterOptions, ImageType, ItemFeature, ItemFilter,
+    MediaSegmentDto, PublicSystemInfo, QueryResult, QuickConnectResult, SegmentList, SeriesStatus,
+    UserDto, VideoFilter,
 };
 use crate::server_url::{candidate_base_urls, endpoint_url};
 
@@ -99,7 +100,7 @@ impl Client {
 
     /// Like [`Client::request`] but appends percent-encoded `query` pairs to the
     /// URL (via the `url` crate, so values are escaped correctly).
-    fn request_with_query(
+    pub(crate) fn request_with_query(
         &self,
         method: Method,
         path: &str,
@@ -870,7 +871,7 @@ struct QuickConnectRequest<'a> {
 /// Check the status (mapping 401 and other non-success codes to typed errors)
 /// and decode a JSON body. Shared by every JSON `GET`/`POST`.
 /// `filter`'s query parameters, added to `query`.
-fn filter_query(filter: &ItemFilter, query: &mut Vec<(&'static str, String)>) {
+pub(crate) fn filter_query(filter: &ItemFilter, query: &mut Vec<(&'static str, String)>) {
     if !filter.years.is_empty() {
         let years: Vec<String> = filter.years.iter().map(u32::to_string).collect();
         query.push(("years", years.join(",")));
@@ -881,8 +882,55 @@ fn filter_query(filter: &ItemFilter, query: &mut Vec<(&'static str, String)>) {
     if let Some(played) = filter.played {
         query.push(("isPlayed", played.to_string()));
     }
+    let mut filters = Vec::new();
     if filter.resumable {
-        query.push(("filters", "IsResumable".to_owned()));
+        filters.push("IsResumable");
+    }
+    if filter.liked {
+        filters.push("Likes");
+    }
+    if filter.disliked {
+        filters.push("Dislikes");
+    }
+    if !filters.is_empty() {
+        query.push(("filters", filters.join(",")));
+    }
+    if !filter.official_ratings.is_empty() {
+        query.push(("officialRatings", filter.official_ratings.join("|")));
+    }
+    if !filter.tags.is_empty() {
+        query.push(("tags", filter.tags.join("|")));
+    }
+    for feature in &filter.features {
+        let name = match feature {
+            ItemFeature::Subtitles => "hasSubtitles",
+            ItemFeature::Trailer => "hasTrailer",
+            ItemFeature::SpecialFeatures => "hasSpecialFeature",
+            ItemFeature::ThemeSong => "hasThemeSong",
+            ItemFeature::ThemeVideo => "hasThemeVideo",
+        };
+        query.push((name, "true".to_owned()));
+    }
+    let mut disc = Vec::new();
+    for video in &filter.video {
+        match video {
+            VideoFilter::Hd => query.push(("isHd", "true".to_owned())),
+            VideoFilter::Sd => query.push(("isHd", "false".to_owned())),
+            VideoFilter::FourK => query.push(("is4K", "true".to_owned())),
+            VideoFilter::ThreeD => query.push(("is3D", "true".to_owned())),
+            VideoFilter::BluRay => disc.push("BluRay"),
+            VideoFilter::Dvd => disc.push("Dvd"),
+        }
+    }
+    if !disc.is_empty() {
+        query.push(("videoTypes", disc.join(",")));
+    }
+    if let Some(status) = filter.series_status {
+        let word = match status {
+            SeriesStatus::Continuing => "Continuing",
+            SeriesStatus::Ended => "Ended",
+        };
+        query.push(("seriesStatus", word.to_owned()));
     }
     if filter.favourite {
         query.push(("isFavorite", "true".to_owned()));

@@ -18,6 +18,7 @@ mod auth;
 mod client;
 mod error;
 pub mod koi_enhanced;
+mod library;
 mod models;
 pub mod playstate;
 pub mod releases;
@@ -29,9 +30,10 @@ pub mod time;
 pub use auth::{AccessToken, AuthContext};
 pub use client::{Client, connect};
 pub use error::{Error, Result};
+pub use library::LibraryPage;
 pub use models::{
     AuthenticationResult, BaseItemDto, BaseItemPerson, ChapterInfo, FilterOptions, ImageTags,
-    ImageType, ItemFilter, MediaSegmentDto, MediaSourceInfo, MediaStreamDto, NameIdPair,
-    PublicSystemInfo, QuickConnectResult, SegmentKind, Sort, SortBy, TrickplayInfo, UserDto,
-    UserItemDataDto, UserPolicy,
+    ImageType, ItemFeature, ItemFilter, MediaSegmentDto, MediaSourceInfo, MediaStreamDto,
+    NameIdPair, PublicSystemInfo, QuickConnectResult, SegmentKind, SeriesStatus, Sort, SortBy,
+    TrickplayInfo, UserDto, UserItemDataDto, UserPolicy, VideoFilter,
 };

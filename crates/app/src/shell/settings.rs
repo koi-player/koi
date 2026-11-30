@@ -12,6 +12,7 @@
 //! setting here.
 
 mod preview;
+mod reorder;
 mod rows;
 mod sections;
 
@@ -32,6 +33,9 @@ pub(crate) const SEARCH_BUTTON: &str = "Search button opens";
 pub(crate) const ITEM_VIEW: &str = "When you open something";
 pub(crate) const GLASS: &str = "Glass";
 pub(crate) const MOTION: &str = "Motion";
+pub(crate) const POSTER_SIZE: &str = "Poster size";
+pub(crate) const CLEAR: &str = "Clear";
+pub(crate) const NAV_LIBRARIES: &str = "Libraries in the top bar";
 pub(crate) const SKIP: &str = "Intros and credits";
 pub(crate) const AUTOPLAY: &str = "Autoplay next episode";
 pub(crate) const CREDITS_VIEW: &str = "What's next during credits";
@@ -54,11 +58,11 @@ pub(crate) const SETUP: &str = "Setup";
 pub(crate) const SECTIONS: [(char, &str); 8] = [
     (lucide::SLIDERS_HORIZONTAL, "General"),
     (lucide::PLAY, "Playback"),
-    (lucide::CAPTIONS, "Subtitles"),
     (lucide::PALETTE, "Appearance"),
     (lucide::GAMEPAD_2, "Discord"),
     (lucide::DOWNLOAD, "Updates"),
-    (lucide::PLUG, "Enhanced"),
+    (lucide::SERVER, "Jellyfin"),
+    (lucide::HARD_DRIVE, "Storage"),
     (lucide::INFO, "About"),
 ];
 
@@ -71,6 +75,12 @@ pub(crate) const SECTIONS: [(char, &str); 8] = [
 pub(crate) struct Shown {
     /// The settings, when one changed on this frame.
     pub(crate) prefs: Option<Prefs>,
+    /// The libraries left out of the navigation, when that changed.
+    pub(crate) hidden: Option<Vec<String>>,
+    /// The libraries' order in the top bar, when it changed.
+    pub(crate) order: Option<Vec<String>>,
+    /// Something asked of the stored files (Settings → Storage).
+    pub(crate) storage: Option<crate::storage::Ask>,
     /// The welcome tour was asked for again.
     pub(crate) tour: bool,
     /// The setup was asked for again.
@@ -87,6 +97,9 @@ pub(crate) fn show(
     prefs: Prefs,
     status: crate::update::Status,
     enhanced: &crate::enhanced::Enhanced,
+    libraries: &[crate::shell::nav::Library],
+    hidden: &[String],
+    storage: &crate::storage::Usage,
 ) -> Shown {
     let mut shown = Shown::default();
     let page = ui.max_rect();
@@ -154,11 +167,11 @@ pub(crate) fn show(
                     match section {
                         0 => sections::general(ui, &mut changed),
                         1 => sections::playback(ui, &mut changed),
-                        2 => sections::subtitles(ui, &mut changed),
-                        3 => sections::appearance(ui, &mut changed),
-                        4 => sections::discord(ui, &mut changed.discord),
-                        5 => sections::updates(ui, &mut changed, status, &mut shown),
-                        6 => sections::enhanced(ui, enhanced),
+                        2 => sections::appearance(ui, &mut changed),
+                        3 => sections::discord(ui, &mut changed.discord),
+                        4 => sections::updates(ui, &mut changed, status, &mut shown),
+                        5 => sections::server(ui, libraries, hidden, enhanced, &mut shown),
+                        6 => sections::storage(ui, storage, &mut shown),
                         _ => sections::about(ui, prefs, &mut shown),
                     }
                     ui.add_space(tokens::BOTTOM);

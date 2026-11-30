@@ -42,7 +42,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            setting: Setting::System,
+            setting: Setting::Full,
             forced: None,
             time_scale: 1.0,
             paused: false,

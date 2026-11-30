@@ -183,6 +183,9 @@ pub(crate) enum Route {
     /// The search page (features/0013) — the shell draws it itself.
     Search,
     Settings,
+    /// A library the top navigation leaves out (Settings → General), gone
+    /// to from Home's "See all". The shell finds its page itself.
+    Library(String),
 }
 
 /// The page the shell shows.
@@ -203,6 +206,8 @@ pub(crate) fn page<'a>(libraries: &'a [Library], place: usize, top: Option<&'a R
         Some(Route::Item { id, title }) => Page::Item { id, title },
         Some(Route::Search) => Page::Search,
         Some(Route::Settings) => Page::Settings,
+        // Needs the libraries that are left out too: the shell looks it up.
+        Some(Route::Library(_)) => Page::Home,
         None => place
             .checked_sub(1)
             .and_then(|index| libraries.get(index))

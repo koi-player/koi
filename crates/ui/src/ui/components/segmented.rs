@@ -110,6 +110,10 @@ impl Track {
 
     /// The rectangle of the (possibly fractional) slot `slot`.
     fn slot(&self, slot: f32) -> Rect {
+        // The spring may overshoot, but never out past the first and last
+        // segments: the pill stays inside its track.
+        #[allow(clippy::cast_precision_loss, reason = "a handful of segments")]
+        let slot = slot.clamp(0.0, self.count.saturating_sub(1) as f32);
         Rect::from_min_size(
             egui::pos2(
                 self.left + slot * self.segment_width,

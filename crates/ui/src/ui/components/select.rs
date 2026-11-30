@@ -182,10 +182,11 @@ impl Widget for Select<'_> {
             if let Some(glyph) = self.icon {
                 // Stays while the list is open: the list covers the words,
                 // not what the control is for.
-                label::draw(
+                // Centred by its ink, not its line box, so it sits level
+                // with the words.
+                label::draw_centred_ink(
                     painter,
-                    egui::pos2(left, body.rect.center().y),
-                    Align2::LEFT_CENTER,
+                    egui::pos2(left + chevron * 0.5, body.rect.center().y),
                     &glyph.to_string(),
                     icon::font(chevron),
                     color::TEXT_SECONDARY.gamma_multiply(ix.opacity()),
@@ -199,10 +200,12 @@ impl Widget for Select<'_> {
                 font.clone(),
                 ink,
             );
-            label::draw(
+            label::draw_centred_ink(
                 painter,
-                egui::pos2(body.rect.right() - self.size.pad_x(), body.rect.center().y),
-                Align2::RIGHT_CENTER,
+                egui::pos2(
+                    body.rect.right() - self.size.pad_x() - chevron * 0.5,
+                    body.rect.center().y,
+                ),
                 &lucide::CHEVRONS_UP_DOWN.to_string(),
                 icon::font(chevron),
                 color::TEXT_SECONDARY.gamma_multiply(ix.opacity() * uncovered),

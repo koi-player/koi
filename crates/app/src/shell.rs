@@ -69,6 +69,12 @@ pub(crate) enum Action {
     Search(results::Request),
     /// The settings were changed: keep them.
     Prefs(Prefs),
+    /// The libraries in the top navigation were reordered: keep the order.
+    NavOrder(Vec<String>),
+    /// Measure or clear what Koi keeps on the disk (Settings → Storage).
+    Storage(crate::storage::Ask),
+    /// The libraries left out of the top navigation changed: keep them.
+    HiddenLibraries(Vec<String>),
     /// Show the welcome tour again (Settings → About, features/0023).
     Tour,
     /// Run the first-run setup again (Settings → About).
@@ -109,7 +115,14 @@ pub(crate) struct Shell {
     stack: Vec<Route>,
     /// Back and forward, through tabs and pages alike.
     history: nav::History,
+    /// The libraries the navigation lists (those not hidden).
     libraries: Vec<Library>,
+    /// Every library of the server, and the ids the user hid from the
+    /// navigation (Settings → General).
+    all_libraries: Vec<Library>,
+    hidden: Vec<String>,
+    /// The order the user put them in (ids); the rest follow.
+    order: Vec<String>,
     switcher: switcher::Switcher,
     /// The search page's state, kept while the app runs.
     search_page: search_page::SearchPage,
@@ -124,6 +137,8 @@ pub(crate) struct Shell {
     update_status: crate::update::Status,
     /// Koi Enhanced on this server (Settings → Koi Enhanced).
     enhanced: crate::enhanced::Enhanced,
+    /// What Koi keeps on the disk (Settings → Storage).
+    storage: crate::storage::Usage,
     /// Watch together, as the popover shows it (features/0010).
     group: crate::together_ui::GroupView,
 }
@@ -132,8 +147,50 @@ impl Shell {
     /// The libraries the menu lists, from the server. The current place
     /// stays on its library if that is still there.
     pub(crate) fn set_libraries(&mut self, libraries: Vec<Library>) {
-        self.place = nav::keep_place(&self.libraries, &libraries, self.place);
-        self.libraries = libraries;
+        self.all_libraries = libraries;
+        self.refilter();
+    }
+
+    /// The libraries the user left out of the navigation, by id.
+    pub(crate) fn set_hidden(&mut self, hidden: Vec<String>) {
+        if self.hidden != hidden {
+            self.hidden = hidden;
+            self.refilter();
+        }
+    }
+
+    /// The order of the navigation's libraries, by id.
+    pub(crate) fn set_order(&mut self, order: Vec<String>) {
+        if self.order != order {
+            self.order = order;
+            self.refilter();
+        }
+    }
+
+    /// Every library, in the order the user chose: the listed ones first,
+    /// then the others as the server has them.
+    fn ordered_all(&self) -> Vec<Library> {
+        let mut all = self.all_libraries.clone();
+        // A stable sort: those not listed keep the server's order, last.
+        all.sort_by_key(|library| {
+            self.order
+                .iter()
+                .position(|id| *id == library.id)
+                .unwrap_or(usize::MAX)
+        });
+        all
+    }
+
+    /// The navigation's libraries: all but the hidden. The place stays on
+    /// its library if that is still listed.
+    fn refilter(&mut self) {
+        let shown: Vec<Library> = self
+            .ordered_all()
+            .into_iter()
+            .filter(|library| !self.hidden.contains(&library.id))
+            .collect();
+        self.place = nav::keep_place(&self.libraries, &shown, self.place);
+        self.libraries = shown;
     }
 
     /// The signed-in user's picture, handed over — to the splash, when
@@ -159,6 +216,17 @@ impl Shell {
     /// What the settings page asked on this frame, if it was showing.
     fn settings_answer(&mut self, shown: Option<settings::Shown>) -> Option<Action> {
         let shown = shown?;
+        if let Some(ask) = shown.storage {
+            return Some(Action::Storage(ask));
+        }
+        if let Some(order) = shown.order {
+            self.set_order(order.clone());
+            return Some(Action::NavOrder(order));
+        }
+        if let Some(hidden) = shown.hidden {
+            self.set_hidden(hidden.clone());
+            return Some(Action::HiddenLibraries(hidden));
+        }
         if let Some(prefs) = shown.prefs {
             self.prefs = prefs;
             return Some(Action::Prefs(prefs));
@@ -176,6 +244,13 @@ impl Shell {
     /// What the last check for an update found.
     pub(crate) fn set_update_status(&mut self, status: crate::update::Status) {
         self.update_status = status;
+    }
+
+    /// What Koi keeps on the disk, as last measured.
+    pub(crate) fn set_storage(&mut self, usage: &crate::storage::Usage) {
+        if self.storage != *usage {
+            self.storage = usage.clone();
+        }
     }
 
     /// What the server has said about Koi Enhanced.
@@ -206,6 +281,11 @@ impl Shell {
     /// its tab is.
     pub(crate) fn go_to_library(&mut self, id: &str) {
         let Some(index) = self.libraries.iter().position(|library| library.id == id) else {
+            // Left out of the navigation: its page, on top of the one
+            // showing.
+            if self.all_libraries.iter().any(|library| library.id == id) {
+                self.open(Route::Library(id.to_owned()));
+            }
             return;
         };
         let to = nav::Location {
@@ -435,6 +515,7 @@ impl Shell {
     /// Draws the shell over the whole of `ui`, and the page through `page`,
     /// in the area it leaves free. `user_name` gives the avatar its initial
     /// until the picture arrives.
+    #[allow(clippy::too_many_lines, reason = "one frame's chrome and its answers")]
     pub(crate) fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -463,12 +544,28 @@ impl Shell {
 
         let before = self.here();
         let (can_back, can_forward) = (self.history.can_go_back(), self.history.can_go_forward());
-        let current = nav::page(&self.libraries, self.place, self.stack.last());
+        let current = match self.stack.last() {
+            Some(Route::Library(id)) => self
+                .all_libraries
+                .iter()
+                .find(|library| &library.id == id)
+                .map_or(Page::Home, Page::Library),
+            top => nav::page(&self.libraries, self.place, top),
+        };
         let entries = nav::entries(&self.libraries);
+        // Only the settings page lists them all, in the user's order.
+        let all_libraries = if current == Page::Settings {
+            self.ordered_all()
+        } else {
+            Vec::new()
+        };
         let search_page = &mut self.search_page;
         let preference = self.prefs;
         let update_status = self.update_status;
         let enhanced = &self.enhanced;
+        let all_libraries = &all_libraries;
+        let hidden = &self.hidden;
+        let storage = &self.storage;
         let mut page_shown = None;
         let mut settings_shown = None;
         let mut moved = None;
@@ -496,6 +593,9 @@ impl Shell {
                             preference,
                             update_status,
                             enhanced,
+                            all_libraries,
+                            hidden,
+                            storage,
                         ));
                     }
                     _ => page(&mut child, current),
@@ -596,7 +696,20 @@ fn together_button(
             .plain()
             .selected(group.group.is_some()),
     );
-    crate::together_ui::popover(&child, &response, group)
+    crate::together_ui::popover(&child, &response, on_toolbar(response.rect), group)
+}
+
+/// A toolbar button's `button` stretched to the toolbar's full height, and
+/// by the glass's end padding at each side: what its menu or popover opens
+/// below, so the panel clears the toolbar's glass instead of sitting a
+/// couple of points under its edge, and the avatar's menu lines up with
+/// the glass's end rather than falling short of it.
+pub(crate) fn on_toolbar(button: egui::Rect) -> egui::Rect {
+    let half = crate::ui::tokens::tab_bar::HEIGHT * 0.5;
+    egui::Rect::from_x_y_ranges(
+        button.x_range().expand(toolbar::PAD),
+        egui::Rangef::new(button.center().y - half, button.center().y + half),
+    )
 }
 
 /// The size of a button on the toolbar at the top right.

@@ -26,6 +26,9 @@ use crate::ui::tokens::popover;
 #[must_use = "a Popover does nothing until it is shown"]
 pub struct Popover {
     size: Vec2,
+    /// What the popover opens beside, when that is more than its control:
+    /// the bar the control sits on.
+    around: Option<Rect>,
 }
 
 fn open_id(anchor: Id) -> Id {
@@ -48,7 +51,16 @@ pub fn set_open(ctx: &egui::Context, anchor: Id, open: bool) {
 impl Popover {
     /// A popover `size` points big, padding included.
     pub fn new(size: Vec2) -> Self {
-        Self { size }
+        Self { size, around: None }
+    }
+
+    /// Opens beside `around` rather than beside the control alone — the
+    /// glass bar the control sits on, so the popover clears the whole bar
+    /// and is not tucked a few points under its button, on the bar's edge.
+    /// `around` should contain the control.
+    pub fn around(mut self, around: Rect) -> Self {
+        self.around = Some(around);
+        self
     }
 
     /// Shows the popover of the control that gave `anchor` while it is open
@@ -71,6 +83,7 @@ impl Popover {
         }
 
         let presence = popup::presence(&ctx, id.with("popover-presence"), open);
+        let beside = self.around.unwrap_or(anchor.rect);
         if presence.visible {
             // Placed once, when it opens, and from then on carried with
             // its control when the page scrolls.
@@ -80,7 +93,8 @@ impl Popover {
                 .data(|d| d.get_temp::<Vec2>(offset_id))
                 .filter(|_| !just_opened);
             let offset = kept.unwrap_or_else(|| {
-                let placed = popup::place_centred(anchor.rect, self.size, ctx.content_rect());
+                let placed =
+                    popup::place_beside(beside, self.size, ctx.content_rect(), popover::MARGIN);
                 let offset = placed.min - anchor.rect.min;
                 ctx.data_mut(|d| d.insert_temp(offset_id, offset));
                 offset
@@ -93,7 +107,7 @@ impl Popover {
                 .show(&ctx, |ui| {
                     let (rect, _) = ui.allocate_exact_size(rect.size(), Sense::hover());
                     // It grows out of its control, as Apple's does.
-                    let body = popup::unrolled(anchor.rect, rect, presence.progress);
+                    let body = popup::unrolled(beside, rect, presence.progress);
                     let corner =
                         popup::grown_radius(anchor.rect, popover::RADIUS, presence.progress);
                     let _ = popup::panel(ui, id.with("popover-glass"), body, corner, presence);

@@ -106,6 +106,11 @@ pub(crate) struct KoiApp {
     /// Koi Enhanced on this server, asked once after signing in
     /// (features/0025).
     enhanced: crate::enhanced::Enhanced,
+    /// What Koi keeps on the disk, once measured (Settings → Storage).
+    storage: crate::storage::Usage,
+    /// What each library's page has loaded and how it is filtered, by
+    /// library id (features/0026).
+    library_pages: std::collections::HashMap<String, crate::library::State>,
     /// The loaded home screen (empty until the rows arrive).
     home: HomeData,
     /// Whether a home load is in flight (drives the loading state).
@@ -300,6 +305,8 @@ impl KoiApp {
             persist: crate::persist::Persist::start(),
             images,
             enhanced: crate::enhanced::Enhanced::default(),
+            storage: crate::storage::Usage::default(),
+            library_pages: std::collections::HashMap::new(),
             home: HomeData::default(),
             home_loading: false,
             shell: crate::shell::Shell::default(),
@@ -993,6 +1000,7 @@ impl KoiApp {
         self.refresh_home_at = None;
         crate::watched::forget_all(&self.egui_ctx);
         self.enhanced = crate::enhanced::Enhanced::default();
+        self.library_pages.clear();
         self.home = HomeData::default();
         self.home_loading = false;
         self.shell.reset();
@@ -1161,6 +1169,18 @@ impl KoiApp {
                 self.shell.search_options(filter, options);
             }
             AppEvent::Server(event) => self.on_server_event(event),
+            AppEvent::LibraryPage {
+                id,
+                attempt,
+                start,
+                page,
+            } => self.on_library_page(&id, attempt, start, page),
+            AppEvent::LibraryOptions { id, options } => {
+                if let Some(state) = self.library_pages.get_mut(&id) {
+                    state.options = Some(options);
+                }
+            }
+            AppEvent::Storage(usage) => self.storage = usage,
             AppEvent::Enhanced(enhanced) => {
                 tracing::info!(?enhanced, "koi enhanced: asked");
                 self.enhanced = enhanced;
@@ -1206,6 +1226,8 @@ impl KoiApp {
             }
             Event::LibraryChanged => {
                 tracing::info!("server: library changed");
+                // The collection pages load again when next opened.
+                self.library_pages.clear();
                 self.refresh_home_at
                     .get_or_insert_with(|| std::time::Instant::now() + GATHER);
             }
@@ -1302,6 +1324,8 @@ impl KoiApp {
             // And keep a few posters for the next start's splash.
             crate::splash::posters::save(&self.runtime, client, &data, &self.paths.cache_dir);
         }
+        self.shell.set_hidden(self.config.hidden_libraries.clone());
+        self.shell.set_order(self.config.nav_order.clone());
         self.shell.set_libraries(data.views.clone());
         self.prefetch_posters(
             data.views
@@ -1826,12 +1850,19 @@ impl KoiApp {
 
 impl KoiApp {
     /// The signed-in pages, in the shell (features/0012–0014): Home; an
-    /// item's detail page; a library is a placeholder for now.
+    /// item's detail page; a library's page of posters (features/0026).
+    #[allow(clippy::too_many_lines, reason = "one frame's pages and their answers")]
     fn signed_in_screen(&mut self, ui: &mut egui::Ui, user_name: &str) -> UiAction {
         let mut action = UiAction::None;
         let mut from_home = None;
-        let (home, images, details, series) =
-            (&self.home, &self.images, &self.details, &self.series);
+        let mut library_ask = None;
+        let (home, images, details, series, library_pages) = (
+            &self.home,
+            &self.images,
+            &self.details,
+            &self.series,
+            &mut self.library_pages,
+        );
         let zoom = self.config.item_view == crate::config::ItemView::Card;
         self.shell
             .set_quiet(self.asking || self.accounts_dialog.open || self.welcome.is_open());
@@ -1842,12 +1873,12 @@ impl KoiApp {
                 shell::Page::Home => {
                     from_home = crate::home::show(ui, home, images, zoom);
                 }
-                shell::Page::Library(library) => shell::placeholder(
-                    ui,
-                    library.kind.icon(),
-                    &library.name,
-                    "This library's contents come in a later step.",
-                ),
+                shell::Page::Library(library) => {
+                    let state = library_pages.entry(library.id.clone()).or_default();
+                    let shown = crate::library::show(ui, library, state, images, zoom);
+                    from_home = shown.action.or(from_home.take());
+                    library_ask = shown.ask.map(|ask| (library.id.clone(), ask));
+                }
                 shell::Page::Item { id, title } => {
                     match detail::show(ui, title, details.get(id), images) {
                         Some(detail::Action::Play { id, title }) => {
@@ -1863,6 +1894,9 @@ impl KoiApp {
         // The detail card, over whatever page it was opened on.
         let overlay = crate::home::zoom_overlay(&self.egui_ctx, images, details, series);
         let from_home = overlay.or(from_home);
+        if let Some((id, ask)) = library_ask {
+            self.library_ask(&id, ask);
+        }
         match from_home {
             Some(crate::home::Action::Open { id, title }) => {
                 self.shell.open(shell::Route::Item { id, title });
@@ -1905,6 +1939,22 @@ impl KoiApp {
             Some(shell::Action::Play { id, title }) => UiAction::Play(id, title),
             Some(shell::Action::Mark { id, mark, on }) => UiAction::Mark { id, mark, on },
             Some(shell::Action::Prefs(prefs)) => UiAction::Prefs(prefs),
+            Some(shell::Action::Storage(ask)) => {
+                self.storage_ask(ask);
+                UiAction::None
+            }
+            Some(shell::Action::NavOrder(order)) => {
+                self.config.nav_order = order;
+                self.persist
+                    .save_config(&self.config, &self.paths.config_file);
+                UiAction::None
+            }
+            Some(shell::Action::HiddenLibraries(hidden)) => {
+                self.config.hidden_libraries = hidden;
+                self.persist
+                    .save_config(&self.config, &self.paths.config_file);
+                UiAction::None
+            }
             Some(shell::Action::Tour) => {
                 self.welcome.open();
                 UiAction::None
@@ -1998,6 +2048,87 @@ impl KoiApp {
             }
             ctx.request_repaint();
         }));
+    }
+
+    /// Measures what Koi keeps on the disk, or clears one kind and measures
+    /// again — on the blocking pool (features/0027).
+    fn storage_ask(&mut self, ask: crate::storage::Ask) {
+        use crate::storage::{Ask, Usage};
+        if self.storage == Usage::Measuring {
+            return;
+        }
+        let dirs = crate::storage::Dirs::of(&self.paths);
+        let (tx, ctx) = (self.events_tx.clone(), self.egui_ctx.clone());
+        self.storage = Usage::Measuring;
+        drop(self.runtime.spawn_blocking(move || {
+            if let Ask::Clear(kind) = ask {
+                dirs.clear(kind);
+            }
+            let _ = tx.send(AppEvent::Storage(dirs.measure()));
+            ctx.request_repaint();
+        }));
+    }
+
+    /// Carries out what library `id`'s page asked for (features/0026).
+    fn library_ask(&mut self, id: &str, ask: crate::library::Ask) {
+        use crate::library::Ask;
+        let Some((client, user_id)) = self.signed_in() else {
+            return;
+        };
+        let Some(state) = self.library_pages.get_mut(id) else {
+            return;
+        };
+        if ask == Ask::Reset {
+            state.reset();
+        }
+        let (attempt, start, refine) = (state.attempt, state.next_start(), state.refine.clone());
+        if ask == Ask::Reset && state.options.is_none() {
+            let task = tasks::load_library_options(client.clone(), user_id.clone(), id.to_owned());
+            let (tx, ctx) = (self.events_tx.clone(), self.egui_ctx.clone());
+            drop(self.runtime.spawn(async move {
+                if let Some(event) = task.await {
+                    let _ = tx.send(event);
+                    ctx.request_repaint();
+                }
+            }));
+        }
+        self.spawn(tasks::load_library_page(
+            client,
+            user_id,
+            id.to_owned(),
+            attempt,
+            start,
+            refine,
+        ));
+    }
+
+    /// A page of a library arrived: its posters are added, and fetched as
+    /// they come into view.
+    fn on_library_page(
+        &mut self,
+        id: &str,
+        attempt: u32,
+        start: usize,
+        page: Option<api::LibraryPage>,
+    ) {
+        let Some(state) = self.library_pages.get_mut(id) else {
+            return;
+        };
+        match page {
+            Some(page) => {
+                let cards = page
+                    .items
+                    .iter()
+                    .map(crate::media::MediaCard::poster)
+                    .collect();
+                state.add(attempt, start, cards, page.total);
+            }
+            None if attempt == state.attempt => {
+                state.loading = false;
+                state.failed = true;
+            }
+            None => {}
+        }
     }
 
     /// Sends what the cards' buttons asked for this frame (`watched`).
@@ -2322,6 +2453,8 @@ impl eframe::App for KoiApp {
         let status = self.updater.status(now);
         self.shell.set_update_status(status);
         self.shell.set_enhanced(&self.enhanced);
+        self.shell.set_storage(&self.storage);
+        crate::poster_size::set(&self.egui_ctx, self.config.poster_size);
         if let Some((_, answered @ None)) = &mut self.update_notice
             && status != crate::update::Status::Checking
         {

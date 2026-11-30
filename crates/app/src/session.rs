@@ -60,6 +60,21 @@ pub(crate) struct NowPlaying {
 pub(crate) enum AppEvent {
     /// Something the server pushed over the live connection (features/0010).
     Server(crate::server_events::Event),
+    /// A page of a library (features/0026), the answer to request
+    /// `attempt`, which began `start` items in; `None` if it failed.
+    LibraryPage {
+        id: String,
+        attempt: u32,
+        start: usize,
+        page: Option<api::LibraryPage>,
+    },
+    /// What a library can be filtered by.
+    LibraryOptions {
+        id: String,
+        options: crate::shell::refine::Options,
+    },
+    /// What Koi keeps on the disk, measured (features/0027).
+    Storage(crate::storage::Usage),
     /// Whether Koi Enhanced is on this server (features/0025).
     Enhanced(crate::enhanced::Enhanced),
     /// The server refused to put a mark on an item, or take it off.

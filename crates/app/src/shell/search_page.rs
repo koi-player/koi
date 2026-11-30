@@ -178,7 +178,11 @@ impl SearchPage {
             page.top(),
             page.bottom(),
         );
-        let columns = layout::columns_for(column.width(), tokens::CARD_MIN, tokens::CARD_GAP);
+        let columns = layout::columns_for(
+            column.width(),
+            crate::poster_size::scaled(ui.ctx(), tokens::CARD_MIN),
+            tokens::CARD_GAP,
+        );
         let lines = lines(self.filter, &self.hits, self.wanted(), columns);
         let (chosen, back) = self.keys(ui, &lines);
         shown.chosen = chosen;

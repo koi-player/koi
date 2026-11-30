@@ -93,12 +93,9 @@ impl Widget for Chip<'_> {
             };
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
-            let ink = if on || !self.plain {
-                color::TEXT
-            } else {
-                color::TEXT_SECONDARY
-            }
-            .gamma_multiply(ix.opacity());
+            // Words at full strength either way: a chip off is told from one
+            // on by its fill (solid blue when on), not by dimmer words.
+            let ink = color::TEXT.gamma_multiply(ix.opacity());
             let centre = body.rect.center();
             let mut x = centre.x - (lead + words + trail) * 0.5;
             if let Some(glyph_char) = self.icon {

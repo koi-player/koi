@@ -131,14 +131,14 @@ pub(crate) fn skip_row(ui: &mut egui::Ui, skip: &mut SkipMode) -> bool {
         (
             lucide::MOUSE_POINTER_CLICK,
             "Show a button",
-            "Skip when you want",
+            "You press Skip",
         ),
         (
             lucide::CHEVRONS_RIGHT,
             "Skip automatically",
-            "Never see them",
+            "Skips without asking",
         ),
-        (lucide::PLAY, "Don't skip", "Always play them"),
+        (lucide::PLAY, "Don't skip", "Plays everything"),
     ];
     let changed = ui
         .push_id(SKIP, |ui| cards(ui, &options, &mut chosen))
@@ -158,7 +158,7 @@ pub(crate) fn discord_row(ui: &mut egui::Ui, on: &mut bool) -> bool {
     toggle(
         ui,
         super::DISCORD,
-        "Show what you're watching on Discord",
+        "Show what you watch on your Discord profile",
         lucide::GAMEPAD_2,
         on,
     )
@@ -174,7 +174,7 @@ pub(crate) fn glass_row(ui: &mut egui::Ui) -> Option<u8> {
     // With the system's transparency effects off the glass is frosted
     // whatever this says (`ui::material::system`): say so.
     let line = if material::system::transparency() {
-        "How see-through the glass is"
+        "From clear to frosted"
     } else {
         "Always frosted while Windows transparency is off"
     };

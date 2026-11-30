@@ -22,8 +22,12 @@ pub(super) fn general(ui: &mut egui::Ui, prefs: &mut Prefs) {
     group(ui, Some(SEARCH_BUTTON), |ui| {
         let mut chosen = usize::from(prefs.search_button == SearchButton::Page);
         let options = [
-            (lucide::SEARCH, "Quick search", "A search box over the page"),
-            (lucide::LAYOUT_LIST, "Search page", "Results with filters"),
+            (lucide::SEARCH, "Quick search", "A box over the page"),
+            (
+                lucide::LAYOUT_LIST,
+                "Search page",
+                "A full page with filters",
+            ),
         ];
         if ui
             .push_id(SEARCH_BUTTON, |ui| cards(ui, &options, &mut chosen))
@@ -36,12 +40,12 @@ pub(super) fn general(ui: &mut egui::Ui, prefs: &mut Prefs) {
             };
         }
     });
-    note(ui, "Right-click the search button for the other one.");
+    note(ui, "Right-click the search button to use the other one.");
     group(ui, Some(ITEM_VIEW), |ui| {
         let mut chosen = usize::from(prefs.item_view == ItemView::Page);
         let options = [
-            (lucide::PANEL_TOP, "Detail card", "Pops up over the page"),
-            (lucide::MAXIMIZE_2, "Detail page", "Opens a full page"),
+            (lucide::PANEL_TOP, "Detail card", "Opens over the page"),
+            (lucide::MAXIMIZE_2, "Detail page", "Opens as its own page"),
         ];
         if ui
             .push_id(ITEM_VIEW, |ui| cards(ui, &options, &mut chosen))
@@ -56,6 +60,48 @@ pub(super) fn general(ui: &mut egui::Ui, prefs: &mut Prefs) {
     });
 }
 
+/// Settings of this server: which libraries the top bar lists, and the
+/// plugin that adds features to it.
+pub(super) fn server(
+    ui: &mut egui::Ui,
+    libraries: &[crate::shell::nav::Library],
+    hidden: &[String],
+    enhanced_state: &Enhanced,
+    shown: &mut super::Shown,
+) {
+    if !libraries.is_empty() {
+        let mut now: Vec<String> = hidden.to_vec();
+        let rows: Vec<super::reorder::Row<'_>> = libraries
+            .iter()
+            .map(|library| super::reorder::Row {
+                id: &library.id,
+                name: &library.name,
+                icon: library.kind.icon(),
+                on: !hidden.contains(&library.id),
+            })
+            .collect();
+        let mut done = super::reorder::Done::default();
+        group(ui, Some(super::NAV_LIBRARIES), |ui| {
+            done = super::reorder::show(ui, &rows);
+        });
+        note(
+            ui,
+            "Drag a library by its handle to move it. Switch one off to hide it from the top bar; it stays on Home and \"See all\" still opens it.",
+        );
+        if let Some((id, on)) = done.switched {
+            now.retain(|hidden_id| *hidden_id != id);
+            if !on {
+                now.push(id);
+            }
+        }
+        if now != hidden {
+            shown.hidden = Some(now);
+        }
+        shown.order = done.order;
+    }
+    enhanced(ui, enhanced_state);
+}
+
 pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
     group(ui, Some(super::SKIP), |ui| {
         let _ = skip_row(ui, &mut prefs.skip);
@@ -64,7 +110,7 @@ pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
         let _ = toggle(
             ui,
             AUTOPLAY,
-            "Starts the next one after a short countdown",
+            "Play the next episode after a short countdown",
             lucide::SKIP_FORWARD,
             &mut prefs.autoplay_next,
         );
@@ -72,7 +118,7 @@ pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
         let _ = toggle(
             ui,
             CREDITS_VIEW,
-            "At the credits, the film shrinks and suggestions show",
+            "Shrink the picture over the credits and suggest what to watch next",
             lucide::PICTURE_IN_PICTURE_2,
             &mut prefs.credits_view,
         );
@@ -87,9 +133,9 @@ pub(super) fn subtitles(ui: &mut egui::Ui, prefs: &mut Prefs) {
             SubtitleMode::Off => 2,
         };
         let options = [
-            (lucide::SERVER, "Server default", "Your Jellyfin settings"),
-            (lucide::LANGUAGES, "My language", "When it's available"),
-            (lucide::CAPTIONS_OFF, "Off", "Turn on anytime"),
+            (lucide::SERVER, "Server default", "What your server picks"),
+            (lucide::LANGUAGES, "My language", "If the video has it"),
+            (lucide::CAPTIONS_OFF, "Off", "Turn on in the player"),
         ];
         if ui
             .push_id(SUBTITLES, |ui| cards(ui, &options, &mut chosen))
@@ -108,7 +154,7 @@ pub(super) fn subtitles(ui: &mut egui::Ui, prefs: &mut Prefs) {
             let _ = select(
                 ui,
                 LANGUAGE,
-                "Used when you pick My language",
+                "The language for My language",
                 lucide::GLOBE,
                 &names,
                 &mut prefs.subtitle_language,
@@ -122,13 +168,16 @@ pub(super) fn subtitles(ui: &mut egui::Ui, prefs: &mut Prefs) {
         if choice(
             ui,
             SIZE,
-            "How big subtitles are",
+            "Text size",
             lucide::A_LARGE_SMALL,
             &["Small", "Normal", "Large", "Larger"],
             &mut size,
         ) {
             prefs.subtitle_size = SubtitleSize::ALL.get(size).copied().unwrap_or_default();
         }
+        separator(ui);
+        #[allow(clippy::cast_possible_truncation, reason = "a scale of 0.8 to 1.5")]
+        preview::subtitle_example(ui, prefs.subtitle_size.scale() as f32);
     });
 }
 
@@ -139,31 +188,52 @@ pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
             prefs.glass = glass;
         }
     });
+    group(ui, None, |ui| {
+        let mut size = crate::poster_size::PosterSize::ALL
+            .iter()
+            .position(|s| *s == prefs.poster_size)
+            .unwrap_or(1);
+        if choice(
+            ui,
+            super::POSTER_SIZE,
+            "On Home, in libraries, in search",
+            lucide::LAYOUT_GRID,
+            &["Small", "Medium", "Large", "Extra large"],
+            &mut size,
+        ) {
+            prefs.poster_size = crate::poster_size::PosterSize::ALL
+                .get(size)
+                .copied()
+                .unwrap_or_default();
+        }
+        separator(ui);
+        preview::poster_example(ui, prefs.poster_size);
+    });
     group(ui, Some(MOTION), |ui| {
+        // (An older config may say "system": shown as Full.)
         let mut chosen = match prefs.motion {
-            Motion::System => 0,
-            Motion::Full => 1,
-            Motion::Reduced => 2,
-            Motion::Off => 3,
+            Motion::System | Motion::Full => 0,
+            Motion::Reduced => 1,
+            Motion::Off => 2,
         };
         let options = [
-            (lucide::MONITOR, "System", "Same as Windows"),
-            (lucide::SPARKLES, "Full", "All animations"),
-            (lucide::FEATHER, "Reduced", "Fewer animations"),
-            (lucide::CIRCLE_SLASH, "Off", "No animations"),
+            (lucide::SPARKLES, "Full", "Everything animates"),
+            (lucide::FEATHER, "Reduced", "Less movement"),
+            (lucide::CIRCLE_SLASH, "Off", "Nothing moves"),
         ];
         if ui
             .push_id(MOTION, |ui| cards(ui, &options, &mut chosen))
             .inner
         {
             prefs.motion = match chosen {
-                1 => Motion::Full,
-                2 => Motion::Reduced,
-                3 => Motion::Off,
-                _ => Motion::System,
+                1 => Motion::Reduced,
+                2 => Motion::Off,
+                _ => Motion::Full,
             };
         }
     });
+    // Subtitles are how the picture is read: here too.
+    subtitles(ui, prefs);
 }
 
 pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
@@ -185,7 +255,7 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
             let _ = toggle(
                 ui,
                 PAUSED,
-                "Keep your status while a video is paused",
+                "Keep showing it while a video is paused",
                 lucide::PAUSE,
                 &mut discord.paused,
             );
@@ -193,7 +263,7 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
             let _ = toggle(
                 ui,
                 POSTERS,
-                "Needs a server that's reachable over https",
+                "Needs your server to be reachable over https",
                 lucide::IMAGE,
                 &mut discord.posters,
             );
@@ -201,7 +271,7 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
             let _ = toggle(
                 ui,
                 INVITES,
-                "Let friends join your watch party from Discord",
+                "Let friends join your group from Discord",
                 lucide::USER_PLUS,
                 &mut discord.invites,
             );
@@ -218,11 +288,11 @@ pub(super) fn updates(
     group(ui, Some("Channel"), |ui| {
         let mut chosen = usize::from(prefs.updates == Channel::Beta);
         let options = [
-            (lucide::BADGE_CHECK, "Stable", "Tested releases"),
+            (lucide::BADGE_CHECK, "Stable", "Tested releases only"),
             (
                 lucide::FLASK_CONICAL,
                 "Beta",
-                "Newest features, might be buggy",
+                "Newest builds, may have bugs",
             ),
         ];
         if ui
@@ -273,8 +343,22 @@ pub(super) fn updates(
 /// Koi Enhanced, the companion server plugin: each of its features, what it
 /// does, and what it is on this server (its spec's §4).
 pub(super) fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced) {
-    use crate::enhanced::{FEATURES, Status};
-    group(ui, Some("Koi Enhanced"), |ui| {
+    use crate::enhanced::{Answer, FEATURES, Status};
+    // Whether the plugin is there at all, in plain words.
+    group(ui, Some("Koi Enhanced plugin"), |ui| {
+        let (line, version) = match &enhanced.answer {
+            Answer::Asking => ("Checking this server…", String::new()),
+            Answer::Unreachable => ("Couldn't check this server", String::new()),
+            Answer::NotInstalled => ("Not installed on this server", String::new()),
+            Answer::Installed(info) => ("Installed on this server", info.version.clone()),
+        };
+        let _ = crate::ui::components::ListRow::new("Status")
+            .subtitle(line)
+            .icon(lucide::PLUG)
+            .value(&version)
+            .show_with(ui, |_| {});
+    });
+    group(ui, Some("Features"), |ui| {
         for (n, feature) in FEATURES.iter().enumerate() {
             if n > 0 {
                 separator(ui);
@@ -303,17 +387,61 @@ pub(super) fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced) {
     }
     note(
         ui,
-        "Koi Enhanced is a plugin for Jellyfin servers. Koi works without it; it adds features.",
+        "Koi works without the plugin. It only adds these features.",
     );
     // For the server's admin: how to get it. Its plugin repository isn't
     // published yet, so there are no steps to give.
     if enhanced.admin && enhanced.answer == crate::enhanced::Answer::NotInstalled {
-        group(ui, Some("For admins"), |ui| {
-            let _ = crate::ui::components::ListRow::new("Install on your server")
-                .subtitle("Coming soon: the plugin isn't in a catalog yet")
-                .icon(lucide::PLUG)
+        group(ui, Some("You administer this server"), |ui| {
+            let _ = crate::ui::components::ListRow::new("Install the plugin")
+                .subtitle("Not published yet. The steps will show here once it is")
+                .icon(lucide::DOWNLOAD)
                 .show_with(ui, |_| {});
         });
+    }
+}
+
+/// What Koi keeps on the disk: each kind with its size and a button to
+/// clear it, and the total.
+pub(super) fn storage(ui: &mut egui::Ui, usage: &crate::storage::Usage, shown: &mut super::Shown) {
+    use crate::storage::{Ask, Kind, Usage, format_size};
+    if *usage == Usage::Unknown {
+        shown.storage = Some(Ask::Measure);
+    }
+    group(ui, Some("Used by Koi"), |ui| {
+        for (n, kind) in Kind::ALL.iter().enumerate() {
+            if n > 0 {
+                separator(ui);
+            }
+            let size = usage.of(*kind).map_or_else(|| "…".to_owned(), format_size);
+            let _ = crate::ui::components::ListRow::new(kind.name())
+                .subtitle(kind.line())
+                .icon(kind.icon())
+                .value(&size)
+                .show_with(ui, |ui| {
+                    if kind.clearable()
+                        && usage.of(*kind).is_some_and(|bytes| bytes > 0)
+                        && ui
+                            .add(
+                                crate::ui::components::Button::new(super::CLEAR)
+                                    .kind(crate::ui::components::ButtonKind::Plain)
+                                    .size(crate::ui::tokens::Size::Small),
+                            )
+                            .clicked()
+                    {
+                        shown.storage = Some(Ask::Clear(*kind));
+                    }
+                });
+        }
+    });
+    if let Some(total) = usage.total() {
+        note(
+            ui,
+            &format!(
+                "{} used in all. Clearing is safe: pictures download again when needed, and nothing on your server changes.",
+                format_size(total)
+            ),
+        );
     }
 }
 
@@ -326,7 +454,10 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
     );
     crate::brand::koi(ui, rect);
     ui.add_space(tokens::LOGO_ROOM * 0.5);
-    let channel = if prefs.updates == Channel::Beta {
+    // A build from `cargo run` isn't on a release channel at all.
+    let channel = if !crate::config::OFFICIAL {
+        "Dev"
+    } else if prefs.updates == Channel::Beta {
         "Beta"
     } else {
         "Stable"
@@ -334,7 +465,7 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
     let line = format!("Version {} · {channel}", env!("CARGO_PKG_VERSION"));
     centred(
         ui,
-        "A Jellyfin client for your desktop",
+        "Jellyfin, beautifully native",
         text::body(),
         color::TEXT,
     );
@@ -343,7 +474,7 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
         shown.tour = button(
             ui,
             TOUR,
-            "A quick look around the app",
+            "A short walkthrough of Koi",
             lucide::SPARKLES,
             "Show",
         );
@@ -351,7 +482,7 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
         shown.setup = button(
             ui,
             SETUP,
-            "Pick your player, glass and Discord settings with a sample video",
+            "Choose your player, glass and Discord settings again",
             lucide::SLIDERS_HORIZONTAL,
             "Run",
         );
@@ -359,7 +490,7 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
         shown.open_logs = button(
             ui,
             LOGS,
-            "Handy when reporting a bug",
+            "Open the folder with Koi's log files",
             lucide::FOLDER_OPEN,
             "Open",
         );

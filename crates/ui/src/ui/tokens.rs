@@ -264,10 +264,12 @@ pub mod menu {
     /// Padding left and right of a row's text; the gap after a check mark.
     pub const PAD_X: f32 = 11.0;
     pub const MARK_GAP: f32 = 9.0;
-    /// Between the list and the control it dropped from, and between the
-    /// list and the edge of the window.
-    pub const GAP: f32 = 6.0;
-    pub const MARGIN: f32 = 8.0;
+    /// Between a list or popover and the control (or bar) it opened beside,
+    /// and between a list and the edge of the window — the margin the bars
+    /// keep ([`super::tab_bar::MARGIN`]), so a list never sits closer to
+    /// the edge than the bar it came from.
+    pub const GAP: f32 = 8.0;
+    pub const MARGIN: f32 = 12.0;
     pub const RADIUS: f32 = 15.0;
     /// The tallest and widest a list gets: a longer one scrolls (a film
     /// with thirty subtitle tracks), a row too long is cut short.
@@ -693,7 +695,9 @@ pub mod toolbar {
 pub mod tooltip {
     /// How long the pointer rests on a control before its tooltip shows,
     /// in seconds.
-    pub const DELAY: f64 = 0.6;
+    pub const DELAY: f64 = 0.35;
+    /// The room between the control and the tooltip above it.
+    pub const GAP: f32 = 6.0;
     pub const PAD_X: f32 = 9.0;
     pub const PAD_Y: f32 = 5.0;
     pub const RADIUS: f32 = 9.0;
@@ -834,7 +838,7 @@ pub mod chip {
     /// Between its icon, words and chevron.
     pub const GAP: f32 = 6.0;
     /// A plain chip's fill while off, of 255.
-    pub const REST: u8 = 18;
+    pub const REST: u8 = 44;
 }
 
 /// A popover. Ours.
@@ -842,6 +846,8 @@ pub mod popover {
     /// Room between the panel's edge and its content.
     pub const PAD: f32 = 14.0;
     pub const RADIUS: f32 = 16.0;
+    /// How far a popover keeps from the window's edges.
+    pub const MARGIN: f32 = 16.0;
 }
 
 /// A dialog (alert or sheet). Ours.
@@ -964,6 +970,11 @@ pub mod settings {
     /// picture under the glass (koi orange, teal, violet, cream, on night).
     pub const PREVIEW: f32 = 150.0;
     pub const PREVIEW_RADIUS: f32 = 16.0;
+    /// The poster-size example: a card's width at medium size. The
+    /// subtitle example: its height, and its words' size at normal.
+    pub const POSTER_EXAMPLE: f32 = 64.0;
+    pub const SUBTITLE_EXAMPLE: f32 = 90.0;
+    pub const SUBTITLE_FONT: f32 = 16.0;
     pub const PREVIEW_NIGHT: Color32 = Color32::from_rgb(18, 22, 38);
     pub const PREVIEW_INKS: [Color32; 4] = [
         Color32::from_rgb(232, 116, 59),
@@ -1017,6 +1028,12 @@ pub mod search_page {
     /// The genre popover: its width, the gap between its chips, and how
     /// tall it grows before it scrolls.
     pub const GENRES_WIDTH: f32 = 440.0;
+    /// A library's filter panel: its width, its tallest, the gap under a
+    /// section, and under a section's title.
+    pub const PANEL_WIDTH: f32 = 560.0;
+    pub const PANEL_MAX: f32 = 460.0;
+    pub const PANEL_SECTION_GAP: f32 = 16.0;
+    pub const PANEL_TITLE_GAP: f32 = 8.0;
     pub const GENRES_GAP: f32 = 6.0;
     pub const GENRES_MAX: f32 = 340.0;
     /// The oldest decade offered when the server gives no years.

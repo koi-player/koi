@@ -234,7 +234,7 @@ fn corner(ui: &mut egui::Ui, rect: Rect, back: Rect, shown: &Shown<'_>, acts: &m
             .selected(shown.group.group.is_some()),
     );
     parts::tip(&inside, &response, crate::together_ui::LABEL);
-    if let Some(ask) = crate::together_ui::popover(&inside, &response, shown.group) {
+    if let Some(ask) = crate::together_ui::popover(&inside, &response, pill, shown.group) {
         acts.push(Act::Group(ask));
     }
     shared.end(&inside);

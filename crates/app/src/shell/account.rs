@@ -93,8 +93,9 @@ pub(crate) fn show(
         checked: None,
         lead: None,
     };
-    // A real menu under the avatar, not over it: the avatar stays seen.
-    let chosen = popup::show_beside(&child, id, response.rect, &list);
+    // A real menu under the avatar, not over it: the avatar stays seen. It
+    // opens below the toolbar's glass, not just below the avatar.
+    let chosen = popup::show_beside(&child, id, super::on_toolbar(response.rect), &list);
     let arrow = !was_open
         && response.has_focus()
         && ui.input(|i| i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::ArrowUp));

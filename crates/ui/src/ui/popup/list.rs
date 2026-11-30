@@ -27,8 +27,8 @@ use eframe::egui::{
 
 use super::item::{Item, Rows};
 use super::{
-    fade_of, grown, grown_radius, out_of_sight, panel, place, place_from, place_over, ramp,
-    unrolled,
+    fade_of, grown, grown_radius, out_of_sight, panel, place, place_beside, place_from, place_over,
+    ramp, unrolled,
 };
 use crate::ui::label;
 use crate::ui::motion::{self, Preset};
@@ -593,6 +593,7 @@ fn place_once(
             // Out of its button: over it, from its corner. Otherwise
             // beside the button, or the point.
             None if how == How::FromButton => place_from(anchor, layout.size, screen),
+            None if how == How::Beside => place_beside(anchor, layout.size, screen, menu::MARGIN),
             None => place(anchor, layout.size, screen),
         };
         now.offset = Some(placed.min - anchor.min);
