@@ -321,7 +321,7 @@ impl Splash {
         // The posters that have arrived go onto the wall one at a time.
         let arrived = self.posters.take_in(ctx);
         // Switching: the new account's posters come on once the badge has
-        // turned over to it (owner, 2026-11-28).
+        // turned over to it.
         let turned_over = self.leaving.is_none()
             || self
                 .flip_at

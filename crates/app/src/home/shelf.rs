@@ -8,7 +8,7 @@ use eframe::egui::{self, Align2, Rect, Sense, UiBuilder, Vec2, pos2};
 use super::{Action, art_key, poster_key};
 use crate::images::ImageStore;
 use crate::media::MediaCard;
-use crate::ui::components::{Button, ButtonKind, IconButton, PosterCard};
+use crate::ui::components::{Button, ButtonKind, ContextMenu, IconButton, MenuItem, PosterCard};
 use crate::ui::label;
 use crate::ui::material::{Glass, Liquid};
 use crate::ui::motion::{self, Preset};
@@ -220,12 +220,14 @@ fn card_ui(
     let placeholder = blur
         .and_then(|hash| images.placeholder(ui.ctx(), hash))
         .map(|texture| texture.id());
+    let watched = crate::watched::is(ui.ctx(), &card.item_id, card.played);
     let mut poster = PosterCard::new(&card.title, lucide::FILM)
         .subtitle(&card.subtitle)
         .picture(picture)
         .placeholder(placeholder)
         .width(width)
-        .progress(card.progress);
+        .progress(card.progress)
+        .watched(watched);
     let aspect = match look {
         Look::Wide => {
             poster = poster.wide();
@@ -244,6 +246,21 @@ fn card_ui(
         return None;
     }
     let mut picked = response.clicked().then_some(Picked::Card(art));
+    // Right-click: its details, and watched or not (not for music).
+    if look != Look::Covers {
+        let items = [
+            MenuItem::new("Details").icon(lucide::INFO),
+            MenuItem::Separator,
+            crate::watched::menu_item(watched),
+        ];
+        match ContextMenu::new(&items).show(ui, &response) {
+            Some(0) => picked = Some(Picked::Info(art)),
+            Some(2) => {
+                crate::watched::toggle(ui.ctx(), &card.item_id, watched);
+            }
+            _ => {}
+        }
+    }
     if look == Look::Wide {
         let over = motion::animate(
             ui.ctx(),

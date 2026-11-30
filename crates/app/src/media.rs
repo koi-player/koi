@@ -38,6 +38,9 @@ pub(crate) struct MediaCard {
     pub(crate) shape: Shape,
     /// Played fraction `0.0..=1.0` (0 ⇒ no progress bar).
     pub(crate) progress: f32,
+    /// Watched, as the server said when the card was made (a series: its own
+    /// `Played`). What is shown follows [`crate::watched`].
+    pub(crate) played: bool,
     /// Plot synopsis, for the expanded detail card. Empty when the server
     /// has none (or for a library tile, which never requests it).
     pub(crate) overview: String,
@@ -93,6 +96,7 @@ impl MediaCard {
             series_id: None,
             shape: Shape::Poster,
             progress: 0.0,
+            played: false,
             overview: String::new(),
             year: None,
             genres: Vec::new(),
@@ -132,6 +136,7 @@ impl MediaCard {
             series_id: item.series_id.clone(),
             shape: Shape::Wide,
             progress,
+            played: played_of(item),
             overview: item.overview.clone().unwrap_or_default(),
             year: item.production_year,
             genres: item.genres.clone(),
@@ -197,6 +202,7 @@ impl MediaCard {
             series_id: item.series_id.clone(),
             shape: Shape::Poster,
             progress: progress_of(item),
+            played: played_of(item),
             overview: item.overview.clone().unwrap_or_default(),
             year: item.production_year,
             genres: item.genres.clone(),
@@ -223,6 +229,7 @@ impl MediaCard {
             series_id: item.series_id.clone(),
             shape: Shape::Poster,
             progress: 0.0,
+            played: false,
             overview: String::new(),
             year: None,
             genres: Vec::new(),
@@ -235,6 +242,11 @@ impl MediaCard {
             trailer_urls: Vec::new(),
         }
     }
+}
+
+/// Whether the item is marked watched (a series: its own flag).
+fn played_of(item: &BaseItemDto) -> bool {
+    item.user_data.as_ref().is_some_and(|data| data.played)
 }
 
 /// Every `RemoteTrailers` URL (see `MediaCard::trailer_urls`'s doc).

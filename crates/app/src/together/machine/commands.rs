@@ -113,7 +113,7 @@ impl Machine {
                 });
             }
             // Not a film the group started (a new group's first word is
-            // Stop): left playing (owner, 2026-11-28).
+            // Stop): left playing.
             CommandKind::Stop if group.loaded.is_none() => {}
             CommandKind::Stop => {
                 group.pending = None;

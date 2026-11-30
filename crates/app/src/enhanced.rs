@@ -1,0 +1,166 @@
+//! Koi Enhanced on this server (features/0025): whether the companion
+//! plugin is installed, which of its features are on, and whether the
+//! signed-in user administers the server. Asked once per server, after
+//! signing in, and kept for the session. The plugin and its features are
+//! described in its own repository (`koi-enhanced-plugin/docs/SPEC.md`);
+//! the words here are that spec's §4.
+
+use api::koi_enhanced::{FeatureState, Info};
+
+use crate::widgets::icon::lucide;
+
+/// What the plugin has answered.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) enum Answer {
+    /// Not answered yet.
+    #[default]
+    Asking,
+    /// `404`: the plugin is not installed.
+    NotInstalled,
+    /// The server could not be asked (network, or an unexpected answer).
+    Unreachable,
+    Installed(Info),
+}
+
+/// The plugin on this server, and whether the user administers it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Enhanced {
+    pub(crate) answer: Answer,
+    pub(crate) admin: bool,
+}
+
+/// One feature, as Settings lists it: its id in the plugin, its name, its
+/// icon and what it does, in a line.
+pub(crate) struct Feature {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) icon: char,
+    pub(crate) what: &'static str,
+}
+
+/// The features of the spec's §3, in its order.
+pub(crate) const FEATURES: [Feature; 7] = [
+    Feature {
+        id: "syncplay-members",
+        name: "Watch together: who is ready",
+        icon: lucide::USERS,
+        what: "Shows who the group waits for, and who is still watching",
+    },
+    Feature {
+        id: "watchlist",
+        name: "Watchlist",
+        icon: lucide::BOOKMARK,
+        what: "Watched items leave your watchlist at once, in every app",
+    },
+    Feature {
+        id: "trakt",
+        name: "Trakt",
+        icon: lucide::LINK,
+        what: "Link your own Trakt account from here",
+    },
+    Feature {
+        id: "letterboxd",
+        name: "Letterboxd",
+        icon: lucide::LINK,
+        what: "Link your own Letterboxd account from here",
+    },
+    Feature {
+        id: "ratings",
+        name: "More ratings",
+        icon: lucide::STAR,
+        what: "The Rotten Tomatoes audience score, among others",
+    },
+    Feature {
+        id: "requests",
+        name: "Requests",
+        icon: lucide::TICKET_PLUS,
+        what: "Ask for what isn't in the library, and follow its download",
+    },
+    Feature {
+        id: "upcoming",
+        name: "Upcoming episodes",
+        icon: lucide::CALENDAR_CLOCK,
+        what: "Episodes that haven't aired yet, with their air dates",
+    },
+];
+
+/// What a feature is on this server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Status {
+    On,
+    NotInstalled,
+    Off,
+    NeedsSetup,
+    Unavailable,
+    /// Not known yet, or the server couldn't be asked.
+    Unknown,
+}
+
+impl Status {
+    /// The short word beside the feature.
+    pub(crate) fn short(self) -> &'static str {
+        match self {
+            Self::On => "On",
+            Self::NotInstalled => "Not installed",
+            Self::Off => "Off",
+            Self::NeedsSetup => "Needs setup",
+            Self::Unavailable => "Unavailable",
+            Self::Unknown => "…",
+        }
+    }
+
+    /// What it means, in the spec's words (§4); `None` when On or unknown.
+    pub(crate) fn explained(self) -> Option<&'static str> {
+        match self {
+            Self::NotInstalled => Some(
+                "Needs the Koi Enhanced plugin on your server. Ask your server's admin to install it.",
+            ),
+            Self::Off => Some("Turned off by your server's admin."),
+            Self::NeedsSetup => Some("Your server's admin still has to set this up."),
+            Self::Unavailable => Some("Doesn't work with this server's Jellyfin version yet."),
+            Self::On | Self::Unknown => None,
+        }
+    }
+}
+
+impl Enhanced {
+    /// How feature `id` stands on this server.
+    pub(crate) fn status(&self, id: &str) -> Status {
+        match &self.answer {
+            Answer::Asking | Answer::Unreachable => Status::Unknown,
+            Answer::NotInstalled => Status::NotInstalled,
+            Answer::Installed(info) => match info.state(id) {
+                FeatureState::On => Status::On,
+                FeatureState::Off => Status::Off,
+                FeatureState::NeedsSetup => Status::NeedsSetup,
+                FeatureState::Unavailable => Status::Unavailable,
+            },
+        }
+    }
+
+    /// Whether feature `id` is on, for the parts of the app that use it.
+    #[allow(dead_code, reason = "none of the plugin's features is built yet")]
+    pub(crate) fn is_on(&self, id: &str) -> bool {
+        self.status(id) == Status::On
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_feature_is_on_only_when_the_plugin_says_so() {
+        let mut enhanced = Enhanced::default();
+        assert_eq!(enhanced.status("watchlist"), Status::Unknown);
+        enhanced.answer = Answer::NotInstalled;
+        assert_eq!(enhanced.status("watchlist"), Status::NotInstalled);
+        enhanced.answer = Answer::Installed(Info {
+            version: "0.2".to_owned(),
+            features: vec![("watchlist".to_owned(), FeatureState::On)],
+        });
+        assert!(enhanced.is_on("watchlist"));
+        // Not listed: off.
+        assert_eq!(enhanced.status("trakt"), Status::Off);
+    }
+}

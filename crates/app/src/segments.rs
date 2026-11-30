@@ -146,10 +146,10 @@ const CREDITS_GUESS_LEAST: f64 = 45.0;
 const CREDITS_GUESS_CHAPTERS: usize = 3;
 
 /// Where the credits start, from the chapters, when the server marked none
-/// (owner, 2026-11-30: "End titles" wasn't seen): the last chapter, if it
+/// ("End titles" wasn't seen): the last chapter, if it
 /// lasts at most ten minutes of a `duration` (seconds) long file and is
 /// named like credits — or, named only "Chapter 12" or a time, short enough
-/// for a guess (owner: "sometimes it's just the chapter name, so bet it").
+/// for a guess (sometimes it's just the chapter name, so bet it).
 /// `(start, name)` per chapter, in order.
 pub(crate) fn credits_from_chapters<'a>(
     chapters: impl IntoIterator<Item = (f64, &'a str)>,

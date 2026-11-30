@@ -11,7 +11,7 @@
 //! `koi.ico`, the wordmark — are made from this by
 //! `cargo test -p koi export_logo -- --ignored` (into `assets/brand/`).
 //!
-//! Chosen by the owner on 2026-11-27, from candidates rendered the same way.
+//! Chosen on 2026-11-27, from candidates rendered the same way.
 
 use std::f32::consts::TAU;
 

@@ -75,7 +75,7 @@ impl Kind {
     }
 
     /// Whether "watched" means anything for it.
-    fn watchable(self) -> bool {
+    pub(crate) fn watchable(self) -> bool {
         matches!(
             self,
             Self::Series | Self::Film | Self::Episode | Self::Collection
@@ -172,12 +172,10 @@ pub(crate) fn menu_for(
     items.push((MenuItem::new("Details").icon(lucide::INFO), Some(Act::Open)));
     items.push((MenuItem::Separator, None));
     if kind.watchable() {
-        let row = if watched {
-            MenuItem::new("Mark as unwatched").icon(lucide::CIRCLE)
-        } else {
-            MenuItem::new("Mark as watched").icon(lucide::CIRCLE_CHECK)
-        };
-        items.push((row, Some(Act::Watched(!watched))));
+        items.push((
+            crate::watched::menu_item(watched),
+            Some(Act::Watched(!watched)),
+        ));
     }
     let row = if favourite {
         MenuItem::new("Remove from favourites").icon(lucide::HEART_OFF)
@@ -508,6 +506,8 @@ pub(crate) fn draw_lines(
                 .map(|texture| texture.id());
             let mut place = ui.new_child(UiBuilder::new().id_salt((salt, index)).max_rect(cell));
             let selected = highlight == Some(index);
+            // What was marked since the search ran counts (`watched`).
+            let watched = crate::watched::is(ui.ctx(), &card.chosen.id, card.watched);
             let response = match line.look {
                 Look::Rows => place.add(
                     MediaRow::new(&card.title, card.icon)
@@ -521,6 +521,7 @@ pub(crate) fn draw_lines(
                         .picture(picture)
                         .placeholder(placeholder)
                         .width(card_width)
+                        .watched(watched && card.kind.watchable())
                         .selected(selected);
                     if line.look == Look::Covers {
                         poster = poster.square();
@@ -537,7 +538,7 @@ pub(crate) fn draw_lines(
                 set_origin(ui.ctx(), response.rect);
             }
             drawn.menu_open |= popup::is_open(ui.ctx(), response.id.with("context-menu"));
-            let menu = menu_for(card.kind, card.watched, card.favourite);
+            let menu = menu_for(card.kind, watched, card.favourite);
             let items: Vec<MenuItem<'static>> = menu.iter().map(|(item, _)| *item).collect();
             if let Some(act) = ContextMenu::new(&items)
                 .show(&place, &response)

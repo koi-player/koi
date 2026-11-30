@@ -127,6 +127,7 @@ fn card(id: &str, title: &str, subtitle: &str, n: usize) -> MediaCard {
         series_id: None,
         shape: Shape::Poster,
         progress: 0.0,
+        played: n % 4 == 1,
         overview: OVERVIEW.to_owned(),
         year: Some(2026),
         genres: vec!["Drama".to_owned(), "Science Fiction".to_owned()],

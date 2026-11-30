@@ -92,6 +92,17 @@ pub struct UserDto {
     pub name: Option<String>,
     /// The user's avatar (`Primary` image) tag, if they've set one.
     pub primary_image_tag: Option<String>,
+    /// What the user may do (`Policy`); only the administrator flag is read.
+    pub policy: Option<UserPolicy>,
+}
+
+/// `UserPolicy` — the part of a user's policy Koi reads.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+#[non_exhaustive]
+pub struct UserPolicy {
+    /// Whether the user administers the server.
+    pub is_administrator: bool,
 }
 
 /// The `{ "Items": [...] }` envelope most Jellyfin list endpoints return
@@ -489,6 +500,11 @@ pub struct UserItemDataDto {
     /// Whether the user has made it one of their favourites.
     #[serde(default)]
     pub is_favorite: bool,
+    /// How many times it has been played.
+    #[serde(default)]
+    pub play_count: i64,
+    /// When it was last played (the server's UTC time, `YYYY-MM-DDT…`).
+    pub last_played_date: Option<String>,
 }
 
 /// The kinds of item image Koi requests from

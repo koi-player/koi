@@ -13,7 +13,7 @@ use crate::ui::components::{Badge, Button, ButtonKind, IconButton, Select};
 use crate::ui::label;
 use crate::ui::marks::{self, Mark};
 use crate::ui::tokens::{Size, color, home as tokens, space, text};
-use crate::widgets::icon::{self, lucide};
+use crate::widgets::icon::lucide;
 use crate::widgets::shapes;
 
 /// The names of the card's controls — for a screen reader and the tests.
@@ -214,29 +214,38 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
             play = true;
         }
         if started {
-            if ui
-                .add(IconButton::new(lucide::ROTATE_CCW, START_OVER).size(Size::Large))
-                .clicked()
-            {
+            let again = ui.add(IconButton::new(lucide::ROTATE_CCW, START_OVER).size(Size::Large));
+            crate::ui::components::Tooltip::new("Start over: play from the beginning")
+                .show(ui, &again);
+            if again.clicked() {
                 go(ui, Some(0.0));
                 play = true;
             }
-            if let (Some(at), Some(minutes)) = (resume, minutes) {
-                let left = (f64::from(minutes) * 60.0 - at).max(60.0);
-                #[allow(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "minutes"
-                )]
-                let left = crate::media::format_runtime((left / 60.0).round() as u32);
-                ui.add_space(space::XS);
-                words(
-                    ui,
-                    &format!("{left} left"),
-                    &text::body(),
-                    color::TEXT_SECONDARY,
-                );
-            }
+        }
+        // Watched or not: a series' own flag when the card shows a series.
+        // (A card made from one episode doesn't know its series' state, so
+        // it starts from "not watched".)
+        let series_of = card.series_id.as_deref();
+        crate::watched::button(
+            ui,
+            series_of.unwrap_or(&card.item_id),
+            series_of.is_none() && card.played,
+        );
+        if started && let (Some(at), Some(minutes)) = (resume, minutes) {
+            let left = (f64::from(minutes) * 60.0 - at).max(60.0);
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "minutes"
+            )]
+            let left = crate::media::format_runtime((left / 60.0).round() as u32);
+            ui.add_space(space::XS);
+            words(
+                ui,
+                &format!("{left} left"),
+                &text::body(),
+                color::TEXT_SECONDARY,
+            );
         }
         if let Some(streams) = shown.streams {
             // A series': those of the episode Play starts — and what is
@@ -245,6 +254,15 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
             drop_downs(ui, streams, shown.tracks_of, series);
         }
     });
+    // How often it was watched, and when last.
+    if crate::watched::history_stands(ui.ctx(), &shown.card.item_id)
+        && let Some(history) = shown
+            .about
+            .and_then(|about| about.history(&crate::tasks::today_utc()))
+    {
+        ui.add_space(space::S);
+        words(ui, &history, &text::caption(), color::TEXT_SECONDARY);
+    }
     // Where the welcome tour points (features/0023).
     crate::welcome::spot(ui.ctx(), crate::welcome::Spot::FilmPlay, row.response.rect);
     play
@@ -360,7 +378,7 @@ fn keep(ui: &egui::Ui, item_id: &str, before: Choice, choice: Choice) {
 }
 
 /// The audio and subtitle chips: a step down from Play's size.
-const TRACK_SIZE: Size = Size::Medium;
+const TRACK_SIZE: Size = Size::Large;
 
 // ---- sections ------------------------------------------------------------
 
@@ -782,18 +800,9 @@ fn episode_still(
         ),
         None => shapes::fill_continuous_rect(painter, place, radius, empty),
     }
-    if episode.played {
-        // Watched: a check in the corner.
-        let corner = pos2(place.right() - space::M, place.top() + space::M);
-        painter.circle_filled(corner, space::S + 1.0, color::ACCENT);
-        label::draw(
-            painter,
-            corner,
-            Align2::CENTER_CENTER,
-            &lucide::CHECK.to_string(),
-            icon::font(11.0),
-            color::TEXT,
-        );
+    if crate::watched::is(painter.ctx(), &episode.id, episode.played) {
+        // Watched: the shared check in the corner.
+        crate::ui::watched_check::paint_in_corner(painter, place, 1.0);
     } else if episode.progress > 0.0 {
         // Started: how far, along its foot.
         let bar = Rect::from_min_size(

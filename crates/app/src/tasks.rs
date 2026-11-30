@@ -298,6 +298,29 @@ pub(crate) fn today_utc() -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+/// Asks the server whether Koi Enhanced is installed and what is on (once
+/// per server, after signing in), and whether the user administers it
+/// (features/0025). A failure is logged and means "couldn't ask".
+pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
+    use crate::enhanced::{Answer, Enhanced};
+    let answer = match client.koi_enhanced().await {
+        Ok(Some(info)) => Answer::Installed(info),
+        Ok(None) => Answer::NotInstalled,
+        Err(error) => {
+            tracing::warn!(%error, "couldn't ask whether Koi Enhanced is installed");
+            Answer::Unreachable
+        }
+    };
+    let admin = match client.current_user().await {
+        Ok(user) => user.policy.is_some_and(|policy| policy.is_administrator),
+        Err(error) => {
+            tracing::warn!(%error, "couldn't ask whether the user administers the server");
+            false
+        }
+    };
+    AppEvent::Enhanced(Enhanced { answer, admin })
+}
+
 /// One item, for its detail page (features/0013). A failure — gone, no
 /// access, unreachable — is logged and comes back as `None`.
 pub(crate) async fn load_item(client: Client, user_id: String, item_id: String) -> AppEvent {

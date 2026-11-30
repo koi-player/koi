@@ -911,8 +911,8 @@ pub mod credits {
     pub const STORY_LINES: usize = 3;
     pub const STILL_WIDTH: f32 = 360.0;
     /// The row of more picks: the gap between; a poster is as tall as the
-    /// room under the picture, between these widths (owner, 2026-11-30:
-    /// "it's still not screen filling").
+    /// room under the picture, between these widths (so the row
+    /// fills the screen).
     pub const ROW_GAP: f32 = 14.0;
     pub const POSTER_LEAST: f32 = 110.0;
     pub const POSTER_MOST: f32 = 300.0;
@@ -1051,6 +1051,13 @@ pub mod poster {
     pub const PROGRESS: f32 = 4.0;
     pub const PROGRESS_INSET: f32 = 8.0;
     pub const PROGRESS_TRACK: f32 = 150.0;
+    /// The watched check (`ui::watched_check`): its diameter, how
+    /// far in from the picture's corner, its icon's size, and how dark its
+    /// edge is (of 255).
+    pub const WATCHED: f32 = 20.0;
+    pub const WATCHED_INSET: f32 = 8.0;
+    pub const WATCHED_ICON: f32 = 12.0;
+    pub const WATCHED_RIM: f32 = 90.0;
     /// The gap between the poster and the title, and the title's and the
     /// second line's sizes.
     pub const GAP: f32 = 6.0;

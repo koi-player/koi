@@ -308,8 +308,33 @@ fn words(ui: &mut egui::Ui, rect: Rect, slide: &MediaCard, images: &ImageStore) 
         paragraph(&mut ui, &slide.overview, text::body(), color::TEXT, 2);
     }
     facts_line(&mut ui, slide);
+    if crate::watched::is(ui.ctx(), &slide.item_id, slide.played) {
+        watched_line(&mut ui);
+    }
     title(&mut ui, slide, images);
     action
+}
+
+/// The shared watched check with its word, above the facts.
+fn watched_line(ui: &mut egui::Ui) {
+    use crate::ui::label;
+    use crate::ui::watched_check;
+    use eframe::egui::Align2;
+    let side = crate::ui::tokens::poster::WATCHED;
+    let (row, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), side), Sense::hover());
+    watched_check::paint(
+        ui.painter(),
+        pos2(row.left() + side * 0.5, row.center().y),
+        1.0,
+    );
+    label::draw(
+        ui.painter(),
+        pos2(row.left() + side + space::S, row.center().y),
+        Align2::LEFT_CENTER,
+        watched_check::WATCHED,
+        text::caption(),
+        color::TEXT_SECONDARY,
+    );
 }
 
 /// "2021 · 2h 36m · PG-13 · Science Fiction, Adventure".

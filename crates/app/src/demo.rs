@@ -13,7 +13,7 @@ use crate::segments::{Segment, SkipMode};
 use crate::session::NowPlaying;
 
 /// Big Buck Bunny (Blender Foundation, CC BY 3.0): Wikimedia Commons'
-/// 1080p VP9, about 3.8 Mbit/s (the owner found 720p at 0.8 Mbit/s too
+/// 1080p VP9, about 3.8 Mbit/s (720p at 0.8 Mbit/s was too
 /// soft).
 pub(crate) const FILM_URL: &str = "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.1080p.vp9.webm";
 const FILM_TITLE: &str = "Big Buck Bunny";

@@ -515,7 +515,7 @@ impl Discord {
     }
 }
 
-/// Koi's own Discord application (registered by the owner in Discord's
+/// Koi's own Discord application (registered in Discord's
 /// developer portal, 2026-11-27). Its name is what Discord shows when the
 /// details line is not: "Watching Koi".
 const DISCORD_CLIENT_ID: &str = "1575144366723309588";

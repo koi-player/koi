@@ -17,6 +17,7 @@
 mod auth;
 mod client;
 mod error;
+pub mod koi_enhanced;
 mod models;
 pub mod playstate;
 pub mod releases;
@@ -32,5 +33,5 @@ pub use models::{
     AuthenticationResult, BaseItemDto, BaseItemPerson, ChapterInfo, FilterOptions, ImageTags,
     ImageType, ItemFilter, MediaSegmentDto, MediaSourceInfo, MediaStreamDto, NameIdPair,
     PublicSystemInfo, QuickConnectResult, SegmentKind, Sort, SortBy, TrickplayInfo, UserDto,
-    UserItemDataDto,
+    UserItemDataDto, UserPolicy,
 };

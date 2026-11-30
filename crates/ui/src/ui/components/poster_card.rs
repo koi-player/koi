@@ -40,6 +40,8 @@ pub struct PosterCard<'a> {
     aspect: f32,
     /// How much has been watched, 0 to 1: a bar along the picture's foot.
     progress: f32,
+    /// Watched: the blue check in the picture's corner.
+    watched: bool,
 }
 
 impl<'a> PosterCard<'a> {
@@ -56,7 +58,16 @@ impl<'a> PosterCard<'a> {
             selected: false,
             aspect: poster::ASPECT,
             progress: 0.0,
+            watched: false,
         }
+    }
+
+    /// Whether it has been watched: shows the blue check
+    /// ([`watched_check`](crate::ui::watched_check)) in the
+    /// picture's top right corner.
+    pub fn watched(mut self, watched: bool) -> Self {
+        self.watched = watched;
+        self
     }
 
     /// A square picture — an album's cover, an artist's photo.
@@ -282,6 +293,9 @@ impl Widget for PosterCard<'_> {
                 let mut done = track;
                 done.set_right(track.left() + track.width() * self.progress);
                 painter.rect_filled(done, round, color::ACCENT.gamma_multiply(opacity));
+            }
+            if self.watched {
+                crate::ui::watched_check::paint_in_corner(painter, art, opacity);
             }
             let lift = poster::HOVER * ix.hover + poster::PRESS * ix.press.clamp(0.0, 1.0);
             if lift > 0.5 {

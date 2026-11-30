@@ -8,7 +8,7 @@
 //! the small picture) puts the picture back; "What's next" over the picture
 //! brings the view back.
 //!
-//! Only with a credits segment (owner, 2026-11-30): a guess at where the
+//! Only with a credits segment: a guess at where the
 //! credits start would shrink the film during its last scene.
 
 use eframe::egui::{
@@ -106,7 +106,7 @@ pub(super) fn dismiss(ctx: &egui::Context, item_id: &str) {
 
 /// "What's next", over the picture while the credits play with the view
 /// put away: up for a few seconds after, then with the controls. Brings
-/// the view back (owner, 2026-11-30: "there's no way to get back").
+/// the view back (there was no way to get back).
 pub(super) fn reopen(
     ui: &mut egui::Ui,
     column: &mut super::column::Column,
@@ -640,7 +640,7 @@ fn row(
     );
     let posters_top = top + text::line_height(text::subheading().size) + space::S;
     // Every pick, in a row that scrolls sideways when there are more than
-    // fit (owner, 2026-11-30: the row stopped at six).
+    // fit (the row stopped at six).
     let area = Rect::from_min_max(
         pos2(rect.left() + tokens::MARGIN, posters_top),
         pos2(

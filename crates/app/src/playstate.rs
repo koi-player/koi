@@ -3,7 +3,7 @@
 //! play or a jump, and stopped — the stop being where it resumes from next
 //! time. The server shows it on its dashboard and in Continue watching, and
 //! the Koi server plugin tells a watch-together group from it who is still
-//! watching (ADR-0011; owner, 2026-11-29).
+//! watching (ADR-0011).
 //!
 //! [`Tracker`] decides, from what the player shows each frame, what to
 //! report: pure and quick, on the UI thread. [`Sender`] sends the reports,

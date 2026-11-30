@@ -192,29 +192,56 @@ pub(super) fn credits_corner(
 /// now) at the edge, and Watch together beside it, lit in a group and
 /// opening the group's popover (features/0010).
 fn corner(ui: &mut egui::Ui, rect: Rect, back: Rect, shown: &Shown<'_>, acts: &mut Vec<Act>) {
+    // One glass capsule holding both, like the play controls' pill.
     let side = back.width();
-    let cast = Rect::from_min_size(
+    let edge = rect.right() - (back.left() - rect.left());
+    let pill = Rect::from_min_size(
         pos2(
-            rect.right() - (back.left() - rect.left()) - side,
-            back.top(),
+            edge - (2.0 * side + SPACING + 2.0 * PILL_PAD),
+            back.top() - CORNER_PILL_V,
         ),
-        back.size(),
+        vec2(
+            2.0 * side + SPACING + 2.0 * PILL_PAD,
+            side + 2.0 * CORNER_PILL_V,
+        ),
     );
-    let together = cast.translate(egui::vec2(-(side + SPACING), 0.0));
-    let mut cast_ui = ui.new_child(UiBuilder::new().max_rect(cast));
-    let _ = parts::glass_button(&mut cast_ui, lucide::CAST, CAST_LABEL, Size::Large);
-    let mut together_ui = ui.new_child(UiBuilder::new().max_rect(together));
-    let response = together_ui.add(
+    let light = ui.scope_id().with("cinema-corner-light");
+    parts::panel(
+        ui,
+        ui.scope_id().with("cinema-corner"),
+        pill,
+        pill.height() * 0.5,
+        shown.seen,
+        &GlassGroup::glass_interaction(ui.ctx(), light, pill),
+    );
+    let mut inside = ui.new_child(
+        UiBuilder::new()
+            .max_rect(pill.shrink2(vec2(PILL_PAD, 0.0)))
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    inside.spacing_mut().item_spacing.x = SPACING;
+    let shared = GlassGroup::begin(&inside, light);
+    let cast = inside.add(
+        IconButton::new(lucide::CAST, CAST_LABEL)
+            .plain()
+            .size(Size::Large),
+    );
+    parts::tip(&inside, &cast, CAST_LABEL);
+    let response = inside.add(
         IconButton::new(lucide::USERS, crate::together_ui::LABEL)
-            .glass(crate::ui::material::Glass::Standard)
+            .plain()
             .size(Size::Large)
             .selected(shown.group.group.is_some()),
     );
-    parts::tip(&together_ui, &response, crate::together_ui::LABEL);
-    if let Some(ask) = crate::together_ui::popover(&together_ui, &response, shown.group) {
+    parts::tip(&inside, &response, crate::together_ui::LABEL);
+    if let Some(ask) = crate::together_ui::popover(&inside, &response, shown.group) {
         acts.push(Act::Group(ask));
     }
+    shared.end(&inside);
 }
+
+/// How far the top right capsule reaches above and below its buttons.
+const CORNER_PILL_V: f32 = 4.0;
 
 /// Cast's name: it does nothing yet.
 const CAST_LABEL: &str = "Cast (coming soon)";
@@ -468,8 +495,8 @@ fn chapter_strip(
     let mut inner = ui.new_child(UiBuilder::new().max_rect(inner_rect));
     inner.set_opacity(seen);
     crate::ui::layout::scroll_bar(&mut inner);
-    // Opened, it shows the chapter playing in the middle (owner,
-    // 2026-11-28); from then on it stays where the user scrolls it.
+    // Opened, it shows the chapter playing in the middle;
+    // from then on it stays where the user scrolls it.
     let placed_id = strip_id().with("placed");
     let placed = ui
         .ctx()

@@ -1,5 +1,5 @@
 //! The column of things that float over the right of the picture, above
-//! the bar (owner, 2026-11-28: "a fix that always works"): Skip intro, who
+//! the bar (a fix that always works): Skip intro, who
 //! is watching, and anything added later. Nothing there places itself:
 //! each asks the column for its size and is given the next free place, one
 //! above another, from the floor up — so two can never overlap, and what

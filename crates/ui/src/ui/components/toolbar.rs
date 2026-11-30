@@ -12,15 +12,15 @@
 //! Its controls are **one group** ([`GlassGroup`]), as Apple's grouped
 //! glass controls are: no button lights up on its own. The glass under them
 //! answers as a whole — its light follows the pointer along it, and a press
-//! on any of its controls swells all of it (owner, 2026-11-29: "those
+//! on any of its controls swells all of it (those
 //! merged buttons don't have individual hover effects on iOS, they're sort
-//! of one group"). The player's pills, glass of their own, are groups too.
+//! of one group). The player's pills, glass of their own, are groups too.
 //!
 //! Apple's documentation (checked 2026-11-29) says grouped glass is merged
 //! into one shape (`GlassEffectContainer`, `glassEffectUnion`) and that
 //! interactive glass reacts to touch and pointer "in real time", but not
 //! whether a group's controls get feedback of their own; the HIG and the
-//! macOS pages are silent too. This follows what the owner sees on iOS.
+//! macOS pages are silent too. This follows what iOS does.
 
 use eframe::egui::{self, Align, Id, LayerId, Layout, Rect, Vec2};
 

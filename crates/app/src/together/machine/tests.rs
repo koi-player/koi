@@ -96,7 +96,7 @@ fn playing_group(at: i64) -> Machine {
     machine
 }
 
-/// The owner's bug in other clients: a jump while playing. Ready goes out
+/// A bug seen in other clients: a jump while playing. Ready goes out
 /// only once the player says the seek finished — with where it landed —
 /// not when the play state changes, and not before.
 #[test]
@@ -151,7 +151,7 @@ fn an_unpause_waits_for_its_time_and_a_late_one_catches_up() {
     assert_eq!(seeks(&out), [(5_800, 0)]);
 }
 
-/// The owner (2026-11-28): closing the film no longer stops it for
+/// Closing the film no longer stops it for
 /// everyone. The group goes on without waiting for us; going back loads it
 /// where the group is by then, playing.
 #[test]
@@ -199,7 +199,7 @@ fn closing_the_film_leaves_it_to_the_group_and_going_back_rejoins_it() {
 }
 
 /// The last one in the group closing the film stops it: nobody to keep it
-/// going for (owner, 2026-11-29).
+/// going for.
 #[test]
 fn the_last_one_closing_the_film_stops_it() {
     let mut machine = playing_group(0);
@@ -208,7 +208,7 @@ fn the_last_one_closing_the_film_stops_it() {
     assert!(machine.status(20_000).is_some_and(|s| !s.away));
 }
 
-/// The owner (2026-11-28): someone joining blipped everyone. The server
+/// Someone joining blipped everyone. The server
 /// pauses the group and starts it again from the same place before the
 /// pause is even due: we play on, and the speed takes up the difference.
 #[test]
@@ -235,7 +235,7 @@ fn a_pause_cancelled_before_it_is_due_is_not_a_jump() {
     assert!(seeks(&out).is_empty(), "jumped back: {out:?}");
 }
 
-/// The owner (2026-11-28): starting a group over a film paused it and
+/// Starting a group over a film paused it and
 /// played it again a second later, with nobody else there. It plays on:
 /// ready where the group will start (the queue was set ahead), no pause,
 /// and no jump when the start comes.
@@ -335,7 +335,7 @@ fn a_real_stall_is_reported_and_a_blip_is_not() {
     )));
 }
 
-/// The owner's bug (2026-11-28): the server answers a stall with state
+/// The server answers a stall with state
 /// changes only — Waiting, then Playing — and no Unpause for the one who
 /// stalled. Its player must start again, where the group is by now.
 #[test]
@@ -364,7 +364,7 @@ fn after_a_stall_the_player_plays_on_from_where_it_stopped() {
     assert!(machine.status(23_200).is_some_and(|s| !s.stalled));
 }
 
-/// The owner (2026-11-28): pausing while behind jumped the pauser on past
+/// Pausing while behind jumped the pauser on past
 /// what they hadn't seen. The group comes back to them instead.
 #[test]
 fn pausing_behind_the_group_takes_the_group_back() {
@@ -404,7 +404,7 @@ fn pausing_behind_the_group_takes_the_group_back() {
     );
 }
 
-/// The owner (2026-11-28): choosing subtitles lags the player a moment.
+/// Choosing subtitles lags the player a moment.
 /// The group waits for it — Buffering at once, paused here — and goes on
 /// when the player has them, from where we stopped.
 #[test]
@@ -451,7 +451,7 @@ fn choosing_subtitles_holds_the_group_until_the_player_has_them() {
 }
 
 /// A new group's first word is Stop: it must not close a film the group
-/// didn't start (owner, 2026-11-28: starting a group stopped your film).
+/// didn't start (starting a group stopped your film).
 #[test]
 fn a_new_groups_stop_leaves_a_film_it_did_not_start() {
     let mut machine = Machine::default();

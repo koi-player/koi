@@ -220,6 +220,11 @@ fn column_for(ui: &mut egui::Ui, detail: &Detail, images: &ImageStore) -> Option
     if card.progress > 0.0 {
         let _ = ui.add(Progress::bar(card.progress, "Watched").width(240.0));
     }
+    if crate::watched::history_stands(ui.ctx(), &card.item_id)
+        && let Some(history) = detail.about.history(&crate::tasks::today_utc())
+    {
+        label::show(ui, history, text::caption(), color::TEXT_SECONDARY);
+    }
     if !card.overview.is_empty() {
         ui.add_space(space::XS);
         label::show(ui, &card.overview, text::body(), color::TEXT);
@@ -266,6 +271,9 @@ fn column_for(ui: &mut egui::Ui, detail: &Detail, images: &ImageStore) -> Option
                 .clicked()
         {
             action = Some(Action::Trailer(url.clone()));
+        }
+        if detail.kind != "Item" {
+            crate::watched::button(ui, &card.item_id, card.played);
         }
         buttons_right = ui.min_rect().right();
     });

@@ -122,6 +122,8 @@ pub(crate) struct Shell {
     prefs: Prefs,
     /// What the last check for an update found (Settings → Updates).
     update_status: crate::update::Status,
+    /// Koi Enhanced on this server (Settings → Koi Enhanced).
+    enhanced: crate::enhanced::Enhanced,
     /// Watch together, as the popover shows it (features/0010).
     group: crate::together_ui::GroupView,
 }
@@ -174,6 +176,13 @@ impl Shell {
     /// What the last check for an update found.
     pub(crate) fn set_update_status(&mut self, status: crate::update::Status) {
         self.update_status = status;
+    }
+
+    /// What the server has said about Koi Enhanced.
+    pub(crate) fn set_enhanced(&mut self, enhanced: &crate::enhanced::Enhanced) {
+        if self.enhanced != *enhanced {
+            self.enhanced = enhanced.clone();
+        }
     }
 
     pub(crate) fn set_prefs(&mut self, prefs: Prefs) {
@@ -459,6 +468,7 @@ impl Shell {
         let search_page = &mut self.search_page;
         let preference = self.prefs;
         let update_status = self.update_status;
+        let enhanced = &self.enhanced;
         let mut page_shown = None;
         let mut settings_shown = None;
         let mut moved = None;
@@ -481,8 +491,12 @@ impl Shell {
                 match current {
                     Page::Search => page_shown = Some(search_page.show(&mut child, images)),
                     Page::Settings => {
-                        settings_shown =
-                            Some(settings::show(&mut child, preference, update_status));
+                        settings_shown = Some(settings::show(
+                            &mut child,
+                            preference,
+                            update_status,
+                            enhanced,
+                        ));
                     }
                     _ => page(&mut child, current),
                 }

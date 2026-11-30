@@ -1,5 +1,4 @@
-//! A bad connection on purpose, for trying watch together (owner,
-//! 2026-11-28): the dev menu (F1) sets how long this window's watch-together
+//! A bad connection on purpose, for trying watch together: the dev menu (F1) sets how long this window's watch-together
 //! traffic with the server is held up, how much of it is lost, and can make
 //! the player stall. Everything is off unless the dev menu sets it — a
 //! release build has no way to — and it is per window (per process).
@@ -22,7 +21,7 @@ static DOWN_UNTIL: AtomicI64 = AtomicI64::new(0);
 
 /// Whether the live connection is down on purpose now: it is closed, and
 /// not opened again until this ends — a dropped connection, which is not
-/// leaving the group (owner, 2026-11-28).
+/// leaving the group.
 pub(crate) fn connection_down() -> bool {
     crate::together::clock::now_ms() < DOWN_UNTIL.load(Ordering::Relaxed)
 }

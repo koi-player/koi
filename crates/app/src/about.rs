@@ -72,9 +72,31 @@ pub(crate) struct About {
     pub(crate) seasons: Option<i32>,
     /// It is a series (its card lists its episodes).
     pub(crate) series: bool,
+    /// How many times the user has played it, and the day they last did
+    /// (`YYYY-MM-DD`).
+    pub(crate) play_count: i64,
+    pub(crate) last_played: Option<String>,
 }
 
 impl About {
+    /// "Watched 3 times · last Fri 5 Dec", or nothing if it never was.
+    pub(crate) fn history(&self, today: &str) -> Option<String> {
+        let last = self
+            .last_played
+            .as_deref()
+            .map(|day| format!("last {}", crate::series::when(day, today)));
+        let times = (self.play_count > 0).then(|| match self.play_count {
+            1 => "Watched once".to_owned(),
+            n => format!("Watched {n} times"),
+        });
+        match (times, last) {
+            (Some(times), Some(last)) => Some(format!("{times} · {last}")),
+            (Some(only), None) => Some(only),
+            (None, Some(last)) => Some(format!("Played {last}")),
+            (None, None) => None,
+        }
+    }
+
     pub(crate) fn from_item(item: &BaseItemDto) -> Self {
         let cast = item
             .people
@@ -141,6 +163,13 @@ impl About {
             status: item.status.clone(),
             seasons: item.child_count,
             series: item.item_type.as_deref() == Some("Series"),
+            play_count: item.user_data.as_ref().map_or(0, |data| data.play_count),
+            last_played: item
+                .user_data
+                .as_ref()
+                .and_then(|data| data.last_played_date.as_deref())
+                .and_then(|date| date.get(..10))
+                .map(str::to_owned),
         }
     }
 

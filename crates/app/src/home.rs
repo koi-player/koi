@@ -229,7 +229,7 @@ pub(crate) fn open_card(
     card: &crate::media::MediaCard,
     origin: egui::Rect,
 ) -> Vec<(ImageKey, Option<String>)> {
-    let mut wanted = zoom::open(ctx, card, "search", origin);
+    let mut wanted = zoom::open(ctx, card, zoom::SEARCH_ROW, origin);
     wanted.push((poster_key(&card.art_id), card.image_tag.clone()));
     wanted
 }

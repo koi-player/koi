@@ -103,6 +103,9 @@ pub(crate) struct KoiApp {
     client: Option<api::Client>,
     /// Decoded-texture cache shared with the background art-loading tasks.
     images: ImageStore,
+    /// Koi Enhanced on this server, asked once after signing in
+    /// (features/0025).
+    enhanced: crate::enhanced::Enhanced,
     /// The loaded home screen (empty until the rows arrive).
     home: HomeData,
     /// Whether a home load is in flight (drives the loading state).
@@ -296,6 +299,7 @@ impl KoiApp {
             client: None,
             persist: crate::persist::Persist::start(),
             images,
+            enhanced: crate::enhanced::Enhanced::default(),
             home: HomeData::default(),
             home_loading: false,
             shell: crate::shell::Shell::default(),
@@ -400,7 +404,7 @@ impl KoiApp {
                     &card.art_id,
                     api::ImageType::Primary,
                     card.image_tag.as_deref(),
-                    // 512 looked pixelated in Discord (owner, 2026-11-27),
+                    // 512 looked pixelated in Discord (2026-11-27),
                     // though the server sent a sharp 512×768: Discord fits
                     // the poster into a square and resizes it itself.
                     1024,
@@ -987,6 +991,8 @@ impl KoiApp {
         self.client = None;
         self.server_events = None;
         self.refresh_home_at = None;
+        crate::watched::forget_all(&self.egui_ctx);
+        self.enhanced = crate::enhanced::Enhanced::default();
         self.home = HomeData::default();
         self.home_loading = false;
         self.shell.reset();
@@ -1031,7 +1037,7 @@ impl KoiApp {
         }
         // The splash comes back, showing the account being left — its
         // picture, taken from the bar before it goes — and turns over to
-        // the new one (owner, 2026-11-28).
+        // the new one.
         let from_name = self
             .config
             .active_account()
@@ -1155,6 +1161,11 @@ impl KoiApp {
                 self.shell.search_options(filter, options);
             }
             AppEvent::Server(event) => self.on_server_event(event),
+            AppEvent::Enhanced(enhanced) => {
+                tracing::info!(?enhanced, "koi enhanced: asked");
+                self.enhanced = enhanced;
+            }
+            AppEvent::MarkFailed { id, mark, on } => self.on_mark_failed(&id, mark, on),
             AppEvent::Accounts(accounts) => self.config.accounts = accounts,
             AppEvent::Groups(groups) => self.groups = groups,
             AppEvent::People(users) => {
@@ -1172,6 +1183,7 @@ impl KoiApp {
         while let Ok(event) = self.events_rx.try_recv() {
             self.handle_event(event);
         }
+        self.send_watched_asks();
         self.refresh_home_when_due(ctx);
     }
 
@@ -1185,6 +1197,10 @@ impl KoiApp {
         match event {
             Event::UserDataChanged(items) => {
                 tracing::info!(?items, "server: watched state changed");
+                // Every card of those items shows it now (features/0025).
+                for (id, played) in &items {
+                    crate::watched::set(&self.egui_ctx, id, *played);
+                }
                 self.refresh_home_at
                     .get_or_insert_with(|| std::time::Instant::now() + GATHER);
             }
@@ -1194,6 +1210,8 @@ impl KoiApp {
                     .get_or_insert_with(|| std::time::Instant::now() + GATHER);
             }
             Event::Connected => {
+                // Changes may have been missed while it was down.
+                crate::watched::forget_all(&self.egui_ctx);
                 if self.home_loaded_once() {
                     self.refresh_home_at
                         .get_or_insert_with(|| std::time::Instant::now() + GATHER);
@@ -1405,6 +1423,7 @@ impl KoiApp {
                     },
                 ));
                 self.home_loading = true;
+                self.spawn(tasks::load_enhanced(client.clone()));
                 self.spawn(tasks::load_home(client, account.user_id.clone()));
             }
             Err(error) => {
@@ -1940,16 +1959,71 @@ impl KoiApp {
             return;
         };
         let user_id = account.user_id.clone();
-        self.details.remove(&id);
+        if mark == shell::Mark::Watched {
+            // On every card of it at once, before the server answers. Its
+            // page stays as it is (forgetting it would blank the tracks
+            // while it is fetched again).
+            crate::watched::set(&self.egui_ctx, &id, on);
+            let words = if on {
+                "Marked as watched"
+            } else {
+                "Marked as unwatched"
+            };
+            self.message = Some((
+                words.to_owned(),
+                String::new(),
+                std::time::Instant::now() + std::time::Duration::from_secs(3),
+            ));
+        } else {
+            self.details.remove(&id);
+        }
+        let (tx, ctx) = (self.events_tx.clone(), self.egui_ctx.clone());
         drop(self.runtime.spawn(async move {
             let done = match mark {
                 shell::Mark::Watched => client.set_played(&user_id, &id, on).await,
                 shell::Mark::Favourite => client.set_favorite(&user_id, &id, on).await,
             };
-            if let Err(error) = done {
-                tracing::warn!(%error, ?mark, on, "couldn't change a mark on an item");
+            match done {
+                Err(error) => {
+                    tracing::warn!(%error, ?mark, on, "couldn't change a mark on an item");
+                    let _ = tx.send(AppEvent::MarkFailed { id, mark, on });
+                }
+                // Its page is fetched again, in place, for the play count
+                // and the date the server has now.
+                Ok(()) if mark == shell::Mark::Watched => {
+                    let fresh = crate::tasks::load_item(client, user_id, id).await;
+                    let _ = tx.send(fresh);
+                }
+                Ok(()) => {}
             }
+            ctx.request_repaint();
         }));
+    }
+
+    /// Sends what the cards' buttons asked for this frame (`watched`).
+    fn send_watched_asks(&mut self) {
+        for (id, on) in crate::watched::take_asked(&self.egui_ctx) {
+            self.mark(id, shell::Mark::Watched, on);
+        }
+    }
+
+    /// The server refused a mark: the card goes back to what it was, with a
+    /// notice.
+    fn on_mark_failed(&mut self, id: &str, mark: shell::Mark, on: bool) {
+        let words = match (mark, on) {
+            (shell::Mark::Watched, true) => "Couldn't mark it as watched",
+            (shell::Mark::Watched, false) => "Couldn't mark it as unwatched",
+            (shell::Mark::Favourite, true) => "Couldn't add it to your favourites",
+            (shell::Mark::Favourite, false) => "Couldn't remove it from your favourites",
+        };
+        if mark == shell::Mark::Watched {
+            crate::watched::revert(&self.egui_ctx, id, on);
+        }
+        self.message = Some((
+            words.to_owned(),
+            String::new(),
+            std::time::Instant::now() + std::time::Duration::from_secs(5),
+        ));
     }
 
     /// The dev menu (F1), and saving what it remembers.
@@ -2247,6 +2321,7 @@ impl eframe::App for KoiApp {
         let now = ui.input(|i| i.time);
         let status = self.updater.status(now);
         self.shell.set_update_status(status);
+        self.shell.set_enhanced(&self.enhanced);
         if let Some((_, answered @ None)) = &mut self.update_notice
             && status != crate::update::Status::Checking
         {

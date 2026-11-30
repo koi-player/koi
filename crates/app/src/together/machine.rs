@@ -50,7 +50,7 @@ const NEAR: i64 = 500;
 /// Pausing this far behind the group takes the group back to us.
 const BEHIND: i64 = 1_000;
 /// Off by less than this when the group pauses or starts: no jump, the
-/// speed correction takes it up (owner, 2026-11-28: everyone jumped a
+/// speed correction takes it up (everyone jumped a
 /// little when someone rejoined).
 const SMALL_JUMP: i64 = 300;
 
@@ -80,14 +80,14 @@ pub(crate) enum Input {
     /// The user jumped to `ms`.
     Seek(i64),
     /// The user chose other subtitles or audio, which the player reports
-    /// done as seek `seek`: the group waits meanwhile (owner, 2026-11-28:
-    /// "it usually lags the player a bit").
+    /// done as seek `seek`: the group waits meanwhile (it usually
+    /// lags the player a bit).
     Tracks { seek: u64 },
     /// The user leaves the group.
     Leave,
     /// The user closed the film: the group goes on without us, and does
     /// not wait for us, until we go back to it or it plays something else
-    /// (owner, 2026-11-28: closing no longer stops it for everyone).
+    /// (closing no longer stops it for everyone).
     Away,
     /// Back to the group's film, where the group is now.
     Back,
@@ -206,7 +206,7 @@ struct Pending {
     /// An Unpause that came before the Pause it follows was due, from the
     /// same place (the server's way of letting someone join): we never
     /// stopped, so we are a little ahead, and the speed correction takes
-    /// it up rather than a jump back (owner, 2026-11-28: "it still blips").
+    /// it up rather than a jump back (it still blipped).
     smooth: bool,
 }
 
@@ -379,7 +379,7 @@ impl Machine {
                     out.push(Output::Server(Request::Pause));
                     // Behind the group when pausing: the group comes back
                     // to us rather than us jumping on past what we haven't
-                    // seen (owner, 2026-11-28).
+                    // seen.
                     let here = self.local.map(|local| local.position);
                     if let Some(group) = &mut self.group {
                         let behind = group.anchor.zip(here).filter(|(anchor, here)| {
@@ -542,7 +542,7 @@ impl Machine {
     /// Our film, still playing: ready where the group will start it (its
     /// queue was set ahead, to where the film will have got to by then:
     /// `group_ask`), and left playing. The start then finds it there, so
-    /// nobody sees it stop (owner, 2026-11-28: it paused and played again
+    /// nobody sees it stop (it paused and played again
     /// with nobody else in the group yet).
     fn on_kept(&mut self, now: UnixMs, load: u64, position: i64, out: &mut Vec<Output>) {
         let Some(group) = &mut self.group else {
@@ -622,9 +622,8 @@ impl Machine {
         if group.away || group.loaded.is_none() {
             return;
         }
-        // Nobody else in the group: nobody to keep it going for (owner,
-        // 2026-11-29; who else is still watching can't be known without
-        // the server plugin, ADR-0011).
+        // Nobody else in the group: nobody to keep it going for (who else is
+        // still watching can't be known without the server plugin, ADR-0011).
         if group.members.len() <= 1 {
             out.push(Output::Server(Request::Stop));
             return;
@@ -770,7 +769,7 @@ impl Machine {
 
     /// The group plays on and we are standing still with nothing coming to
     /// start us — after our stall, which the server ends with no Unpause
-    /// for us (owner, 2026-11-28: "it never resumes and it desyncs"): play,
+    /// for us (it never resumed and it desynced): play,
     /// from where the group is by now.
     fn play_with_group(&mut self, now: UnixMs, out: &mut Vec<Output>) {
         let Some(group) = &mut self.group else {

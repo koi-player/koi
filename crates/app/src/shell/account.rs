@@ -71,7 +71,7 @@ pub(crate) fn show(
 ) -> Shown {
     let rect = super::toolbar_button(right);
     let mut child = ui.new_child(UiBuilder::new().id_salt("shell-account").max_rect(rect));
-    // The button stays while its menu is open (owner, 2026-11-28): it used
+    // The button stays while its menu is open: it used
     // to fade as the menu took its place, which read as the avatar going.
     let response = child.add(
         AvatarButton::new(name, LABEL)
@@ -93,8 +93,7 @@ pub(crate) fn show(
         checked: None,
         lead: None,
     };
-    // A real menu under the avatar, not over it: the avatar stays seen
-    // (owner, 2026-11-29).
+    // A real menu under the avatar, not over it: the avatar stays seen.
     let chosen = popup::show_beside(&child, id, response.rect, &list);
     let arrow = !was_open
         && response.has_focus()

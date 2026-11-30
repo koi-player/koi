@@ -898,7 +898,9 @@ fn filter_query(filter: &ItemFilter, query: &mut Vec<(&'static str, String)>) {
     }
 }
 
-async fn read_json<T: serde::de::DeserializeOwned>(response: reqwest::Response) -> Result<T> {
+pub(crate) async fn read_json<T: serde::de::DeserializeOwned>(
+    response: reqwest::Response,
+) -> Result<T> {
     let status = response.status();
     if !status.is_success() {
         return Err(status_to_error(status));

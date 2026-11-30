@@ -51,13 +51,14 @@ pub(crate) const LOGS: &str = "Log files";
 pub(crate) const SETUP: &str = "Setup";
 
 /// The sections, in the sidebar's order: a glyph and a name.
-pub(crate) const SECTIONS: [(char, &str); 7] = [
+pub(crate) const SECTIONS: [(char, &str); 8] = [
     (lucide::SLIDERS_HORIZONTAL, "General"),
     (lucide::PLAY, "Playback"),
     (lucide::CAPTIONS, "Subtitles"),
     (lucide::PALETTE, "Appearance"),
     (lucide::GAMEPAD_2, "Discord"),
     (lucide::DOWNLOAD, "Updates"),
+    (lucide::PLUG, "Enhanced"),
     (lucide::INFO, "About"),
 ];
 
@@ -81,7 +82,12 @@ pub(crate) struct Shown {
 }
 
 /// Draws the page in `ui`, showing `prefs` as they are now.
-pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs, status: crate::update::Status) -> Shown {
+pub(crate) fn show(
+    ui: &mut egui::Ui,
+    prefs: Prefs,
+    status: crate::update::Status,
+    enhanced: &crate::enhanced::Enhanced,
+) -> Shown {
     let mut shown = Shown::default();
     let page = ui.max_rect();
     let mut changed = prefs;
@@ -152,6 +158,7 @@ pub(crate) fn show(ui: &mut egui::Ui, prefs: Prefs, status: crate::update::Statu
                         3 => sections::appearance(ui, &mut changed),
                         4 => sections::discord(ui, &mut changed.discord),
                         5 => sections::updates(ui, &mut changed, status, &mut shown),
+                        6 => sections::enhanced(ui, enhanced),
                         _ => sections::about(ui, prefs, &mut shown),
                     }
                     ui.add_space(tokens::BOTTOM);
@@ -197,7 +204,7 @@ fn group(ui: &mut egui::Ui, heading: Option<&str>, add: impl FnOnce(&mut egui::U
     let guess = list::ROW_TALL + 2.0 * tokens::GROUP_PAD;
     let height = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(guess);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
-    // A quiet flat fill, not glass (owner, 2026-11-29: glass under every
+    // A quiet flat fill, not glass (glass under every
     // group was too much).
     ui.painter().rect_filled(
         rect,

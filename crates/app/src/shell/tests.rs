@@ -372,7 +372,11 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     harness.run_steps(10);
     ui_test::snapshot(&mut harness, "settings_discord_off");
 
+    // Koi Enhanced (nothing answered yet), then About.
     settings::go_to(&harness.ctx, 6);
+    harness.run_steps(10);
+    ui_test::snapshot(&mut harness, "settings_enhanced");
+    settings::go_to(&harness.ctx, 7);
     harness.run_steps(10);
     ui_test::snapshot(&mut harness, "settings_about");
     harness.get_by_role_and_label(Role::Button, "Show").click();

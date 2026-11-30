@@ -60,6 +60,14 @@ pub(crate) struct NowPlaying {
 pub(crate) enum AppEvent {
     /// Something the server pushed over the live connection (features/0010).
     Server(crate::server_events::Event),
+    /// Whether Koi Enhanced is on this server (features/0025).
+    Enhanced(crate::enhanced::Enhanced),
+    /// The server refused to put a mark on an item, or take it off.
+    MarkFailed {
+        id: String,
+        mark: crate::shell::Mark,
+        on: bool,
+    },
     /// The saved accounts as all windows share them, read again
     /// (features/0021).
     Accounts(Vec<crate::config::Account>),

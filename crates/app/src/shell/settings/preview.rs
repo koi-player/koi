@@ -3,7 +3,7 @@
 //! it, and the bar — so the glass slider shows what it does as it moves.
 //!
 //! The picture is page content, drawn first; the glass goes over it after
-//! (AGENTS.md §4.8). It is not in a group: the samples are glass, and glass
+//! (docs/15 §15.5, rule 8). It is not in a group: the samples are glass, and glass
 //! never goes on glass.
 
 use eframe::egui::{self, Align2, Rect, Sense, Vec2, pos2};

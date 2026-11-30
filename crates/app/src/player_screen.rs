@@ -212,7 +212,7 @@ pub(crate) fn show(
 
     let mut acts = Vec::new();
     // Played to the end with nothing next: the player closes by itself
-    // (owner, 2026-11-30) — not in a group, whose film is the group's, nor
+    // — not in a group, whose film is the group's, nor
     // in the tour's demo.
     let closed_id = egui::Id::unique(("player-ended-closed", &playing.item_id));
     if now.ended

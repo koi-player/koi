@@ -12,6 +12,7 @@ use super::{
 use crate::config::{
     DiscordPrefs, ItemView, LANGUAGES, Prefs, SearchButton, SubtitleMode, SubtitleSize,
 };
+use crate::enhanced::Enhanced;
 use crate::ui::label;
 use crate::ui::motion::Setting as Motion;
 use crate::ui::tokens::{color, settings as tokens, text};
@@ -267,6 +268,53 @@ pub(super) fn updates(
         ui,
         "Switching back to Stable waits for the next stable release. Koi never downgrades.",
     );
+}
+
+/// Koi Enhanced, the companion server plugin: each of its features, what it
+/// does, and what it is on this server (its spec's §4).
+pub(super) fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced) {
+    use crate::enhanced::{FEATURES, Status};
+    group(ui, Some("Koi Enhanced"), |ui| {
+        for (n, feature) in FEATURES.iter().enumerate() {
+            if n > 0 {
+                separator(ui);
+            }
+            let status = enhanced.status(feature.id);
+            let _ = crate::ui::components::ListRow::new(feature.name)
+                .subtitle(feature.what)
+                .icon(feature.icon)
+                .value(status.short())
+                .show_with(ui, |_| {});
+        }
+    });
+    // What each state that shows here means, once.
+    for status in [
+        Status::NotInstalled,
+        Status::Off,
+        Status::NeedsSetup,
+        Status::Unavailable,
+    ] {
+        let used = FEATURES
+            .iter()
+            .any(|feature| enhanced.status(feature.id) == status);
+        if let (true, Some(words)) = (used, status.explained()) {
+            note(ui, &format!("{}: {words}", status.short()));
+        }
+    }
+    note(
+        ui,
+        "Koi Enhanced is a plugin for Jellyfin servers. Koi works without it; it adds features.",
+    );
+    // For the server's admin: how to get it. Its plugin repository isn't
+    // published yet, so there are no steps to give.
+    if enhanced.admin && enhanced.answer == crate::enhanced::Answer::NotInstalled {
+        group(ui, Some("For admins"), |ui| {
+            let _ = crate::ui::components::ListRow::new("Install on your server")
+                .subtitle("Coming soon: the plugin isn't in a catalog yet")
+                .icon(lucide::PLUG)
+                .show_with(ui, |_| {});
+        });
+    }
 }
 
 pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {

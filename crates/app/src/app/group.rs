@@ -54,7 +54,13 @@ impl KoiApp {
             Player::Load { item_id, .. }
                 if matches!(&self.screen, Screen::Connected(view)
                     if view.playing.as_ref().is_some_and(|p| p.item_id == item_id))
-                    && crate::player::video_ready() =>
+                    && crate::player::video_ready()
+                    // Only a group started over this film. One joined
+                    // (it plays, is paused or waits) is copied, not
+                    // kept playing: loaded and held where the group is.
+                    && self.together.status().is_some_and(|status| {
+                        status.state == api::syncplay::GroupState::Idle
+                    }) =>
             {
                 // Already playing here (a group started over it): kept, and
                 // playing on into the group's start (`Input::Kept`).
@@ -69,8 +75,7 @@ impl KoiApp {
                 self.hold_paused = true;
                 let title = self.title_of(&item_id);
                 // Out of the card it was played from here, held full window
-                // meanwhile; else out of the middle of the window (owner,
-                // 2026-11-29).
+                // meanwhile; else out of the middle of the window.
                 if crate::home::zoom::waiting_for_player(&self.egui_ctx) {
                     self.play_here(item_id, title);
                 } else {
@@ -186,7 +191,7 @@ impl KoiApp {
                 true
             }
             // Closing the film closes it here only: the group goes on, and
-            // the group's menu offers to go back to it (owner, 2026-11-28).
+            // the group's menu offers to go back to it.
             Act::Close => {
                 self.group_step(Input::Away);
                 crate::together_ui::close_popovers(&self.egui_ctx);
@@ -206,10 +211,14 @@ impl KoiApp {
         let Some(client) = self.client.clone() else {
             return false;
         };
-        let start_ms = match self.details.get(item_id) {
-            Some(crate::detail::State::Ready(found)) => found.about.resume.unwrap_or(0.0),
-            _ => 0.0,
-        };
+        // Where the user asked to start (a chapter on the card, Start over),
+        // else where they left off.
+        let start_ms = crate::about::take_start(&self.egui_ctx, item_id).unwrap_or_else(|| {
+            match self.details.get(item_id) {
+                Some(crate::detail::State::Ready(found)) => found.about.resume.unwrap_or(0.0),
+                _ => 0.0,
+            }
+        });
         #[allow(clippy::cast_possible_truncation, reason = "a position in ms")]
         let start_ms = (start_ms * 1_000.0).round() as i64;
         let item = item_id.to_owned();
@@ -233,7 +242,7 @@ impl KoiApp {
                     |a| format!("{}'s group", a.user_name),
                 );
                 // A film playing goes on, as the group's, from where it is
-                // (owner, 2026-11-28: starting a group used to stop it).
+                // (starting a group used to stop it).
                 let playing = match &self.screen {
                     Screen::Connected(view) => view.playing.as_ref().map(|p| p.item_id.clone()),
                     _ => None,
@@ -261,7 +270,7 @@ impl KoiApp {
             Ask::Leave => {
                 self.group_step(Input::Leave);
                 // The list as it was had us in it: asked again once the
-                // server has us out (owner, 2026-11-28: the group, or we
+                // server has us out (the group, or we
                 // in it, still showed).
                 self.groups.clear();
                 self.list_groups(client, LIST_AFTER_LEAVE);
@@ -456,8 +465,8 @@ impl KoiApp {
             api::syncplay::GroupState::Paused | api::syncplay::GroupState::Idle => State::Paused,
         };
         // Ours is known exactly; the others only as the group is. While
-        // the group waits for us, they are the ready ones (owner,
-        // 2026-11-28: the badge showed the other one stalling).
+        // the group waits for us, they are the ready ones (the badge
+        // showed the other one stalling).
         let ours_holds = status.getting_ready || status.stalled;
         let waiting = status.state == api::syncplay::GroupState::Waiting;
         let mine = if status.away {

@@ -1,6 +1,6 @@
 //! The bar at the window's foot while the group's film plays on without
-//! us (features/0010; owner, 2026-11-28: "a glass bar at the bottom showing
-//! some details and live where they're at, and a rejoin button"): the
+//! us (features/0010): a glass bar at the bottom showing
+//! some details and live where they're at, and a rejoin button: the
 //! film's poster and title, where the group is in it — live — who is
 //! watching, and Rejoin.
 //!

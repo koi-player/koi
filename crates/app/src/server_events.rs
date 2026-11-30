@@ -40,7 +40,8 @@ pub(crate) enum Event {
     /// The connection dropped; reconnecting.
     Disconnected,
     /// Watched state, resume points or favourites changed for these items.
-    UserDataChanged(Vec<String>),
+    /// Items whose user data changed, each with whether it is watched now.
+    UserDataChanged(Vec<(String, bool)>),
     /// Items were added, changed or removed.
     LibraryChanged,
     /// The server is restarting or shutting down.
@@ -226,7 +227,7 @@ fn handle(message: ServerMessage, sink: &Sink) {
             changed
                 .user_data_list
                 .into_iter()
-                .filter_map(|data| data.item_id)
+                .filter_map(|data| Some((data.item_id?, data.played)))
                 .collect(),
         ),
         ServerMessage::LibraryChanged(changed) => {

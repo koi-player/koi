@@ -6,7 +6,9 @@
 //! the synopsis, Play and Enlarge, and a close button.
 //!
 //! A click outside it, the close button or Escape send it back the same
-//! way, to wherever the card is now (the row may have scrolled). Play grows
+//! way, to wherever the card is now (the row may have scrolled); one with
+//! no card left to land on (a search result's, or one grown out of the
+//! middle) shrinks back to the middle and fades. Play grows
 //! it on, to fill the window, then hands over to the player; Enlarge grows
 //! it on the same way into the item's detail page. The card it came from
 //! is hidden meanwhile, so there is only ever one of it.
@@ -75,7 +77,7 @@ struct Zoom {
     session: u64,
     /// Grown into the window and held there, since this (`ctx` time), for
     /// the player to open: in a group, Play starts the film for everyone
-    /// and the player opens when the server says so (owner, 2026-11-29:
+    /// and the player opens when the server says so (otherwise
     /// it sprang back to its card and then the player cut in).
     waiting: Option<f64>,
     /// Hands over to this window's player (the group already plays it),
@@ -86,6 +88,21 @@ struct Zoom {
 /// The row of a zoom grown out of the middle of the window — a film
 /// started without a card to grow from. It goes back there too.
 const CENTRE_ROW: &str = "centre";
+/// The row of a zoom opened from a search result. The result is gone by
+/// the time the card closes, so it goes back to the middle, like
+/// [`CENTRE_ROW`].
+pub(super) const SEARCH_ROW: &str = "search";
+
+/// Whether a zoom from `row` closes into the middle of the window and
+/// fades as it shrinks: there is no card left under it to land on.
+fn lands_in_middle(row: &str) -> bool {
+    row == CENTRE_ROW || row == SEARCH_ROW
+}
+
+/// Where a zoom with nothing to land on shrinks back to: the middle.
+fn middle(window: Rect) -> Rect {
+    Rect::from_center_size(window.center(), target(window).size() * 0.35)
+}
 /// How long a held zoom waits for the player before going back.
 const WAIT_AT_MOST: f64 = 8.0;
 
@@ -201,13 +218,9 @@ fn lerp_rect(from: Rect, to: Rect, t: f32) -> Rect {
 
 /// Draws the zoom, if one is showing, over everything. Returns what it
 /// asked for: Play or the detail page once it has grown into them.
-pub(super) fn show(
-    ctx: &egui::Context,
-    images: &ImageStore,
-    details: &HashMap<String, detail::State>,
-    series: &HashMap<String, Option<crate::series::Series>>,
-) -> Option<Action> {
-    let mut zoom = get(ctx)?;
+/// Sends `zoom` back towards its card when it comes back from the player,
+/// or when the player it was held for never opened.
+fn start_return(ctx: &egui::Context, zoom: &mut Zoom) {
     // Held for the player that hasn't opened: given up after a while.
     if let Some(since) = zoom.waiting
         && ctx.input(|i| i.time) - since > WAIT_AT_MOST
@@ -217,8 +230,8 @@ pub(super) fn show(
     }
     // Back from the player: from the whole window, all the way back to
     // its card, so closing the player lands the user where they started
-    // instead of cutting to the page. The springs
-    // are put where the card was left, then sent home.
+    // instead of cutting to the page. The springs are put where the card
+    // was left, then sent home.
     if zoom.returning {
         motion::set(ctx, key().with("open"), 1.0);
         motion::set(ctx, key().with("onward"), 1.0);
@@ -227,8 +240,21 @@ pub(super) fn show(
         zoom.onward = Onward::Stay;
         ctx.request_repaint();
     }
+}
+
+pub(super) fn show(
+    ctx: &egui::Context,
+    images: &ImageStore,
+    details: &HashMap<String, detail::State>,
+    series: &HashMap<String, Option<crate::series::Series>>,
+) -> Option<Action> {
+    let mut zoom = get(ctx)?;
+    start_return(ctx, &mut zoom);
     let was = (zoom.open, zoom.onward);
     let window = ctx.content_rect();
+    if !zoom.open && lands_in_middle(&zoom.row) {
+        zoom.origin = middle(window);
+    }
 
     // Open: the card in the middle; then on, into the window.
     let open = motion::animate(
@@ -419,12 +445,10 @@ pub(crate) fn player_opened(ctx: &egui::Context) {
 
 /// A film starting without a card to grow from (the group's, a search
 /// result's Play, Rejoin): it grows out of the middle of the window into
-/// the player, and goes back there when the player closes (owner,
-/// 2026-11-29). Hands over as [`Action::PlayHere`].
+/// the player, and goes back there when the player closes.
+/// Hands over as [`Action::PlayHere`].
 pub(crate) fn grow_into_player(ctx: &egui::Context, card: &MediaCard) {
-    let window = ctx.content_rect();
-    let origin = Rect::from_center_size(window.center(), target(window).size() * 0.35);
-    let _ = open(ctx, card, CENTRE_ROW, origin);
+    let _ = open(ctx, card, CENTRE_ROW, middle(ctx.content_rect()));
     if let Some(mut zoom) = get(ctx) {
         zoom.onward = Onward::Play;
         zoom.here = true;
@@ -456,7 +480,8 @@ fn art(ui: &egui::Ui, zoom: &Zoom, rect: Rect, radius: f32, t: f32, images: &Ima
     // Grown out of the hero, it fades over its first stretch: the hero
     // under it shows the same picture with its own fade and scrim, and the
     // card melts back into it closing, rather than swapping at the end.
-    let seen = if zoom.from_backdrop {
+    // Closing into the middle, with no card there, it fades the same way.
+    let seen = if zoom.from_backdrop || (!zoom.open && lands_in_middle(&zoom.row)) {
         (t / tokens::ZOOM_HERO_FADE).clamp(0.0, 1.0)
     } else {
         1.0

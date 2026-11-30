@@ -27,7 +27,7 @@ fn anchors_id() -> egui::Id {
 }
 
 /// Closes the watch-together popovers — when the player closes, so one
-/// isn't found still open next time (owner, 2026-11-28).
+/// isn't found still open next time.
 pub(crate) fn close_popovers(ctx: &egui::Context) {
     let anchors: Vec<egui::Id> = ctx.data(|d| d.get_temp(anchors_id())).unwrap_or_default();
     for anchor in anchors {
@@ -104,16 +104,19 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
     // group to join.
     let heading_height = text::line_height(text::subheading().size);
     #[allow(clippy::cast_precision_loss, reason = "a handful of groups")]
-    let body = match &view.group {
-        Some(_) => AVATAR,
-        None => view.joinable.len() as f32 * (AVATAR + space::S),
+    let body = match (&view.group, view.joinable.len()) {
+        (Some(_), _) => AVATAR,
+        // Nothing to join: one line saying so, not an empty gap.
+        (None, 0) => text::line_height(text::caption().size),
+        // The rows, spaced between them only: no extra room at the foot.
+        (None, n) => n as f32 * AVATAR + (n - 1) as f32 * space::S,
     };
     // Either way the heading carries a round glass button at its end.
     let heading_height = heading_height.max(Size::Medium.height());
     let height = 2.0 * space::M + heading_height + space::S + body;
     // Starting, joining or leaving changes what it holds: its height
-    // follows on a spring, and the new content fades in (owner,
-    // 2026-11-28: "now it just replaced the ui").
+    // follows on a spring, and the new content fades in (it
+    // used to just replace the ui).
     let ctx = ui.ctx().clone();
     let height = motion::animate(
         &ctx,
@@ -137,16 +140,23 @@ pub(crate) fn popover(ui: &egui::Ui, anchor: &Response, view: &GroupView) -> Opt
         ui.spacing_mut().item_spacing = Vec2::new(space::S, space::S);
         if let Some((name, members)) = &view.group {
             // The group's name, and a glass Leave at its end, like Start's
-            // plus (owner, 2026-11-28).
+            // plus.
             if heading_button(ui, name, lucide::LOG_OUT, LEAVE_LABEL) {
                 ask = Some(Ask::Leave);
             }
             avatar_row(ui, members, false);
         } else {
             // The title, and a glass plus at its end to start a group
-            // (owner, 2026-11-28).
             if heading_button(ui, "Watch together", lucide::PLUS, START_LABEL) {
                 ask = Some(Ask::Start);
+            }
+            if view.joinable.is_empty() {
+                label::show(
+                    ui,
+                    "No groups to join. Start one with +.",
+                    text::caption(),
+                    color::TEXT_SECONDARY,
+                );
             }
             for group in &view.joinable {
                 ui.horizontal(|ui| {
@@ -220,7 +230,7 @@ pub(crate) fn avatar_row(ui: &mut egui::Ui, members: &[Member], states: bool) {
             let mut place = ui.new_child(egui::UiBuilder::new().max_rect(rect));
             place.set_opacity(shown.clamp(0.0, 1.0));
             // The name on hover, on the picture itself: it is what takes
-            // the pointer (owner, 2026-11-28: no name showed).
+            // the pointer (no name showed).
             let picture = place.add(
                 AvatarButton::new(&member.name, &member.name)
                     .picture(member.picture)

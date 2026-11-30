@@ -1,4 +1,4 @@
-//! The notice at the top of the window (owner, 2026-11-28): a drop of
+//! The notice at the top of the window: a drop of
 //! glass falls from the window's top edge, then widens into a capsule with
 //! its words. Another notice reshapes the capsule; with none, it narrows
 //! back to a drop and rises away. One at a time; the app says each frame
@@ -22,8 +22,8 @@ const HANG: f32 = 14.0;
 /// Room round the words inside the capsule.
 const PAD: f32 = 18.0;
 const ICON: f32 = 18.0;
-/// The widest the capsule gets; longer words go over more lines (owner,
-/// 2026-11-28: a long message ran off the screen).
+/// The widest the capsule gets; longer words go over more lines (a long
+/// message ran off the screen).
 const MAX_WIDTH: f32 = 560.0;
 /// Room kept between the capsule and the window's sides.
 const SIDE: f32 = 16.0;
@@ -31,8 +31,7 @@ const SIDE: f32 = 16.0;
 const CORNER: f32 = DROP * 0.5;
 
 /// How long a message stays up: long enough to read it — a second and a
-/// half, and a quarter of a second a word — at least 5 s, at most 20 s
-/// (owner, 2026-11-28).
+/// half, and a quarter of a second a word — at least 5 s, at most 20 s.
 pub(crate) fn reading_time(words: &str) -> std::time::Duration {
     let count = u64::try_from(words.split_whitespace().count()).unwrap_or(u64::MAX);
     std::time::Duration::from_millis(
@@ -157,7 +156,7 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<&Notice>, below: f32) {
             .max_rect(screen),
     );
     let opacity = fallen.clamp(0.0, 1.0);
-    // The bar's own glass (owner, 2026-11-28): frosted and darkened so its
+    // The bar's own glass: frosted and darkened so its
     // words read over anything, with the bar's shadow.
     let _ = Liquid::new(Glass::Bar)
         .radius(if lines > 1 && height > DROP + 1.0 {
@@ -185,7 +184,7 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<&Notice>, below: f32) {
     );
     if words > 0.01 {
         // Inside the capsule only: as it narrows away, its right edge cuts
-        // the words off while they fade (owner, 2026-11-28).
+        // the words off while they fade.
         let inside = Rect::from_min_max(
             capsule.min,
             egui::pos2(capsule.right() - PAD * 0.5, capsule.bottom()),

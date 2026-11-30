@@ -834,7 +834,7 @@ mod tests {
         assert!(Glass::Panel.least_frost() <= Glass::Bar.least_frost());
     }
 
-    /// The rule for anyone adding a screen (AGENTS.md §4): glass is drawn
+    /// The rule for anyone adding a screen (docs/15 §15.5): glass is drawn
     /// by the material, by role. Nothing else calls the shader or makes up
     /// a glass style, and a screen does not pick the two fixed glasses.
     #[test]

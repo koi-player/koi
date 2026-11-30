@@ -39,7 +39,7 @@ pub(super) fn subscriptions() -> Vec<Value> {
 }
 
 /// Adds the party and the dummy secret to an activity, keeping it
-/// "Watching" (the owner's choice). With `KOI_DISCORD_INVITE_PLAYING=1` it
+/// "Watching". With `KOI_DISCORD_INVITE_PLAYING=1` it
 /// becomes "Playing" instead, to compare: the first try (2026-11-27, as
 /// Watching) showed "supports game invites" but offered no invite from the
 /// chat's + menu, and invites are a game feature in Discord. Ask to Join

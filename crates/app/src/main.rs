@@ -39,6 +39,7 @@ mod dev_net;
 mod dev_perf;
 mod dev_scenario;
 mod discord;
+mod enhanced;
 mod external;
 mod first_setup;
 mod home;
@@ -65,6 +66,7 @@ mod trickplay;
 mod ui_test;
 mod ui_thread;
 mod update;
+mod watched;
 mod welcome;
 
 use std::path::Path;
