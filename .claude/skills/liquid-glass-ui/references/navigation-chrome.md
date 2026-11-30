@@ -1,5 +1,5 @@
-> **2026-11-23 update:** the project owner subsequently rejected the
-> sidebar entirely — "no sidebar by default like iPadOS apps." `shell.rs` was
+> **2026-11-23 update:** the sidebar was subsequently dropped
+> entirely: no sidebar by default, like iPadOS apps. `shell.rs` was
 > rebuilt again onto the pattern §2 below describes (floating glass tab bar,
 > full-width content, no sidebar at all), not the sidebar+toolbar structure
 > §1 recommends. §1 is kept as-is below because it's still accurate

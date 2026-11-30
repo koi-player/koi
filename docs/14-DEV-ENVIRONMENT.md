@@ -144,7 +144,7 @@ Dev builds start **muted** (§14.7). Any build CI did not make (§14.1, *Dev bui
 
 ## 14.5 Working with the editor
 
-- Open the file and line under discussion in RustRover so the owner can follow.
+- Open the file and line under discussion in RustRover so the discussion can be followed.
 - Report the compiler's and Clippy's actual output; never say "it compiles" without checking. While iterating, `cargo check` is the check; the full set is for before a merge (§14.4).
 - Keep the active [`features/`](../features/) file current; log a mistake in [docs/13](13-LESSONS-LEARNED.md) ([AGENTS.md](../AGENTS.md)).
 

@@ -1,6 +1,6 @@
 # 12 — Testing
 
-What Koi tests, how, and — just as important — what it does not test. The owner's rule (2026-11-29) is in §12.1; everything after it describes the tests that exist and how to write the next one.
+What Koi tests, how, and what it does not test. The rule is in §12.1; everything after it describes the tests that exist and how to write the next one.
 
 ## 12.1 The rule: test the core only
 
@@ -13,9 +13,10 @@ What Koi tests, how, and — just as important — what it does not test. The ow
   - track picking (`crates/app/src/tracks.rs`, `Streams::pick`),
   - config loading and saving (`crates/app/src/config.rs`),
   - and logic of that kind: tick/time conversion, URL and header building, parsers.
-- **A few key UI screens** — headless, with a stored screenshot where the look is what is being protected (§12.4): the shell, sign-in, the detail page, search, watch together.
+- **Core components:** the design system's building blocks and the player's state, where a mistake would show on every screen.
+- **A few key flows** headless, with a stored screenshot where the look is what is being protected (§12.4): the shell, sign-in, the detail page, search, watch together.
 
-**Not tested:** every component, every state of every component, every visual tweak, trivial getters and `#[derive]`d code, the same behaviour again at another layer. A behaviour gets a representative case and its real edge cases — not twenty near-copies. In the owner's words: *a single line of code should not have 20 tests.* If two tests can only ever fail together, keep one.
+**Not tested:** every UI element or page, every state of a component, every visual tweak, trivial getters and `#[derive]`d code, the same behaviour again at another layer. A behaviour gets a representative case and its real edge cases, not twenty near-copies: one line of code never needs 20 tests. If two tests can only ever fail together, keep one.
 
 **Tests an agent writes to check its own work are fine — and are deleted before it finishes** unless they test the core as above. A test stays only if it protects something that matters and could break.
 
@@ -93,7 +94,7 @@ Results go to `target/scenario-runs/<name>/` — read `summary.txt` first. Exit 
 
 ## 12.6 The player
 
-`koi-player` unit-tests what is pure: the control thread's handling of numbered loads (stale commands dropped) and the render surface's buffer sizing. Real decoding, rendering and mpv calls are not unit-tested; the `player`, `episodes` and `tracks` scenarios and the owner's own use cover them.
+`koi-player` unit-tests what is pure: the control thread's handling of numbered loads (stale commands dropped) and the render surface's buffer sizing. Real decoding, rendering and mpv calls are not unit-tested; the `player`, `episodes` and `tracks` scenarios and daily use cover them.
 
 ## 12.7 Speed and determinism
 

@@ -1,6 +1,6 @@
 # 17 — Liquid Glass: accuracy and cost, 2026-11-26
 
-> **A snapshot from 2026-11-26 (with §17.10–17.11 added on 2026-11-27), not a description of today.** The current state is in [docs/02 Architecture](02-ARCHITECTURE.md), [docs/15 Design System](15-DESIGN-SYSTEM.md) and [features/STATUS.md](../features/STATUS.md); the glass rules are in AGENTS.md §4. Since 2026-11-29 the files named here are in the `koi-ui` crate: `crates/ui/src/widgets/glass.rs` (+ `glass/backdrop.rs`, `glass/plan.rs`, `glass/drops.rs`) and `crates/ui/src/ui/material.rs`.
+> **A snapshot from 2026-11-26 (with §17.10–17.11 added on 2026-11-27), not a description of today.** The current state is in [docs/02 Architecture](02-ARCHITECTURE.md), [docs/15 Design System](15-DESIGN-SYSTEM.md) and [features/STATUS.md](../features/STATUS.md); the glass rules are in docs/15 §15.5. Since 2026-11-29 the files named here are in the `koi-ui` crate: `crates/ui/src/widgets/glass.rs` (+ `glass/backdrop.rs`, `glass/plan.rs`, `glass/drops.rs`) and `crates/ui/src/ui/material.rs`.
 
 A research report, not a change: what Apple's Liquid Glass really does, how the optics work, how close our material (`crates/app/src/widgets/glass.rs` then, `crates/ui/src/widgets/glass.rs` now; `ui/material.rs`, `widgets/glass/drops.rs`) is to both, what it costs per frame, and how to make it cheaper. Sections 17.1–17.9 are the report as written, before any code changed. **§17.10 and §17.11 are what was done about it the next day** — the shader's maths, colour fringes, an uncapped benchmark, then the shared picture of the frame and the rest of the findings — so most of what 17.4–17.7 describe is fixed, the cost figures of 17.6 are the old ones, and line references into `glass.rs` are those of the code before any of it. §17.11 says what was left and why.
 
@@ -250,7 +250,7 @@ Keep the stress measurement as the yardstick: flat 0.2 ms, clear about 4 ms, fro
 
 ## 17.10 Follow-up, 2026-11-27: the shader reworked, colour fringes, smooth frost, an uncapped benchmark
 
-The owner's questions after reading the above: can the maths be optimised further, can there be more chromatic aberration as in the demos online, how many frames can it push with the limit off — and, while that was being done, that frosted glass makes what is behind it look pixelated.
+Questions after reading the above: can the maths be optimised further, can there be more chromatic aberration as in the demos online, how many frames can it push with the limit off — and, while that was being done, that frosted glass makes what is behind it look pixelated.
 
 ### What changed
 
@@ -298,7 +298,7 @@ Read these with care: the machine was in use, a second copy of the app (another 
 
 ## 17.11 All of it implemented, 2026-11-27
 
-The owner: "implement all findings". This is what was built, what was tried and taken out, and what was left, with reasons. The design is [ADR-0010](decisions/0010-shared-glass-backdrop.md); the work is [features/0016](../features/0016-shared-glass-backdrop.md).
+The decision was to implement all findings. This is what was built, what was tried and taken out, and what was left, with reasons. The design is [ADR-0010](decisions/0010-shared-glass-backdrop.md); the work is [features/0016](../features/0016-shared-glass-backdrop.md).
 
 ### What changed
 
@@ -338,11 +338,11 @@ Home: one group, GPU 0.4–0.8 ms for the whole frame.
 - **Glass that flips light or dark with what is behind it.** The app is dark throughout; there is no light appearance to flip to.
 - **A shadow that strengthens over text.** Only lenses and the tab bar have a shadow; not worth the read it needs.
 - **One draw call for a group's panels** (§17.7 item 4). The work around each callback measured 0.2 ms for 79 panels. Not worth the complexity at today's counts.
-- **The scenario runner's "stopped producing frames".** Five of the first forty-six runs; none of the last thirty-odd, including all of those on the shared picture. Not reproduced on demand. **Most likely not the app:** the owner was starting a game on the same machine at the time, and a game taking over the graphics card stops a background window's frames (docs/13 L-0016, L-0025) — which is all the watchdog saw. Not confirmed by a test.
+- **The scenario runner's "stopped producing frames".** Five of the first forty-six runs; none of the last thirty-odd, including all of those on the shared picture. Not reproduced on demand. **Most likely not the app:** a game was being started on the same machine at the time, and a game taking over the graphics card stops a background window's frames (docs/13 L-0016, L-0025) — which is all the watchdog saw. Not confirmed by a test.
 
 ### Later the same day: one rule for frost, and the setting in Settings
 
-The owner asked how Apple can have one glass setting and still keep some buttons frosted enough to be seen, and for all glass in the app to follow the same rules, with a slider in Settings.
+The question was how Apple can have one glass setting and still keep some buttons frosted enough to be seen; the answer was for all glass in the app to follow the same rules, with a slider in Settings.
 
 **How Apple does it.** The setting is one dial, but it does not set each surface's glass directly. Each kind of surface has its own least amount of frost: Apple's regular glass "blurs and adjusts the luminosity of background content to maintain legibility", larger surfaces are thicker glass with "a softer scattering of light", and bars and menus carry more of it than a small control. The user's setting (Clear or Tinted since iOS 26.1; Reduce Transparency before it) then pushes every surface the same way from where it stands. So a bar never gets as clear as a button, whatever the dial says. Apple does not publish the amounts.
 
@@ -364,7 +364,7 @@ It was nearly this already — panels and bars had their floors — but the thre
 
 **The setting:** Settings → Glass, a slider from clear to frosted. The glass follows as it moves; the amount is saved when the slider is let go (`glass_intensity` in the config, where it already was).
 
-**The rules, for agents and people:** AGENTS.md §4 and the top of the `liquid-glass-ui` skill.
+**The rules, for agents and people:** docs/15 §15.5 and the top of the `liquid-glass-ui` skill.
 
 ### After that: continuous corners, who decides on Apple's side, and a check of every component
 
@@ -395,7 +395,7 @@ Nothing was found drawn wrong. Two things are matters of taste and have a contro
 
 ### Lists and the Home card: how they open and close
 
-The owner, after trying it: the lists of menus and selects "don't look perfect and feel a bit glitchy", "aren't pretty and don't feel Apple-like", and on the Home card "items move" where they should stay and be clipped. Each was photographed frame by frame in slow motion (`KOI_MOTION_SPEED`) before and after.
+After trying it: the lists of menus and selects did not look perfect and felt a bit glitchy, were not pretty and did not feel Apple-like, and on the Home card items moved where they should stay and be clipped. Each was photographed frame by frame in slow motion (`KOI_MOTION_SPEED`) before and after.
 
 **What was wrong with the lists**
 
@@ -405,20 +405,20 @@ The owner, after trying it: the lists of menus and selects "don't look perfect a
 - Rows faded in over the whole of the opening, so what the growing panel uncovered was still half there.
 - At the clear setting the page's own text could be read through a list, between its rows; and the highlighted row was a slab of the accent colour, the first thing seen when a list opened.
 
-**What they do now** (`ui/popup.rs`, `ui/popup/list.rs`) — after two rounds; the first (a menu unrolling beside its button, a dismissed list fading in place) the owner tried and sent back: a menu should come out of its button, and go back into it.
+**What they do now** (`ui/popup.rs`, `ui/popup/list.rs`) — after two rounds; the first (a menu unrolling beside its button, a dismissed list fading in place) tried and sent back: a menu should come out of its button, and go back into it.
 
 - *A list comes out of its button and goes back into it* (`popup::morph`), as iOS 26's do ("buttons fluidly morph into menus"). The glass starts as the button's own shape and grows into the list, which lies **over** the button from the button's corner (`place_from`); the button's words go as it starts and return as it ends. Closing is the same thing backwards, on the same spring.
 - *The rows are not there while the shape is changing.* They come in once the panel is most of the way out and are the first thing to go when it closes, so there is never a row cut off by the panel's edge.
 - *A select* does the same with the current choice's words exactly over the control's (`List::lead`).
 - *The second click.* A list over its button puts its first row under the pointer that opened it. A click there before the pointer has moved four points closes the list and presses nothing (`State::origin`) — a double click, or the click that means "close it again", can never run the first action. A test holds this.
-- *Timing:* Apple's published `.snappy` spring (duration 0.5, bounce 0.15), both ways. Apple publishes no timing for menus themselves; `.snappy` is its own curve for quick, slightly bouncy changes. **It is slower than the 0.26 s these had**, which was chosen in an earlier round because half a second "felt slow" on a list that popped up; whether it feels right now that the button itself turns into the list is the owner's to say. A menu opened at the pointer (a right-click) has no button to come out of and still pops up quickly at the point.
+- *Timing:* Apple's published `.snappy` spring (duration 0.5, bounce 0.15), both ways. Apple publishes no timing for menus themselves; `.snappy` is its own curve for quick, slightly bouncy changes. **It is slower than the 0.26 s these had**, which was chosen in an earlier round because half a second "felt slow" on a list that popped up; whether it feels right now that the button itself turns into the list is still to be judged. A menu opened at the pointer (a right-click) has no button to come out of and still pops up quickly at the point.
 - Panels are frostier — `PANEL_FROST` 0.5 → 0.8 — so nothing behind a list can be read through it. The highlighted row is a soft lift of the glass (`menu::HIGHLIGHT`), as on iPadOS, not the accent colour.
 
-**The Home card** (`home/zoom.rs`). Its words and buttons were laid out in the card's own rectangle on every frame, so as the card grew from a poster to its place they shifted about among themselves and reflowed with its edges. They are now laid out at the open card's size whatever size the card is, **carried with the card by its middle** as one piece, and cut off at its edges; they fade in as the card arrives (from 55% open, as before). The first version of this pinned them to where the open card would be, so they sat still on the screen while the card grew over them — the owner: "now it's just statically there". They move with the card; they just no longer move about inside it.
+**The Home card** (`home/zoom.rs`). Its words and buttons were laid out in the card's own rectangle on every frame, so as the card grew from a poster to its place they shifted about among themselves and reflowed with its edges. They are now laid out at the open card's size whatever size the card is, **carried with the card by its middle** as one piece, and cut off at its edges; they fade in as the card arrives (from 55% open, as before). The first version of this pinned them to where the open card would be, so they sat still on the screen while the card grew over them, which looked static. They move with the card; they just no longer move about inside it.
 
 **A bug caught on the way.** The account button asked "how much of my menu is showing?" from inside a write to egui's memory. Asking reads that memory; a read inside a write on the same thread never returns. The app froze on the first frame of the shell (the scenario runner caught it; egui's debug build reports it after ten seconds). Fixed, and the same pattern looked for in everything this work touched.
 
-Checked in slow-motion frames: the button's shape growing into the list and back, no doubled words, no clipped rows, the card's title keeping its place within the card. **Not yet seen by the owner at full speed.**
+Checked in slow-motion frames: the button's shape growing into the list and back, no doubled words, no clipped rows, the card's title keeping its place within the card. **Not yet seen at full speed.**
 
 ### Still not measured
 
@@ -426,7 +426,7 @@ Integrated graphics, a 4K display, 200% scaling. The shared picture should help 
 
 ### Verified
 
-`cargo fmt`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test` (240 tests) all green. The stored screenshots with glass in them differ and were re-accepted after looking at about half: same layout, smoother frost, chrome a shade lighter (its highlights are no longer darkened). `smoke` and `home` scenarios pass on the `perf` build. **The owner has not seen it on a screen yet**; every judgement of how it looks here was made from screenshots.
+`cargo fmt`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test` (240 tests) all green. The stored screenshots with glass in them differ and were re-accepted after looking at about half: same layout, smoother frost, chrome a shade lighter (its highlights are no longer darkened). `smoke` and `home` scenarios pass on the `perf` build. **It has not been seen on a screen yet**; every judgement of how it looks here was made from screenshots.
 
 ## Appendix A — reproducing the measurements
 

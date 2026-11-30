@@ -2,14 +2,14 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-23
-- **Deciders:** Project owner (the requirement: agents build, test, view and click the app with no external tooling), via the AI agent that built [features/0007](../../features/0007-agent-test-harness.md)
+- **Deciders:** the maintainers (the requirement: agents build, test, view and click the app with no external tooling), via the AI agent that built [features/0007](../../features/0007-agent-test-harness.md)
 - **Related:** [12 Testing §12.10](../12-TESTING.md), [14 Dev Environment §14.7](../14-DEV-ENVIRONMENT.md), [03 Tech Stack §3.2, §3.8](../03-TECH-STACK.md), [ADR-0005](0005-liquid-glass-unsafe-scope.md), [ADR-0006](0006-ui-thread-never-waits.md)
 
 ## Context
 
 Koi is meant to be built by AI agents. Until now an agent could compile it and run unit tests, but to *see* the UI or *click* it, it needed two PowerShell scripts (`tools/dev/`) that launched the app, appended JSON commands to a file the app tailed, resized the window with `SetWindowPos`, and parsed the log afterwards. Three things were wrong with that:
 
-- It was external tooling — a shell, Win32 P/Invoke, a second language — that every agent had to have, trust and understand. The owner's requirement is the opposite: **an agent runs a `cargo` command and reads the result with its own file and image tools.** Shell, PowerShell and Python scripts all count as external. A scenario file in the app's own data format does not.
+- It was external tooling — a shell, Win32 P/Invoke, a second language — that every agent had to have, trust and understand. The requirement is the opposite: **an agent runs a `cargo` command and reads the result with its own file and image tools.** Shell, PowerShell and Python scripts all count as external. A scenario file in the app's own data format does not.
 - The commands did not click anything. They changed application state directly (`open_card` set the selected card), because an earlier attempt at synthetic input had not worked. So the path a real click takes — hit-testing, hover, the widget's own `clicked()` — was never exercised.
 - Nothing could be tested without a window on screen, a logged-in session and a real server.
 

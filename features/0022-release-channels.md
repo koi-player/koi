@@ -1,8 +1,8 @@
 # Feature 0022 — Releases: channels, portable builds, one-command setup
 
 - **Status:** In progress — built and checked locally (workflows parse; the version logic is tested; `xtask setup` downloaded and unpacked libmpv; the app plays with it); the workflows have not run on GitHub yet, no release or beta exists, ARM64 is not built yet.
-- **Milestone:** M4 (shipping), pulled forward by the owner
-- **Owner / last worked by:** Claude on 2026-11-29
+- **Milestone:** M4 (shipping), pulled forward
+- **Last worked by:** Claude on 2026-11-29
 - **Related docs:** [docs/09 §9.7](../docs/09-PROJECT-RULES.md) (versioning and releases), [features/0019](0019-releases-installer-updates.md) (the installer and the updater this builds on), ADR-0013 (licence)
 
 ## Goal
@@ -21,9 +21,9 @@ Two ways to get Koi: **Stable**, the releases, and **Beta**, a build of `main` e
 - The Settings choice, and the updater following it.
 
 **Out of scope:**
-- 32-bit Windows (Windows 11 has none; the owner chose ARM64 instead).
+- 32-bit Windows (Windows 11 has none; ARM64 instead).
 - macOS / Linux packages (wanted later); code signing; a changelog file (release notes are generated).
-- Going back to an older version from the app (a downgrade might not be compatible: the owner wants it done by hand).
+- Going back to an older version from the app (a downgrade might not be compatible, so it is done by hand).
 
 ## Design / approach
 
@@ -54,21 +54,21 @@ Two ways to get Koi: **Stable**, the releases, and **Beta**, a build of `main` e
 - [x] `cargo run -p xtask -- setup`; libmpv per system; CI uses it
 - [x] Linux/macOS compile checks in CI (allowed to fail for now)
 - [ ] First run of each workflow on GitHub (the repository is public: Actions minutes are free)
-- [ ] Tag `v0.0.1` and check the release, the portable zip and the in-app update end to end — **not yet: the owner tags it when Koi is stable enough** (until then there are betas only, `0.0.1-<commit>`)
+- [ ] Tag `v0.0.1` and check the release, the portable zip and the in-app update end to end — **not yet: it is tagged when Koi is stable enough** (until then there are betas only, `0.0.1-<commit>`)
 - [ ] ARM64: `aarch64-pc-windows-gnullvm` with llvm-mingw, shinchiro's aarch64 libmpv pinned in xtask, a matrix in `build-windows.yml`, `/DArch=arm64`
 - [ ] Make the Linux/macOS checks pass, then package (AppImage, `.app`) — the code still has Windows-only parts
 
 ## Decision log
 
-- 2026-11-29 (owner) — Stable = tagged releases `vX.Y.Z`; Beta = nightly pre-releases from `main` at 00:00 Amsterdam time, or by hand, only when something changed; start at 0.0.1.
-- 2026-11-29 (owner) — Betas are `X.Y.Z-<commit>`. X.Y.Z is the next patch, so the semantic-versioning order holds (a pre-release of the current number would sort below it).
-- 2026-11-29 (owner) — Users choose the channel in Settings; upgrading is automatic, downgrading is by hand.
-- 2026-11-29 (owner) — Windows builds for x64 and ARM64, not 32-bit; every release also has a portable zip, keeping its data beside it (tokens stay in the credential store).
-- 2026-11-29 (owner) — Simplify building: one setup command, libmpv per system, GNU toolchain kept on Windows; CI builds toward macOS and Linux.
-- 2026-11-29 (owner) — Local builds must not interfere with the installed Koi: only CI's builds (`KOI_OFFICIAL`) are "Koi"; every other build is "Koi Dev", with its own folders and credential entries and no update check. The doubled `Koi\Koi` folder became `Koi` (moved on first start of a release).
-- 2026-11-29 (owner) — No `v0.0.1` yet: Koi isn't stable enough. Betas come first (with no release, a beta is `0.0.1-<commit>`); the owner says when to tag.
+- 2026-11-29 — Stable = tagged releases `vX.Y.Z`; Beta = nightly pre-releases from `main` at 00:00 Amsterdam time, or by hand, only when something changed; start at 0.0.1.
+- 2026-11-29 — Betas are `X.Y.Z-<commit>`. X.Y.Z is the next patch, so the semantic-versioning order holds (a pre-release of the current number would sort below it).
+- 2026-11-29 — Users choose the channel in Settings; upgrading is automatic, downgrading is by hand.
+- 2026-11-29 — Windows builds for x64 and ARM64, not 32-bit; every release also has a portable zip, keeping its data beside it (tokens stay in the credential store).
+- 2026-11-29 — Simplify building: one setup command, libmpv per system, GNU toolchain kept on Windows; CI builds toward macOS and Linux.
+- 2026-11-29 — Local builds must not interfere with the installed Koi: only CI's builds (`KOI_OFFICIAL`) are "Koi"; every other build is "Koi Dev", with its own folders and credential entries and no update check. The doubled `Koi\Koi` folder became `Koi` (moved on first start of a release).
+- 2026-11-29 — No `v0.0.1` yet: Koi isn't stable enough. Betas come first (with no release, a beta is `0.0.1-<commit>`); the tag waits until Koi is stable.
 - 2026-11-29 — The libmpv in the main checkout's `vendor/mpv` was an older build than the one CI and the installer ship; `xtask setup` replaced it with the pinned one, so development and releases use the same libmpv.
 
 ## Resume here
 
-Next: check CI on GitHub and the first nightly beta (`0.0.1-<commit>`: the installer and the portable zip on its pre-release page, and the update from the app on the Beta channel). Do **not** tag `v0.0.1` until the owner asks. Then ARM64 (task above).
+Next: check CI on GitHub and the first nightly beta (`0.0.1-<commit>`: the installer and the portable zip on its pre-release page, and the update from the app on the Beta channel). Do **not** tag `v0.0.1` until Koi is stable enough. Then ARM64 (task above).

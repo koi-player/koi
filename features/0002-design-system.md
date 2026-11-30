@@ -1,8 +1,8 @@
 # Feature 0002 — Design system (egui theme, motion, widgets)
 
-- **Status:** **Dropped (2026-11-23).** The owner rejected the "jelly" grape-violet look. Its code (`theme.rs`, the old `motion.rs`, the Sora / Plus Jakarta Sans fonts) was deleted in the UI reset ([features/0006](0006-ui-reset-and-card-grid.md)), and the vendored `design/` folder was deleted on 2026-11-29. The design system that exists is [features/0008](0008-ui-foundation-and-motion.md) (`crates/ui`), described in [docs/15](../docs/15-DESIGN-SYSTEM.md). Everything below is a historical record — don't use it as guidance.
+- **Status:** **Dropped (2026-11-23).** The "jelly" grape-violet look was rejected. Its code (`theme.rs`, the old `motion.rs`, the Sora / Plus Jakarta Sans fonts) was deleted in the UI reset ([features/0006](0006-ui-reset-and-card-grid.md)), and the vendored `design/` folder was deleted on 2026-11-29. The design system that exists is [features/0008](0008-ui-foundation-and-motion.md) (`crates/ui`), described in [docs/15](../docs/15-DESIGN-SYSTEM.md). Everything below is a historical record — don't use it as guidance.
 - **Milestone:** M1 — UI foundation (theme can start before M1 screens; player styling is M2)
-- **Owner / last worked by:** assistant on 2026-06-15 (vendored + documented)
+- **Last worked by:** assistant on 2026-06-15 (vendored + documented)
 - **Related docs:** at the time, docs/15 and the `design/` folder (now deleted) · [02 Architecture](../docs/02-ARCHITECTURE.md)
 
 ## Goal
@@ -42,7 +42,7 @@ Give Koi a real, branded look that matches the authored design system — dark c
 - [x] Applied globally in `KoiApp::new()` via `theme::apply` (fonts + `set_global_style`) — restyles the existing M0 connect/connected screens with no layout rewrite.
 - [x] **Compile-verified:** `cargo build` / `clippy -D warnings` / `test` (6 pass) / `fmt --check` all green on windows-gnu (2026-06-15).
 - [x] Docs updated (docs/15 §15.4/§15.10, feature file, STATUS).
-- [ ] **M1:** reusable widgets (Button/PosterCard/…) → `koi-ui` crate split (ADR); the app screens (sidebar/topbar/Home/Library/Detail); first-run visual sign-off by the owner.
+- [ ] **M1:** reusable widgets (Button/PosterCard/…) → `koi-ui` crate split (ADR); the app screens (sidebar/topbar/Home/Library/Detail); first-run visual sign-off.
 
 ## Decision log
 

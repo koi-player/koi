@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-29
-- **Deciders:** the owner, Claude
+- **Deciders:** the maintainers
 - **Related:** [docs/10 §10.3](../10-CONSIDERATIONS-AND-DECISIONS.md) (the question this settles), [features/0019](../../features/0019-releases-installer-updates.md) (the installer), `packaging/windows/THIRD-PARTY-NOTICES.txt`
 
 ## Context

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-23
-- **Deciders:** Project owner ("make the entire app multithreaded by default, keep stuff off the UI thread and make clear rules about this"), via the AI agent that did the playback-lag work
+- **Deciders:** the maintainers, via the AI agent that did the playback-lag work
 - **Related:** [02 Architecture §2.4, §2.7](../02-ARCHITECTURE.md), [06 Rust Guidelines §6.4](../06-RUST-GUIDELINES.md), [14 Dev Environment §14.7](../14-DEV-ENVIRONMENT.md), [13 Lessons Learned L-0009, L-0010, L-0011](../13-LESSONS-LEARNED.md), [ADR-0002](0002-async-runtime.md), [features/0006](../../features/0006-ui-reset-and-card-grid.md) Rounds 6–10
 
 ## Context
@@ -15,7 +15,7 @@
 
 Two things were wrong with the rule as it stood. It was a slogan, with nothing to tell a contributor *which* calls count, and nothing mechanical to catch a breach. And the obvious reading of it — "put it on a thread" — is not right either: the first attempt at the playback lag did exactly that (features/0006 "Round 6"), moved rendering to a background thread with its own GL context, and made things worse, because the cost being moved was a wait nobody had understood. Some work *must* stay on the UI thread (egui's layout, every GL call, mpv's render call); what matters is that none of it waits.
 
-The owner's ask is the right one, with that correction: off the UI thread by default, and rules clear enough to follow and to check.
+The right ask, with that correction, is: off the UI thread by default, and rules clear enough to follow and to check.
 
 ## Decision
 

@@ -2,7 +2,7 @@
 
 - **Status:** In progress — merged into `main` and used live every day. Changed since: search grows into the quick switcher and a search page ([features/0013](0013-detail-page-and-quick-switcher.md)); back and forward live in the bar; the account menu is now Accounts…, New window (dev builds), Settings, Sign out ([features/0021](0021-accounts-and-windows.md)); a Watch together button sits beside search ([features/0010](0010-watch-together.md)). **Library pages are still placeholders.**
 - **Milestone:** M1 (navigation — "basic in-app navigation/router", [docs/07](../docs/07-ROADMAP.md#m1--browse-read-only-with-artwork))
-- **Owner / last worked by:** Claude, 2026-11-25; status brought up to date 2026-11-29
+- **Last worked by:** Claude, 2026-11-25; status brought up to date 2026-11-29
 - **Related docs:** [features/0008](0008-ui-foundation-and-motion.md) (components, rules), [docs/04](../docs/04-JELLYFIN-API.md) (`/UserViews`)
 
 ## Goal
@@ -11,7 +11,7 @@ The frame most browsable pages live in: a menu built from the user's own Jellyfi
 
 ## Scope
 
-**In scope (the owner's answers, 2026-11-25):**
+**In scope (2026-11-25):**
 - **Menu:** the existing tab bar that opens into a sidebar (`ui::components::TabBar`). The bar shows Home and as many libraries as fit, then a "More" button; the sidebar lists Home and, under a "Libraries" heading, every library. Built from `GET /UserViews`, one icon per library kind.
 - **Search:** a button at the top right that **grows in place into a search field** (Ctrl+F or `/` too; Escape or leaving it empty closes it). The quick-switcher results are a later feature.
 - **Account menu:** a round avatar button (the user's picture, or their initial) dropping down Settings, Switch server or user, and Sign out.
@@ -39,12 +39,12 @@ The frame most browsable pages live in: a menu built from the user's own Jellyfi
 - [x] Wired into the app: Settings page, Switch server or user, Sign out (the confirmation is now the `Dialog` component; the card grid's old "Log out" button is gone)
 - [x] Tests: nav building, overflow, search keys, account menu, shell actions; headless screenshots `shell_home`, `shell_sidebar`, `shell_search`
 - [x] fmt / clippy / test green; docs updated
-- [x] Seen live by the owner against the real server (in daily use since 2026-11-27)
+- [x] Seen live against the real server (in daily use since 2026-11-27)
 
 ## Decision log
 
 - 2026-11-25 — Settings is a page reached from the account menu, not a tab: Apple keeps settings out of the tab bar.
-- 2026-11-25 — The bar keeps the search field's *grown* width (plus the avatar) clear at both ends, always — so opening search moves nothing (the owner's no-layout-shift rule). The cost: fewer tabs fit; at 1280 wide, Home + 5 libraries + More.
+- 2026-11-25 — The bar keeps the search field's *grown* width (plus the avatar) clear at both ends, always — so opening search moves nothing (the no-layout-shift rule). The cost: fewer tabs fit; at 1280 wide, Home + 5 libraries + More.
 - 2026-11-25 — When the current place is a library that doesn't fit on the bar, it takes the last visible tab's spot, so the bar always shows where you are.
 - 2026-11-25 — The card grid's detail overlay now draws on its own `Order::Middle` layer: the shell's glass is drawn after the page and would otherwise sit on top of the open card. Pop-ups and dialogs stay above it (`Foreground`).
 - 2026-11-25 — Nothing goes under the row of controls at the top, sidebar open or not: the page starts below it in both states.
@@ -68,8 +68,8 @@ The shell is done apart from its pages. Left:
 
 ### Resume note as of 2026-11-25
 
-Shell built and tested headless; the owner has not tried it. Next:
-1. Owner tries it live: library names and icons from their server, avatar, the bar's overflow at their window size, sign-out and switch.
+Shell built and tested headless; not yet tried live. Next:
+1. Try it live: library names and icons from the server, avatar, the bar's overflow at the window size in use, sign-out and switch.
 2. Library pages: `GET /Items?ParentId=…` into the poster grid (M1), replacing `shell::placeholder` for `Page::Library`.
 3. The quick switcher under the search field (results as you type).
 4. Home still has its old "Recently Added Movies" heading in egui's default font — part of migrating `library.rs` (features/0008 §5).

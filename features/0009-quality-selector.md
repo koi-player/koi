@@ -2,7 +2,7 @@
 
 - **Status:** Planned — design agreed 2026-11-25, nothing built. Blocked on `POST /Items/{id}/PlaybackInfo` and transcoding, which do not exist yet: every stream is a direct stream (`api::Client::direct_stream_url`), and the player's Quality menu offers only "Original" (features/0015).
 - **Milestone:** M4 (transcoding; see [docs/07-ROADMAP.md](../docs/07-ROADMAP.md)). Replaces the "Bitrate cap setting" row in [docs/08](../docs/08-FEATURES.md).
-- **Owner / last worked by:** design agreed with the owner on 2026-11-25; nothing built
+- **Last worked by:** design agreed on 2026-11-25; nothing built
 - **Related docs:** [docs/04 §Playback](../docs/04-JELLYFIN-API.md) (PlaybackInfo, `master.m3u8`), [docs/05](../docs/05-MPV-INTEGRATION.md) (direct play by default), [features/0008](0008-ui-foundation-and-motion.md) (menu component)
 
 ## Goal
@@ -57,13 +57,13 @@ Why three tiers and no more: each step is about 1.6× the one before, close to t
 
 1. **Only resolutions at or below the source.** A 1080p file shows 1080p, 720p and 480p.
 2. **No tier at or above the source's bitrate.** That tier would be bigger than the original and look no better; Original covers it. For example, a 4K web release at 18 Mbps loses 4K Medium and 4K High.
-3. **4K Low (12 Mbps) stays**, although it is close to 1080p High (12.8 Mbps). The owner's call: on a 4K screen it keeps more detail in calm scenes, and it only loses out in dark scenes, grain and fast motion.
-4. **4K re-encodes are allowed.** They are the heaviest job a server can get, and HDR sources also need tone-mapping, but the owner wants them offered.
+3. **4K Low (12 Mbps) stays**, although it is close to 1080p High (12.8 Mbps). On a 4K screen it keeps more detail in calm scenes, and it only loses out in dark scenes, grain and fast motion.
+4. **4K re-encodes are allowed.** They are the heaviest job a server can get, and HDR sources also need tone-mapping, but they are offered.
 
 ### Talking to Jellyfin
 
 - Send **both** the bitrate and the maximum resolution. Sending only `MaxStreamingBitrate` lets the server pick the resolution itself, so the person never gets what they chose.
-- `PlaybackInfo` with `MaxStreamingBitrate` set to the tier's rate, then the transcode URL (`/Videos/{id}/master.m3u8`) with `MaxWidth`/`MaxHeight` (or `MaxHeight` alone) and `VideoBitrate`. Check the exact parameter names against the server's OpenAPI spec before building (the owner's server is v12; keep 10.11 working where cheap).
+- `PlaybackInfo` with `MaxStreamingBitrate` set to the tier's rate, then the transcode URL (`/Videos/{id}/master.m3u8`) with `MaxWidth`/`MaxHeight` (or `MaxHeight` alone) and `VideoBitrate`. Check the exact parameter names against the server's OpenAPI spec before building (the test server is v12; keep 10.11 working where cheap).
 - Pick the codec multiplier from the codec the server actually returns in `TranscodingUrl`, not the one we asked for.
 - On a quality change, stop the old transcode (`DELETE /Videos/ActiveEncodings`) and restart at the current position.
 
@@ -89,10 +89,10 @@ Why three tiers and no more: each step is about 1.6× the one before, close to t
 
 ## Decision log
 
-- 2026-11-25 — Resolution first, then High / Medium / Low, never a raw bitrate (owner).
+- 2026-11-25 — Resolution first, then High / Medium / Low, never a raw bitrate.
 - 2026-11-25 — Tiers ×0.6 / ×1 / ×1.6 of H.264 bases 20 / 8 / 4 Mbps; HEVC/AV1 ×0.6.
-- 2026-11-25 — 4K Low at 12 Mbps stays; the "hide tiers that overlap the next resolution's High" rule is dropped (owner).
-- 2026-11-25 — 4K transcodes are allowed (owner).
+- 2026-11-25 — 4K Low at 12 Mbps stays; the "hide tiers that overlap the next resolution's High" rule is dropped.
+- 2026-11-25 — 4K transcodes are allowed.
 - 2026-11-25 — Original (direct play) is the default.
 
 ## Verification

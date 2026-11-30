@@ -1,8 +1,8 @@
 # Feature 0004 — Apple-native shell rebuild (drop the "jelly" design language)
 
-- **Status:** **Dropped (2026-11-23).** The owner dropped this whole shell in the UI reset ([features/0006](0006-ui-reset-and-card-grid.md)): `shell.rs`, `home.rs`, `theme.rs`, the custom titlebar and the old widgets were deleted, not stashed. The ideas came back in other forms — the tab bar that opens into a sidebar is a component of [features/0008](0008-ui-foundation-and-motion.md), the shell is [features/0012](0012-app-shell.md), the glass slider is Settings → Glass ([features/0016](0016-shared-glass-backdrop.md)). The window uses plain OS decorations. Read below as history.
+- **Status:** **Dropped (2026-11-23).** This whole shell was dropped in the UI reset ([features/0006](0006-ui-reset-and-card-grid.md)): `shell.rs`, `home.rs`, `theme.rs`, the custom titlebar and the old widgets were deleted, not stashed. The ideas came back in other forms — the tab bar that opens into a sidebar is a component of [features/0008](0008-ui-foundation-and-motion.md), the shell is [features/0012](0012-app-shell.md), the glass slider is Settings → Glass ([features/0016](0016-shared-glass-backdrop.md)). The window uses plain OS decorations. Read below as history.
 - **Milestone:** M1 (the app shell — sidebar/topbar/navigation — is foundational, not a specific browse-screen task)
-- **Owner / last worked by:** AI agent on 2026-11-23; status brought up to date 2026-11-29
+- **Last worked by:** AI agent on 2026-11-23; status brought up to date 2026-11-29
 - **Related docs:** [`.claude/skills/liquid-glass-ui`](../.claude/skills/liquid-glass-ui/SKILL.md), [features/0003](0003-liquid-glass-material.md), [docs/15](../docs/15-DESIGN-SYSTEM.md), features/0002 (dropped — see STATUS.md)
 
 ## Goal
@@ -11,8 +11,8 @@ Rebuild Koi's app shell (sidebar, topbar/toolbar, window chrome) and visual
 identity to genuinely feel like an Apple-native (macOS Tahoe) app — real
 Liquid Glass chrome, Apple's navigation/window-chrome patterns, typography,
 iconography, color system, and spacing — instead of the dropped "jelly"
-grape-violet look (features/0002), which the project owner explicitly rejected
-as looking ugly/wrong for this direction.
+grape-violet look (features/0002), which looked ugly/wrong for this direction
+and was rejected.
 
 ## Scope
 
@@ -123,9 +123,8 @@ presenting synthesis as documented Apple rules.
 
 ## Decision log
 
-- 2026-11-23 — Dropped features/0002's "jelly" design language per explicit
-  owner feedback ("Let's throw away the entire shell we have right now. It
-  sucks, look ugly and lets drop that design language."). Did not literally
+- 2026-11-23 — Dropped features/0002's "jelly" design language: the whole
+  shell was thrown away because it looked ugly. Did not literally
   delete `shell.rs`/`home.rs`/`theme.rs` in this change: gutting them before the
   research they depend on had landed would mean guessing at the replacement
   twice. Instead neutralized the one thing that was safe to change immediately
@@ -136,9 +135,9 @@ presenting synthesis as documented Apple rules.
   specifically so a future session rebuilding or extending this shell doesn't
   have to re-derive "no SF Pro/SF Symbols licensing", "which constants are
   Apple-sourced vs. feel-tuned," etc. from scratch.
-- 2026-11-23 (later still) — The owner then rejected the sidebar-based shell
-  outright: "Drop the old design entirely... I want a clean new UI style with
-  liquid glass and no sidebar by default like iPadOS apps." Rebuilt `shell.rs`
+- 2026-11-23 (later still) — The sidebar-based shell was then rejected
+  outright: drop the old design entirely, for a clean new UI style with
+  liquid glass and no sidebar by default, like iPadOS apps. Rebuilt `shell.rs`
   a second time: removed the sidebar `Panel` entirely, removed
   `ConnectedView::sidebar_collapsed` (`session.rs`) and its call sites
   (`app.rs`), and replaced primary navigation with a **floating glass capsule
@@ -185,14 +184,13 @@ presenting synthesis as documented Apple rules.
   color showing through it — real evidence the material is doing its actual
   job (bending colorful content), not just sitting over an empty dark
   background as the earlier screenshots necessarily showed.
-- Not yet verified: against real (non-placeholder) artwork/content, or by the
-  project owner directly.
+- Not yet verified: against real (non-placeholder) artwork/content, or by
+  hand on a real screen.
 
 ## Settings: a glass-intensity slider (added 2026-11-23, user request)
 
-The project owner asked, mid-session, for a direct way to control "how
-opaque" the glass looks — preferring a clearer "glass feel" over a "frosted
-feel." Implemented as:
+A direct way to control "how opaque" the glass looks was needed, with a
+clearer "glass feel" preferred over a "frosted feel." Implemented as:
 
 - `Config::glass_intensity: f32` (persisted to `config.toml`, defaults to
   `0.0` via derived `Default` — Clear, matching the project's own established

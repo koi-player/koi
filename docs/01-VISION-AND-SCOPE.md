@@ -49,7 +49,7 @@ The full v1 — reached gradually across milestones — covers:
 
 Naming these protects the schedule. Each may become a post-v1 feature (see [Features](08-FEATURES.md) §I, the backlog).
 
-**Pulled into scope by the owner since this list was written:** watch together (SyncPlay, [features/0010](../features/0010-watch-together.md)) and Discord rich presence ([features/0020](../features/0020-discord-rich-presence.md)). Both are built.
+**Pulled into scope since this list was written:** watch together (SyncPlay, [features/0010](../features/0010-watch-together.md)) and Discord rich presence ([features/0020](../features/0020-discord-rich-presence.md)). Both are built.
 
 - **Music as a first-class experience** (queues, gapless, lyrics). Audio playback may come, but the music *UX* is not a v1 goal.
 - **Offline downloads & sync.** No strong Rust prior art; it's a whole subsystem (local DB, sync reconciliation). Later.
@@ -76,7 +76,7 @@ Naming these protects the schedule. Each may become a post-v1 feature (see [Feat
 
 - **MPV ↔ GUI integration was the hardest part** — and is retired: libmpv's render API draws into egui's glow context on the UI thread at about 1 ms a frame ([doc 05](05-MPV-INTEGRATION.md), docs/13 L-0009 and L-0010). The `wid` fallback was never needed.
 - **Cross-platform libmpv bundling** (especially Windows DLL and macOS notarization) is fiddly and is the main packaging cost.
-- **Scope creep** toward music/offline/cast. The roadmap and this scope doc exist to resist it. Work pulled forward (watch together, Discord, several accounts) was the owner's deliberate choice, recorded in its feature file.
+- **Scope creep** toward music/offline/cast. The roadmap and this scope doc exist to resist it. Work pulled forward (watch together, Discord, several accounts) was a deliberate choice, recorded in its feature file.
 
 ---
 

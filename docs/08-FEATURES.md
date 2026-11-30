@@ -4,7 +4,7 @@ The feature catalogue: what Koi does, what it will do, and the state of each. [D
 
 **Priority** — **P0** must exist for Koi to be usable at all · **P1** needed for a good daily driver · **P2** valuable, not essential for v1 · **P3** later / backlog.
 
-**State** (checked against the code, 2026-11-29) — **Built** · **Partly** (some of it exists; the notes say what is missing) · **Planned** (nothing built). "Live" in the notes means used against the owner's real Jellyfin server (v12); "headless" means tested only with the harness or preview data.
+**State** (checked against the code, 2026-11-29) — **Built** · **Partly** (some of it exists; the notes say what is missing) · **Planned** (nothing built). "Live" in the notes means used against a real Jellyfin server (v12); "headless" means tested only with the harness or preview data.
 
 ---
 

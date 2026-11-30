@@ -1,8 +1,8 @@
 # Feature 0001 — Server connection & username/password login
 
-- **Status:** Done. The `api` sign-in (`crates/api/src/auth.rs`, `client.rs`), the token in the OS keychain and session restore are in daily use against the owner's v12 server. The plain login form built here was replaced by the setup screen in [features/0011](0011-setup-and-sign-in.md); several accounts came with [features/0021](0021-accounts-and-windows.md).
+- **Status:** Done. The `api` sign-in (`crates/api/src/auth.rs`, `client.rs`), the token in the OS keychain and session restore are in daily use against the test v12 server. The plain login form built here was replaced by the setup screen in [features/0011](0011-setup-and-sign-in.md); several accounts came with [features/0021](0021-accounts-and-windows.md).
 - **Milestone:** M0 — Walking skeleton ([docs/07-ROADMAP.md](../docs/07-ROADMAP.md#m0--walking-skeleton-connect--persist))
-- **Owner / last worked by:** AI agent, 2026-06-15; status brought up to date 2026-11-29
+- **Last worked by:** AI agent, 2026-06-15; status brought up to date 2026-11-29
 - **Related docs:** [04 Jellyfin API §4.1–4.2](../docs/04-JELLYFIN-API.md), [02 Architecture](../docs/02-ARCHITECTURE.md), [03 Tech Stack](../docs/03-TECH-STACK.md)
 
 > This file was **seeded as the worked example** of the per-feature handoff format ([AGENTS.md §3](../AGENTS.md)). It was the first feature built.
@@ -72,13 +72,13 @@ Targets the **M0 exit criteria** ([roadmap](../docs/07-ROADMAP.md#m0--walking-sk
 - Restart the app → session restored without re-login.
 - Wrong URL / wrong password / server-down each show a distinct, clear error.
 
-**Status:** automated checks all green — `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test` (20 tests). The three exit criteria above are **code-complete but need manual sign-off against a live 10.11 server** (a GUI + a server neither of which the building session had). The owner runs `cargo run -p koi`, logs in, restarts, and tries bad URL / wrong password / offline server — and swaps the synthetic fixtures for a real capture.
+**Status:** automated checks all green — `cargo fmt --check`, `cargo clippy --all-targets -D warnings`, `cargo test` (20 tests). The three exit criteria above are **code-complete but need manual sign-off against a live 10.11 server** (a GUI + a server neither of which the building session had). Still to do: run `cargo run -p koi`, log in, restart, and try bad URL / wrong password / offline server — and swap the synthetic fixtures for a real capture.
 
 ## Resume here 👈
 
 **Done; nothing open here.** What changed since this was written:
 - The connect/connected screens and `tasks::login` are gone; signing in is the setup flow of [features/0011](0011-setup-and-sign-in.md) (server first, then password or Quick Connect, no silent HTTP fallback).
-- Signing in works against the owner's real server (v12, not 10.11) and the session is restored at start — used daily since 2026-11-25.
+- Signing in works against the real test server (v12, not 10.11) and the session is restored at start — used daily since 2026-11-25.
 - The `core` crate and port traits planned below were never created; the crates are `api`, `koi-ui`, `koi-player`, `koi-perf` and `app` ([docs/02](../docs/02-ARCHITECTURE.md), [ADR-0012](../docs/decisions/0012-crate-layout.md)).
 - CI (`.github/workflows/ci.yml`) runs on GitHub; whether it is green with libmpv on the runner is followed in [features/0019](0019-releases-installer-updates.md).
 - Not done: replacing the spec-shaped fixtures in `crates/api/tests/fixtures/` with captured responses.
@@ -90,7 +90,7 @@ Targets the **M0 exit criteria** ([roadmap](../docs/07-ROADMAP.md#m0--walking-sk
 
 **M0 is fully implemented and all automated checks are green** — `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, and `cargo test` (20 tests). Both crates are done: `api` (header builder, discovery/validation, login, `Users/Me`, typed errors) and `app` (eframe glow UI: connect → connecting → connected/logout; tokio runtime + `mpsc` + `request_repaint` bridge; device-id + config TOML + keychain token; session restore on launch; tracing → stderr + cache-dir log). TLS = rustls + ring (no aws-lc/cmake, `cargo tree`-confirmed). Keyring = `keyring` 3.x ([ADR-0004](../docs/decisions/0004-keyring-crate.md)).
 
-**The one thing left for M0 = the owner's manual sign-off** (needs a GUI display + a live 10.11 server, which the building session had neither of):
+**The one thing left for M0 = a manual sign-off** (needs a GUI display + a live 10.11 server, which the building session had neither of):
 1. `cargo run -p koi` → the connect screen renders.
 2. Enter server + username + password → "Connected as {user} on {server}".
 3. Close + reopen → session restored **without** re-login (token from keychain validated via `Users/Me`).

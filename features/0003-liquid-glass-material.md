@@ -2,7 +2,7 @@
 
 - **Status:** **Superseded.** The shader built here survived the 2026-11-23 UI reset ([features/0006](0006-ui-reset-and-card-grid.md)) and lives on as `crates/ui/src/widgets/glass.rs`, but almost all of it has since been rebuilt: the pointer interaction and presets by [features/0008](0008-ui-foundation-and-motion.md) (`crates/ui/src/ui/material.rs`, `ui::motion`), the optics, blur and capture by [features/0016](0016-shared-glass-backdrop.md) (one shared backdrop, ADR-0010). The topbar and `shell.rs` it was wired into were deleted in the reset. Read below as history.
 - **Milestone:** M1 (foundational material for the design system; not a browse-screen task itself — see Scope)
-- **Owner / last worked by:** AI agent on 2026-11-22; status brought up to date 2026-11-29
+- **Last worked by:** AI agent on 2026-11-22; status brought up to date 2026-11-29
 - **Related docs:** [15 Design System](../docs/15-DESIGN-SYSTEM.md), [ADR-0005](../docs/decisions/0005-liquid-glass-unsafe-scope.md), [13 Lessons Learned](../docs/13-LESSONS-LEARNED.md) L-0005/L-0006/L-0007, [02 Architecture §2.3–2.4](../docs/02-ARCHITECTURE.md)
 
 ## Goal
@@ -92,7 +92,7 @@ materialize-in, hover, and press interaction feedback — so the app's look isn'
       spike) via self-captured `PrintWindow` screenshots on the 2nd monitor:
       the topbar shows genuine lensing/specular banding, not a flat tint, with
       no crease/center-artifact/pixelation.
-- [ ] Visual sign-off from the project owner on a real monitor, and against a
+- [ ] Visual sign-off on a real monitor, and against a
       live server with actual colorful artwork scrolling under/near the bar
       (the dev-preview screen has no content yet, so refraction has little to
       distort — a stronger test than the current screenshot).
@@ -120,7 +120,7 @@ materialize-in, hover, and press interaction feedback — so the app's look isn'
   to be sourced.
 - 2026-11-22 — Did not wire this into `shell.rs`/`app.rs` in the same change: doing
   so is a real visual-direction decision for the whole app's chrome, not a mechanical
-  follow-on, and risks destabilizing the working M0/M1 UI without the owner's input.
+  follow-on, and risks destabilizing the working M0/M1 UI without a decision on the direction.
 - 2026-11-22 (later) — Wired it in anyway, but minimally: only the topbar, same
   shape/footprint as the existing flat fill (no new rounding, no hover/press on the
   bar itself), specifically to get a real, verifiable "it works in the actual running
@@ -168,7 +168,7 @@ The material is wired into `shell.rs`'s topbar (`glass_panel` + `clear_style()`,
 materialize-in only) and verified rendering correctly in the real, running app.
 **Not yet done:**
 
-1. **Owner sign-off against real content.** The dev-preview now has synthetic rows,
+1. **Sign-off against real content.** The dev-preview now has synthetic rows,
    but they're untextured placeholders (flat `SURFACE_1`, no real artwork) and
    couldn't be scrolled under the bar via synthetic input in this session (see
    Decision log/Verification). A human running the app — ideally against a live

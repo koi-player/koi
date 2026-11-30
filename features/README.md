@@ -1,8 +1,8 @@
 # features/ — per-feature working docs
 
-This folder is the **handoff layer** between work sessions. The `docs/` folder describes the project as it is and the plan; this folder is the *state of each piece of work*. Each feature gets its own Markdown file so the next agent (or the owner, next week) can pick up exactly where the last one stopped.
+This folder is the **handoff layer** between work sessions. The `docs/` folder describes the project as it is and the plan; this folder is the *state of each piece of work*. Each feature gets its own Markdown file so the next agent (or a person, next week) can pick up exactly where the last one stopped.
 
-See [AGENTS.md](../AGENTS.md) §3 for the workflow. In short:
+See [AGENTS.md](../AGENTS.md) §5 for the workflow. In short:
 
 1. **Starting a feature:** copy [`_TEMPLATE.md`](_TEMPLATE.md) to `NNNN-short-kebab-name.md` (the next free number), fill in goal, scope, approach and the task checklist, set the status to **In progress**, and add a row to [`STATUS.md`](STATUS.md).
 2. **While working:** keep the task checklist and the decision log current, and leave a **Resume here** note at the foot whenever you stop.

@@ -14,7 +14,7 @@ Feature-by-feature state is in [doc 08](08-FEATURES.md); per-feature working not
 
 The milestones were written before most of the code. **The work did not happen in this order.** The playback MVP was pulled forward to retire the mpv risk early; the UI foundation (features/0008) and the Liquid Glass material (features/0016) came before Home; and several M5+ items were built well before M4 — Quick Connect, several accounts with a window each, trickplay, intro skip, the server WebSocket — along with things the original plan had out of scope: watch together (SyncPlay), Discord presence, and a Windows installer with update check.
 
-The ordering below is kept as the *logic* of what depends on what. Each milestone says what is **done**, **partly done** and **left**. "Live" means used against the owner's real Jellyfin server (v12); "headless" means only tested with the harness ([doc 12 §12.4–12.5](12-TESTING.md)) or preview data.
+The ordering below is kept as the *logic* of what depends on what. Each milestone says what is **done**, **partly done** and **left**. "Live" means used against a real Jellyfin server (v12); "headless" means only tested with the harness ([doc 12 §12.4–12.5](12-TESTING.md)) or preview data.
 
 | Milestone | State |
 | --- | --- |
@@ -42,7 +42,7 @@ The ordering below is kept as the *logic* of what depends on what. Each mileston
 - The `Authorization: MediaBrowser …` header on every request.
 
 **Exit criteria:**
-- [x] Connect to a real server, log in, see the username — **live, on v12** (the owner uses it daily; two windows signed in as two users, features/0021). Not tried on a 10.11 server.
+- [x] Connect to a real server, log in, see the username — **live, on v12** (in daily use; two windows signed in as two users, features/0021). Not tried on a 10.11 server.
 - [x] Closing and reopening the app restores the session without re-login — in daily use. A token the server refuses is dropped and the user signs in again.
 - [ ] Wrong URL / wrong password / server down each show a clear, specific error — built and tested against a mock server (`wiremock`) and headless; not checked off live.
 - [ ] CI green; no `unwrap` in non-test code — local fmt / clippy / test are green; **CI has not run** (features/0001, features/0019).
@@ -106,7 +106,7 @@ The ordering below is kept as the *logic* of what depends on what. Each mileston
 
 ## M3 — Daily-driver UX
 
-**Goal:** good enough that the owner uses it for movies *and* TV.
+**Goal:** good enough for daily use for movies *and* TV.
 
 **State: mostly built; much of it tried only headless or with preview data.**
 
@@ -171,7 +171,7 @@ The original list, with its real state:
 8. **Offline downloads & sync** — not built (needs a local DB; an ADR first).
 
 **Built that the plan did not have:**
-- **Watch together** via SyncPlay ([features/0010](../features/0010-watch-together.md)) — used live by the owner with two windows on the v12 server. Who is still watching needs the Koi Enhanced server plugin (scaffolded only, a separate repo).
+- **Watch together** via SyncPlay ([features/0010](../features/0010-watch-together.md)) — used live with two windows on the v12 server. Who is still watching needs the Koi Enhanced server plugin (scaffolded only, a separate repo).
 - **Discord rich presence** ([features/0020](../features/0020-discord-rich-presence.md)) — Watching *title*, poster, time left, over local IPC. Joining a group from Discord is not wired up.
 - **Notices** (`notice.rs`): watch-together events and the server dashboard's messages.
 
@@ -185,7 +185,7 @@ Anything that adds a major dependency or subsystem (offline, a DB, music) still 
 - **Tokio + `reqwest`**, feature-trimmed, with `async` confined to the I/O layer ([doc 03 Decision C](03-TECH-STACK.md), [ADR-0002](decisions/0002-async-runtime.md)).
 - New crates only when a boundary earns one ([ADR-0012](decisions/0012-crate-layout.md)); no `core` crate or port traits until something needs them.
 - No DB, no offline, no music until they are chosen — deferred, not "architected for" early.
-- **Every feature gets a [`features/`](../features/) file** so work is resumable across sessions ([AGENTS.md §3](../AGENTS.md)).
+- **Every feature gets a [`features/`](../features/) file** so work is resumable across sessions ([AGENTS.md §5](../AGENTS.md)).
 
 ---
 

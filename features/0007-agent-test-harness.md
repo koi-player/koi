@@ -2,7 +2,7 @@
 
 - **Status:** **Done.** In use for every feature since: headless tests under `cargo test` (`crates/app/src/ui_test.rs`) and scenarios with `cargo run -p koi -- --scenario <name>` (`crates/app/src/dev_scenario.rs`, scenarios in `crates/app/scenarios/`). The card-grid tests and screenshots it was first proved on (`library/tests.rs`, `library_grid.png`, `library_detail_open.png`) went with `library.rs` (features/0014); the scenarios' `open_card` step now opens Home's card.
 - **Milestone:** tooling (no roadmap milestone; serves all of them)
-- **Owner / last worked by:** AI agent session "silly-chaplygin" on 2026-11-23; status brought up to date 2026-11-29
+- **Last worked by:** AI agent session "silly-chaplygin" on 2026-11-23; status brought up to date 2026-11-29
 - **Related docs:** [12 Testing §12.10](../docs/12-TESTING.md), [14 Dev Environment §14.7](../docs/14-DEV-ENVIRONMENT.md), [ADR-0007](../docs/decisions/0007-headless-ui-tests.md), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md), [13 Lessons L-0017, L-0018](../docs/13-LESSONS-LEARNED.md), [03 Tech Stack §3.2, §3.8](../docs/03-TECH-STACK.md)
 
 ## Goal
@@ -44,7 +44,7 @@ cargo run -p koi --profile perf -- --scenario perf-standard   # the performance 
 - **Why the earlier attempt failed:** it appended the events from inside `App::ui`, after that frame's input had been processed ([docs/13 L-0018](../docs/13-LESSONS-LEARNED.md)). The conclusion drawn then — "synthetic input does not work for this app" — was wrong; it was the wrong place.
 - **Focus is not needed.** egui does not gate pointer events on `RawInput::focused`. Every scenario run so far reports "never had keyboard focus", and the clicks land.
 - **Targeting by name works, through the accessibility tree** — the same thing kittest reads. An `egui::Plugin`'s `output_hook` sees each frame's `accesskit::TreeUpdate`; a node has a label, bounds in points and whether it accepts a click (`dev_scenario/widgets.rs`). accesskit is a non-optional dependency of egui 0.34, so this costs no crate; the tree is only built (`Context::enable_accesskit`) while a step is looking for a widget.
-- **The same hook keeps people out.** Real pointer and keyboard events are dropped there while a scenario runs, so the owner clicking in the test window no longer changes what happens; the summary's `disturbed:` line counts what was ignored and whether the window was ever focused.
+- **The same hook keeps people out.** Real pointer and keyboard events are dropped there while a scenario runs, so clicking in the test window no longer changes what happens; the summary's `disturbed:` line counts what was ignored and whether the window was ever focused.
 - **Resizing from inside:** `egui::ViewportCommand::InnerSize`. winit implements it with `SetWindowPos(… SWP_NOACTIVATE)` (`winit-0.30.13/src/platform_impl/windows/window_state.rs:475`), so it cannot take focus either.
 
 ## Design / approach
@@ -108,7 +108,7 @@ Flow: `main` parses `--scenario` before anything else (a scenario that cannot ru
 
 All on the `perf` build, 2026-11-23, against the real server ("Alien: Covenant"), window on the second monitor, never focused. Every run — eight in all — completed all 69 steps with **0 UI-thread rule violations and 0 error-level log lines.** What varied was frame timing, and that turned out to be the main finding.
 
-**1. Sometimes the display does not pace the app.** The first three launches of the evening drew ~1,400 frames a second in a visible, unobscured window (checked: topmost on its monitor, both monitors active, the owner at the keyboard). Minutes later, with nothing changed, three launches ran at 144.0. The profiler now reports this (`unpaced_hz`, "NOT PACED BY THE DISPLAY") and a scenario with late-frame limits fails as "cannot be judged". Cause not established — it is outside the app.
+**1. Sometimes the display does not pace the app.** The first three launches of the evening drew ~1,400 frames a second in a visible, unobscured window (checked: topmost on its monitor, both monitors active, someone at the keyboard). Minutes later, with nothing changed, three launches ran at 144.0. The profiler now reports this (`unpaced_hz`, "NOT PACED BY THE DISPLAY") and a scenario with late-frame limits fails as "cannot be judged". Cause not established — it is outside the app.
 
 **2. Late-frame counts swing with what else the machine is doing.** The same build, three runs, total late frames per segment:
 
@@ -150,7 +150,7 @@ Run 2 had a 657ms stall with 0.3ms of app work in the frame. A limit on those to
 - **Tier two, no server:** `cargo run -p koi -- --scenario smoke` → exit 0, `summary.txt` + 3 screenshots; also through `cargo test -p koi --test scenarios -- --ignored smoke`.
 - **Tier two, real server, `perf` build:** `cargo run -p koi --profile perf -- --scenario perf-standard` → **exit 0**, five runs in a row with the final accounting; `playing.png` shows the film playing fullscreen. Zero rule violations in every run.
 - **Failure paths:** a step naming a widget that is not there → exit 1, `failure.png`, and a message listing what *was* clickable; an invalid scenario file → exit 2 with the TOML error in `summary.txt`; an unknown argument, a missing file → exit 2; `--out` pointing at a directory with other files in it → exit 2, directory untouched.
-- **Focus:** every summary reports "opened without being activated" and the window never had keyboard focus. In two runs the owner's mouse crossed the window (14 and 46 events): ignored, no effect on the steps.
+- **Focus:** every summary reports "opened without being activated" and the window never had keyboard focus. In two runs the mouse crossed the window (14 and 46 events): ignored, no effect on the steps.
 - **`init_tracing`'s non-blocking writers** (unverified since features/0006 "Round 10"): confirmed live — `koi.log` in the cache directory receives the run's lines up to and including the last one before exit, and so does the run's own `app.log`.
 
 **Not verified** (said plainly):

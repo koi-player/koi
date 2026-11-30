@@ -43,7 +43,7 @@ is simple, about films, and made of the app's own Liquid Glass.
 ## Decisions
 
 - The logo is drawn by the app, not an SVG: the lens is real glass, and the
-  owner wanted renders from the app itself.
+  renders should come from the app itself.
 - The lens is the drop glass, not `ui::material::Liquid` — it is a mark, not
   a surface (AGENTS §4 glass rule 1 lists it as the exception).
 - egui meshes are not anti-aliased: the beam gets a one-pixel fading fringe,

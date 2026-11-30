@@ -2,7 +2,7 @@
 
 - **Status:** **In progress — the foundation is built and every screen is built from it; the clean-up steps are open.** On 2026-11-29 it moved into a crate of its own, `koi-ui` (`crates/ui/src/ui/` and `crates/ui/src/widgets/`; [ADR-0012](../docs/decisions/0012-crate-layout.md)). See "Where things are now" just below and "Resume here" at the foot; §1–§8 and the appendices are the proposal and the round-by-round record, with the paths of their day (`crates/app/src/ui/…` is now `crates/ui/src/ui/…`).
 - **Milestone:** M1 (foundational UI work, same as 0003/0006)
-- **Owner / last worked by:** AI agent on 2026-11-23 onwards; status brought up to date 2026-11-29
+- **Last worked by:** AI agent on 2026-11-23 onwards; status brought up to date 2026-11-29
 - **Related docs:** [ADR-0008](../docs/decisions/0008-motion-system.md) (motion, Accepted), [ADR-0009](../docs/decisions/0009-ui-foundation-and-gallery.md) (components + gallery, Accepted), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0006](0006-ui-reset-and-card-grid.md) (the reset it started from), [features/0007](0007-agent-test-harness.md) (the test harness), [features/0016](0016-shared-glass-backdrop.md) (the glass's rework), [docs/15](../docs/15-DESIGN-SYSTEM.md) (the design system as built)
 
 ## Where things are now (2026-11-29)
@@ -27,7 +27,7 @@
 
 **Second round (2026-11-23).** You approved the egui upgrade and a first build, and asked for research on a good default component set, liquid inputs, and — "importantly" — interaction with the mouse and surrounding elements (hover and hold). That research is [Appendix D](#appendix-d--liquid-glass-components-and-pointer-interaction-research), the component set in §2.2 is revised from it, and [§8](#8-what-is-built-first-version) says what was built.
 
-**Your answers** to the eight questions are recorded in [§6](#6-decisions-answered-by-the-owner-2026-11-23), and the sections they affect have been updated. Three of them changed the proposal: Windows "animations off" now means fully **Off**; the card zoom gets a live switch between today's spring and Apple's `.snappy` so you can pick; and the multi-account code stays, with an account switcher added as its own step. The font is not settled — see [Appendix C](#appendix-c--font-shortlist).
+**Your answers** to the eight questions are recorded in [§6](#6-decisions-answered-2026-11-23), and the sections they affect have been updated. Three of them changed the proposal: Windows "animations off" now means fully **Off**; the card zoom gets a live switch between today's spring and Apple's `.snappy` so you can pick; and the multi-account code stays, with an account switcher added as its own step. The font is not settled — see [Appendix C](#appendix-c--font-shortlist).
 
 Nothing below has been built or run. Everything I could not verify is listed in [§7](#7-what-is-not-verified).
 
@@ -506,9 +506,9 @@ Steps 1–3 can each land in a session. Step 5 is the only large one, and by the
 
 ---
 
-## 6. Decisions (answered by the owner, 2026-11-23)
+## 6. Decisions (answered 2026-11-23)
 
-All eight questions were put to the owner one by one. Where the answer differs from my recommendation, both are shown.
+All eight questions were put one by one. Where the answer differs from my recommendation, both are shown.
 
 | # | Question | Your answer | What it changes |
 | --- | --- | --- | --- |
@@ -582,13 +582,13 @@ The app was launched without taking focus, on the second monitor, with the galle
 
 - **Seen and correct:** the pinned bar and navigation; every motion preset with its curve (the bouncy one visibly overshoots, the smooth ones do not); the Button, Icon button, Text field, Toggle, Slider, Segmented control and Surface sections with their state grids — rest, hover, pressed, focused and disabled are visibly different, the pressed state shows the pool of light, the focus ring and the error ring draw, the three glass kinds differ; the glass refracts the posters behind it; jumping to a section by name works; Inter draws with kerning.
 - **Seen:** a few seconds after launch the frame profiler reads "idle (drawing on demand)" — the gallery does not keep the app awake.
-- **Not seen — nobody has moved a mouse over it yet.** Hover, press, hold, drag, the lean toward the pointer, light reaching neighbours, the knob stretching, the pill following a drag, keyboard focus and typing have only been checked through the forced-state stills and the unit tests. The app is driven without a real pointer on purpose (it must not take focus), so **the feel of every interaction is unverified until the owner tries it.**
+- **Not seen — nobody has moved a mouse over it yet.** Hover, press, hold, drag, the lean toward the pointer, light reaching neighbours, the knob stretching, the pill following a drag, keyboard focus and typing have only been checked through the forced-state stills and the unit tests. The app is driven without a real pointer on purpose (it must not take focus), so **the feel of every interaction is unverified until it is tried live.**
 - **Not checked:** the Reduced and Off policies on screen (unit-tested only); the Bright / Dark / Busy / Moving backdrops; the Flat material; display scaling above 100%; cost under the Stress section; an optimized build.
 - **One layout bug was found this way and fixed** (rows stretching to the full height of their container).
 
 Also to know: `cargo clippy --release` reports two unused-code warnings in `player/control.rs` and `ui_thread.rs`. Both are in files this work did not touch and are there on `main`; nothing in the new code is flagged in a release build.
 
-### 8.4 After the owner's first try (2026-11-23)
+### 8.4 After the first try (2026-11-23)
 
 You clicked around the gallery and gave six points. What was done about each:
 
@@ -921,8 +921,8 @@ Read these with care: one run each, one machine, and the page changed between th
 ## Appendix A — Task checklist
 
 - [x] Proposal, draft ADRs, docs/15 outline, STATUS entry
-- [x] Owner answers §6 (2026-11-23)
-- [x] Owner's go-ahead (2026-11-23); ADR-0008 / ADR-0009 marked Accepted
+- [x] Answers to §6 (2026-11-23)
+- [x] Go-ahead (2026-11-23); ADR-0008 / ADR-0009 marked Accepted
 - [x] egui 0.34.3 → 0.37 (commit `8cb400d`)
 - [ ] Step 0 — paper cleanup
 - [~] Step 1 — gallery, motion core, Surface / Button / IconButton, card-zoom A/B switch — **built**, plus TextField / Toggle / Slider / Segmented and the liquid pointer interaction; open: see §8.2
@@ -934,7 +934,7 @@ Read these with care: one run each, one machine, and the page changed between th
 - [ ] Step 7 — Menu / Dropdown / SegmentedControl / Toggle / Slider; account menu; settings dialog
 - [ ] Step 8 — account switcher
 - [ ] Step 9 — sweep and guards
-- [ ] Owner picks: card zoom spring, Play button look, UI font
+- [ ] Picks: card zoom spring, Play button look, UI font
 
 ## Appendix B — Outline of the rewritten `docs/15-DESIGN-SYSTEM.md`
 
@@ -1153,70 +1153,70 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 
 ## Decision log
 
-- 2026-11-23 — Owner, mid-session: the current poster → zoom-into-detail is the right direction for animation and looks. Consequence: the zoom's spring is kept unchanged as the `expand` preset instead of being replaced by an Apple preset; §4 treats the visible result of 0006 as fixed and only moves the code.
-- 2026-11-23 — Owner answered the eight questions (§6). Against my recommendation on two: Windows "animations off" maps to **Off**, not Reduced; and the unused multi-account code is **kept**, with an account switcher added as step 8. Deferred to the gallery by the owner: the card zoom spring (A/B switch) and the font (research first — Appendix C).
-- 2026-11-23 — Font research (Appendix C): egui / epaint 0.34.3 applies no `GPOS` kerning and no OpenType features, so the bundled Inter is drawn unkerned; epaint 0.37.0 shapes with `harfrust` and fixes kerning. Recommendation added: upgrade egui before judging fonts, ideally before step 1. Not in the migration table yet — it needs the owner's yes.
-- 2026-11-23 — Owner, second round: "Yes upgrade and research what a good set of default components is. Look into Apple Liquid glass docs for reference. Inputs can be liquid too and importantly: interact with the mouse and surrounding elements (e.g. hover and hold) research this and then you are approved to make a first version of the design. Make sure we make base logic so we can build pages/ui more easily." Read as: approval of the proposal as amended, and the go-ahead to build step 1.
+- 2026-11-23 — The current poster → zoom-into-detail is the right direction for animation and looks. Consequence: the zoom's spring is kept unchanged as the `expand` preset instead of being replaced by an Apple preset; §4 treats the visible result of 0006 as fixed and only moves the code.
+- 2026-11-23 — The eight questions were answered (§6). Against my recommendation on two: Windows "animations off" maps to **Off**, not Reduced; and the unused multi-account code is **kept**, with an account switcher added as step 8. Deferred to the gallery: the card zoom spring (A/B switch) and the font (research first — Appendix C).
+- 2026-11-23 — Font research (Appendix C): egui / epaint 0.34.3 applies no `GPOS` kerning and no OpenType features, so the bundled Inter is drawn unkerned; epaint 0.37.0 shapes with `harfrust` and fixes kerning. Recommendation added: upgrade egui before judging fonts, ideally before step 1. Not in the migration table yet — it needs a yes first.
+- 2026-11-23 — Second round: upgrade, and research what a good set of default components is, with Apple's Liquid Glass docs as reference. Inputs can be liquid too and, importantly, interact with the mouse and surrounding elements (e.g. hover and hold); research this, then make a first version of the design, with base logic so pages and UI can be built more easily. Read as: approval of the proposal as amended, and the go-ahead to build step 1.
 - 2026-11-23 — Pressing glass now **grows** it slightly instead of shrinking it to 0.94 (Appendix D.3). The old glass controls in `library.rs` keep their shrink until step 5 moves them onto the components.
-- 2026-11-23 — Liquid text fields are built although Apple's own are not glass — the owner's choice, bounded to fields over artwork (§2.4).
+- 2026-11-23 — Liquid text fields are built although Apple's own are not glass — a deliberate choice, bounded to fields over artwork (§2.4).
 - 2026-11-23 — The gallery's own chrome (bar, navigation, section panels) is plain dark panels, not glass: its controls are glass, and glass does not go on glass.
 - 2026-11-23 — New code went into new files only (`ui/`, `dev_gallery*`), with small hooks in `app.rs`, `main.rs`, `config.rs`, `motion.rs` and additive changes to `widgets/glass.rs`, because the 0007 harness session is changing `app.rs` and `library.rs` on its own branch at the same time. The glass module was therefore extended in place rather than moved to `ui/material/` as §2.1 plans; the move waits for step 5.
 - 2026-11-23 — One more scoped `unsafe`: the single Win32 call that reads the animation setting (`ui/motion/policy.rs`), recorded in ADR-0008.
-- 2026-11-23 — Owner's feedback after trying the gallery (§8.4): hovering must not move a control, only change its light; the focus ring must follow the control's border; no outline round text; a glass slider with steps; a typography page; faster drawing. All six acted on the same day.
+- 2026-11-23 — Feedback after trying the gallery (§8.4): hovering must not move a control, only change its light; the focus ring must follow the control's border; no outline round text; a glass slider with steps; a typography page; faster drawing. All six acted on the same day.
 - 2026-11-23 — Controls use true-circle corners (egui's own rounded rectangles), matching the glass shader's shape, so a ring or a fill lines up with the glass edge exactly. The continuous (superellipse) corners stay for artwork — cards and posters — where the shape is large enough for the difference to show.
-- 2026-11-23 — A slider's bauble is glass at rest: the owner's choice, beyond Apple, whose thumb is solid until held (Appendix E).
+- 2026-11-23 — A slider's bauble is glass at rest: a choice beyond Apple, whose thumb is solid until held (Appendix E).
 - 2026-11-23 — Candidate fonts are loaded at run time from the app's cache folder by the dev gallery; none is added to the repository or the app until one is chosen.
-- 2026-11-23 — Owner's second round (§8.4): press-and-hold must keep interacting; Apple's adoption-guide videos are the reference for the slider and the segmented control. Controls now keep their own idea of "pressed" (`ui::state::pressable`) instead of egui's, which gives up on movement and on time.
+- 2026-11-23 — Second round of feedback (§8.4): press-and-hold must keep interacting; Apple's adoption-guide videos are the reference for the slider and the segmented control. Controls now keep their own idea of "pressed" (`ui::state::pressable`) instead of egui's, which gives up on movement and on time.
 - 2026-11-23 — The slider thumb is solid at rest again, as in Apple's video; the "glass bauble at rest" of the round before is withdrawn. The segmented control's track is a plain fill and only its pill becomes glass, while held — Apple's rule for glass in the content layer.
 - 2026-11-23 — A ninth motion preset, `wobble`, for a dragged knob's squash and stretch.
-- 2026-11-23 — Owner's third round (§8.4). **Glass is clear by default**, with one app-wide setting from clear to frosted (`glass_intensity`); components use `Glass::Standard` and follow it, or name `Glass::Frosted` / `Glass::Clear` when their job needs one. The earlier roles (`Control`, `Regular`, `Clear`) are replaced by these three.
+- 2026-11-23 — Third round of feedback (§8.4). **Glass is clear by default**, with one app-wide setting from clear to frosted (`glass_intensity`); components use `Glass::Standard` and follow it, or name `Glass::Frosted` / `Glass::Clear` when their job needs one. The earlier roles (`Control`, `Regular`, `Clear`) are replaced by these three.
 - 2026-11-23 — Glass bends light only in a band along its edge, at most 9 points wide, and never further than 0.8 of that band (0.4 for a lens). Before, a small control was all edge and showed displaced pieces of the backdrop.
 - 2026-11-23 — A lens is drawn over what it shows, never under it: fill, then labels, then the glass. It magnifies by 8% and has a soft shadow (new in the shader: `magnify`, `shadow`, `bevel_scale`).
-- 2026-11-23 — **Inter is the UI font** (owner's decision after comparing). Inter 4.1 in four weights is bundled.
+- 2026-11-23 — **Inter is the UI font** (decided after comparing). Inter 4.1 in four weights is bundled.
 - 2026-11-23 — One line-height rule for all text: 1.3 × size, rounded to a whole point. A text field's line is a fixed box that nothing typed can change.
 - 2026-11-23 — Every control answers the keyboard and a drag, and tests play pointer and key events at each one (`ui/testing.rs`, test builds only).
-- 2026-11-24 — Owner's fourth round (§8.4). A knob, thumb or pill moves along its track only; the vertical "give" added the round before is withdrawn.
-- 2026-11-24 — A slider's or toggle's lens stays clear whatever the glass setting — as Apple's does; the owner confirmed.
+- 2026-11-24 — Fourth round of feedback (§8.4). A knob, thumb or pill moves along its track only; the vertical "give" added the round before is withdrawn.
+- 2026-11-24 — A slider's or toggle's lens stays clear whatever the glass setting — as Apple's does; confirmed.
 - 2026-11-24 — Cursors come from one place (`state::cursor`): pointing hand on what can be pressed, not-allowed on what is disabled. A group of controls is disabled with `state::enabled`, not egui's `add_enabled_ui`, which would fade them a second time.
-- 2026-11-24 — Control labels have their own font family (`ui-control`), so their typeface and weight can differ from the rest of the text. Which font and weight they should be is the owner's to choose on the Typography page; the default is unchanged (Inter Semibold).
+- 2026-11-24 — Control labels have their own font family (`ui-control`), so their typeface and weight can differ from the rest of the text. Which font and weight they should be is left to be chosen on the Typography page; the default is unchanged (Inter Semibold).
 - 2026-11-24 — `ui/fonts.rs` owns the full set of font definitions and hands egui a complete set on every change (`Context::set_fonts`). `Context::add_font` is not used: it cannot change what an installed font is bound to (docs/13 L-0013).
-- 2026-11-24 — Owner's fifth round (§8.4). **Fonts: Inter for text, Segoe UI (the system's, read at start-up) for control labels. Icons: Lucide stays.**
+- 2026-11-24 — Fifth round of feedback (§8.4). **Fonts: Inter for text, Segoe UI (the system's, read at start-up) for control labels. Icons: Lucide stays.**
 - 2026-11-24 — The toggle takes Apple's 26 shape: a long low track, a capsule knob, a held lens larger than the track.
 - 2026-11-24 — Menus and selects share one floating list (`ui/popup.rs`), always on frosted glass. The control that opened a list keeps keyboard focus while it is open; rows are pressed, never focused.
 - 2026-11-24 — Checkbox, radio button, progress and badge are not glass, as Apple's are not.
 - 2026-11-24 — A spinner is the one thing allowed to animate without a preset: it has no end state to settle on. It asks for no frames when motion is off, and the gallery shows one only on request so the page still comes to rest.
 - 2026-11-24 — `layout::wrap` wraps at the visible edge, not only at the layout's.
-- 2026-11-24 — Owner's sixth round (§8.4). **Control labels are regular weight.**
-- 2026-11-24 — **Every floating panel follows the glass setting** (list, popover, tooltip, dialog) — the owner's instruction; Apple's own menus are always frosted (Appendix G). A clear panel darkens what is behind it so its text can be read; that part is ours.
+- 2026-11-24 — Sixth round of feedback (§8.4). **Control labels are regular weight.**
+- 2026-11-24 — **Every floating panel follows the glass setting** (list, popover, tooltip, dialog); Apple's own menus are always frosted (Appendix G). A clear panel darkens what is behind it so its text can be read; that part is ours.
 - 2026-11-24 — A segmented control's track is the standard glass, and **its choice is made on release**, not while it is held.
 - 2026-11-24 — A list or a popover grows out of the control that opened it; a select's list opens over its button with the current choice in place; the highlighted row is the accent colour; typed letters jump to rows — all from Apple's documented or illustrated behaviour (Appendix G).
 - 2026-11-24 — A dialog blocks the page with egui's modal layer and a scrim that takes every press; a tooltip is drawn on a layer that can never take the pointer.
-- 2026-11-24 — Owner's seventh round (§8.4). **Floating panels have their own glass**, `Glass::Panel`: it follows the setting but is never clearer than half-way frosted. A clear panel under a dark wash was legible and looked like a box.
-- 2026-11-24 — **A floating panel is placed once, when it opens, relative to the control it belongs to.** It keeps that place until it has gone, moves with its control when the page scrolls, and closes when the control is out of sight. Placing it afresh every frame caused two faults the owner saw.
+- 2026-11-24 — Seventh round of feedback (§8.4). **Floating panels have their own glass**, `Glass::Panel`: it follows the setting but is never clearer than half-way frosted. A clear panel under a dark wash was legible and looked like a box.
+- 2026-11-24 — **A floating panel is placed once, when it opens, relative to the control it belongs to.** It keeps that place until it has gone, moves with its control when the page scrolls, and closes when the control is out of sight. Placing it afresh every frame caused two visible faults.
 - 2026-11-24 — A dialog's buttons are glass capsules sharing its width, never bare words.
 - 2026-11-24 — Menu rows follow macOS: check mark, icon, words, shortcut; separators; switched-off and destructive rows.
-- 2026-11-24 — Owner's eighth round (§8.4). **What pops up arrives fast and leaves faster**: a tenth preset, `pop`, for arriving; `fade_quick` for leaving. `popup::presence` is the one place that says so.
+- 2026-11-24 — Eighth round of feedback (§8.4). **What pops up arrives fast and leaves faster**: a tenth preset, `pop`, for arriving; `fade_quick` for leaving. `popup::presence` is the one place that says so.
 - 2026-11-24 — **Glass fades with the ui it is drawn in** (`Ui::opacity`). Glass is drawn by the GPU outside egui's own fading; without this a fading container showed glass bodies with no labels.
 - 2026-11-24 — A toolbar is one piece of glass and what sits on it is plain: `IconButton::plain()`. It draws its glass from the size it measured the frame before, so it has none on its very first frame.
 - 2026-11-24 — **The tab bar and the sidebar it opens into are one component and one piece of glass** (§8.4). Two components cross-fading would show two panels at once and could not share the button.
-- 2026-11-25 — **The splash is rebuilt from the owner's storyboard** (§8.4): drops of clear glass that divide, bridge and merge, one absorbed for each real loading step, then opening over the app. It has its own shader, `widgets/glass/drops.rs` — inside the glass module, so within ADR-0005's scoped `unsafe` — because the main shader draws one rounded box and cannot join shapes.
-- 2026-11-25 — **The splash's loading part follows Google's Material 3 loading indicator** — the owner's reference: one drop, turning steadily, snapping between Google's seven outlines in Google's order. The circling beads are gone; droplets are flung out and fall back at each finished step instead. The zoom ending is kept as it was.
-- 2026-11-25 — The splash's outlines are all the same from every side — no pill, no oval (the owner's call). Its droplets go out, one place round the drop against its turning, and back in, on a repeating round of their own, not tied to the loading steps.
+- 2026-11-25 — **The splash is rebuilt from a storyboard** (§8.4): drops of clear glass that divide, bridge and merge, one absorbed for each real loading step, then opening over the app. It has its own shader, `widgets/glass/drops.rs` — inside the glass module, so within ADR-0005's scoped `unsafe` — because the main shader draws one rounded box and cannot join shapes.
+- 2026-11-25 — **The splash's loading part follows Google's Material 3 loading indicator** — the reference: one drop, turning steadily, snapping between Google's seven outlines in Google's order. The circling beads are gone; droplets are flung out and fall back at each finished step instead. The zoom ending is kept as it was.
+- 2026-11-25 — The splash's outlines are all the same from every side — no pill, no oval. Its droplets go out, one place round the drop against its turning, and back in, on a repeating round of their own, not tied to the loading steps.
 - 2026-11-25 — **The splash's loader is sized by the window**, not in fixed points: every length of its glass and words is written for a window 620 points on its shorter side and scaled from there (`tokens::splash::REFERENCE`, `SCALE`). A fixed size was lost on a large window.
 - 2026-11-25 — **The splash keeps a small poster cache** (`splash/posters.rs`): saved after the home screen loads, read at the next start off the UI thread, **cleared on signing out**. The splash can only ever show what an earlier run left.
 - 2026-11-25 — **The splash's wall is grey and its glass shows the wall in colour.** Clear glass over a busy picture cannot be seen; glass that is the only colour in the window cannot be missed. The glass shader already had a way to show a remembered picture through itself (made for showing the app at the opening); the colour wall is that picture until the app takes its place.
-- 2026-11-25 — The splash's ending snaps each droplet to its nearest place instead of sending all of them a fixed lap, and the drop is a circle for it (the owner's calls).
-- 2026-11-25 — The splash's background is a wall of poster cards, not coloured lights: a streaming app's library (the owner's call). Plain colours until there is a poster cache to draw from.
+- 2026-11-25 — The splash's ending snaps each droplet to its nearest place instead of sending all of them a fixed lap, and the drop is a circle for it.
+- 2026-11-25 — The splash's background is a wall of poster cards, not coloured lights: a streaming app's library. Plain colours until there is a poster cache to draw from.
 - 2026-11-25 — The splash's ending: the droplets go round once more, stop, and go into the drop one after another, before it opens. A row of droplets above the drop was built from a misreading of "align" and removed the same hour.
-- 2026-11-25 — The splash's paces are the owner's: drop 0.40×, droplets 0.7×. Its outlines lose the twelve-waved burst and regain the circle and the rounded square.
+- 2026-11-25 — The splash's paces are: drop 0.40×, droplets 0.7×. Its outlines lose the twelve-waved burst and regain the circle and the rounded square.
 - 2026-11-25 — The splash has two paces, the drop's and the droplets' (`tokens::splash::DROP_SPEED`, `DROPLETS_SPEED`), each kept as time run so far so that changing one never makes anything jump; a held splash in a dev build has a slider for each. (This replaced, the same day, one pace applied through the motion clock.)
-- 2026-11-25 — The splash's droplets are all one size, and their round is slower than the drop (the owner's calls).
-- 2026-11-25 — The pointer is a droplet of glass on the splash, and a press pokes the drop (the owner asked for mouse interaction).
-- 2026-11-25 — Droplets are circles and do not spin (the owner's call); the drop turns smoothly, without the quarter-turn it used to make at each change.
+- 2026-11-25 — The splash's droplets are all one size, and their round is slower than the drop.
+- 2026-11-25 — The pointer is a droplet of glass on the splash, and a press pokes the drop (the splash is to respond to the mouse).
+- 2026-11-25 — Droplets are circles and do not spin; the drop turns smoothly, without the quarter-turn it used to make at each change.
 - 2026-11-25 — In the drops shader a drop's edge can carry waves, two sets, so one outline's waves can fade while the next one's grow.
-- 2026-11-25 — (superseded the same day) The splash's drops are shapes that morph and turn, not circles — the owner's call on seeing circles only. The shader's drop is a turned rounded box.
+- 2026-11-25 — (superseded the same day) The splash's drops are shapes that morph and turn, not circles — circles alone looked wrong. The shader's drop is a turned rounded box.
 - 2026-11-25 — In the drops shader the band that bends light is capped at the drop's own thickness: a small drop bending light all the way to its centre showed its centre as a mark.
-- 2026-11-25 — The splash's glass has no outline and ignores the glass setting: the owner's call. The first version's white rim and faint lift are gone.
+- 2026-11-25 — The splash's glass has no outline and ignores the glass setting. The first version's white rim and faint lift are gone.
 - 2026-11-25 — The splash shows the app *through* the opening drop instead of fading to it: the picture is captured once before the splash's dark is drawn and once after, and the glass shows the first through itself.
 - 2026-11-25 — The splash's progress is the three real steps of start-up, shown one at a time; no smooth bar is invented.
 - 2026-11-25 — **Splash screen, first version** (§8.4, superseded the same day): one piece of clear glass changing shape over drifting light until the app is ready, then opening over the window and fading to the app. Working name **Aurelia**, shown on the splash only.
@@ -1225,7 +1225,7 @@ Looked at and set aside: Remix (own licence since 2026), MingCute (WOFF2 only), 
 - 2026-11-25 — **Glass keeps its texture when its size changes** and takes its storage from the capture; a surface changing size a lot is given room for its largest size while it changes (§8.4, performance pass).
 - 2026-11-25 — **Text is laid out without a colour and coloured when painted** (`label::draw`), so one layout serves every colour and every frame of a fade.
 - 2026-11-25 — Animations keep stopping within a thousandth of their target (ADR-0008). Loosening it for light amounts is noted in §8.4 and not done: it changes how every control settles and has not been looked at by eye.
-- 2026-11-24 — **The tab bar's tabs are one control, chosen from by holding and letting go, like the segmented control** — the owner's call after the first look. Separate pressable tabs could not carry a lens from one to the next.
+- 2026-11-24 — **The tab bar's tabs are one control, chosen from by holding and letting go, like the segmented control** — decided after the first look. Separate pressable tabs could not carry a lens from one to the next.
 - 2026-11-24 — **The tab bar draws the caller's page itself**, through a closure, instead of handing back a rectangle. Glass shows what was drawn before it, so the page has to be drawn first, and where the page goes depends on how far open the bar is.
 - 2026-11-24 — The tab bar's sidebar moves the page aside instead of lying over it. A screen that wants artwork under the glass draws it over the whole area.
 - 2026-11-24 — Clean-up before the merge (§8.4). **Dead code is checked in dev builds**, where the gallery is the foundation's caller, and allowed only in release builds, which have no gallery. Anything kept ahead of its first caller carries its own `allow` with the reason.
@@ -1243,23 +1243,23 @@ The foundation is built and in daily use. What is left for this feature, in orde
 2. **Gallery in the harness:** scenario steps that open the gallery and pick a section, and headless screenshots of the state grids. Two headless stages exist — `ui::testing::Stage` (`crates/ui/src/ui/testing.rs`, events in, no picture) and `ui_test` (`crates/app/src/ui_test.rs`, found by name, rendered and compared); nobody has decided whether to fold one into the other.
 3. **Measure on a quiet machine:** late frames for the Stress section and the tab bar opening and closing; frame pacing while the window is resized (about one frame in five takes two refresh intervals).
 4. **Paper:** `docs/15` describing the design system as built; decide whether 0002 / 0004 move to `features/archive/`.
-5. **Owner picks still open:** card zoom spring vs. Apple's `.snappy` (gallery A/B switch).
+5. **Picks still open:** card zoom spring vs. Apple's `.snappy` (gallery A/B switch).
 
-Rules the owner set by looking are in the History note below and in AGENTS.md §4; read them before changing a component.
+Rules set by looking are in the History note below and in AGENTS.md §4; read them before changing a component.
 
 ## History
 
 ### Resume note as of 2026-11-25
 
 
-**The first version is built and the owner has tried it eight times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/koi.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `KOI_DEV_GALLERY=1`. Next, in this order:
+**The first version is built and has been tried eight times** (§8.4 lists each round of feedback and what was done). The app is run from the optimized dev-tools build for feedback: `cargo build --profile perf`, then `target/perf/koi.exe` (copy `libmpv-2.dll` next to it from `target/debug/` if it is missing), with `KOI_DEV_GALLERY=1`. Next, in this order:
 
-1. **More owner feedback on feel.** The amounts are in `ui/tokens.rs`, the timings in `ui/motion/preset.rs`. Twenty-one components exist — every row of Appendix D.1 that is a single control, and the tab bar that opens into a sidebar (the newest; the owner has not tried it yet). What is left there is assembled from them (collection, poster lockup, player transport) or belongs to a screen (scroll edge fade), so the next step is the migration (§5), starting with a real screen. Not yet tried with a real mouse or keyboard by anyone but the owner: everything from round three on.
-1a. **The splash screen** (§8.4; its loading part is now after Google's loading indicator) has not been seen in motion by the owner in this form. Its timings, sizes, colours and the name are first guesses; all are in `tokens::splash`, `splash::STEPS` and `splash::NAME`. Its frame pace while opening is not measured.
+1. **More feedback on feel.** The amounts are in `ui/tokens.rs`, the timings in `ui/motion/preset.rs`. Twenty-one components exist — every row of Appendix D.1 that is a single control, and the tab bar that opens into a sidebar (the newest; not yet tried live). What is left there is assembled from them (collection, poster lockup, player transport) or belongs to a screen (scroll edge fade), so the next step is the migration (§5), starting with a real screen. Not yet tried with a real mouse or keyboard beyond the first rounds of feedback: everything from round three on.
+1a. **The splash screen** (§8.4; its loading part is now after Google's loading indicator) has not been seen in motion in this form. Its timings, sizes, colours and the name are first guesses; all are in `tokens::splash`, `splash::STEPS` and `splash::NAME`. Its frame pace while opening is not measured.
 2. **Measure the performance pass on a quiet machine** (§8.4): late frames, old build against new, alternately, four or five rounds each, for the Stress section and for the tab bar opening and closing. Only the UI-thread half is measured so far.
 2a. **Frame pacing while the window is resized** — about one frame in five takes two refresh intervals; the same before and after this branch (§8.4, clean-up). Not looked into.
 3. ~~Merge with the 0007 harness branch.~~ **Done 2026-11-25, on `main`** (features/0007 "Merged with features/0008" says what changed). `dev_automation` and `tools/dev/*.ps1` are gone: drive the app with `cargo run -p koi -- --scenario <name>` and test with `cargo test` ([docs/14 §14.7](../docs/14-DEV-ENVIRONMENT.md)). **Still to do here:** gallery steps for the scenario runner (it can open a card and press Play, but cannot open the gallery or pick a section — `KOI_DEV_GALLERY` still does that), and the first headless screenshots of the state grids. There are now two headless stages: `ui::testing::Stage` (this feature's; events in, no picture) and `ui_test` (0007's; widgets found by name, frames rendered and compared). They do different jobs; nobody has decided whether to fold one into the other.
 4. **Step 0** (paper cleanup): delete `design/`, archive features 0002 / 0004, rewrite `docs/15` from Appendix B.
 5. **Step 2** onward (§5). Before step 5, move `widgets/glass.rs` to `ui/material/` and finish its hardening (§8.2).
 
-Rules the owner has set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline; a control stays pressed, and keeps answering, for as long as the button is held; Apple's adoption-guide videos are the reference for how the slider and the segmented control look and move; glass is clear unless the setting or the component's job says otherwise; everything works from the keyboard and answers a drag; Inter is the font for text and Segoe UI Regular for control labels; floating panels follow the glass setting but are never fully clear, and stay where they opened; a segmented control chooses on release; Lucide is the icon set; a line of text has one height, whatever is in it; a knob moves along its track only; a disabled control cannot be used and shows the not-allowed cursor. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.
+Rules set by looking, so far: hovering never moves a control; a focus ring sits on the control's own border; text is one plain colour with no outline; a control stays pressed, and keeps answering, for as long as the button is held; Apple's adoption-guide videos are the reference for how the slider and the segmented control look and move; glass is clear unless the setting or the component's job says otherwise; everything works from the keyboard and answers a drag; Inter is the font for text and Segoe UI Regular for control labels; floating panels follow the glass setting but are never fully clear, and stay where they opened; a segmented control chooses on release; Lucide is the icon set; a line of text has one height, whatever is in it; a knob moves along its track only; a disabled control cannot be used and shows the not-allowed cursor. Things to know before changing the foundation: every interaction amount is a token; a component never reads the pointer itself (`Interaction::track`); nothing animates except through `ui::motion`.

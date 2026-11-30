@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-29
-- **Deciders:** the owner, Claude
+- **Deciders:** the maintainers
 - **Supersedes:** the five-crate destination of the original docs/02 §2.1–2.2 (`core`, `api`, `player`, `ui`, `app`, with port traits in `core`)
 
 ## Context

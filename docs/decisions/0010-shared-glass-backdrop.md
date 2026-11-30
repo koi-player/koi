@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-27
-- **Deciders:** the owner ("implement all findings"), Claude
+- **Deciders:** the maintainers
 - **Related:** [docs/17 — Liquid Glass research](../17-LIQUID-GLASS-RESEARCH-2026-11-26.md) §17.6, §17.7, §17.11; [ADR-0005](0005-liquid-glass-unsafe-scope.md) (the glass's scoped `unsafe`); [ADR-0006](0006-ui-thread-never-waits.md); [ADR-0008](0008-motion-system.md) (the other Win32 query); [docs/13 L-0007, L-0030](../13-LESSONS-LEARNED.md)
 
 ## Context

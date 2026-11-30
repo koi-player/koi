@@ -1,8 +1,8 @@
 # Feature 0017 — Skip intro / credits, and the player's episode list
 
-- **Status:** In progress — merged into `main` (commit `332cd25`). Tried on the owner's server: the end-of-file fix (L-0032) and the episode list's contrast over a real episode. Not yet: real Intro Skipper segments (times, the season-premiere filter, Automatic in real playback).
+- **Status:** In progress — merged into `main` (commit `332cd25`). Tried on the test server: the end-of-file fix (L-0032) and the episode list's contrast over a real episode. Not yet: real Intro Skipper segments (times, the season-premiere filter, Automatic in real playback).
 - **Milestone:** M2 (playback)
-- **Owner / last worked by:** asked for by the owner on 2026-11-27
+- **Last worked by:** 2026-11-27
 - **Related:** [features/0015](0015-player.md) (the player), [features/0014](0014-home.md) (the card's episode rows, reused here), [docs/04](../docs/04-JELLYFIN-API.md)
 
 ## Goal
@@ -30,7 +30,7 @@ Read from `intro-skipper/intro-skipper` branch `12.0` and `jellyfin/jellyfin` ma
 - **Switching episode** (`Act::Episode`, `App::play_episode`): plays in place; the series is loaded when an episode plays (`tasks::load_series`, as for its card). The tracks chosen carry over to the like of them in the next episode (`Streams::like`: same language and sound; subtitles same language and forced-ness; off stays off). Tested.
 - Preview data: episodes of the made-up series are real items now (`preview::episode_item`) with made-up segments; scenario `episodes`.
 
-### Round 2 (2026-11-27, owner's feedback)
+### Round 2 (2026-11-27, feedback)
 
 - **The button pops in** (`motion::presence`, `Pop`, rising a little) and stays **10 s** with a soft fill draining across it; then it goes, and comes back only while the controls are up. It also leaves with the same motion.
 - **The episode list is at most half the window** each way, its rows compact (a 128-pt still, the synopsis cut to two lines — `episode_entry(…, compact)`).
@@ -46,7 +46,7 @@ Read from `intro-skipper/intro-skipper` branch `12.0` and `jellyfin/jellyfin` ma
 ## Decision log
 
 - 2026-11-27 — Read Jellyfin's media segments, not Intro Skipper's routes (admin-only), and never detect the plugin: any provider's segments work the same.
-- 2026-11-27 — One setting for every kind (Button / Automatic / Never), not one per kind: simpler; split it if the owner wants intros skipped but credits not.
+- 2026-11-27 — One setting for every kind (Button / Automatic / Never), not one per kind: simpler; split it if someone wants intros skipped but credits not.
 - 2026-11-27 — Season chips, not a drop-down, in the list: a drop-down is glass, and glass doesn't go on the panel's glass.
 
 ## Verification
@@ -55,11 +55,11 @@ Read from `intro-skipper/intro-skipper` branch `12.0` and `jellyfin/jellyfin` ma
 
 ## Resume here 👈
 
-Try on the owner's server: an episode with Intro Skipper's segments — the button, Automatic, Next episode from the credits, switching season and episode in the list. Playback reporting now exists (2026-11-29, `crates/app/src/playstate.rs`), so the server gets each episode's stop and resume point; it still does not mark an episode watched past ~90 % (features/0015). Next episode inside a watch-together group is not built (features/0010 phase 6).
+Try on the test server: an episode with Intro Skipper's segments — the button, Automatic, Next episode from the credits, switching season and episode in the list. Playback reporting now exists (2026-11-29, `crates/app/src/playstate.rs`), so the server gets each episode's stop and resume point; it still does not mark an episode watched past ~90 % (features/0015). Next episode inside a watch-together group is not built (features/0010 phase 6).
 
 ## History
 
 ### Resume note as of 2026-11-27
 
 
-Try on the owner's server: an episode with Intro Skipper's segments, the button, Automatic, Next episode from the credits, switching season and episode in the list. Open: playback reporting (docs/05) still doesn't exist, so switching episode doesn't mark the last one watched on the server.
+Try on the test server: an episode with Intro Skipper's segments, the button, Automatic, Next episode from the credits, switching season and episode in the list. Open: playback reporting (docs/05) still doesn't exist, so switching episode doesn't mark the last one watched on the server.

@@ -14,7 +14,7 @@ appearance.
 
 | Where the details are | What it covers |
 | --- | --- |
-| [features/0008](../features/0008-ui-foundation-and-motion.md) | The foundation: why it is built this way, the owner's decisions, the component research (Appendix D), the font choice (Appendix C), and what is built (§8) |
+| [features/0008](../features/0008-ui-foundation-and-motion.md) | The foundation: why it is built this way, the decisions, the component research (Appendix D), the font choice (Appendix C), and what is built (§8) |
 | [ADR-0008](decisions/0008-motion-system.md) | The motion system |
 | [ADR-0009](decisions/0009-ui-foundation-and-gallery.md) | Components, tokens and the dev gallery — the rules below |
 | [ADR-0010](decisions/0010-shared-glass-backdrop.md), [features/0016](../features/0016-shared-glass-backdrop.md) | How glass shares one picture of the frame; the glass rules |
@@ -24,7 +24,7 @@ appearance.
 
 ## 15.1 The rules for a screen
 
-From ADR-0009 and the owner's decisions in features/0008:
+From ADR-0009 and the decisions in features/0008:
 
 1. **Build screens from `ui::components`.** No one-off widgets in a screen.
    If a screen needs something new, it becomes a component.
@@ -150,23 +150,18 @@ Windows' transparency (off → frosted) and contrast-theme (on → flat)
 settings come on top (`ui/material/system.rs`). Everything has to work in
 `Mode::Flat`.
 
-**The ten glass rules are in [AGENTS.md §4](../AGENTS.md)** and in
-`material.rs`'s module doc; tests in `material.rs` enforce the first three.
-The ones that matter most when building a screen:
+**The glass rules** (features/0016, [ADR-0010](decisions/0010-shared-glass-backdrop.md)). `material.rs`'s module doc is the reference, and tests in it enforce the first three.
 
-- Only the material draws glass — use a component, or `Liquid` when building
-  one. Never call `widgets::glass` or name `Glass::Frosted` / `Glass::Clear`
-  from a screen.
-- No glass on glass: what sits on a bar or a panel is plain
-  (`IconButton::plain()`, `ButtonKind::Plain`). The one exception is a held
-  knob lifting into a lens.
-- Lines along glass follow its edge (`material::edge_line`,
-  `material::focus_ring`), never `rect_stroke`. Darkening is `Liquid::dim`,
-  the hairline is `Liquid::rim`.
-- Draw a page's content first and its glass after, where there is a choice.
-
-Before changing the shader, read docs/17 and rule 10 (measure on the stress
-page, look at enlarged screenshots).
+1. **Only the material draws glass.** A surface is `ui::material::Liquid`, usually through a component. Nothing else calls `widgets::glass`, builds a `GlassStyle` or writes a blur. The splash's drops (`widgets::glass::drops`) are the one other glass, used only for the splash, the loader and the logo's lens (`brand.rs`, features/0018).
+2. **Choose glass by what the surface is for, never by how you want it to look.** `Glass::Standard` is a control. `Glass::Panel` is anything that floats with words on it: a list, a popover, a dialog, a sidebar. `Glass::Bar` is the app's chrome, or a control whose label has to read over artwork. A screen never names `Glass::Frosted` or `Glass::Clear`.
+3. **How frosted a surface is comes from one formula:** `frost = floor + (1 − floor) × the user's setting`. The floors are `tokens::liquid::{CONTROL,PANEL,BAR}_FROST` (0, 0.8, 0.8). Blur, tint, colour adjustment and bleed all follow from the frost. Never set any of them for one surface. If something is hard to read, it has the wrong role, or its floor is wrong for every surface of that role.
+4. **The user's setting is theirs:** Settings → Glass (config `glass_intensity`, `material::set_glassiness`). The system's settings come on top (`ui/material/system.rs`): transparency effects off makes glass frosted, and a contrast theme makes it flat. Never branch a layout on any of them.
+5. **No glass on glass.** What sits on a bar or a panel is plain (`IconButton::plain()`, `ButtonKind::Plain`). The one exception is a held knob lifting into a lens.
+6. **Lines along glass follow its edge.** Draw a focus ring, an error line or any other line along a glass body with `material::edge_line` (`focus_ring` uses it), never `rect_stroke`. Glass panels have continuous corners, and a circular stroke leaves the edge at the corners. Nothing is laid over glass in its own shape: darkening is `Liquid::dim`, the hairline is `Liquid::rim`.
+7. **Every surface has to work flat** (`Mode::Flat`, the fallback when the shader can't run and the contrast-theme look). Glass is never the only thing that tells two things apart.
+8. **Order of drawing is the cost.** Glass panels share one picture of the frame as long as nothing is drawn under them in between. Where there's a choice, draw a page's content first and its glass after.
+9. **Every number is a token** (`tokens::liquid`). A number described as Apple's needs a source; most of the glass's numbers are ours ([docs/17 §17.5](17-LIQUID-GLASS-RESEARCH-2026-11-26.md)).
+10. **Changing the shader:** measure before and after on the stress page (`KOI_DEV_GALLERY=stress`, `KOI_DEV_VSYNC=off`; [docs/17 Appendix A](17-LIQUID-GLASS-RESEARCH-2026-11-26.md)), and look at enlarged screenshots of a button, a panel, the bar and the held lens. Never read the backdrop texture outside the area copied for the panel.
 
 **Continuous corners.** Glass panels have continuous corners
 (`tokens::liquid::CORNER_SMOOTHING`, the corner maths in `widgets::shapes`).

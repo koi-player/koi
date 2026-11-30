@@ -1,15 +1,15 @@
 # Feature 0010 — Watch together (SyncPlay, done properly)
 
-- **Status:** In progress — phases 1–3 built, much of phase 4's UI too, and merged into `main` 2026-11-29. Used live by the owner with two windows on the v12 server (features/0021). Built: the server WebSocket (`crates/api/src/socket.rs`, `crates/app/src/server_events.rs`), SyncPlay requests (`api::syncplay`), the clock and group machine (`crates/app/src/together/`), the Watch together button and popover (`together_ui.rs`), the members row, notices (`notice.rs`), the Rejoin bar (`together_bar.rs`), stalls, track switches and reconnects. Open: measurement against the targets, permission handling, next episode in a group, Discord joining, and starts ~1.4 s late from an inflated ping.
-- **Milestone:** M2 playback, pulled forward by the owner (2026-11-27).
-- **Owner / last worked by:** Claude with the owner, 2026-11-27 to 2026-11-29 (branch `claude/watch-together`, merged); status brought up to date 2026-11-29
+- **Status:** In progress — phases 1–3 built, much of phase 4's UI too, and merged into `main` 2026-11-29. Used live with two windows on the v12 server (features/0021). Built: the server WebSocket (`crates/api/src/socket.rs`, `crates/app/src/server_events.rs`), SyncPlay requests (`api::syncplay`), the clock and group machine (`crates/app/src/together/`), the Watch together button and popover (`together_ui.rs`), the members row, notices (`notice.rs`), the Rejoin bar (`together_bar.rs`), stalls, track switches and reconnects. Open: measurement against the targets, permission handling, next episode in a group, Discord joining, and starts ~1.4 s late from an inflated ping.
+- **Milestone:** M2 playback, pulled forward (2026-11-27).
+- **Last worked by:** Claude, 2026-11-27 to 2026-11-29 (branch `claude/watch-together`, merged); status brought up to date 2026-11-29
 - **Related docs:** [docs/04](../docs/04-JELLYFIN-API.md) (API), [docs/05](../docs/05-MPV-INTEGRATION.md) (mpv), [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0020](0020-discord-rich-presence.md) (Discord invites)
 
 ## Goal
 
 Watching with friends feels like watching alone. Pause, play and jumping anywhere in the film work every time, quickly, for everyone. No one ever has to pause and unpause to "fix" the group.
 
-This is a headline feature. Existing clients are bad at it. The owner and friends see it in Jellyfin Media Player, all on fast connections: after a jump, playback glitches until someone pauses and unpauses.
+This is a headline feature. Existing clients are bad at it. Friends see it in Jellyfin Media Player, all on fast connections: after a jump, playback glitches until someone pauses and unpauses.
 
 ## Scope
 
@@ -28,9 +28,9 @@ This is a headline feature. Existing clients are bad at it. The owner and friend
 
 ## Why existing clients feel broken (researched 2026-11-25)
 
-Read from the source: server `jellyfin` master @ `6b786b3` and `release-10.11.z` @ `1fbd8739`; web client `jellyfin-web` master @ `0ba6ca6`; desktop app `jellyfin-desktop` (formerly Jellyfin Media Player) master @ `7093013`. Points marked ✔ were also re-checked by hand. **Nothing has been reproduced live yet;** the explanation of the owner's bug is inferred from the code.
+Read from the source: server `jellyfin` master @ `6b786b3` and `release-10.11.z` @ `1fbd8739`; web client `jellyfin-web` master @ `0ba6ca6`; desktop app `jellyfin-desktop` (formerly Jellyfin Media Player) master @ `7093013`. Points marked ✔ were also re-checked by hand. **Nothing has been reproduced live yet;** the explanation of the observed bug is inferred from the code.
 
-**The owner's server runs v12.x.** The server now numbers releases v12 (v12.4 is from 2026-10-26). The server bugs below are fixed in v12, so **the owner's glitch comes from the clients.** We target v12 and keep cheap workarounds for 10.11 servers.
+**The test server runs v12.x.** The server now numbers releases v12 (v12.4 is from 2026-10-26). The server bugs below are fixed in v12, so **the observed glitch comes from the clients.** We target v12 and keep cheap workarounds for 10.11 servers.
 
 ### How SyncPlay works on the server
 
@@ -48,10 +48,10 @@ Read from the source: server `jellyfin` master @ `6b786b3` and `release-10.11.z`
 - ✔ **Resume can be scheduled for "now":** the 500 ms minimum compares ticks with milliseconds (`:503`).
 - **No timeout for a missing Ready,** and pings are not clamped.
 
-### Client bugs in the web client and the desktop app (the owner's bug)
+### Client bugs in the web client and the desktop app (the observed bug)
 
 1. ✔ **Ready is tied to the player's "playing" event, not to the seek finishing** (`PlaybackCore.js:114`). The desktop app's mpv bridge fires "playing" only when its coarse paused/idle state changes, and it ignores mpv's seek events.
-   - **Seek while playing:** the state never changes, so **no Ready is ever sent** and the group stays in Waiting. **This matches the owner's bug.** Pause followed by Unpause is the next real state change, which finally sends Ready. On v12 the 30 s timeout would eventually start the group, but by then the stuck client is out of position.
+   - **Seek while playing:** the state never changes, so **no Ready is ever sent** and the group stays in Waiting. **This matches the observed bug.** Pause followed by Unpause is the next real state change, which finally sends Ready. On v12 the 30 s timeout would eventually start the group, but by then the stuck client is out of position.
    - **Seek while paused:** "playing" can fire before the seek lands, so a Ready with the old position goes out. The server sends another Seek, and the two can loop.
 2. ✔ **The seek-wait timeout doesn't recover:** after 30 s without Ready it only seeks again. It neither pauses nor sends Ready (`PlaybackCore.js:395-398`).
 3. ✔ **Drift correction is off by default** (`enableSyncCorrection = false`, `PlaybackCore.js:69`). A client that ends up out of position stays there.
@@ -74,7 +74,7 @@ Read from the source: server `jellyfin` master @ `6b786b3` and `release-10.11.z`
 
 ## The protocol, as read from the server (2026-11-27)
 
-Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay, WebSocket and auth file is identical on master and `release-12.z`**, so this is v12, the owner's server. Differences on 10.11 are noted.
+Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay, WebSocket and auth file is identical on master and `release-12.z`**, so this is v12, the test server. Differences on 10.11 are noted.
 
 ### Connection
 
@@ -185,7 +185,7 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
 
 ### The rules that fix what other clients get wrong
 
-1. **Ready only when it's true.** After a Seek command, send `Ready` only once mpv's `playback-restart` for *that* seek has come (numbered, like loads already are), with the position read at that moment. Never tie it to play/pause state changes. This was the owner's bug in JMP.
+1. **Ready only when it's true.** After a Seek command, send `Ready` only once mpv's `playback-restart` for *that* seek has come (numbered, like loads already are), with the position read at that moment. Never tie it to play/pause state changes. This was the observed bug in JMP.
 2. **Every wait recovers on its own.**
    - A seek that hasn't finished in 10 s: send `Ready` with the real position anyway, and let the server correct us.
    - A group in Waiting for longer than 10 s: the status says so and offers "Continue without them". That is simply our Play: `Unpause` in a waiting group starts without whoever isn't ready. *(Changed while building, 2026-11-27: no automatic Unpause. It would wrongly start a group that meant to stay paused. On v12 the server's own 30 s timeout does it properly; on 10.11 the user has the button.)*
@@ -213,7 +213,7 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
 - **`paused-for-cache`** is already observed. It becomes `Buffering` / `Ready` for the group.
 - **A "group mode"** in which `Act::Pause` / `Act::Seek` in `app.rs` go to the together task instead of straight to mpv. The local feel still applies (rule 7).
 
-### UI (decided with the owner, 2026-11-27)
+### UI (decided 2026-11-27)
 
 - **A Watch together entry in the nav bar,** always there (the shell's bar, features/0012). It opens a panel with two choices:
   - **Start a group.** It is created at once and starts empty (the server's Idle state). Whatever anyone then plays, from Home, a detail card or search, plays for the whole group (`SetNewQueue` with that item and its start point).
@@ -233,7 +233,7 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
 
 ### Discord (features/0020)
 
-- **While a group is active,** the presence becomes **Playing** with a public party, because invites only work for Playing (tested 2026-11-27). Outside a group it stays **Watching** (owner, 2026-11-27).
+- **While a group is active,** the presence becomes **Playing** with a public party, because invites only work for Playing (tested 2026-11-27). Outside a group it stays **Watching** (2026-11-27).
   - Party id: a hash of the group id.
   - Size: `[members, max(10, members + 1)]`, since SyncPlay has no limit.
   - Join secret: server address and group id.
@@ -261,12 +261,12 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
 ## Phases and task checklist
 
 - [x] Research: server and web-client code (2026-11-25); exact protocol from v12 source (2026-11-27).
-- [x] **1. Server connection** (2026-11-27). Built, tested, and **seen working against the owner's v12 server**: connected at start-up, held for over 2.5 min (past the 60 s timeout), and a watched-state change reloaded Home 2.0 s later (the reload took 0.4 s).
+- [x] **1. Server connection** (2026-11-27). Built, tested, and **seen working against the test v12 server**: connected at start-up, held for over 2.5 min (past the 60 s timeout), and a watched-state change reloaded Home 2.0 s later (the reload took 0.4 s).
   - [x] `api::socket`: WebSocket, `Authorization` header, typed messages. Tests: message parsing, the address, and a local WebSocket server that checks the header and the keep-alive answer (`crates/api/tests/socket.rs`).
   - [x] `app::server_events` task: starts with the signed-in client (sign-in and restore), keep-alive every 20 s and on `ForceKeepAlive`, reconnect 1/2/5/10 s, stops when dropped (sign-out, failed client). A refused token stops it.
   - [x] `UserDataChanged` and `LibraryChanged` reload Home 2 s later, folded together; so does reconnecting after a drop. A server restart is logged only; no notice on screen yet.
   - [x] docs/03 (dependency) and docs/04 §4.8 (the socket, corrected: no `api_key` on v12).
-  - [x] (2026-11-28, owner) On each connection, Koi reports its capabilities (`POST /Sessions/Capabilities/Full`):
+  - [x] (2026-11-28) On each connection, Koi reports its capabilities (`POST /Sessions/Capabilities/Full`):
     - its logo as `IconUrl` (the Discord CDN copy, `brand::LOGO_URL`; the repository is private);
     - `DisplayMessage` as a supported command.
     
@@ -298,10 +298,10 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
     - the position goes to the machine every frame.
   - **The live connection** passes SyncPlay commands and updates to the app, and samples the server's clock: five times a second apart, then every 30 s. Each sample sends `Ping` while in a group.
   - **Group mode:** in a group, the player's pause and jumps go to the machine (`group_act`), and Play anywhere sets the group's queue (`group_play`, `SetNewQueue`). The server's queue update then loads the item everywhere. Requests are tried twice.
-  - **A Watch together button in the bar, beside search** (owner, 2026-11-28), lit while in a group. It opens a plain dialog: start a group (`<user>'s group`), join one of the server's, or see who's in yours and leave.
+  - **A Watch together button in the bar, beside search** (2026-11-28), lit while in a group. It opens a plain dialog: start a group (`<user>'s group`), join one of the server's, or see who's in yours and leave.
   - **A status line over the player:** "Getting ready…", "Waiting for everyone…", "Starting…", "Paused", "Jumped to 1:02:10", "Sam joined".
   - **A reconnect rejoins the group.**
-- [x] **Owner's feedback after the first live run** (2026-11-28):
+- [x] **Feedback after the first live run** (2026-11-28):
   - **Popover:** the group opens as a popover from the bar's button and from a new one in the player (`together_ui.rs`), not a dialog.
   - **Members as pictures,** with the name on hover. Pictures come from looking the server's users up by name (`api::Client::users`: `/Users` for an admin, otherwise `/Users/Public`), loaded once per name.
   - **Over the player's play pill:** the members' pictures, each with a state badge (ready ✓, loading, playing, paused, waiting).
@@ -317,7 +317,7 @@ Read from `jellyfin/jellyfin` master and `jellyfin-web` master. **Every SyncPlay
     - joining mid-film to both playing: about 2.8 s;
     - pause and play: all members get the same command, to the millisecond.
     - **Open issue:** the server schedules starts 1.35 s ahead, twice the highest reported ping (about 675 ms), where a real round trip is far shorter. Likely a clock sample that included opening a connection. To fix, so starts and jumps don't wait about a second longer than needed.
-- [~] **4. UI:** start, members, status line (now notices), join list and leave are built — see the owner's feedback above and `git log` 2026-11-28/29. Left: permission handling (`SyncPlayAccess`), the group's name and copy/send invite.
+- [~] **4. UI:** start, members, status line (now notices), join list and leave are built — see the feedback above and `git log` 2026-11-28/29. Left: permission handling (`SyncPlayAccess`), the group's name and copy/send invite.
 - [ ] **5. Testing setup and measurement:** `KOI_DATA_DIR`, two-client runs, the targets below, a mixed group with the web client.
 - [ ] **6. Next episode in a group** (the group queue, `NextItem`).
 - [ ] **7. Discord:** party, secret and Join (features/0020).
@@ -336,24 +336,24 @@ If measurements show SyncPlay's wait-for-everyone design itself is too slow, add
 
 ## Decision log
 
-- 2026-11-25 — Use SyncPlay, not a plugin, so friends on other clients can join (owner agreed). A plugin protocol is layer 2, only if measurements call for it.
-- 2026-11-25 — Reliability before features: getting stuck after a jump is the bug to beat (owner).
-- 2026-11-27 — Connect to the server's WebSocket at start-up, not only for watch-together (owner). It is the first phase.
-- 2026-11-27 — Target v12, the owner's server. Keep 10.11 working where it's cheap: our own wait watchdog, plus `SetIgnoreWait`.
+- 2026-11-25 — Use SyncPlay, not a plugin, so friends on other clients can join. A plugin protocol is layer 2, only if measurements call for it.
+- 2026-11-25 — Reliability before features: getting stuck after a jump is the bug to beat.
+- 2026-11-27 — Connect to the server's WebSocket at start-up, not only for watch-together. It is the first phase.
+- 2026-11-27 — Target v12, the test server. Keep 10.11 working where it's cheap: our own wait watchdog, plus `SetIgnoreWait`.
 - 2026-11-27 — Drift correction on by default, by speed within ±5%.
-- 2026-11-27 (owner) — Discord: Watching outside a group, Playing (joinable) while a group is active.
-- 2026-11-27 (owner) — A group is started from the nav bar at any time, before anything is picked; it is controlled from the nav bar and the player.
-- 2026-11-27 (owner) — The first version covers one film or episode; the next episode in a group comes later (phase 6).
-- 2026-11-27 (owner) — `tokio-tungstenite` approved for the server WebSocket.
+- 2026-11-27 — Discord: Watching outside a group, Playing (joinable) while a group is active.
+- 2026-11-27 — A group is started from the nav bar at any time, before anything is picked; it is controlled from the nav bar and the player.
+- 2026-11-27 — The first version covers one film or episode; the next episode in a group comes later (phase 6).
+- 2026-11-27 — `tokio-tungstenite` approved for the server WebSocket.
 - 2026-11-28 — v12 ends a member's stall with **state updates only** (Waiting → Playing, no Unpause for the one who stalled; seen in the logs). The machine now plays on by itself when the group is Playing again and it is standing still with an anchor and nothing pending (`play_with_group`).
-- 2026-11-28 (owner asked; trade-off chosen here) — Pausing more than 1 s behind the group **takes the group back** to the pauser (Pause, then Seek to where they are) instead of jumping them past what they haven't seen. The others rewind that much.
-- 2026-11-28 (owner) — Closing the film **no longer stops it for everyone** (reverses the earlier rule): the group goes on without waiting for us (`SetIgnoreWait`), its menu offers *Back to the film* (loads it where the group is, playing), and playing something else in the group brings us in again.
+- 2026-11-28 (trade-off chosen here) — Pausing more than 1 s behind the group **takes the group back** to the pauser (Pause, then Seek to where they are) instead of jumping them past what they haven't seen. The others rewind that much.
+- 2026-11-28 — Closing the film **no longer stops it for everyone** (reverses the earlier rule): the group goes on without waiting for us (`SetIgnoreWait`), its menu offers *Back to the film* (loads it where the group is, playing), and playing something else in the group brings us in again.
 - 2026-11-28 — Small offsets are taken up by speed, not a jump: under 0.3 s at a pause or start; and an Unpause that cancels a Pause not yet due (the server letting someone join) never jumps back. A group started over a playing film keeps playing (its queue is set ahead by the server's start delay).
 - 2026-11-28 — A dropped connection is not leaving: the group is kept, "Reconnecting…" shows, and it is rejoined on reconnect. Dev menu (F1): *Drop the connection for 5 s*.
 
 ## Verification
 
-Phases 1–3: timeline tests on the machine, `api` tests, and live runs with two windows (numbers above). The feature is proven by the measurements above, and by the owner and friends using it for a whole film without anyone pausing to fix the group.
+Phases 1–3: timeline tests on the machine, `api` tests, and live runs with two windows (numbers above). The feature is proven by the measurements above, and by friends using it for a whole film without anyone pausing to fix the group.
 
 ## Resume here 👈
 
@@ -374,7 +374,7 @@ The log (`together:` lines) shows every command and group update.
 
 
 **Phase 3 is wired up** (2026-11-28). To try it, with two windows (features/0021, a dev or `perf` build):
-1. The owner's account: the **Watch together** button (beside search) → **Start a group**.
+1. The first account: the **Watch together** button (beside search) → **Start a group**.
 2. Window 2 as TestUser: **Watch together** → **Join**.
 3. Either one plays a film: both should load it, get ready, and start together. Pause, play and jumps from either should follow in both.
 

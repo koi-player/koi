@@ -2,12 +2,12 @@
 
 - **Status:** Proposed
 - **Date:** 2026-11-30
-- **Deciders:** the owner, Claude
-- **Related:** ADR-0011 (the Koi Enhanced server plugin, on branch `claude/competent-tereshkova-9e1c42`, not yet on `main`), [docs/04](../04-JELLYFIN-API.md) (the API), [features/0014](../../features/0014-home.md) (Home)
+- **Deciders:** the maintainers
+- **Related:** Koi Enhanced's spec, §3.2 (`docs/SPEC.md` in the plugin's repository, `../koi-enhanced-plugin`), [docs/04](../04-JELLYFIN-API.md) (the API), [features/0014](../../features/0014-home.md) (Home)
 
 ## Context
 
-The owner (2026-11-30) wants a watchlist — things to watch later — that is not Favourites, and whose entries go away once they are watched.
+A watchlist is wanted (2026-11-30) — things to watch later — that is not Favourites, and whose entries go away once they are watched.
 
 Jellyfin has no watchlist of its own. What it has:
 
@@ -40,4 +40,4 @@ In Koi: a Watchlist row on Home, and an add/remove button on the detail card and
 
 - **Positive:** works on any Jellyfin server now; visible in every Jellyfin app; the plugin only makes it better, nothing depends on it.
 - **Negative / costs:** removal really removes (hence Undo); without the plugin, an item watched elsewhere stays until Koi next loads the list; Koi has to find its playlist by name (or remember its id) and must not take over a playlist the user made themselves with that name for something else.
-- **Follow-ups:** a feature file when it is built; the plugin's part goes into ADR-0011 when that reaches `main`; decide whether a second Koi device on the same account could race the cleanup (removing twice is harmless).
+- **Follow-ups:** a feature file when it is built; the plugin's part is in Koi Enhanced's spec, §3.2; decide whether a second Koi device on the same account could race the cleanup (removing twice is harmless).

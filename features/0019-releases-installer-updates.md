@@ -4,7 +4,7 @@
 tests) and merged into `main` (commit `42c8ec6`). The release workflow has
 never run on GitHub, no version tag exists, and the update flow has not been
 tried end to end.
-**Milestone:** M4 packaging, pulled forward by the owner.
+**Milestone:** M4 packaging, pulled forward.
 
 ## Goal
 
@@ -14,7 +14,7 @@ installer installs for the current user and adds a Start menu shortcut, plus
 a desktop one if chosen. An installed Koi notices a newer release, asks, and
 updates itself.
 
-## Decisions (owner, 2026-11-27)
+## Decisions (2026-11-27)
 
 - **Per-user install**, no admin: `%LOCALAPPDATA%\Programs\Koi`. Updates run
   without a UAC prompt.
@@ -81,7 +81,7 @@ Unchanged since 2026-11-27 — none of these steps has been done yet:
    OpenGL on the runner, which may be the next thing to fail.
 3. Try the update flow end to end against a local server
    (`KOI_UPDATE=check`, `KOI_UPDATE_API=http://127.0.0.1:<port>`).
-4. Tag `v0.1.0` when the owner says so.
+4. Tag `v0.1.0` when it is time for the first release.
 5. Since 2026-11-29 the workspace has more crates (`crates/ui`,
    `crates/player`, `crates/perf`); check the workflows still build the
    right package (`-p koi`) and copy libmpv next to the exe.

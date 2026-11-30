@@ -1,10 +1,10 @@
 # Feature status board
 
-One line or three per feature: what is true today, and what is left. Checked against the code and `git log` on 2026-11-29 (branch `claude/crate-split`, which moves the design system and the video engine into their own crates — `crates/ui`, `crates/player`, `crates/perf`; [ADR-0012](../docs/decisions/0012-crate-layout.md)). Each feature file has the detail and a **Resume here** at its foot. Update this board whenever a feature's status changes ([AGENTS.md §3](../AGENTS.md)).
+One line or three per feature: what is true today, and what is left. Checked against the code and `git log` on 2026-11-29 (branch `claude/crate-split`, which moves the design system and the video engine into their own crates — `crates/ui`, `crates/player`, `crates/perf`; [ADR-0012](../docs/decisions/0012-crate-layout.md)). Each feature file has the detail and a **Resume here** at its foot. Update this board whenever a feature's status changes ([AGENTS.md §5](../AGENTS.md)).
 
 _Last updated: 2026-11-29._
 
-"Live" below means used by the owner against the real Jellyfin server (v12). "Headless" means checked by `cargo test` and scenarios only.
+"Live" below means used against the real Jellyfin server (v12). "Headless" means checked by `cargo test` and scenarios only.
 
 ## In progress
 
@@ -19,13 +19,14 @@ Built and merged into `main`, with real work or a live check still open.
 | 0013 | Detail page, back history, quick switcher, search page | [0013](0013-detail-page-and-quick-switcher.md) | Merged; used live. **Left:** search paging past 60 results, "Enlarge" from the card into the page, Seerr requests (needs the server plugin). |
 | 0014 | Home | [0014](0014-home.md) | Merged; used live: hero, Continue watching with Next up, a shelf per library, the detail card. **Left:** right-click menus and keyboard movement on Home's cards; tests for `HomeData::build`. |
 | 0015 | The player | [0015](0015-player.md) | Merged; used live. Controls on glass, chapters, trickplay, tracks, speed, full screen; playback reported to the server (`playstate.rs`). **Left:** `PlaybackInfo` and transcoding (quality is "Original" only), marking watched past ~90 %, track indices in the reports, media keys. |
-| 0017 | Skip intro/credits, Next episode, the player's episode list | [0017](0017-skip-and-episodes.md) | Merged; the episode list and the end-of-file fix tried live. **Left:** real Intro Skipper segments on the owner's server (times, the season-premiere filter, Automatic). |
+| 0017 | Skip intro/credits, Next episode, the player's episode list | [0017](0017-skip-and-episodes.md) | Merged; the episode list and the end-of-file fix tried live. **Left:** real Intro Skipper segments on the test server (times, the season-premiere filter, Automatic). |
 | 0019 | Releases, the Windows installer, updates | [0019](0019-releases-installer-updates.md) | Built and tested locally. **Left:** the release workflow has never run on GitHub; no tag exists yet; the update flow is untested end to end. |
 | 0020 | Discord Rich Presence, and joining from Discord | [0020](0020-discord-rich-presence.md) | Presence merged (local IPC, no new crates): Watching *title*, poster, time left. **Left:** Playing with a party while in a group, joining from Discord (the Settings switches are in 0023). |
 | 0021 | Several accounts, a window per account | [0021](0021-accounts-and-windows.md) | Merged 2026-11-29; two windows as two users used live. **Left:** a recorded live check of the accounts dialog and the shared account list across windows. |
 | 0022 | Releases: channels, portable builds, one-command setup | [0022](0022-release-channels.md) | Built 2026-11-29: tags `vX.Y.Z` → releases, nightly betas `X.Y.Z-<commit>`, Settings → Updates; installer + portable zip (x64); `cargo run -p xtask -- setup`; Linux/macOS compile checks in CI. Not run on GitHub yet; ARM64 next. |
-| 0023 | Settings, the welcome tour, the setup | [0023](0023-settings-and-welcome.md) | Built 2026-11-29: Settings centred with section tabs and flat groups; a spotlight tour over Home and a film's page; then a full-screen setup on the real player (Big Buck Bunny, muted) with live examples and the logo building as its progress. **Left:** Discord invites does nothing until joining from Discord exists; tried live by the owner. |
-| 0024 | What's next, over the credits | [0024](0024-credits-whats-next.md) | Built 2026-11-30: in a marked credits segment the picture shrinks to the top left; a film shows Jellyfin's similar picks (a pick plays at once), an episode the next one with its countdown; Watch credits puts it back. **Left:** tried live by the owner. |
+| 0023 | Settings, the welcome tour, the setup | [0023](0023-settings-and-welcome.md) | Built 2026-11-29: Settings centred with section tabs and flat groups; a spotlight tour over Home and a film's page; then a full-screen setup on the real player (Big Buck Bunny, muted) with live examples and the logo building as its progress. **Left:** Discord invites does nothing until joining from Discord exists; not yet tried live. |
+| 0024 | What's next, over the credits | [0024](0024-credits-whats-next.md) | Built 2026-11-30: in a marked credits segment the picture shrinks to the top left; a film shows Jellyfin's similar picks (a pick plays at once), an episode the next one with its countdown; Watch credits puts it back. **Left:** not yet tried live. |
+| 0025 | Watched check, mark watched, Koi Enhanced | [0025](0025-watched-and-enhanced.md) | Built 2026-11-30: a blue check on every watched card, a mark as (un)watched toggle everywhere (optimistic, reverted on failure, server pushes shown), `GET /KoiEnhanced/Info` and Settings → Enhanced. **Left:** not yet tried live; the plugin's real answer. |
 
 ## Planned
 
@@ -34,7 +35,7 @@ Built and merged into `main`, with real work or a live check still open.
 | 0009 | Quality selector (resolution first, then High / Medium / Low) | [0009](0009-quality-selector.md) | Design agreed 2026-11-25; nothing built. Needs `POST /Items/{id}/PlaybackInfo` and transcoding first. |
 | — | Watchlist | none yet | Proposed in [ADR-0014](../docs/decisions/0014-watchlist.md): a private Jellyfin playlist, watched entries leave it (Undo), a series stays until finished; Koi Enhanced removes on the server's played event. |
 | — | Library pages | none yet | `GET /Items?ParentId=…` into a poster grid, replacing the placeholder (0012). |
-| — | Koi Enhanced server plugin | none yet | Our own Jellyfin plugin: who is still watching in a group, ratings, Seerr/*arr requests, upcoming episodes. Scaffolded in a separate repository (`../koi-enhanced-plugin`); [ADR-0011](../docs/decisions/0011-koi-server-plugin.md) (Proposed) describes it. |
+| — | Koi Enhanced server plugin | its own repository | Our own Jellyfin plugin, usable by any client: who is ready or still watching in a group, a watchlist that drops what you watched, Trakt and Letterboxd linking users do themselves, ratings, Seerr/*arr requests, upcoming episodes. **Everything about it is in its repository** (`../koi-enhanced-plugin`): `docs/SPEC.md` (features, endpoints, fallbacks, what clients tell users and admins) and `docs/decisions/`. Skeleton only; nothing designed there is built. Koi's side: a Koi Enhanced section in Settings (features/0023, future). |
 
 ## Done
 
@@ -57,4 +58,4 @@ Built and merged into `main`, with real work or a live check still open.
 
 ---
 
-**Legend:** Planned → In progress → Done (or Dropped). See [AGENTS.md §3](../AGENTS.md) for the workflow and [README.md](README.md) for conventions.
+**Legend:** Planned → In progress → Done (or Dropped). See [AGENTS.md §5](../AGENTS.md) for the workflow and [README.md](README.md) for conventions.

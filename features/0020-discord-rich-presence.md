@@ -2,7 +2,7 @@
 
 - **Status:** In progress — presence merged into `main` 2026-11-29 and seen in Discord (Watching *title*, the poster, time left; local IPC, no new crates). Not built: Playing with a party while in a watch-together group, joining a group from Discord. Settings → Discord is built (features/0023): on/off, films/shows/music, while paused, poster, invites (stored; it takes effect when joining from Discord is built).
 - **Milestone:** presence alongside M2 playback; joining after [0010 — Watch together](0010-watch-together.md)
-- **Owner / last worked by:** Claude, 2026-11-27; status brought up to date 2026-11-29
+- **Last worked by:** Claude, 2026-11-27; status brought up to date 2026-11-29
 - **Related docs:** [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md) (UI thread never waits), [features/0010](0010-watch-together.md) (SyncPlay), [docs/03](../docs/03-TECH-STACK.md) (dependency budget)
 
 ## Goal
@@ -67,12 +67,12 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 - [x] "Watching" activity from the open player, with the time left and Paused.
 - [x] Config `[discord]` (`enabled`, `client_id`), env override; off in scenarios.
 - [x] Tests: frame encoding, activity JSON, change detection (6).
-- [x] Koi application registered by the owner (ID `1575144366723309588`, in `DISCORD_CLIENT_ID`). Icon asset `koi`: owner to confirm it is uploaded.
+- [x] Koi application registered (ID `1575144366723309588`, in `DISCORD_CLIENT_ID`). Icon asset `koi`: still to confirm it is uploaded.
 - [x] The poster as the picture (`[discord] posters`, on by default; only for an `https` server), the app icon as the small badge. `api::Client::public_image_url` builds the URL without the token.
 - [x] Invite test switch (`KOI_DISCORD_INVITE_TEST=1`, `discord/invite_test.rs`): a dummy party and secret, subscribing to join, join-request and invite events, auto-accepting Ask to Join, logging all of it; launch protocol registered under `HKCU`. `KOI_DISCORD_PIPE=N` picks Discord's socket N (a second Discord on the same PC).
 - [x] Invite test, sending side: **works** as Playing with a public party (see "Invite test results").
 - [ ] Invite test, receiving side: a friend's Koi receiving `ACTIVITY_JOIN` with the secret (round trip).
-- [x] Decide: Playing whenever joinable (invites), or Watching without invites (owner). **Decided 2026-11-29: Playing while in a watch-together group, Watching otherwise.**
+- [x] Decide: Playing whenever joinable (invites), or Watching without invites. **Decided 2026-11-29: Playing while in a watch-together group, Watching otherwise.**
 - [~] Verify live with Discord running: shown with its poster during the invite tests (2026-11-27); counting down, Paused, clearing on close and on quit not recorded.
 - [x] Settings → Discord (features/0023): on/off applied live, per kind (films, shows, music), while paused, poster, invites. Config `[discord]` keys `enabled`, `posters`, `invites`, `movies`, `shows`, `music`, `while_paused`.
 - [ ] Joining, after 0010's groups exist (design above).
@@ -80,11 +80,11 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 ## Decision log
 
 - 2026-11-27 — IPC, not the Social SDK: no FFI or binary dependency, and it covers presence fully. The SDK stays the fallback for joining.
-- 2026-11-27 — Posters (owner asked for them): the server's own image URL, without the token. This sends the server's address to Discord; Discord shows viewers its own proxied copy. `posters = false` turns it off.
-- 2026-11-27 — Invites need type Playing (test above). Watching (the owner's choice) gets none. Open: show Playing while in a watch-together group, Watching otherwise.
-- 2026-11-29 (owner) — Playing (with the party and Join) while in a watch-together group, Watching otherwise.
+- 2026-11-27 — Posters: the server's own image URL, without the token. This sends the server's address to Discord; Discord shows viewers its own proxied copy. `posters = false` turns it off.
+- 2026-11-27 — Invites need type Playing (test above). Watching gets none. Open: show Playing while in a watch-together group, Watching otherwise.
+- 2026-11-29 — Playing (with the party and Join) while in a watch-together group, Watching otherwise.
 - 2026-11-29 — Joining needs a single-instance hand-off that doesn't exist: every Koi start, release or not, is its own process and opens a main window (extra windows are processes too, features/0021). A second start from `discord-<id>://` must find the running Koi (a lock per data folder), hand it the secret over a local pipe, and quit. The launch protocol is registered by official builds only (the installer for an installed Koi, the app itself when portable), never by Koi Dev outside the invite test.
-- 2026-11-27 — The join secret is **not** wired to anything yet (owner): it will carry the native SyncPlay group (0010), not an item and position. Only the invite test exists, to find out whether invites work over IPC at all.
+- 2026-11-27 — The join secret is **not** wired to anything yet: it will carry the native SyncPlay group (0010), not an item and position. Only the invite test exists, to find out whether invites work over IPC at all.
 - 2026-11-27 — The clock is sent as wall-clock start and end times, so Discord counts by itself; we send only on play, pause, or a jump.
 
 ## Invite test
@@ -132,4 +132,4 @@ Presence is merged and works. Next:
 
 ### Resume note as of 2026-11-27
 
-Presence is built with posters, using the owner's Discord application. It reads `player::playback()` from origin/main's new player. Next: run the invite test above and write down what Discord did. Then, once SyncPlay groups exist (0010), put the group in the secret and handle `ACTIVITY_JOIN` for real.
+Presence is built with posters, using the registered Discord application. It reads `player::playback()` from origin/main's new player. Next: run the invite test above and write down what Discord did. Then, once SyncPlay groups exist (0010), put the group in the secret and handle `ACTIVITY_JOIN` for real.

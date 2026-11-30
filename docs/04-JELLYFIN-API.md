@@ -105,7 +105,7 @@ The list calls ask for `fields=Overview,Genres,OfficialRating,RemoteTrailers`; `
 3. An external subtitle file the user chose gets its own URL — `subtitle_url`, `GET /Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/0/Stream.{format}` (`srt`, `ass` or `vtt`), with the token in the query too — and is handed to mpv beside the video.
 4. mpv plays the file directly ([doc 05](05-MPV-INTEGRATION.md)). The reports use `PlayMethod: DirectPlay`.
 
-> **Checked live (2026-11-29):** both URLs send the token as `api_key`, and films and subtitles play from the owner's v12 server with its default settings. The v12 refusal of `api_key` applies to the WebSocket (§4.8), not to these stream URLs. `ApiKey` is the current query name if a later server stops accepting `api_key` here too.
+> **Checked live (2026-11-29):** both URLs send the token as `api_key`, and films and subtitles play from the test server (v12) with its default settings. The v12 refusal of `api_key` applies to the WebSocket (§4.8), not to these stream URLs. `ApiKey` is the current query name if a later server stops accepting `api_key` here too.
 
 ### Planned: `POST /Items/{itemId}/PlaybackInfo` with a DeviceProfile
 

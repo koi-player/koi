@@ -2,7 +2,7 @@
 
 - **Status:** Planned | In progress | Blocked | Parked | Done | Dropped — plus one line on what is true today
 - **Milestone:** M? (see [docs/07-ROADMAP.md](../docs/07-ROADMAP.md))
-- **Owner / last worked by:** <agent or person> on YYYY-MM-DD
+- **Last worked by:** <agent or person> on YYYY-MM-DD
 - **Related docs:** <links to the docs/ sections that govern this>
 
 ## Goal

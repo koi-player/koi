@@ -6,14 +6,14 @@
   - **Kept:** the mpv lag fix (`video-timing-offset=0`, Round 7, docs/13 L-0009); mpv's client API off the UI thread (Round 9, `crates/player/src/player/control.rs`, L-0010); "the UI thread never waits" with its guards (Round 10, [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md)); optimised dependencies in the everyday build (L-0011); the frame profiler (`crates/app/src/dev_perf.rs`).
   - **Gone tools:** the `dev_automation` command file and `tools/dev/*.ps1` used in Rounds 5–10 were replaced by the scenario runner ([features/0007](0007-agent-test-harness.md)).
 - **Milestone:** M1 (foundational UI work, pulled forward)
-- **Owner / last worked by:** AI agent on 2026-11-23 (Round 10); closed 2026-11-29
+- **Last worked by:** AI agent on 2026-11-23 (Round 10); closed 2026-11-29
 - **Related docs:** [features/0002](0002-design-system.md) and [0004](0004-apple-native-shell.md) (dropped by this reset), [features/0003](0003-liquid-glass-material.md) (the glass, kept), [features/0008](0008-ui-foundation-and-motion.md) (what the UI is built from now), [docs/13](../docs/13-LESSONS-LEARNED.md) L-0008 to L-0011
 
 ## Goal
 
-The owner explicitly dropped the whole post-0002 UI direction ("remove
-everything we have... besides the glass stuff we made") and asked to design
-the new UI from a single interaction outward: clicking a poster card (e.g.
+The whole post-0002 UI direction was dropped (everything except the glass
+stuff that had been made) and the new UI is designed
+from a single interaction outward: clicking a poster card (e.g.
 "Friends") should smoothly pan/grow into a detail card about it, not
 navigate away. This feature is that reset plus that first interaction.
 
@@ -36,7 +36,7 @@ The round-by-round record of this feature, unchanged apart from heading levels. 
 - Deleting `shell.rs`, `home.rs`, `theme.rs`, and the old
   `widgets::{button, input, icon}` — everything from the dropped "jelly" →
   Apple-native shell lineage except `widgets::glass`, `widgets::shapes`, and
-  `motion.rs`, which the owner explicitly kept.
+  `motion.rs`, which were explicitly kept.
 - A new `library.rs`: a poster grid (real `HomeData::latest` items when
   connected, a small static demo set otherwise) with a click-to-expand
   "shared element" transition into a detail overlay (title, subtitle,
@@ -51,8 +51,8 @@ The round-by-round record of this feature, unchanged apart from heading levels. 
 
 **Out of scope (explicitly, to avoid creep):**
 - Any new chrome/titlebar/navigation (window is back to plain OS decorations
-  for now — movable/closable, nothing more). The owner wants to design more
-  concepts before that's rebuilt.
+  for now — movable/closable, nothing more). More
+  concepts are to be designed before that's rebuilt.
 - Multi-account switching UI (`SwitchAccount`/`AddAccount`/`CancelAdd`) —
   it was shell-only chrome with no replacement yet; the backend
   (`Config::accounts`, `set_active`) is untouched and intentionally marked
@@ -107,7 +107,7 @@ The round-by-round record of this feature, unchanged apart from heading levels. 
 
 ### Decision log
 
-- 2026-11-23 — Owner: "drop everything... besides the glass stuff" →
+- 2026-11-23 — "Drop everything... besides the glass stuff" →
   interpreted (and confirmed via `AskUserQuestion`) as keep `widgets::glass`,
   `widgets::shapes`, `motion.rs`; drop `shell.rs`/`home.rs`/`theme.rs`/old
   widgets entirely, not stash them behind `#[allow(dead_code)]`.
@@ -138,14 +138,14 @@ The round-by-round record of this feature, unchanged apart from heading levels. 
   Dev-preview's background showed visible 8-bit color banding when stretched
   full-screen — that's an artifact of the *synthetic gradient placeholder
   art* at 4x magnification, not a code bug; real server art didn't show it.
-- Owner: `/Items/Latest` was mixing movies/shows — added
+- `/Items/Latest` was mixing movies/shows — added
   `includeItemTypes=Movie` (client.rs), renamed the screen heading to
   "Recently Added Movies".
-- Owner (repeated feedback — "still super frosted"): `control_style`
+- The controls still looked far too frosted (repeated feedback): `control_style`
   (`regular_style` was reused for controls first and kept reading as
   frosted) — a new, much lighter `glass::control_style()` for Play/Add/Close
   (blur_lod 3.2→0.3, face_black 0.125→0.02, tint alpha 0.10→0.05, slightly
-  more specular). Not yet re-confirmed by the owner after this change.
+  more specular). Not yet re-confirmed after this change.
 
 ### Session 2, continued — more follow-up fixes
 
@@ -157,7 +157,7 @@ The round-by-round record of this feature, unchanged apart from heading levels. 
   handler), so the very first open always animates from a real 0, same as
   every later one.
 - **Fixed:** `/Items/Latest` with `includeItemTypes=Movie` returned
-  `latest_count=0` against the owner's real server (confirmed via a
+  `latest_count=0` against the real server (confirmed via a
   temporary `tracing::info!` in `on_home_data`, since removed) — that
   endpoint's own "latest" grouping didn't reliably honor the type filter.
   Switched `latest_items` to the documented, reliable `/Items` query
@@ -168,18 +168,18 @@ The round-by-round record of this feature, unchanged apart from heading levels. 
   `#[cfg(debug_assertions)]`-gated throughout so it compiles to nothing in
   release): a small floating window with one Clear↔Frosted slider (reusing
   `glass::style_from_intensity`) and an "Override control glass" checkbox,
-  read via a `thread_local` from `library::control_glass` — lets the owner
-  tune the control glass live on screen instead of a rebuild per guess.
-  Owner first asked for per-parameter sliders with wide ranges; simplified
-  down to the one slider on their own follow-up ("i just want a simple
-  slider from clear <-> frosted").
+  read via a `thread_local` from `library::control_glass` — lets the control
+  glass be tuned live on screen instead of a rebuild per guess.
+  Per-parameter sliders with wide ranges came first; simplified
+  down to the one slider, since a simple slider from clear to frosted is all
+  that is needed.
 - Made `widgets::glass::GlassStyle`'s fields `pub(crate)` (were
   module-private) so the debug panel can construct/read styles directly.
 
 ### Session 3 (2026-11-24) — dynamic glass legibility, scrim, layout revert
 
-- **Reverted to the centered-card detail view** (owner: "Default view to
-  centered card, with maybe a way to grow it to fullscreen in the future") —
+- **Reverted to the centered-card detail view** (the default view is a
+  centered card, with maybe a way to grow it to fullscreen in the future) —
   the full-screen takeover from earlier this session is out; `target_rect`
   is back to the original clamped-centered formula, corner radius no longer
   lerps to 0. Content-column layout constants (margin, column width) were
@@ -188,8 +188,8 @@ The round-by-round record of this feature, unchanged apart from heading levels. 
   always showed a flat `dev_art` placeholder in the big detail view even
   once the real art had loaded (grid showed real art, detail view never
   did) — real texture is now checked before the placeholder, not after.
-- **Dynamic text/icon legibility on glass, properly researched** (owner
-  explicitly asked for a research pass rather than another static hack —
+- **Dynamic text/icon legibility on glass, properly researched** (a
+  research pass was called for rather than another static hack —
   see the dispatched agent's findings, summarized below and in
   `widgets/glass.rs`'s new doc comments): added `glass::legible_foreground`,
   backed by an async (double-buffered PBO, 1-2 frame latency, never stalls)
@@ -204,7 +204,7 @@ The round-by-round record of this feature, unchanged apart from heading levels. 
   a hardcoded white + fixed shadow.
 - **Scrim is now real glass too**, not a flat alpha gradient: Apple's own
   wording ("it needs a dimming layer to darken the underlying content")
-  confirms the owner's observation that Apple composites dimming *with* the
+  confirms the observation that Apple composites dimming *with* the
   glass material. `draw_scrim` now also runs a `regular_style` glass panel
   under its existing stacked-rect gradient (kept for the actual fade, since
   the shader has no gradient-mask support — a real smooth fade-into-glass
@@ -244,7 +244,7 @@ The round-by-round record of this feature, unchanged apart from heading levels. 
 
 ### Session 3, continued again — scrim color direction corrected, text-color flip reverted
 
-Owner pushed back hard on two things, both backed by a close look at the
+Two things were pushed back on hard, both backed by a close look at the
 same real Apple TV reference screenshot:
 
 - **"makes whatever behind is super saturated and bright... it needs to
@@ -265,7 +265,7 @@ same real Apple TV reference screenshot:
 - **"I also think apple doesnt change colors of text but uses frosted
   effect more visible"** → reverted the dynamic per-panel light/dark label
   color flip from earlier this session. The WWDC25-sourced research behind
-  it was real, but the owner's own concrete reference screenshot shows fixed
+  it was real, but the concrete reference screenshot shows fixed
   white labels throughout, with legibility coming from the material's own
   visible presence, not adaptive color. `legible_glyph` is back to fixed
   white + a halo; `glass::step_luma_readback`/`legible_foreground` are left
@@ -277,7 +277,7 @@ same real Apple TV reference screenshot:
 
 ### Session 3, continued a third time — found the real cause of the hard line
 
-Owner's screenshot showed a still-very-visible hard horizontal line, despite
+A screenshot showed a still-very-visible hard horizontal line, despite
 the smooth mesh gradient from the previous round. **Root cause:** it was
 never alpha banding — it was `scrim_glass`'s own blur/refraction *panel*
 having a real rectangular edge. A strong-blur glass panel is sharp above its
@@ -285,14 +285,14 @@ own boundary and blurred immediately below it, no matter how smoothly a
 color/alpha gradient is drawn on top of it — that discontinuity in blur
 itself *is* a hard line. Dropped the glass panel from the scrim entirely —
 it's now a single plain 0%→100%-opacity gray `fill_smooth_vertical_fade`,
-nothing else, per the owner's own exact framing. `scrim_glass`/
+nothing else. `scrim_glass`/
 `glass::scrim_style` are removed from the call path (the latter left defined
 in `glass.rs`, dead_code-allowed, in case a real glass scrim is revisited
 with shader-level blur-fade support).
 
 ### Session 3, continued a fourth time — backdrop art instead of the poster
 
-Owner asked "Do we have a poster without the logo?" — good catch: the
+The question "Do we have a poster without the logo?" was a good catch: the
 detail view was using the item's `Primary` image (the poster) as its big
 background, but a poster is normally *designed* with the title baked into
 the artwork, which duplicates/clashes with our own logo/title text on top.
@@ -307,9 +307,8 @@ items that don't have one. Split `draw_grid`'s click handler out into
 
 ### Session 3, continued a fifth time — resize/close bugs + a design-polish pass
 
-Owner reported two more bugs in the same breath as asking for a dedicated
-design pass, and explicitly said to fix the bugs regardless ("don't forget
-the rest"):
+Two more bugs were reported in the same breath as a request for a dedicated
+design pass, and the bugs were to be fixed regardless:
 
 - **"When resizing the screen, the animation back to the original position
   fails"** — `Selected.origin` was a `Rect` frozen at click time; if the
@@ -345,7 +344,7 @@ detail page") on top of the bug fixes above. It:
   `fill_continuous_rect`/`paint_continuous_texture` already use), so the
   fade is naturally clipped to (and follows) the card's rounded corners,
   top *and* bottom, instead of squaring off the bottom like a plain rect
-  always did (owner: "make the bottom cornered"). Takes `fade_top`/
+  always did (the bottom should be cornered too). Takes `fade_top`/
   `fade_bottom` as separate parameters from the rect itself, so the color
   ramp can start partway down the card while the mesh shape — and so the
   rounding — still matches the full card at both ends.
@@ -371,8 +370,8 @@ detail page") on top of the bug fixes above. It:
 
 ### Session 3, continued a fifth time — fixed the image "flash" on open
 
-Owner: "I don't like that the image flashes when you initially open a new
-show, can we somehow do smart loading?" Root cause: the backdrop/bigger-
+The image flashed when a new show was first opened, which called for smart
+loading. Root cause: the backdrop/bigger-
 poster crossfade's alpha was tied to the card's expand progress `t`, but
 that art is fetched on demand right as the card is clicked and routinely
 takes longer to arrive than the ~0.4s expand animation — so whenever it
@@ -388,7 +387,7 @@ the target, no animation" behavior as the custom spring did.
 
 ### Session 3, continued a sixth time — the flash fix broke closing
 
-Owner: "It now broke the image when it goes back again" — the previous fix
+The image broke when the card went back again — the previous fix
 animated the crossfade toward a hardcoded `true` whenever the enriched
 texture was loaded, with no way to ever reverse; closing the card no longer
 faded it back out, so it stayed fully visible all the way down to the small
@@ -427,9 +426,8 @@ its full rewrite once the UI direction settles further.
 
 ### Session 4 (2026-11-24) — player preload + embedded preview + zoom-to-fullscreen
 
-Owner: "I wanna do the player. I wanna sort of preload the first chunk of
-the movie... I also want to make the top to be a video player, and make it
-zoom into fullscreen when you click play." This is also the "maybe grow to
+The goal: do the player, preload the first chunk of the movie, make the top
+a video player, and make it zoom into fullscreen when you click play. This is also the "maybe grow to
 fullscreen in the future" idea noted at the end of Session 3 — it landed
 this session, scoped to the Play button specifically (not a general
 grow-the-card-itself gesture).
@@ -485,7 +483,7 @@ grow-the-card-itself gesture).
 **Verified:** `cargo fmt --check` / `clippy --all-targets --all-features -D
 warnings` / `test` all green. **Not yet visually verified on screen** against
 the real server — rebuilt and relaunched (no-focus-steal, second monitor)
-for the owner to check next:
+to be checked next:
 1. Open a card — within a couple seconds (however long mpv takes to buffer
    enough to report a frame size), the static art should crossfade into a
    live, paused video frame.
@@ -505,11 +503,11 @@ for bandwidth/battery in practice).
 
 **Follow-up fixes the same session, after first real-server testing:**
 
-- **Pivoted to a trailer *source* fix first:** the owner's actual ask became
-  "can the plugin do this on the server instead" — researched (SSH into the
+- **Pivoted to a trailer *source* fix first:** the question became
+  whether a plugin could do this on the server instead — researched (SSH into the
   homelab's Jellyfin 12.4 container; checked NuGet for matching
   `Jellyfin.Controller`/`Jellyfin.Model` 12.4.0 packages, confirmed they
-  target `net10.0`) and started scaffolding a plugin, but the owner redirected
+  target `net10.0`) and started scaffolding a plugin, but the plan went
   back to "local POC first, simplify later" before that went further — no
   server plugin exists yet, this is still 100% client-side.
 - **Trailers were geo-blocked, not broken:** the first real test showed every
@@ -520,8 +518,8 @@ for bandwidth/battery in practice).
   on the first failure — several titles only have *some* of their trailer
   uploads geo-blocked.
 - **Added `tracing::info!` throughout `trailer.rs`/`select_card`** (which
-  URL is being tried, which one resolved, or that none did) — the owner
-  asked for visibility beyond just the `WARN`-level failures.
+  URL is being tried, which one resolved, or that none did) — visibility
+  was needed beyond just the `WARN`-level failures.
 - **Fixed a chicken-and-egg bug that silently blocked the preview entirely:**
   `draw_card_art` only called `player::paint` once `player::video_ready()`
   was already true — but mpv's render API can't make decode progress (and so
@@ -531,13 +529,13 @@ for bandwidth/battery in practice).
   until ready), so mpv's pipeline actually gets pumped and `video_ready`
   can become true in the first place.
 - **Added a debug-only FPS overlay** (`dev_fps.rs`, `#[cfg(debug_assertions)]`
-  throughout) after the owner reported fullscreen playback feeling laggy —
+  throughout) after fullscreen playback felt laggy —
   a small top-right readout of both the app's own UI frame rate and mpv's
   actual `render_ctx.render` call rate (`player::rendered_frame_count`), so
   a slowdown can be pinned on one or the other. Shown on every screen, not
   just the library's.
 
-**A second, outer chicken-and-egg deadlock** (found via the owner's own
+**A second, outer chicken-and-egg deadlock** (found via a
 screenshot — trailer still invisible, `mpv 0.0 fps` on the new overlay):
 `player::load`/`load_with_user_agent` silently no-ops until `PLAYER` has
 been initialized, but `PLAYER` only ever gets created from *inside*
@@ -554,7 +552,7 @@ with `has_trailer` — even before anything has resolved, at alpha 0 — so
 precondition only `paint` itself can satisfy.
 
 Also fixed the 16:9 sizing: `video_rect` is now actually computed as
-`cur_rect.width() × 9/16` anchored at the card's top (the owner's screenshot
+`cur_rect.width() × 9/16` anchored at the card's top (a screenshot
 showed the full card-height backdrop, not a 16:9 box) — this only affects
 where the *trailer* paints; the full-bleed poster/backdrop art underneath is
 unaffected by design, so once the trailer renders it should visibly appear
@@ -564,7 +562,7 @@ as a strip at the top, not fill the whole card.
 next session should confirm the trailer preview actually renders now (not
 just resolves) as a 16:9 strip, and use the FPS overlay to look into the
 fullscreen playback lag report (app 144 fps / mpv 0 fps observed on the
-library screen, per the owner's screenshot — expected there since nothing
+library screen, per a screenshot — expected there since nothing
 was rendering yet; worth re-checking once the deadlock fix is confirmed).
 
 ### Round 3: deadlock fixed `paint`/`load` bootstrapping, but still no visible trailer
@@ -574,7 +572,7 @@ After the fix above, `player: mpv render context initialized` and
 `paint` *is* running and mpv *is* hardware-decoding (rules out the
 software-decode-fallback theory). But `video_ready`'s own diagnostic
 (`player: first decoded frame observed`) still never logs once, and the
-owner also reports the app's fps dropping to track the video's while
+app's fps was also seen dropping to track the video's while
 something is playing. Made `main.rs`'s `vsync: true` explicit (was already
 eframe's default, so not the actual fix) and added real instrumentation
 instead of further guessing:
@@ -591,8 +589,8 @@ further fixes blind.
 
 ### Round 4: the close button, diagnosed from a real played movie's logs
 
-The owner played an actual movie (fullscreen) and asked to check the new
-`player: playback state` diagnostic. It showed the movie loaded via its
+An actual movie was played (fullscreen) and the new
+`player: playback state` diagnostic was checked. It showed the movie loaded via its
 real Jellyfin stream URL, `width=1920 height=800`, `video_codec=H.264` —
 genuinely decoding fine — but `paused=true`/`mpv_pause=true` and
 `time_pos=24.148999999999997` held **completely unchanged** across a full
@@ -607,7 +605,7 @@ Fixed: `player::stop()` (new) actually issues mpv's `stop` command and
 clears `loaded_url` back to `None`, instead of the player just sitting
 there loaded; `app.rs`'s `UiAction::StopPlaying` handler now calls it before
 switching the screen away. `fmt`/`clippy -D warnings`/`test` green, rebuilt
-and restarted per the owner's request.
+and restarted.
 
 **Still open, unresolved from Round 3:** why `video_ready`'s `width` check
 never reports > 0 for the *trailer* preview specifically, and the app-fps-
@@ -616,7 +614,7 @@ are still in place for the next test.
 
 ### Round 5: a self-driving automation tool; trailer + close-button fixed, lag confirmed NOT fixed
 
-Owner asked for a way to drive and verify the app without a real cursor or
+The app needed a way to be driven and verified without a real cursor or
 watching the screen, so logs/screenshots alone could confirm fixes. Built
 `dev_automation.rs` (`#![cfg(debug_assertions)]`): a newline-delimited JSON
 command file (`<cache_dir>/automation/commands.jsonl`) the app tails once a
@@ -638,8 +636,8 @@ fixed for real (not just by inspecting logs), and confirmed the third is
 **not**:
 - **The close button restarting playback**: root cause was in last
   session's own zoom-to-fullscreen code — `sel.zooming` was set `true` by
-  Play and **never reset**, so the instant the owner closed the fullscreen
-  player and the library screen rendered one more frame, `draw_detail_
+  Play and **never reset**, so the instant the fullscreen
+  player was closed and the library screen rendered one more frame, `draw_detail_
   overlay`'s own "hand off to fullscreen once the zoom has settled" check
   re-fired `UiAction::Play` immediately. Fixed by resetting `sel.zooming =
   false` (and starting the card closing, `sel.open = false`) the moment
@@ -647,7 +645,7 @@ fixed for real (not just by inspecting logs), and confirmed the third is
   fullscreen plays → close_player → back to the grid, confirmed clean on a
   second screenshot a couple seconds later (no restart).
 - **The trailer never showing**: with the automation tool able to wait
-  cleanly (without racing the owner's own concurrent testing), confirmed
+  cleanly (without racing any concurrent manual testing), confirmed
   the embedded preview *does* now render — a real decoded frame of the
   item's actual trailer, correctly positioned as a 16:9 box at the top of
   the card. The very first "nothing ever shows" reports were this feature's
@@ -659,7 +657,7 @@ fixed for real (not just by inspecting logs), and confirmed the third is
   could ever report dimensions) — correct behavior when rapidly switching
   cards, not a bug, once given time to settle on one card.
 - **Lag — attempted fix landed, but confirmed via clean measurement that
-  it does NOT resolve the owner's report.** `render_ctx.render` was
+  it does NOT resolve the reported lag.** `render_ctx.render` was
   confirmed (via a timing diagnostic) to block ~35-40ms per call — almost
   exactly a 24fps frame interval. First attempt: `RenderParam::
   BlockForTargetTime(false)` at context creation — turned out to be a
@@ -693,9 +691,9 @@ fixed for real (not just by inspecting logs), and confirmed the third is
 - **A real hang, found and only partially addressed.** While trying to
   A/B-test whether `hwdec=no` (software decode) changed the per-frame cost,
   the app stopped responding entirely (`Get-Process ... Responding: False`)
-  after a burst of concurrent card reopens (the owner testing by hand at
+  after a burst of concurrent card reopens (someone testing by hand at
   the same time as this session's own automation). Root-caused one
-  contributing factor: reopening the same card — or the owner and an
+  contributing factor: reopening the same card — or a person and an
   automated test both opening it — before the *first* trailer resolution
   finishes spawns a second, fully independent multi-second `yt-dlp` run;
   once *that* also completes, it calls `player::load_with_user_agent` with
@@ -708,8 +706,7 @@ fixed for real (not just by inspecting logs), and confirmed the third is
   attempt to reproduce the hang again this session. Worth specifically
   trying to reproduce before considering this closed.
 
-Also added, at the owner's request mid-session ("can u keep the app muted
-so i dont hear it 😜 we can test audio later"): `Automation::muted`, a
+Also added mid-session, so the app stays muted while audio is not being tested: `Automation::muted`, a
 standing force-mute re-applied every poll (defaults to `true`), with a
 `mute`/`unmute` command to toggle it — survives `commit_playback`'s own
 unmute so automated `press_play` testing never makes real audio.
@@ -720,7 +717,7 @@ screenshots/scripts cleaned up (none were ever committed).
 ### Round 6 (2026-11-23): ~~the lag is actually fixed~~ — background render thread (SUPERSEDED, see Round 7)
 
 > **Correction (Round 7, same day).** This section's conclusion was wrong
-> and its design has been deleted. The owner's own testing contradicted it
+> and its design has been deleted. Manual testing contradicted it
 > ("still locked to 24fps… when resizing while watching it lags hard"), and
 > a controlled re-test confirmed that: this design ran at ~41fps in steady
 > playback and ~25fps while resizing, on a 143Hz display. The "fixed
@@ -787,14 +784,14 @@ app_fps=39.99  mpv_fps=23.99
 
 `app_fps` is no longer pinned to `mpv_fps` — it's consistently ~1.4-1.7x
 higher and visibly independent frame-to-frame, which is exactly what the
-owner's "still laggy" report asked to see fixed. (`app_fps` itself tops out
+"still laggy" report asked to see fixed. (`app_fps` itself tops out
 around 35-42 here, likely the second monitor's own refresh rate or
 remaining compositor/egui overhead — not investigated further since the
 reported bug, UI frame rate capped *to the video's own rate*, is what's
 fixed; chasing a higher absolute ceiling is a separate, lower-priority
 question.) `render_ctx.render` itself still logs the same ~38-40ms per call
 on the background thread — that per-call cost was never eliminated, only
-moved off the thread the owner actually feels lag on.
+moved off the thread where lag is actually felt.
 
 Also re-confirmed, after this change, that the other two Round 5 fixes
 still hold and nothing regressed: the trailer/embedded preview still
@@ -816,7 +813,7 @@ the automation tool it asked for is built and was used to verify all three.
 
 ### Round 7 (2026-11-23): the lag, actually — it was one mpv option
 
-**What the owner reported after Round 6:** "It's still locked to 24fps btw
+**What was reported after Round 6:** "It's still locked to 24fps btw
 the app, when resizing while watching it lags hard btw so it's not fixed."
 And, while this round was in progress: "Currently it's also flashing black
 -> video frame."
@@ -949,10 +946,10 @@ be off for this player altogether.
 
 ### Round 8 (2026-11-23): frame pacing made visible — the frame profiler
 
-Owner, right after Round 7: "make the frames fixed to the rate of the screen
-so it's always smooth sort of like requestAnimationFrame in JS I guess, make
-fps counters and history easily debugable so make tools which show or can
-capture what lags this so we can set agents up to fix it."
+Right after Round 7, the goal: frames fixed to the rate of the screen so it
+is always smooth, much like requestAnimationFrame in JS, with fps counters
+and history that are easy to debug, so there are tools which show or can
+capture what lags and agents can be set up to fix it.
 
 **Pacing.** Nothing needed changing in how frames are scheduled: the app
 already draws on demand and vsync aligns each frame to the display, which is
@@ -1013,7 +1010,7 @@ late threshold but is an estimate; one machine, debug build.
 
 ### Round 9 (2026-11-23): the close/reopen freezes — mpv was waiting on us
 
-Owner: "Yes, fix freezes" (the two hitches Round 8's profiler run named:
+The freezes were to be fixed (the two hitches Round 8's profiler run named:
 ~250ms on the first card open, 210–235ms on every close/reopen).
 
 **Cause.** Not teardown cost, as first assumed. mpv's client API calls
@@ -1092,9 +1089,9 @@ rule).
 
 ### Round 10 (2026-11-23): "the UI thread never waits" — the rule, its guards, and what images really cost
 
-Owner: "Let's make the entire app multithreaded by default keep stuff off the
-UI thread and make clear rules about this", then "What about image load, feel
-like those lag the UI too? API calls etc are those off the main thread?"
+The entire app was to be multithreaded by default, with work kept off the
+UI thread and clear rules about this; then the question was whether image
+loads lag the UI too, and whether API calls etc. are off the main thread.
 
 **The rule** is [ADR-0006](../docs/decisions/0006-ui-thread-never-waits.md):
 the UI thread never waits on anything. Not "put it on a thread" (that was
@@ -1127,7 +1124,7 @@ API calls (login, restore, home data) and image download/decoding were
 already off it.
 
 **What images really cost — and a correction to my own earlier claim.** I
-told the owner the 45–75ms frames seen as posters arrived were "likely
+claimed the 45–75ms frames seen as posters arrived were "likely
 texture uploads". Measured properly, they were not: that was a plain debug
 build, in which the *dependencies* (egui's layout and tessellation, font
 rasterization) run 10–25× slower. So two build changes came first:
@@ -1151,8 +1148,8 @@ then Alien: Covenant; 144Hz display):
 that run. The per-frame attributions (placeholder 45–75ms, card open
 82–90ms) are still what an unloaded debug build showed in earlier rounds.
 
-So in the product, images were already close to free; what the owner felt
-was the debug build they run every day, and optimizing dependencies fixes
+So in the product, images were already close to free; what was felt
+was the debug build run every day, and optimizing dependencies fixes
 that more than any queue could. The upload queue was built anyway, smaller
 than first proposed: one measured `perf` frame did spend 8ms on a 2MB burst.
 
@@ -1165,7 +1162,7 @@ frame woken from outside after a long sleep was being counted as a
 
 **Not verified / limits:**
 - The logging change (writer threads) was built, linted and tested but
-  **not run live**: the owner was using the app when it went in. The next
+  **not run live**: the app was in use when it went in. The next
   launch exercises it; an empty `koi.log` would be the symptom.
 - The persistence queue has a unit test for ordering and flush-on-drop, and
   the scenario ran with it (session restore works), but a fresh login and a

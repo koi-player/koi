@@ -1,8 +1,8 @@
 # Feature 0011 — Setup and sign-in (server first, then sign in or Quick Connect)
 
-- **Status:** In progress — built and merged into `main`; password sign-in used live on the owner's v12 server since 2026-11-25. Quick Connect (approve, expiry) and an HTTP-only address not yet tried live. Since then: Add account and Back to the previous account ([features/0021](0021-accounts-and-windows.md)), and the coin-flip splash on switching accounts.
+- **Status:** In progress — built and merged into `main`; password sign-in used live on the test v12 server since 2026-11-25. Quick Connect (approve, expiry) and an HTTP-only address not yet tried live. Since then: Add account and Back to the previous account ([features/0021](0021-accounts-and-windows.md)), and the coin-flip splash on switching accounts.
 - **Milestone:** M0 (replaces the plain login form) — built on features/0008's components
-- **Owner / last worked by:** Claude, 2026-11-25; status brought up to date 2026-11-29
+- **Last worked by:** Claude, 2026-11-25; status brought up to date 2026-11-29
 - **Related docs:** [docs/04 §4.1–4.2](../docs/04-JELLYFIN-API.md) (auth, discovery), [docs/16 §16.3](../docs/16-REVIEW-2026-11-25.md) (the silent HTTP fallback), [features/0008](0008-ui-foundation-and-motion.md)
 
 ## Goal
@@ -17,7 +17,7 @@ A proper first-launch setup instead of the plain three-field form: first the ser
 - Step 2 — username and password, with "Use Quick Connect" when the server allows it, and a way back to change server.
 - Step 3 — Quick Connect: shows the code, polls until it's approved, handles expiry ("Get a new code").
 - The same flow after signing out or when a saved session can't be restored, starting from the saved server.
-- Built from `ui::components` over the splash's grey poster wall; steps fade and slide in; status text only after a short delay (the owner's loading-states rule).
+- Built from `ui::components` over the splash's grey poster wall; steps fade and slide in; status text only after a short delay (the loading-states rule).
 
 **Out of scope:**
 - Picking a user from the server's public user list (avatars) — a nice follow-up.
@@ -34,7 +34,7 @@ A proper first-launch setup instead of the plain three-field form: first the ser
 
 ### One loading page: the splash, at start and after signing in (2026-11-25)
 
-The owner's direction, in two rounds the same day: one "loading" page, matching everywhere; then **small and subtle**, laid out like the first welcome screen, with a small reusable liquid-glass loader instead of a large drop — and the full-screen zoom kept.
+The direction, in two rounds the same day: one "loading" page, matching everywhere; then **small and subtle**, laid out like the first welcome screen, with a small reusable liquid-glass loader instead of a large drop — and the full-screen zoom kept.
 
 - **Layout:** the poster wall, and in the middle a fixed-height column — a round glass badge (a film icon, then the user's avatar popping in), the title (the app's name, crossfading to "Welcome, {name}" / "Welcome back, {name}"), the step under way ("Loading your library…"), and under it the glass loader. The old screen's type: `text::title()` and `text::body()`.
 - **The loader** is a component, `ui::components::GlassLoader` (in the dev gallery): the splash's morphing drop with droplets budding off and merging back, at any radius. It has a soft light behind it for its glass to bend (`glass_loader::backlight`) — clear glass over a dark page read as a dark blob.
@@ -46,15 +46,15 @@ The owner's direction, in two rounds the same day: one "loading" page, matching 
 
 ### Later the same day
 
-- **Slower ending, in two steps:** the drop grows over the window on the clock over `splash::OPEN` (0.75 s, was a 0.5 s spring), showing the wall in colour spreading; only then does the app come through as the glass thins away, over `splash::FADE` (0.6 s). The two used to overlap; `the_drop_grows_first_and_fades_after` guards it (owner's ask).
+- **Slower ending, in two steps:** the drop grows over the window on the clock over `splash::OPEN` (0.75 s, was a 0.5 s spring), showing the wall in colour spreading; only then does the app come through as the glass thins away, over `splash::FADE` (0.6 s). The two used to overlap; `the_drop_grows_first_and_fades_after` guards it.
 - **Neutral glass until posters arrive:** the wall's empty cards are grey in the glass too (the old tint palette made the loader look purple at the start).
 - **Signing out** starts an empty setup — server field included (`Setup::signed_out`). A session that can't be restored still goes back to signing in on the saved server.
-- **Step dots** (`ui::components::StepDots`, in the gallery): a minimal stepper — the current step a short bright capsule, done steps bright, steps to come dim. On the setup screen only (the owner's call): two dots, the server and signing in, just above the form's badge (at the window's bottom they got lost). Every step's column is the same height (`setup::COLUMN_HEIGHT`), its content from the top, so the dots, badge and title stay in the same place and moving on only slides the capsule; the dots keep one id across steps (they used to be rebuilt and animate in again). Guarded by `the_step_dots_stay_put_from_step_to_step`.
+- **Step dots** (`ui::components::StepDots`, in the gallery): a minimal stepper — the current step a short bright capsule, done steps bright, steps to come dim. On the setup screen only: two dots, the server and signing in, just above the form's badge (at the window's bottom they got lost). Every step's column is the same height (`setup::COLUMN_HEIGHT`), its content from the top, so the dots, badge and title stay in the same place and moving on only slides the capsule; the dots keep one id across steps (they used to be rebuilt and animate in again). Guarded by `the_step_dots_stay_put_from_step_to_step`.
 
 - **The avatar is cached** (`splash/avatar.rs`: one picture in the cache folder, named by user and avatar tag; cleared on signing out, like the posters). At a start with a saved session the splash greets the user straight away — "Welcome back, {name}" with the cached avatar — before the session is even restored. The splash also waits for an avatar on its way and shows it at least `AVATAR_HOLD` before it ends (it used to pop in and straight out), and a failed fetch holds nothing up. F4 no longer restarts the avatar when it sends the splash away (that flashed for a frame).
 - Posters were already cached for the next start (`splash/posters.rs`); they are only fetched from the server when the cache is empty — the first start, or after signing out.
 
-### No layout shift (owner's rule, 2026-11-25)
+### No layout shift (2026-11-25)
 
 Nothing on the setup screen moves when an error or a wait appears, changes or goes. The status slot is always two lines tall (a longer error ends in "…"), and Quick Connect keeps one layout — the code (dimmed when there's no live one), the status slot, and a button row that is there whether or not the button is. Guarded by `errors_and_waits_move_nothing` and `an_expired_code_moves_nothing`.
 
@@ -68,7 +68,7 @@ Nothing on the setup screen moves when an error or a wait appears, changes or go
 - [x] Headless UI test walking every step, with screenshots: `crates/app/tests/snapshots/setup_*.png`.
 - [x] One loading page, small: badge/avatar, title, step, `GlassLoader`; posters pop in; grows over the window once the wall is full; F4 shows it as the user sees it; tests + `splash_after_sign_in.png`.
 - [x] No layout shift for errors and waits; tests guard it.
-- [x] Sign-in tried against the owner's real server (the log shows two sign-ins loading the library, 2026-11-25). Which method, and Quick Connect expiry, not confirmed.
+- [x] Sign-in tried against the real test server (the log shows two sign-ins loading the library, 2026-11-25). Which method, and Quick Connect expiry, not confirmed.
 - [ ] The merged splash seen live on the real server (sign-in and start-up).
 - [ ] A scenario step that types (the scenario runner can click but not type yet), and a `data = "setup"` mode, to drive it live.
 

@@ -1,8 +1,8 @@
 # Feature 0005 — Minimal playback MVP (M2 pulled forward)
 
 - **Status:** **Done; superseded by [features/0015](0015-player.md).** This MVP proved libmpv's OpenGL render API inside egui against the real server; the lag fix (`video-timing-offset=0`) and moving mpv's client calls off the UI thread followed in [features/0006](0006-ui-reset-and-card-grid.md) Rounds 7 and 9. The player is now its own crate (`crates/player/src/player.rs`, `player/control.rs`, `player/surface.rs`; [ADR-0012](../docs/decisions/0012-crate-layout.md)) and the screen around it is `crates/app/src/player_screen.rs`. The embedded trailer preview mentioned below was removed in [features/0013](0013-detail-page-and-quick-switcher.md). Everything below is the original write-up, kept as history.
-- **Milestone:** M2 (pulled forward per explicit owner direction via `/goal`: "Create a minimal MVP where we can play a preset movie from my actual server... so we can see the player working and select a movie")
-- **Owner / last worked by:** AI agent on 2026-11-23
+- **Milestone:** M2 (pulled forward via `/goal`: a minimal MVP that plays a preset movie from the real server, so the player can be seen working and a movie selected)
+- **Last worked by:** AI agent on 2026-11-23
 - **Related docs:** [05 MPV Integration](../docs/05-MPV-INTEGRATION.md), [features/0003](0003-liquid-glass-material.md) (the raw-GL-inside-egui pattern this reuses), [features/0004](0004-apple-native-shell.md)
 
 ## Goal

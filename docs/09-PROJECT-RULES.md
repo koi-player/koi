@@ -1,11 +1,11 @@
 # 09 — Project Rules
 
-How we *work* on Koi: the process rules, as distinct from the code style rules in [doc 06](06-RUST-GUIDELINES.md) and the file conventions in [doc 11](11-CODE-ORGANIZATION.md). They keep the project coherent and the history clean, for the owner and for every agent session that picks it up.
+How we *work* on Koi: the process rules, as distinct from the code style rules in [doc 06](06-RUST-GUIDELINES.md) and the file conventions in [doc 11](11-CODE-ORGANIZATION.md). They keep the project coherent and the history clean, for the maintainers and for every agent session that picks it up.
 
 ## 9.1 Repository conventions
 
 - **One repository, a Cargo workspace of five crates** ([doc 02 §2.1](02-ARCHITECTURE.md)).
-- **Published on GitHub as `koi-player/koi`** (an organisation, not a personal account). Commits, the remote and anything published carry the project's own identity — **never the owner's personal name or personal account**, in commits, docs, code comments or release notes. The local folder is `C:\Users\Gebruiker\Projects\koi`.
+- **Published on GitHub as `koi-player/koi`** (an organisation, not a personal account). Commits, the remote and anything published carry the project's own identity — **never a maintainer's personal name or personal account**, in commits, docs, code comments or release notes. The local folder is `C:\Users\Gebruiker\Projects\koi`.
 - **Commit `Cargo.lock`** — this is an application, not a library.
 - **`.gitignore`** covers `target/`, editor and OS files, and native libraries: `vendor/` (the dev copy of libmpv) and any `libmpv*` binary are never committed. CI and the installer fetch libmpv themselves (`.github/actions/libmpv`).
 - **Licence: GPL-3.0-or-later** ([ADR-0013](decisions/0013-license.md)), in `LICENSE` and every crate's manifest. Contributions come in under the same licence.
@@ -36,7 +36,7 @@ How we *work* on Koi: the process rules, as distinct from the code style rules i
 
 ## 9.5 Checks and CI
 
-**When to run them (the owner, 2026-11-26):** the full checks — fmt, Clippy, the test suite, accepting screenshots — are for **when a change is about to be merged**, not after every edit. While iterating, `cargo check` and launching the build is enough; running everything each time "massively slows down development".
+**When to run them (2026-11-26):** the full checks — fmt, Clippy, the test suite, accepting screenshots — are for **when a change is about to be merged**, not after every edit. While iterating, `cargo check` and launching the build is enough; running everything each time "massively slows down development".
 
 The full checks:
 
@@ -58,7 +58,7 @@ The full checks:
 
 ## 9.6 Definition of Done
 
-**This list is canonical** — [AGENTS.md §5](../AGENTS.md) is a short reminder of it. It is checked **when the change is about to be merged** (§9.5), not after every edit.
+**This list is canonical** — [AGENTS.md §6](../AGENTS.md) is a short reminder of it. It is checked **when the change is about to be merged** (§9.5), not after every edit.
 
 A change/feature is **Done** when *all* hold:
 
@@ -69,9 +69,9 @@ A change/feature is **Done** when *all* hold:
 - [ ] Logic added or changed has tests that test real behaviour and the bugs that were found — a few that matter, not one per tweak ([doc 12](12-TESTING.md)).
 - [ ] No secrets logged; errors are user-presentable at the UI boundary.
 - [ ] **Nothing new waits on the UI thread** ([ADR-0006](decisions/0006-ui-thread-never-waits.md)): anything that can block starts with `ui_thread::must_not_block`, and for a change that touches the UI, images or playback, the standard scenario (`cargo run -p koi --profile perf -- --scenario perf-standard`, [doc 14 §14.7](14-DEV-ENVIRONMENT.md)) passes: 0 rule violations, no error lines, late frames within its per-segment limits.
-- [ ] **UI changes are tested through the harness** ([doc 12 §12.4](12-TESTING.md)): new interactive widgets name themselves (`widget_info`), behaviour has a headless test, a new component is in the gallery, and a changed screenshot was looked at before being accepted.
+- [ ] **UI changes:** new interactive widgets name themselves (`widget_info`), a new component is in the gallery, and a changed screenshot was looked at before being accepted. Headless tests ([doc 12 §12.4](12-TESTING.md)) only for core components and key flows, not for every screen or element.
 - [ ] The **feature file** in [`features/`](../features/) is updated (status, decision log, **Resume here** note), and `features/STATUS.md` reflects it.
-- [ ] Relevant `docs/` updated (roadmap checkbox, API notes, or an ADR), and [AGENTS.md §7](../AGENTS.md) if the project's status changed.
+- [ ] Relevant `docs/` updated (roadmap checkbox, API notes, or an ADR), and `features/STATUS.md` if the project's status changed.
 - [ ] If this change revealed or fixed a **mistake/anti-pattern**: it's logged in [docs/13 Lessons Learned](13-LESSONS-LEARNED.md), **fixed retroactively** across the codebase, and a guard (lint/test/rule) added where possible.
 - [ ] The milestone **exit criterion** it claims to satisfy actually demonstrably works (manually verified for UI/playback).
 
@@ -89,9 +89,9 @@ A change/feature is **Done** when *all* hold:
 
 ## 9.8 Work tracking & the `features/` workflow
 
-- **Every feature gets a Markdown file in [`features/`](../features/)** (copy [`_TEMPLATE.md`](../features/_TEMPLATE.md)), kept current as work goes, with a **Resume here** note whenever work stops. This is how one session hands over to the next — see [AGENTS.md §3](../AGENTS.md). `features/STATUS.md` is the board.
+- **Every feature gets a Markdown file in [`features/`](../features/)** (copy [`_TEMPLATE.md`](../features/_TEMPLATE.md)), kept current as work goes, with a **Resume here** note whenever work stops. This is how one session hands over to the next — see [AGENTS.md §5](../AGENTS.md). `features/STATUS.md` is the board.
 - The feature file is the source of truth for *where work stands*. GitHub issues are optional; if used, label them by area (`api`, `ui`, `player`, `app`, `build`) and type (`feat`, `bug`, `chore`).
-- Respect the roadmap's order: don't build ahead of the current milestone ([doc 07](07-ROADMAP.md)) without the owner asking for it.
+- Respect the roadmap's order: don't build ahead of the current milestone ([doc 07](07-ROADMAP.md)) unless it was explicitly requested.
 
 ## 9.9 Decision records (ADRs)
 
@@ -111,7 +111,7 @@ A change/feature is **Done** when *all* hold:
 
 - The `docs/` files are part of the product; **stale docs are a bug**.
 - When the plan or the code changes, change the doc in the same change.
-- The `README.md` index, [AGENTS.md](../AGENTS.md) §7 (project status) and `features/STATUS.md` stay accurate — they are how the next session gets its bearings.
+- The `README.md` index, [AGENTS.md](../AGENTS.md) and `features/STATUS.md` stay accurate — they are how the next session gets its bearings.
 - Docs describe what exists and mark plans as plans. A design that was dropped is deleted from the docs, not left beside the current one.
 
 ## 9.12 Retroactive fixes & learning from mistakes

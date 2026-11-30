@@ -23,7 +23,7 @@ Use an **async runtime: Tokio**, with **`reqwest`** (rustls, `default-features =
 
 ## Alternatives considered
 
-- **No runtime (`ureq` + threads).** Minimal deps and genuinely fine for v1. Rejected because (a) it can't cleanly cancel in-flight work for a fast-navigating media UI, and (b) it locks out async-only crates — concretely the WebSocket — and the owner wants the project to be scalable for the future. The "simplicity" upside is smaller than it appears because the channel bridge exists regardless.
+- **No runtime (`ureq` + threads).** Minimal deps and genuinely fine for v1. Rejected because (a) it can't cleanly cancel in-flight work for a fast-navigating media UI, and (b) it locks out async-only crates — concretely the WebSocket — and the project is meant to be scalable for the future. The "simplicity" upside is smaller than it appears because the channel bridge exists regardless.
 - **`smol` runtime.** Lighter than Tokio, but has no ergonomic HTTP client and a Tokio-centric WebSocket story; weak momentum. Gives Tokio's main downside (swimming against the ecosystem) without a meaningful upside for an HTTP-heavy GUI app.
 - **`async-std`.** Discontinued (RUSTSEC-2025-0052). Dead.
 

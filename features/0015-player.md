@@ -2,7 +2,7 @@
 
 - **Status:** In progress — merged into `main` 2026-11-27 and used live with films and episodes. Since then: playback is reported to the server (2026-11-29), skip intro / Next episode / the episode list ([features/0017](0017-skip-and-episodes.md)), watch-together controls ([features/0010](0010-watch-together.md)), and the pills answer as one piece of glass. Open: `PlaybackInfo` and transcoding, marking watched past ~90 %, track indices in the reports, media keys.
 - **Milestone:** M2 — Playback (see [docs/07-ROADMAP.md](../docs/07-ROADMAP.md))
-- **Owner / last worked by:** Claude on 2026-11-27; status brought up to date 2026-11-29
+- **Last worked by:** Claude on 2026-11-27; status brought up to date 2026-11-29
 - **Related docs:** [docs/05](../docs/05-MPV-INTEGRATION.md) (mpv), [features/0005](0005-player-mvp.md) (the first player), [features/0014](0014-home.md) (the detail card that starts playback)
 
 ## Goal
@@ -50,7 +50,7 @@ Keys: Space/K pause · ←/→ (J/L) 10 s · Page Up/Down chapter · ↑/↓ vol
 
 ## Verification
 
-fmt / clippy `-D warnings` / workspace tests green. Scenario `player` (preview data) passes; its screenshots show the controls, the total-length switch, the chapter strip and a long subtitles list. Tried by the owner against the real server: films and Glee episodes start with their details (resume points, subtitle picks — seen in the log), the layout and subtitle lift approved. The glass lens knob is not in a screenshot (a scenario can't hold the mouse).
+fmt / clippy `-D warnings` / workspace tests green. Scenario `player` (preview data) passes; its screenshots show the controls, the total-length switch, the chapter strip and a long subtitles list. Tried live against the real server: films and Glee episodes start with their details (resume points, subtitle picks — seen in the log), the layout and subtitle lift approved. The glass lens knob is not in a screenshot (a scenario can't hold the mouse).
 
 Two scenario runs hung (no frames after Play, watchdog) while a second copy of the app was open; 8 of 8 passed with it closed. Not explained.
 
