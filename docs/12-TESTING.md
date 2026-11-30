@@ -48,7 +48,7 @@ Unit tests exist in each crate: `api` (auth header, server URL, time, socket and
 
 ## 12.4 Headless UI tests
 
-`crates/app/src/ui_test.rs` is the harness (on `egui_kittest`) and its module doc is the reference; `crates/app/src/shell/tests.rs` is the worked example. It runs under plain `cargo test` and needs a GPU with OpenGL — no server, no login.
+`crates/app/src/ui_test.rs` is the harness (on `egui_kittest`) and its module doc is the reference; `crates/app/src/shell/tests.rs` is the worked example. It runs under plain `cargo test` and needs a GPU with OpenGL — no server, no login. With `KOI_UI_TEST_NO_GL` set, the tests run without comparing screenshots: CI does that, because GitHub's Windows runners have no OpenGL 2.0. So a changed picture is only caught on a developer's machine.
 
 ```rust
 let mut harness = ui_test::harness([1000.0, 700.0], state, |ui, s| my_screen(ui, s));

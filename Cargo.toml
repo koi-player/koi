@@ -58,7 +58,10 @@ anyhow = "1.0.105"                 # ergonomic top-level errors, `app` only
 
 # GUI: eframe with the glow (OpenGL) backend — the default is wgpu, but MPV's
 # render API needs an OpenGL context (docs/03 Decision A, docs/05).
-eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "clipboard"] }
+# `x11` and `wayland` give winit a window system on Linux; without either it
+# stops with "platform not supported". They compile to nothing on Windows
+# and macOS.
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "clipboard", "x11", "wayland"] }
 # Raw access to eframe's glow (OpenGL) context from inside egui's own render
 # pass, via `egui::PaintCallback` — what the Liquid Glass material
 # (`koi-ui`'s `widgets::glass`, ADR-0005, ADR-0010) uses to capture already-drawn

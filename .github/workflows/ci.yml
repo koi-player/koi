@@ -45,7 +45,12 @@ jobs:
       - name: Clippy (release)
         run: cargo clippy --release -p koi -- -D warnings
 
+      # GitHub's Windows runners have no OpenGL 2.0 (only Windows' own 1.1),
+      # so the UI tests run without their screenshot comparison here; the
+      # pictures are checked on a developer's machine (docs/12 §12.4).
       - name: Test
+        env:
+          KOI_UI_TEST_NO_GL: "1"
         run: cargo test --workspace
 
   # Koi ships for Windows today; macOS and Linux are the goal (docs/01). These
@@ -65,11 +70,17 @@ jobs:
 
       - name: libmpv (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libmpv-dev pkg-config
+        # Wayland and xkbcommon for eframe's Linux window backends.
+        run: sudo apt-get update && sudo apt-get install -y libmpv-dev pkg-config libwayland-dev libxkbcommon-dev
 
+      # Homebrew's pkg-config folder is passed on to the later steps, and
+      # pkg-config says why it can't find mpv if it still can't.
       - name: libmpv (macOS)
         if: runner.os == 'macOS'
-        run: brew install mpv pkg-config
+        run: |
+          brew install mpv pkg-config
+          echo "PKG_CONFIG_PATH=$(brew --prefix)/lib/pkgconfig:$(brew --prefix mpv)/lib/pkgconfig" >> "$GITHUB_ENV"
+          PKG_CONFIG_PATH="$(brew --prefix)/lib/pkgconfig:$(brew --prefix mpv)/lib/pkgconfig" pkg-config --print-errors --modversion mpv || true
 
       - uses: Swatinem/rust-cache@v2
 

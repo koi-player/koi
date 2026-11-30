@@ -56,6 +56,14 @@ pub(crate) const STEP_DT: f32 = 1.0 / 60.0;
 /// `cargo test` runs this crate's tests from).
 const SNAPSHOT_DIR: &str = "tests/snapshots";
 
+/// Whether screenshots are skipped: `KOI_UI_TEST_NO_GL` is set where there
+/// is no OpenGL 2.0 to draw them with (GitHub's Windows runners). The tests
+/// still find, click and check everything; only the picture comparison is
+/// left out, so the pictures are checked on a developer's machine.
+fn pictures_off() -> bool {
+    std::env::var_os("KOI_UI_TEST_NO_GL").is_some()
+}
+
 /// A harness around `screen`, which is called once per step with a `Ui`
 /// covering the whole (simulated) window — set up the way `eframe` hands
 /// one to `App::ui`, with the app's fonts and visuals, at one pixel per
@@ -78,39 +86,41 @@ pub(crate) fn harness_at<'a, S>(
     mut screen: impl FnMut(&mut egui::Ui, &mut S) + 'a,
 ) -> Harness<'a, S> {
     let mut prepared = false;
-    Harness::builder()
+    let mut builder = Harness::builder()
         .with_size(egui::Vec2::from(size))
         .with_pixels_per_point(pixels_per_point)
-        .with_step_dt(STEP_DT)
-        .renderer(gl::GlowRenderer::new())
-        .build_ui_state(
-            move |ui, state| {
-                let ctx = ui.ctx().clone();
-                if !prepared {
-                    prepared = true;
-                    crate::app::prepare_context(&ctx);
-                    // Full motion whatever this machine's animation setting
-                    // is: a test must not depend on it.
-                    crate::ui::motion::update_settings(&ctx, |settings| {
-                        settings.forced = Some(crate::ui::motion::Policy::Full);
-                    });
-                }
-                // Not the `ui` kittest hands over: that one sits inside a
-                // panel frame with a margin, which the app's screens never
-                // have. `Context::run_ui` — what eframe calls — builds its
-                // root `Ui` exactly like this, and that is what `App::ui`
-                // receives.
-                let mut root = egui::Ui::new(
-                    ctx.clone(),
-                    egui::Id::unique("ui_test_root"),
-                    egui::UiBuilder::new()
-                        .layer_id(egui::LayerId::background())
-                        .max_rect(ctx.content_rect()),
-                );
-                screen(&mut root, state);
-            },
-            state,
-        )
+        .with_step_dt(STEP_DT);
+    if !pictures_off() {
+        builder = builder.renderer(gl::GlowRenderer::new());
+    }
+    builder.build_ui_state(
+        move |ui, state| {
+            let ctx = ui.ctx().clone();
+            if !prepared {
+                prepared = true;
+                crate::app::prepare_context(&ctx);
+                // Full motion whatever this machine's animation setting
+                // is: a test must not depend on it.
+                crate::ui::motion::update_settings(&ctx, |settings| {
+                    settings.forced = Some(crate::ui::motion::Policy::Full);
+                });
+            }
+            // Not the `ui` kittest hands over: that one sits inside a
+            // panel frame with a margin, which the app's screens never
+            // have. `Context::run_ui` — what eframe calls — builds its
+            // root `Ui` exactly like this, and that is what `App::ui`
+            // receives.
+            let mut root = egui::Ui::new(
+                ctx.clone(),
+                egui::Id::unique("ui_test_root"),
+                egui::UiBuilder::new()
+                    .layer_id(egui::LayerId::background())
+                    .max_rect(ctx.content_rect()),
+            );
+            screen(&mut root, state);
+        },
+        state,
+    )
 }
 
 /// Steps the harness through `seconds` of simulated time — for letting
@@ -140,6 +150,9 @@ pub(crate) fn click_at<S>(harness: &Harness<'_, S>, pos: egui::Pos2) {
 pub(crate) fn snapshot<S>(harness: &mut Harness<'_, S>, name: &str) {
     harness.remove_cursor();
     harness.step();
+    if pictures_off() {
+        return;
+    }
     if let Err(error) = harness.try_snapshot(name) {
         // kittest's own advice here is an environment variable; ours is a
         // cargo command, and to look first.
