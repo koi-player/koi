@@ -363,7 +363,7 @@ Merged and used live with two windows (a dev or `perf` build; New window is in t
 3. **Permission handling:** no Watch together entry without `SyncPlayAccess`; Join only with `JoinGroups`.
 4. **Phase 6:** next episode in a group (`NextItem`, the group queue).
 5. **Phase 7:** Discord party and joining ([features/0020](0020-discord-rich-presence.md)).
-6. **Who is still watching** after someone closes the film needs the Koi Enhanced server plugin (ADR-0011, on another branch); playback reporting, which it reads, is built (`crates/app/src/playstate.rs`).
+6. **Who is still watching** after someone closes the film needs the Koi Enhanced server plugin ([ADR-0011](../docs/decisions/0011-koi-server-plugin.md)); playback reporting, which it reads, is built (`crates/app/src/playstate.rs`).
 7. Docs: check that docs/04 (the socket, SyncPlay) and docs/05 (timed actions, speed correction) cover what was built.
 
 The log (`together:` lines) shows every command and group update.

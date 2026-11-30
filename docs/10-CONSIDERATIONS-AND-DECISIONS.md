@@ -50,7 +50,7 @@ Windows is done in outline: an Inno Setup installer with libmpv inside, built fr
 
 - **Music, offline and cast** are each a *subsystem*. They sit at M5+ behind an ADR gate ([doc 08 §H](08-FEATURES.md)) so they don't derail films and series that work end to end.
 - Keep to the **v1 line** in [doc 01 §1.8](01-VISION-AND-SCOPE.md).
-- **Koi Enhanced** (a server plugin, scaffolded in a separate repo; ADR-0011 on another branch) is the place for features the stock server can't give. Decide per feature whether it needs the plugin or can be done client-side, and keep Koi working without it.
+- **Koi Enhanced** (a server plugin, scaffolded in a separate repo; [ADR-0011](decisions/0011-koi-server-plugin.md)) is the place for features the stock server can't give. Decide per feature whether it needs the plugin or can be done client-side, and keep Koi working without it.
 
 ## 10.8 🟢 Accessibility and i18n
 

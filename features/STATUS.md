@@ -34,7 +34,7 @@ Built and merged into `main`, with real work or a live check still open.
 | 0009 | Quality selector (resolution first, then High / Medium / Low) | [0009](0009-quality-selector.md) | Design agreed 2026-11-25; nothing built. Needs `POST /Items/{id}/PlaybackInfo` and transcoding first. |
 | — | Watchlist | none yet | Proposed in [ADR-0014](../docs/decisions/0014-watchlist.md): a private Jellyfin playlist, watched entries leave it (Undo), a series stays until finished; Koi Enhanced removes on the server's played event. |
 | — | Library pages | none yet | `GET /Items?ParentId=…` into a poster grid, replacing the placeholder (0012). |
-| — | Koi Enhanced server plugin | none yet | Our own Jellyfin plugin: who is still watching in a group, ratings, Seerr/*arr requests, upcoming episodes. Scaffolded in a separate repository (`../koi-enhanced-plugin`); ADR-0011 is on another branch. |
+| — | Koi Enhanced server plugin | none yet | Our own Jellyfin plugin: who is still watching in a group, ratings, Seerr/*arr requests, upcoming episodes. Scaffolded in a separate repository (`../koi-enhanced-plugin`); [ADR-0011](../docs/decisions/0011-koi-server-plugin.md) (Proposed) describes it. |
 
 ## Done
 
