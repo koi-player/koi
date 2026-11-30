@@ -212,7 +212,7 @@ const STEPS: [Step; 16] = [
         spot: None,
         glyph: lucide::SLIDERS_HORIZONTAL,
         title: "That's the tour",
-        words: "Next, a quick setup to make the player yours. It plays a short film, muted.",
+        words: "Next, a quick setup to make the player yours.",
     },
 ];
 

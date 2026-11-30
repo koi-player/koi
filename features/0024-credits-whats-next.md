@@ -19,6 +19,8 @@ The owner (2026-11-30): "when credits are playing of a movie I want the player t
 
 **Since (owner, 2026-11-30, later):** credits are also found without a segment, from the last chapter — at most 10 minutes long and named like the credits ("End titles", "Credits", "Closing", "Outro", "Ending", "ED"; `segments::credits_from_chapters`) — or, named only by number or time ("Chapter 12"), guessed when the file has 3+ chapters and the last is 45 s to 8 % of the runtime. A series has its own end screen: the next episode's still large behind it, its number, length, air date and story, a "Play in N" button that fills as an 8-second countdown runs (while autoplay is on; the skip button's own countdown stays quiet meanwhile), and the season's later episodes in a row underneath.
 
+**Since (owner, 2026-11-30, "still not screen filling", "no way to get back"):** the row's posters (and the episodes' stills) are as tall as the room under the picture (`tokens::credits::{POSTER,STILL}_{LEAST,MOST}`). Put away (Watch credits, Escape, a click on the small picture, which shows a pointer), the view leaves a "What's next" button over the picture, in the skip button's column: up for 5 s, then with the controls; it brings the view back (`credits::reopen`).
+
 ## Design / approach
 
 - `api::Client::similar` — `GET /Items/{id}/Similar` (9, the user's played ones dropped in `tasks::load_similar`).

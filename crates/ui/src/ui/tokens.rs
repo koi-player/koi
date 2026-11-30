@@ -910,19 +910,29 @@ pub mod credits {
     pub const OVERVIEW_WIDTH: f32 = 560.0;
     pub const STORY_LINES: usize = 3;
     pub const STILL_WIDTH: f32 = 360.0;
-    /// The row of more picks: the gap between, the widest a poster gets
-    /// (as many as fit across, of the picks there are).
+    /// The row of more picks: the gap between; a poster is as tall as the
+    /// room under the picture, between these widths (owner, 2026-11-30:
+    /// "it's still not screen filling").
     pub const ROW_GAP: f32 = 14.0;
-    pub const POSTER_MOST: f32 = 150.0;
+    pub const POSTER_LEAST: f32 = 110.0;
+    pub const POSTER_MOST: f32 = 300.0;
+    /// Room kept under a row for its scroll bar.
+    pub const ROW_FOOT: f32 = 12.0;
     /// Room kept at the top right for the player's corner (Watch together,
     /// Cast).
     pub const CORNER_ROOM: f32 = 110.0;
     /// A series' end screen: how long the next episode counts down, in
     /// seconds; how dark the countdown fills its button (of 255); how wide
-    /// a still in the row of more episodes is.
+    /// a still in the row of more episodes may be (as tall as the room).
     pub const COUNTDOWN: f64 = 8.0;
     pub const COUNTDOWN_FILL: u8 = 40;
-    pub const STILL_ROW: f32 = 260.0;
+    pub const STILL_LEAST: f32 = 220.0;
+    pub const STILL_MOST: f32 = 520.0;
+    /// After the view is put away, how long its "What's next" button stays
+    /// up without the controls, in seconds; the room it takes in the
+    /// column over the picture.
+    pub const REOPEN_SHOWN: f64 = 5.0;
+    pub const REOPEN_ROOM: f32 = 200.0;
 }
 
 /// The settings page. Ours.

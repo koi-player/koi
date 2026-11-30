@@ -234,7 +234,11 @@ pub(crate) fn show(
     );
     video.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, VIDEO_LABEL));
     if credits.shown > 0.5 {
-        if video.clicked() {
+        // Shrunk, it is a button: back to the full picture.
+        if video
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        {
             credits::dismiss(&ctx, &playing.item_id);
         }
     } else {
@@ -326,6 +330,8 @@ pub(crate) fn show(
             &mut acts,
         );
     }
+    // The credits view put away: the way back to it.
+    credits::reopen(ui, &mut column, credits, &playing.item_id, seen);
     // Who is watching (features/0010).
     crate::together_ui::player_row(ui, &mut column, shown.group, shown.seen);
     // The subtitles move above the controls in one step as they begin to
@@ -615,7 +621,8 @@ mod tests {
     }
 
     /// In a film's marked credits the picture shrinks and the picks come
-    /// beside it; a pick plays; Watch credits puts the picture back.
+    /// beside it; a pick plays; Watch credits puts the picture back, and
+    /// What's next brings the view back.
     #[test]
     fn the_credits_show_what_to_watch_next() {
         let credits = Segment {
@@ -658,6 +665,18 @@ mod tests {
                 .query_by_role_and_label(Role::Button, credits::WATCH_CREDITS)
                 .is_none(),
             "the picture is back"
+        );
+
+        // What's next brings the view back.
+        harness
+            .get_by_role_and_label(Role::Button, credits::WHATS_NEXT)
+            .click();
+        harness.run_steps(60);
+        assert!(
+            harness
+                .query_by_role_and_label(Role::Button, credits::WATCH_CREDITS)
+                .is_some(),
+            "the view is back"
         );
     }
 }

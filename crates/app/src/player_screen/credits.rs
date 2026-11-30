@@ -5,7 +5,8 @@
 //! server's picks of what is like it, the main one's art behind it all. For
 //! an episode: the next one — its still, what it is, its story — over the
 //! show's art. A pick plays at once. Watch credits (or Escape, or a click on
-//! the small picture) puts the picture back, for the rest of this item.
+//! the small picture) puts the picture back; "What's next" over the picture
+//! brings the view back.
 //!
 //! Only with a credits segment (owner, 2026-11-30): a guess at where the
 //! credits start would shrink the film during its last scene.
@@ -28,6 +29,7 @@ use crate::widgets::icon::lucide;
 pub(crate) const WATCH_CREDITS: &str = "Watch credits";
 pub(crate) const PLAY_PICK: &str = "Play";
 pub(crate) const PLAY_NEXT: &str = "Play now";
+pub(crate) const WHATS_NEXT: &str = "What's next";
 
 /// How far the credits view is in (0: the full picture, 1: shrunk with
 /// the picks beside it), and where the picture goes.
@@ -37,6 +39,9 @@ pub(super) struct Credits {
     pub(super) video: Rect,
     /// The next episode's place in its series, for an episode.
     next: Option<usize>,
+    /// The view was put away during the credits, at this time: "What's
+    /// next" brings it back.
+    put_away: Option<f64>,
 }
 
 fn dismissed_id(item_id: &str) -> Id {
@@ -59,8 +64,9 @@ pub(super) fn place(
         .is_some_and(|segment| segment.kind == api::SegmentKind::Outro)
         || chapters.is_some_and(|start| now.position >= start);
     let something = !extras.picks.is_empty() || next.is_some();
-    let dismissed = ctx.data(|d| d.get_temp::<bool>(dismissed_id(item_id)).unwrap_or(false));
-    let wanted = extras.credits_view && in_credits && something && !dismissed;
+    let dismissed = ctx.data(|d| d.get_temp::<f64>(dismissed_id(item_id)));
+    let could = extras.credits_view && in_credits && something;
+    let wanted = could && dismissed.is_none();
     let shown = motion::animate(
         ctx,
         Id::unique(("player-credits", item_id)),
@@ -73,7 +79,12 @@ pub(super) fn place(
         rect.min.lerp(small.min, shown),
         rect.max.lerp(small.max, shown),
     );
-    Credits { shown, video, next }
+    Credits {
+        shown,
+        video,
+        next,
+        put_away: dismissed.filter(|_| could),
+    }
 }
 
 /// Where the picture goes while the credits view is up: the top left, in
@@ -87,9 +98,59 @@ fn small(rect: Rect) -> Rect {
     )
 }
 
-/// Puts the picture back for the rest of `item_id`.
+/// Puts the picture back, until "What's next" ([`reopen`]).
 pub(super) fn dismiss(ctx: &egui::Context, item_id: &str) {
-    ctx.data_mut(|d| d.insert_temp(dismissed_id(item_id), true));
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| d.insert_temp(dismissed_id(item_id), now));
+}
+
+/// "What's next", over the picture while the credits play with the view
+/// put away: up for a few seconds after, then with the controls. Brings
+/// the view back (owner, 2026-11-30: "there's no way to get back").
+pub(super) fn reopen(
+    ui: &mut egui::Ui,
+    column: &mut super::column::Column,
+    credits: Credits,
+    item_id: &str,
+    seen: f32,
+) {
+    let ctx = ui.ctx().clone();
+    let now = ctx.input(|i| i.time);
+    let recent = credits
+        .put_away
+        .is_some_and(|at| now - at < tokens::REOPEN_SHOWN);
+    if recent {
+        ctx.request_repaint();
+    }
+    let wanted = credits.put_away.is_some() && credits.shown <= 0.01 && (recent || seen > 0.5);
+    let presence = motion::presence(
+        &ctx,
+        Id::unique(("player-credits-reopen", item_id)),
+        wanted,
+        Preset::Pop,
+    );
+    if !presence.visible {
+        return;
+    }
+    let Some(place) = column.place(Vec2::new(tokens::REOPEN_ROOM, Size::Large.height())) else {
+        return;
+    };
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .id_salt("player-credits-reopen")
+            .max_rect(place)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    child.set_opacity(presence.opacity * presence.progress.clamp(0.0, 1.0));
+    let response = child.add(
+        Button::new(WHATS_NEXT)
+            .icon(lucide::LAYOUT_GRID)
+            .kind(ButtonKind::Glass)
+            .size(Size::Large),
+    );
+    if wanted && response.clicked() {
+        ctx.data_mut(|d| d.remove::<f64>(dismissed_id(item_id)));
+    }
 }
 
 /// The art behind the credits view: a texture and its width to height.
@@ -489,6 +550,9 @@ fn episodes_row(
             rect.bottom() - tokens::MARGIN,
         ),
     );
+    let width = ((area.height() - tokens::ROW_FOOT - PosterCard::wide_height(0.0))
+        / crate::ui::tokens::poster::WIDE_ASPECT)
+        .clamp(tokens::STILL_LEAST, tokens::STILL_MOST);
     let mut row = ui.new_child(
         UiBuilder::new()
             .id_salt("player-credits-episodes")
@@ -512,7 +576,7 @@ fn episodes_row(
                     let card = PosterCard::new(&title, lucide::TV)
                         .wide()
                         .picture(picture)
-                        .width(tokens::STILL_ROW);
+                        .width(width);
                     if stills.add(card).clicked() {
                         acts.push(Act::Episode(n));
                     }
@@ -584,6 +648,10 @@ fn row(
             rect.bottom() - tokens::MARGIN,
         ),
     );
+    // As tall as the room (less the scroll bar's), within bounds.
+    let width = ((area.height() - tokens::ROW_FOOT - PosterCard::height(0.0))
+        / crate::ui::tokens::poster::ASPECT)
+        .clamp(tokens::POSTER_LEAST, tokens::POSTER_MOST);
     let mut row = ui.new_child(
         UiBuilder::new()
             .id_salt("player-credits-row")
@@ -607,7 +675,7 @@ fn row(
                     let card = PosterCard::new(&pick.title, lucide::FILM)
                         .subtitle(&pick.subtitle)
                         .picture(picture)
-                        .width(tokens::POSTER_MOST);
+                        .width(width);
                     if posters.add(card).clicked() {
                         acts.push(Act::Play(pick.item_id.clone(), pick.title.clone()));
                     }
