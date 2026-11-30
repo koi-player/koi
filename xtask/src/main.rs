@@ -88,10 +88,14 @@ fn setup(arch: &str) -> bool {
         } else {
             "Debian/Ubuntu: sudo apt install libmpv-dev pkg-config · Fedora: sudo dnf install mpv-libs-devel pkgconf"
         };
+        // `--modversion`, not `--exists`: pkgconf's `--exists` also checks
+        // every library mpv's own file lists, and Homebrew keeps some of
+        // them outside the shared pkg-config folder, so an installed mpv
+        // read as missing.
         ready &= found(
             "libmpv (through pkg-config)",
             "pkg-config",
-            &["--exists", "mpv"],
+            &["--modversion", "mpv"],
             install,
         );
         ready &= found(

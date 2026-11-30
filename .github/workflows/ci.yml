@@ -73,14 +73,12 @@ jobs:
         # Wayland and xkbcommon for eframe's Linux window backends.
         run: sudo apt-get update && sudo apt-get install -y libmpv-dev pkg-config libwayland-dev libxkbcommon-dev
 
-      # Homebrew's pkg-config folder is passed on to the later steps, and
-      # pkg-config says why it can't find mpv if it still can't.
+      # Homebrew's pkg-config folder is passed on to the later steps.
       - name: libmpv (macOS)
         if: runner.os == 'macOS'
         run: |
           brew install mpv pkg-config
           echo "PKG_CONFIG_PATH=$(brew --prefix)/lib/pkgconfig:$(brew --prefix mpv)/lib/pkgconfig" >> "$GITHUB_ENV"
-          PKG_CONFIG_PATH="$(brew --prefix)/lib/pkgconfig:$(brew --prefix mpv)/lib/pkgconfig" pkg-config --print-errors --modversion mpv || true
 
       - uses: Swatinem/rust-cache@v2
 
