@@ -17,13 +17,14 @@ fn setup<'a>() -> egui_kittest::Harness<'a, State> {
         outcomes: Vec::new(),
     };
     let mut harness = ui_test::harness([1280.0, 760.0], state, |ui, s| {
-        s.setup.opening(ui.ctx());
+        // As the app: the screen, then the opening over it.
         for outcome in s.setup.show(ui, s.prefs) {
             if let Outcome::Prefs(prefs) = outcome {
                 s.prefs = prefs;
             }
             s.outcomes.push(outcome);
         }
+        s.setup.opening(ui.ctx());
     });
     harness.state_mut().setup.open();
     harness

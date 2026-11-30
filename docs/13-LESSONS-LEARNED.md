@@ -35,6 +35,13 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0035 — The setup's logo flashed between steps, at Done, and as it opened onto Home
+- **Date:** 2026-11-30 · **Type:** bug · **Severity:** low
+- **What happened:** the owner: "the logo animation still flashes and between steps the logo flashes too."
+- **Root cause:** three things, found by rendering the setup frame by frame in a throwaway headless probe and measuring the logo's brightness. (1) The card's logo sat inside the step's content, which fades in from nothing at each step, so the logo vanished for a few frames. (2) The finale and the opening were new egui `Area`s: a new area fades itself in (and its first frame only measures), so the finale's logo went from the card's white to grey and back, and when the setup closed the opening's dark started from nothing, letting Home show bright for a moment. (3) The click on Done raised the card's area above the finale, so the flying logo showed through the fading glass.
+- **Fix:** the logo is drawn on the card, not with the step's words. The finale and the opening draw on their own `Ui` on a `Tooltip` layer (`first_setup::over_all`), not an `Area`. The closing frame draws only the opening. The setup's animations take a per-open id (`FirstSetup::run`), so replaying it from Settings starts from nothing. **Applied retroactively?** yes in the setup; the other `Area`s (popovers, dialogs, the zoom card, the tour) appear from nothing on their own animation, so egui's fade-in doesn't break them.
+- **Guard against recurrence:** anything that *carries on* something already on screen (an animation handing over from one layer to another) is not a new `Area`: a layer `Ui`, or an `Area` with `.fade_in(false)` that already existed. `first_setup::tests` runs the setup in the app's order (screen, then opening).
+
 ### L-0034 — A single click on the video felt like it didn't pause
 - **Date:** 2026-11-29 · **Type:** bug · **Severity:** med
 - **What happened:** the owner: "sometimes a single click doesn't pause properly", and it seemed to need two clicks when the window wasn't focused.
