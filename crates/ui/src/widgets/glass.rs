@@ -260,13 +260,25 @@ float quarterCircleProfile(float t) {
 
 // The face's colour adjustment: saturation, a white and a black point, and
 // a cap on brightness (frosted glass caps hard, clear glass not at all).
+//
+// Two things here keep vivid content behind frosted glass from turning
+// neon (docs/13 L-0036):
+// - The saturation change is kept inside the colour range. Unclamped, a
+//   strong red went past 1 in one channel and below 0 in the others, and
+//   the screen showed it as a pure primary.
+// - The cap darkens towards grey, not by scaling the channels. Scaling
+//   keeps each channel's share, so a bright pastel became a deep, rich
+//   colour that read as more saturated. Mixing towards the capped
+//   brightness takes colour out in step with the light: what is dimmed by
+//   a factor k keeps k² of its colour, at exactly the capped brightness.
 vec3 faceColorMatrix(vec3 c, float white, float black, float sat, float maxLuma) {
     float luma = dot(c, LUMA);
-    vec3 satAdjusted = mix(vec3(luma), c, sat);
+    vec3 satAdjusted = clamp(mix(vec3(luma), c, sat), 0.0, 1.0);
     vec3 mapped = satAdjusted * (white - black) + black;
     float mappedLuma = dot(mapped, LUMA);
     if (maxLuma < 0.999 && mappedLuma > maxLuma) {
-        mapped *= maxLuma / max(mappedLuma, 1e-4);
+        float k = maxLuma / max(mappedLuma, 1e-4);
+        mapped = mix(vec3(maxLuma), mapped * k, k);
     }
     return mapped;
 }
@@ -668,10 +680,17 @@ pub fn regular_style() -> GlassStyle {
         refraction_px: 20.0,
         // Set by the material for each surface (`ui::material`).
         dispersion: 0.0,
-        blur_lod: 3.2,
+        // 2^5 = 32 points, so a panel at its 0.8 floor blurs 2^4 = 16
+        // points. The old 3.2 (about 9 points, 6 at a panel) came from a
+        // 50-point control (docs/17 §17.5) and left a poster's detail
+        // readable through a popover, mottled and loud (docs/13 L-0036).
+        blur_lod: 5.0,
         face_white: 1.125,
         face_black: 0.125,
-        face_sat: 1.3,
+        // Neutral: frosted glass calms what is behind it and never boosts
+        // it. 1.3 made vivid posters neon behind panels (docs/13 L-0036),
+        // and the 1.0 measured from Apple's glass agrees (docs/17 §17.5).
+        face_sat: 1.0,
         max_luma: 0.45,
         light_dir: (-0.35, -0.5),
         spec_power: 7.0,

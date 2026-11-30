@@ -162,7 +162,7 @@ Black matches. Bright content comes through noticeably darker than the measureme
 | Two refraction bands, opposite signs | Apple's | **Yes** — inner −40 / outer +10 |
 | Distance-field "smoothness: 8" | Apple's | **Yes**, the name and the 8; what it does is undocumented, and our 0.55 × half-size step is our own reading of it |
 | Two highlights at opposite angles | Apple's | **Yes** — +45° and −135° |
-| Face white 1.125 / black 0.125 / saturation 1.3 | Apple's | **No** — found: black 0.1, white 0.3, saturation 1 (a different parameterisation; cannot be mapped one to one) |
+| Face white 1.125 / black 0.125 / saturation 1.3 | Apple's | **No** — found: black 0.1, white 0.3, saturation 1 (a different parameterisation; cannot be mapped one to one). Saturation is 1.0 since 2026-11-30: 1.3 turned vivid content neon behind frosted panels ([docs/13 L-0036](13-LESSONS-LEARNED.md)). The frosted blur went from level 3.2 to 5.0 (32 points) the same day: the ~6-point blur found above is a 50-point control's, too little for a panel |
 | `MaxLuma` 0.45 / 1.0 | Apple's | **No** such parameter in any source |
 | Highlight clamp 1.3 / 1.192 | Apple's | **No** |
 | Outer refraction and bleed scale with min side / 200 pt | Apple's | **No** |
