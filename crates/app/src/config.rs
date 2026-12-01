@@ -469,12 +469,13 @@ pub(crate) struct Config {
     /// How big the cover art is: `"small"`, `"medium"` (the default),
     /// `"large"` or `"extra-large"`.
     pub poster_size: crate::poster_size::PosterSize,
-    /// Libraries left out of the top navigation (their ids). Settings →
-    /// General.
-    pub hidden_libraries: Vec<String>,
-    /// The order of the libraries in the top navigation (their ids); any
-    /// not listed come after, in the server's order.
-    pub nav_order: Vec<String>,
+    /// Before 2026-12-01 these two were one for every server: read once and
+    /// moved into each saved server's [`Self::libraries`] entry
+    /// ([`Self::libraries_for`]), then left empty, which isn't written.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hidden_libraries: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    nav_order: Vec<String>,
     /// The first-run setup has been done or skipped (features/0023).
     pub setup_seen: bool,
     /// The welcome tour has been shown — finished or skipped — so it isn't
@@ -485,6 +486,9 @@ pub(crate) struct Config {
     pub volume: Option<f64>,
     /// Discord Rich Presence (features/0020).
     pub discord: Discord,
+    /// The top bar's libraries, per server (by its address): each server
+    /// has libraries of its own. Settings → Browsing.
+    pub libraries: std::collections::BTreeMap<String, ServerLibraries>,
 
     // --- legacy single-account fields (pre-multi-account) ---
     // Read once for migration into `accounts`, then dropped; never re-serialized.
@@ -494,6 +498,17 @@ pub(crate) struct Config {
     user_id: Option<String>,
     #[serde(skip_serializing)]
     user_name: Option<String>,
+}
+
+/// One server's choices for the top bar's libraries.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct ServerLibraries {
+    /// Libraries left out of the top bar (their ids).
+    pub(crate) hidden: Vec<String>,
+    /// Their order in the top bar (ids); any not listed come after, in the
+    /// server's order.
+    pub(crate) order: Vec<String>,
 }
 
 /// Discord Rich Presence: "Watching *Dune*" on the user's Discord profile
@@ -705,6 +720,38 @@ impl Config {
     }
 
     /// The active account, if one is selected.
+    /// The top bar's libraries for the server at `server_url`. The first
+    /// time, the lists from before they were per server move into an entry
+    /// for every saved server: library ids are the server's own, so on
+    /// the others they simply match nothing.
+    pub(crate) fn libraries_for(&mut self, server_url: &str) -> ServerLibraries {
+        if !self.hidden_libraries.is_empty() || !self.nav_order.is_empty() {
+            let old = ServerLibraries {
+                hidden: std::mem::take(&mut self.hidden_libraries),
+                order: std::mem::take(&mut self.nav_order),
+            };
+            let servers = self
+                .accounts
+                .iter()
+                .map(|account| account.server_url.clone())
+                .chain(std::iter::once(server_url.to_owned()));
+            for server in servers {
+                self.libraries.entry(server).or_insert_with(|| old.clone());
+            }
+        }
+        self.libraries.get(server_url).cloned().unwrap_or_default()
+    }
+
+    /// Changes the top bar's libraries for the server at `server_url`.
+    pub(crate) fn set_libraries_for(
+        &mut self,
+        server_url: &str,
+        change: impl FnOnce(&mut ServerLibraries),
+    ) {
+        let _ = self.libraries_for(server_url);
+        change(self.libraries.entry(server_url.to_owned()).or_default());
+    }
+
     pub(crate) fn active_account(&self) -> Option<&Account> {
         let id = self.active.as_ref()?;
         self.accounts.iter().find(|account| &account.id == id)
@@ -828,6 +875,38 @@ mod tests {
         // not in a window's config.
         assert!(!text.contains("[[accounts]]"), "{text}");
         assert_eq!(parsed.accounts.len(), 0);
+    }
+
+    /// The top bar's libraries are each server's own; the lists from before
+    /// that move to every saved server once, and are not written again.
+    #[test]
+    fn library_choices_are_per_server_and_the_old_ones_move_once() {
+        let mut other = account("a2", "bob");
+        other.server_url = "https://other.example".to_owned();
+        let mut config: Config = toml::from_str(
+            "device_id = \"d\"\nhidden_libraries = [\"films\"]\nnav_order = [\"tv\", \"films\"]\n",
+        )
+        .unwrap();
+        config.accounts = vec![account("a1", "alice"), other];
+        let first = config.libraries_for("https://jelly.example.com");
+        assert_eq!(first.hidden, ["films"]);
+        assert_eq!(
+            config.libraries_for("https://other.example").order,
+            ["tv", "films"]
+        );
+        config.set_libraries_for("https://other.example", |l| l.hidden.clear());
+        assert_eq!(
+            config.libraries_for("https://jelly.example.com").hidden,
+            ["films"]
+        );
+        assert_eq!(
+            config.libraries_for("https://other.example").hidden,
+            Vec::<String>::new()
+        );
+        let text = toml::to_string_pretty(&config).unwrap();
+        assert!(!text.contains("hidden_libraries"), "{text}");
+        let parsed: Config = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.libraries, config.libraries);
     }
 
     /// A folder of its own for one test's config file.

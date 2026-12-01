@@ -138,6 +138,52 @@ pub(crate) struct Server {
     pub(crate) address: String,
     /// Who is signed in.
     pub(crate) user: String,
+    /// Its Jellyfin version.
+    pub(crate) version: Jellyfin,
+}
+
+/// The server's Jellyfin version, as far as Koi knows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Jellyfin {
+    /// Not answered yet.
+    #[default]
+    Asking,
+    /// What it reported, "10.11.11".
+    Said(String),
+    /// It couldn't be asked, or didn't say.
+    Unknown,
+}
+
+/// Whether Koi works with a server's Jellyfin version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Support {
+    /// 10.11 or 12: what Koi is built and tried against (docs/04).
+    Supported,
+    /// Before 10.11: much works, but not everything Koi asks for (media
+    /// segments need 10.10, the 10.11 paths, the `Authorization` header).
+    Older,
+    /// Newer than Koi was tried with, or a version that doesn't read.
+    Unknown,
+}
+
+impl Jellyfin {
+    /// Whether Koi works with this version.
+    pub(crate) fn support(&self) -> Support {
+        let Self::Said(version) = self else {
+            return Support::Unknown;
+        };
+        let mut parts = version
+            .split(['.', '-'])
+            .map(|part| part.trim().parse::<u32>());
+        let (Some(Ok(major)), Some(Ok(minor))) = (parts.next(), parts.next()) else {
+            return Support::Unknown;
+        };
+        match (major, minor) {
+            (12, _) | (10, 11..) => Support::Supported,
+            (0..=10, _) => Support::Older,
+            _ => Support::Unknown,
+        }
+    }
 }
 
 /// What the page shows: the settings and what the app knows.
@@ -150,6 +196,8 @@ pub(crate) struct Seen<'a> {
     pub(crate) hidden: &'a [String],
     pub(crate) storage: &'a crate::storage::Usage,
     pub(crate) server: &'a Server,
+    /// The art already loaded: the poster-size example shows real posters.
+    pub(crate) images: &'a crate::images::ImageStore,
 }
 
 /// What the page gives back.
@@ -367,4 +415,20 @@ fn words(ui: &mut egui::Ui, lines: &[String], ink: egui::Color32) {
         ui.add_space(tokens::LINE_GAP);
     }
     ui.add_space(tokens::HEADING_GAP);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Jellyfin, Support};
+
+    #[test]
+    fn jellyfin_versions_read_as_supported_older_or_unknown() {
+        let of = |v: &str| Jellyfin::Said(v.to_owned()).support();
+        assert_eq!(of("10.11.11"), Support::Supported);
+        assert_eq!(of("12.0.0"), Support::Supported);
+        assert_eq!(of("10.10.7"), Support::Older);
+        assert_eq!(of("13.0.0"), Support::Unknown);
+        assert_eq!(of("nightly"), Support::Unknown);
+        assert_eq!(Jellyfin::Unknown.support(), Support::Unknown);
+    }
 }

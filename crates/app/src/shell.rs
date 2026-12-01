@@ -685,6 +685,7 @@ impl Shell {
             hidden: &self.hidden,
             storage: &self.storage,
             server: &self.server,
+            images,
         };
         let mut page_shown = None;
         let mut settings_shown = None;

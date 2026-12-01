@@ -108,6 +108,8 @@ pub(crate) struct KoiApp {
     /// Koi Enhanced on this server, asked once after signing in
     /// (features/0025).
     enhanced: crate::enhanced::Enhanced,
+    /// The server's Jellyfin version, once it answered (Settings → Server).
+    server_version: crate::shell::settings::Jellyfin,
     /// What Koi keeps on the disk, once measured (Settings → Storage).
     storage: crate::storage::Usage,
     /// What each library's page has loaded and how it is filtered, by
@@ -338,6 +340,7 @@ impl KoiApp {
             persist: crate::persist::Persist::start(),
             images,
             enhanced: crate::enhanced::Enhanced::default(),
+            server_version: crate::shell::settings::Jellyfin::Asking,
             storage: crate::storage::Usage::default(),
             library_pages: std::collections::HashMap::new(),
             home: HomeData::default(),
@@ -1137,6 +1140,7 @@ impl KoiApp {
         self.refresh_home_at = None;
         crate::watched::forget_all(&self.egui_ctx);
         self.enhanced = crate::enhanced::Enhanced::default();
+        self.server_version = crate::shell::settings::Jellyfin::Asking;
         self.library_pages.clear();
         self.home = HomeData::default();
         self.home_loading = false;
@@ -1323,6 +1327,13 @@ impl KoiApp {
                 tracing::info!(?enhanced, "koi enhanced: asked");
                 self.enhanced = enhanced;
             }
+            AppEvent::ServerVersion(version) => {
+                tracing::info!(?version, "server: jellyfin version");
+                self.server_version = version.map_or(
+                    crate::shell::settings::Jellyfin::Unknown,
+                    crate::shell::settings::Jellyfin::Said,
+                );
+            }
             AppEvent::MarkFailed { id, mark, on } => self.on_mark_failed(&id, mark, on),
             AppEvent::Accounts(accounts) => self.config.accounts = accounts,
             AppEvent::Groups(groups) => self.groups = groups,
@@ -1486,8 +1497,14 @@ impl KoiApp {
             // And keep a few posters for the next start's splash.
             crate::splash::posters::save(&self.runtime, client, &data, &self.paths.cache_dir);
         }
-        self.shell.set_hidden(self.config.hidden_libraries.clone());
-        self.shell.set_order(self.config.nav_order.clone());
+        // This server's choices: another server has libraries of its own.
+        let libraries = self
+            .active_server()
+            .map_or_else(Default::default, |server| {
+                self.config.libraries_for(&server)
+            });
+        self.shell.set_hidden(libraries.hidden);
+        self.shell.set_order(libraries.order);
         self.shell.set_libraries(data.views.clone());
         self.prefetch_posters(
             data.views
@@ -1610,6 +1627,7 @@ impl KoiApp {
                 ));
                 self.home_loading = true;
                 self.spawn(tasks::load_enhanced(client.clone()));
+                self.spawn(tasks::load_server_version(client.clone()));
                 self.spawn(tasks::load_home(client, account.user_id.clone()));
             }
             Err(error) => {
@@ -2131,16 +2149,23 @@ impl KoiApp {
                 self.storage_ask(ask);
                 UiAction::None
             }
+            // Kept for the server signed in to: each has its own libraries.
             Some(shell::Action::NavOrder(order)) => {
-                self.config.nav_order = order;
-                self.persist
-                    .save_config(&self.config, &self.paths.config_file);
+                if let Some(server) = self.active_server() {
+                    self.config
+                        .set_libraries_for(&server, |libraries| libraries.order = order);
+                    self.persist
+                        .save_config(&self.config, &self.paths.config_file);
+                }
                 UiAction::None
             }
             Some(shell::Action::HiddenLibraries(hidden)) => {
-                self.config.hidden_libraries = hidden;
-                self.persist
-                    .save_config(&self.config, &self.paths.config_file);
+                if let Some(server) = self.active_server() {
+                    self.config
+                        .set_libraries_for(&server, |libraries| libraries.hidden = hidden);
+                    self.persist
+                        .save_config(&self.config, &self.paths.config_file);
+                }
                 UiAction::None
             }
             Some(shell::Action::Tour) => {
@@ -2365,6 +2390,14 @@ impl KoiApp {
             self.persist.write_file(&path, text);
         }
         self.perf.set_overlay_layout(self.dev_menu.readout());
+    }
+
+    /// The address of the server signed in to — what per-server choices
+    /// are kept under.
+    fn active_server(&self) -> Option<String> {
+        self.config
+            .active_account()
+            .map(|account| account.server_url.clone())
     }
 
     /// The client and the signed-in user's id, if there is one.
@@ -2708,6 +2741,7 @@ impl eframe::App for KoiApp {
                 name: account.server_name.clone().unwrap_or_default(),
                 address: account.server_url.clone(),
                 user: account.user_name.clone(),
+                version: self.server_version.clone(),
             });
         }
         crate::poster_size::set(&self.egui_ctx, self.config.poster_size);

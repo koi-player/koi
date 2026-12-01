@@ -266,7 +266,7 @@ pub(super) fn browsing(
                 .unwrap_or_default();
         }
         separator(ui);
-        preview::poster_example(ui, prefs.poster_size);
+        preview::poster_example(ui, prefs.poster_size, seen.images);
     });
     libraries(ui, seen.libraries, seen.hidden, shown);
 }
@@ -396,6 +396,8 @@ pub(super) fn server(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut super::Show
             .icon(lucide::SERVER)
             .show_with(ui, |_| {});
         separator(ui);
+        jellyfin(ui, &server.version);
+        separator(ui);
         let signed_in = if server.user.is_empty() {
             "Accounts".to_owned()
         } else {
@@ -410,6 +412,37 @@ pub(super) fn server(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut super::Show
         );
     });
     enhanced(ui, seen.enhanced);
+}
+
+/// The server's Jellyfin version, and whether Koi supports it.
+fn jellyfin(ui: &mut egui::Ui, version: &super::Jellyfin) {
+    use super::{Jellyfin, Support};
+    let (icon, line) = match (version, version.support()) {
+        (Jellyfin::Asking, _) => (lucide::SERVER, "Asking the server…"),
+        (_, Support::Supported) => (
+            lucide::BADGE_CHECK,
+            "Supported: Koi is built for this version",
+        ),
+        (_, Support::Older) => (
+            lucide::TRIANGLE_ALERT,
+            "Older than Koi supports: update Jellyfin to 10.11 or newer",
+        ),
+        (Jellyfin::Said(_), Support::Unknown) => (
+            lucide::CIRCLE_HELP,
+            "Unknown: Koi hasn't been tried with this version yet",
+        ),
+        (_, Support::Unknown) => (lucide::CIRCLE_HELP, "Unknown: the server didn't say"),
+    };
+    let value = match version {
+        Jellyfin::Said(version) => version.as_str(),
+        Jellyfin::Asking => "…",
+        Jellyfin::Unknown => "",
+    };
+    let _ = crate::ui::components::ListRow::new("Jellyfin")
+        .subtitle(line)
+        .icon(icon)
+        .value(value)
+        .show_with(ui, |_| {});
 }
 
 /// Koi Enhanced, the companion server plugin: each of its features, what it

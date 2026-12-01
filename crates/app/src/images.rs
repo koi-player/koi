@@ -202,6 +202,34 @@ impl ImageStore {
         }
     }
 
+    /// Up to `count` posters that are already loaded (`Primary` art,
+    /// `max_width` wide, taller than wide), the same ones every frame (by
+    /// id) — real art for Settings' poster-size example, fetching nothing.
+    pub(crate) fn loaded_posters(&self, max_width: u32, count: usize) -> Vec<TextureHandle> {
+        let inner = self.lock();
+        let mut found: Vec<(&str, &TextureHandle)> = inner
+            .slots
+            .iter()
+            .filter_map(|(key, slot)| match slot {
+                Slot::Ready(texture)
+                    if key.kind == ImageType::Primary
+                        && key.max_width == max_width
+                        && key.source == ImageSource::Item
+                        && texture.size()[1] > texture.size()[0] =>
+                {
+                    Some((key.id.as_str(), texture))
+                }
+                _ => None,
+            })
+            .collect();
+        found.sort_unstable_by_key(|(id, _)| *id);
+        found
+            .into_iter()
+            .take(count)
+            .map(|(_, texture)| texture.clone())
+            .collect()
+    }
+
     /// The blurred likeness that `hash` (a `BlurHash`) describes, to show
     /// until the real image arrives; `None` if it isn't a hash, or its turn
     /// to be decoded hasn't come yet this frame ([`tokens::art::BLURS_A_FRAME`]

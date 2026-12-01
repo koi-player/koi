@@ -355,6 +355,23 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     // Appearance: the glass preview, the stepped slider, Motion.
     go_to(&mut harness, settings::Section::Appearance);
     ui_test::snapshot(&mut harness, "settings_appearance");
+    // Browsing: the poster example at Home's own size, two of its cards
+    // posters already loaded.
+    for (id, ink) in [("a", [200, 90, 60]), ("b", [40, 120, 160])] {
+        let image = egui::ColorImage::new(
+            [200, 300],
+            vec![egui::Color32::from_rgb(ink[0], ink[1], ink[2]); 200 * 300],
+        );
+        let key = crate::images::ImageKey::new(
+            id,
+            api::ImageType::Primary,
+            crate::ui::tokens::home::POSTER_PX,
+        );
+        let ctx = harness.ctx.clone();
+        harness.state().images.insert_ready(&ctx, key, image);
+    }
+    go_to(&mut harness, settings::Section::Browsing);
+    ui_test::snapshot(&mut harness, "settings_browsing");
     go_to(&mut harness, settings::Section::Discord);
 
     harness
@@ -371,6 +388,12 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     ui_test::snapshot(&mut harness, "settings_discord_off");
 
     // The server's section (Koi Enhanced: nothing answered yet), then About.
+    harness.state_mut().shell.set_server(&settings::Server {
+        name: "Home server".to_owned(),
+        address: "https://jellyfin.example".to_owned(),
+        user: "alex".to_owned(),
+        version: settings::Jellyfin::Said("10.11.11".to_owned()),
+    });
     go_to(&mut harness, settings::Section::Server);
     ui_test::snapshot(&mut harness, "settings_server");
     // Storage while it measures: the skeleton of its bar.

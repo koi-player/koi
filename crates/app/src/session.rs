@@ -77,6 +77,9 @@ pub(crate) enum AppEvent {
     Storage(crate::storage::Usage),
     /// Whether Koi Enhanced is on this server (features/0025).
     Enhanced(crate::enhanced::Enhanced),
+    /// The Jellyfin version the server reports, if it said (Settings →
+    /// Server).
+    ServerVersion(Option<String>),
     /// The server refused to put a mark on an item, or take it off.
     MarkFailed {
         id: String,

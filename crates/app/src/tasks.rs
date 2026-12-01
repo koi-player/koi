@@ -359,6 +359,19 @@ pub(crate) async fn load_sessions(client: Client, user_id: String) -> AppEvent {
     AppEvent::Sessions(sessions)
 }
 
+/// The server's Jellyfin version (`GET /System/Info/Public`), for Settings
+/// → Server. A failure is logged and shown as unknown.
+pub(crate) async fn load_server_version(client: Client) -> AppEvent {
+    let version = match client.public_system_info().await {
+        Ok(info) => info.version,
+        Err(error) => {
+            tracing::warn!(%error, "couldn't ask the server for its version");
+            None
+        }
+    };
+    AppEvent::ServerVersion(version)
+}
+
 pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
     use crate::enhanced::{Answer, Enhanced};
     let answer = match client.koi_enhanced().await {

@@ -91,12 +91,16 @@ fn samples(ui: &mut egui::Ui, rect: Rect) {
         control,
         &at_rest,
     );
-    let panel_body = Liquid::new(Glass::Panel).radius(radius::PANEL).paint(
-        ui,
-        id.with("panel"),
-        panel,
-        &at_rest,
-    );
+    // As the player's panels are drawn (`player_screen::parts`): a soft
+    // shadow and, when clear, a little darkening — not the bare rim, which
+    // read as a 1px border no panel in the app has.
+    let clear = 1.0 - crate::ui::material::glassiness(ui.ctx());
+    let panel_body = Liquid::new(Glass::Panel)
+        .radius(radius::PANEL)
+        .rim(0.0)
+        .shadow(0.6)
+        .dim(crate::ui::tokens::menu::CLEAR_DIM * clear)
+        .paint(ui, id.with("panel"), panel, &at_rest);
     let bar_body = Liquid::new(Glass::Bar)
         .radius(CAPSULE)
         .paint(ui, id.with("bar"), bar, &at_rest);
@@ -113,69 +117,88 @@ fn samples(ui: &mut egui::Ui, rect: Rect) {
         );
     }
     let top = panel_body.rect.left_top() + Vec2::splat(space::M);
-    // Over the bright picture the words keep a dark edge, so they read at
-    // every glass setting.
+    // Plain words, as on the app's own panels (a secondary line in their
+    // lighter grey): the panel's darkening makes them read, and the dark
+    // outline they had read as a 1px black border round the letters.
     let lines = [
-        (top, "Panel", text::body()),
+        (top, "Panel", text::body(), color::TEXT),
         (
             top + Vec2::new(0.0, text::line_height(text::body().size)),
             "With some text on it",
             text::caption(),
+            color::PANEL_SECONDARY,
         ),
     ];
-    for (at, words, font) in lines {
-        for shadow in [
-            Vec2::new(0.0, 1.0),
-            Vec2::new(1.0, 0.0),
-            Vec2::new(-1.0, 0.0),
-            Vec2::new(0.0, -1.0),
-        ] {
-            label::draw(
-                painter,
-                at + shadow,
-                Align2::LEFT_TOP,
-                words,
-                font.clone(),
-                egui::Color32::from_black_alpha(150),
-            );
-        }
-        label::draw(painter, at, Align2::LEFT_TOP, words, font, color::TEXT);
+    for (at, words, font, ink) in lines {
+        label::draw(painter, at, Align2::LEFT_TOP, words, font, ink);
     }
 }
 
-/// The poster size as it looks: three cards of a made-up row, at the size
-/// chosen, on the page's own fill.
-pub(super) fn poster_example(ui: &mut egui::Ui, size: crate::poster_size::PosterSize) {
-    // The largest size's cards define the room, so the group doesn't change
-    // height as the choice does.
-    let widest = crate::poster_size::PosterSize::ExtraLarge.scale();
-    let base = tokens::POSTER_EXAMPLE;
-    let room = base * 1.5 * widest + 2.0 * space::S;
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), room), Sense::hover());
+/// The poster size as it is: a row of posters at the very size Home draws
+/// them ([`home::POSTER_WIDTH`] at the chosen scale, the poster's own corner
+/// and gap), using posters already loaded (made-up colours until there
+/// are some). A change of size grows or shrinks them, and the row's height
+/// with them.
+///
+/// [`home::POSTER_WIDTH`]: crate::ui::tokens::home::POSTER_WIDTH
+pub(super) fn poster_example(
+    ui: &mut egui::Ui,
+    size: crate::poster_size::PosterSize,
+    images: &crate::images::ImageStore,
+) {
+    use crate::ui::tokens::{home, poster};
+    let target = home::POSTER_WIDTH * size.scale();
+    let width = crate::ui::motion::animate(
+        ui.ctx(),
+        ui.scope_id().with("poster-example-width"),
+        target,
+        crate::ui::motion::Preset::Smooth,
+    )
+    .max(1.0);
+    // The poster itself, without the card's title lines.
+    let height = width * poster::ASPECT;
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), height + 2.0 * space::S),
+        Sense::hover(),
+    );
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Image, true, "A preview of the poster size")
     });
     if !ui.is_rect_visible(rect) {
         return;
     }
-    let width = base * size.scale();
-    let painter = ui.painter();
-    let mut x = rect.left() + space::S;
-    for n in 0..8_usize {
-        if x + width > rect.right() - space::S {
-            break;
+    let gap = home::CARD_GAP;
+    // Only whole posters, inside the group's room (the rows' own inset at
+    // each end), the row centred in it: a poster cut off at the group's
+    // edge spilled out of its box.
+    let inner = rect.shrink2(Vec2::new(crate::ui::tokens::list::PAD_X, 0.0));
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        reason = "a few cards across"
+    )]
+    let (fit, used) = {
+        let fit = ((inner.width() + gap) / (width + gap)).floor().max(1.0) as usize;
+        (fit, fit as f32 * (width + gap) - gap)
+    };
+    let posters = images.loaded_posters(home::POSTER_PX, fit);
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    let mut x = inner.center().x - used * 0.5;
+    for n in 0..fit {
+        let card = Rect::from_min_size(pos2(x, rect.top() + space::S), Vec2::new(width, height));
+        if let Some(texture) = posters.get(n) {
+            egui::Image::new((texture.id(), card.size()))
+                .corner_radius(poster::RADIUS)
+                .paint_at(ui, card);
+        } else {
+            painter.rect_filled(
+                card,
+                poster::RADIUS,
+                tokens::PREVIEW_INKS[n % tokens::PREVIEW_INKS.len()].gamma_multiply(0.7),
+            );
         }
-        let card = Rect::from_min_size(
-            pos2(x, rect.top() + space::S),
-            Vec2::new(width, width * 1.5),
-        );
-        painter.rect_filled(
-            card,
-            crate::ui::tokens::poster::RADIUS * 0.6,
-            tokens::PREVIEW_INKS[n % tokens::PREVIEW_INKS.len()].gamma_multiply(0.7),
-        );
-        x += width + space::M;
+        x += width + gap;
     }
 }
 

@@ -42,6 +42,21 @@ fn held_id() -> egui::Id {
     egui::Id::unique("settings-reorder-held")
 }
 
+/// How long after a drop the rows still slide into their places.
+const SETTLE: f64 = 0.5;
+
+fn dropped_id() -> egui::Id {
+    egui::Id::unique("settings-reorder-dropped")
+}
+
+/// Whether a row was dropped less than [`SETTLE`] ago: the rows may still
+/// be on their way to their places.
+fn dropped_recently(ctx: &egui::Context) -> bool {
+    let now = ctx.input(|i| i.time);
+    ctx.data(|d| d.get_temp::<f64>(dropped_id()))
+        .is_some_and(|at| now - at < SETTLE)
+}
+
 /// Draws `rows` one under another, in the room they need.
 #[allow(
     clippy::too_many_lines,
@@ -133,25 +148,28 @@ pub(super) fn show(ui: &mut egui::Ui, rows: &[Row<'_>]) -> Done {
     for index in order_of_drawing {
         let row = &rows[index];
         let is_held = Some(index) == held_index;
+        // Animated as a place within the list, not on the screen: the list
+        // itself moves as one piece with the page (scrolling, the section
+        // rising in), and rows that chased it with a spring slid about
+        // while nothing else did.
+        let id = egui::Id::unique(("settings-reorder-row", row.id));
         let y = if let (true, Some(top)) = (is_held, held_top) {
             // Its animation follows it, so that when it is dropped it stays
             // where it is instead of sliding in from where it started.
-            motion::set(
-                &ctx,
-                egui::Id::unique(("settings-reorder-row", row.id)),
-                top,
-            );
+            motion::set(&ctx, id, top - area.top());
             top
         } else {
             let at = shown.iter().position(|i| *i == index).unwrap_or(index);
             #[allow(clippy::cast_precision_loss, reason = "a row number")]
-            let target = area.top() + at as f32 * height;
-            motion::animate(
-                &ctx,
-                egui::Id::unique(("settings-reorder-row", row.id)),
-                target,
-                Preset::Smooth,
-            )
+            let target = at as f32 * height;
+            // Only a drag moves rows; otherwise they are where they belong.
+            let offset = if held.is_some() || dropped_recently(&ctx) {
+                motion::animate(&ctx, id, target, Preset::Smooth)
+            } else {
+                motion::set(&ctx, id, target);
+                target
+            };
+            area.top() + offset
         };
         let rect = Rect::from_min_size(pos2(area.left(), y), Vec2::new(area.width(), height));
         if is_held {
@@ -213,6 +231,11 @@ pub(super) fn show(ui: &mut egui::Ui, rows: &[Row<'_>]) -> Done {
     if dropped || released {
         if held_index.is_some() && shown != (0..rows.len()).collect::<Vec<_>>() {
             done.order = Some(shown.iter().map(|i| rows[*i].id.to_owned()).collect());
+        }
+        if held_index.is_some() {
+            let now = ctx.input(|i| i.time);
+            ctx.data_mut(|d| d.insert_temp(dropped_id(), now));
+            ctx.request_repaint();
         }
         next_held = None;
     }

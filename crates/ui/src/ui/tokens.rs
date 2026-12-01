@@ -975,9 +975,8 @@ pub mod settings {
     /// picture under the glass (koi orange, teal, violet, cream, on night).
     pub const PREVIEW: f32 = 150.0;
     pub const PREVIEW_RADIUS: f32 = 16.0;
-    /// The poster-size example: a card's width at medium size. The
-    /// subtitle example: its height, and its words' size at normal.
-    pub const POSTER_EXAMPLE: f32 = 64.0;
+    /// The subtitle example: its height, and its words' size at normal.
+    /// (The poster-size example uses Home's own poster size.)
     pub const SUBTITLE_EXAMPLE: f32 = 90.0;
     pub const SUBTITLE_FONT: f32 = 16.0;
     pub const PREVIEW_NIGHT: Color32 = Color32::from_rgb(18, 22, 38);
