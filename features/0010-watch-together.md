@@ -357,7 +357,7 @@ Phases 1–3: timeline tests on the machine, `api` tests, and live runs with two
 
 ## Resume here 👈
 
-Merged and used live with two windows (a dev or `perf` build; New window is in the account menu, features/0021). Next:
+Merged and used live with two windows (a dev or `perf` build; New window is in the account menu, features/0021). 2026-12-01: tried by four people; a jump to the film's end made everyone seek over and over (L-0043: fixed, with a guard test). The same log shows the speed correction hunting every frame; it is now at most every half second. Not yet tried live again, and the next film in a group after one that ended is still to look at. Next:
 1. **The late start:** the server schedules starts about 1.4 s ahead because the reported ping is inflated (likely a clock sample that included opening a connection). Fix the sampling, then measure.
 2. **Phase 5, measurement:** two clients over the internet, then Koi with the web client; check the targets below. `KOI_DATA_DIR` was not needed — windows have their own folders (`KOI_WINDOW`).
 3. **Permission handling:** no Watch together entry without `SyncPlayAccess`; Join only with `JoinGroups`.

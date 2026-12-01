@@ -309,6 +309,36 @@ fn drift_is_corrected_by_speed_and_a_big_one_by_a_jump() {
     assert_eq!(seeks(&out).first().map(|(to, _)| *to), Some(30_000));
 }
 
+/// A film that ends before the group's position (a jump to a few seconds
+/// from its end): the jump to catch up does not bring us there, and was made
+/// again every frame. Once, then not for a while.
+#[test]
+fn a_jump_to_catch_up_is_not_repeated_every_frame() {
+    let mut machine = playing_group(0);
+    let behind = |now: i64| Input::Position {
+        position: 10_000 + now / 100,
+        playing: true,
+    };
+    let out = machine.step(40_000, behind(40_000));
+    assert_eq!(seeks(&out).len(), 1, "{out:?}");
+    // The seek lands, and we are still far from the group.
+    let (_, number) = seeks(&out)[0];
+    machine.step(
+        40_050,
+        Input::SeekDone {
+            seek: number,
+            position: 10_400,
+        },
+    );
+    for now in [40_100, 40_200, 41_000, 43_000] {
+        let out = machine.step(now, behind(now));
+        assert!(seeks(&out).is_empty(), "at {now}: {out:?}");
+    }
+    // Later, if it is still not there, one more.
+    let out = machine.step(45_000, behind(45_000));
+    assert_eq!(seeks(&out).len(), 1, "{out:?}");
+}
+
 #[test]
 fn a_real_stall_is_reported_and_a_blip_is_not() {
     let mut machine = playing_group(0);

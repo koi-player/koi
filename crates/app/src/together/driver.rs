@@ -140,9 +140,12 @@ impl Together {
                 self.stalled = waiting;
                 out.extend(self.step(Input::Stalled(waiting)));
             }
+            // A film played to its end is not playing, though it is not
+            // paused: its position stands still while the group's goes on,
+            // and "catching up" past the end only starts it over.
             out.extend(self.step(Input::Position {
                 position,
-                playing: !paused && !waiting,
+                playing: !paused && !waiting && !playback.ended,
             }));
         } else {
             out.extend(self.step(Input::Tick));

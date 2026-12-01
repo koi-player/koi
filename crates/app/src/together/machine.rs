@@ -41,6 +41,14 @@ const DRIFT_IGNORE: i64 = 50;
 const DRIFT_DONE: i64 = 20;
 /// …and above this we jump instead.
 pub(crate) const DRIFT_JUMP: i64 = 2_000;
+/// A jump to catch up with the group is not made again sooner than this: a
+/// jump that does not bring us to it (the film's end is before where the
+/// group is) was made over and over, every few frames.
+const DRIFT_SEEK_EVERY: i64 = 4_000;
+/// The speed is not changed again sooner than this (it was, every frame,
+/// between two values a hair apart, for minutes: one change a half second
+/// is as good a correction and does not chop the sound).
+const SPEED_EVERY: i64 = 500;
 /// The furthest speed moves from 1.0.
 const MAX_SPEED_CHANGE: f64 = 0.05;
 /// Drift is not judged this soon after starting: the player settles first.
@@ -269,6 +277,10 @@ struct Group {
     /// the group's Pause stops us here, not where it had got to.
     rewind: Option<i64>,
     last_event: Option<(Event, UnixMs)>,
+    /// When the last jump to catch up with the group was made.
+    drift_seek_at: Option<UnixMs>,
+    /// When the speed was last changed to correct drift.
+    speed_at: Option<UnixMs>,
 }
 
 #[derive(Debug, Default)]
@@ -453,6 +465,8 @@ impl Machine {
                         user_seek: None,
                         rewind: None,
                         last_event: None,
+                        drift_seek_at: None,
+                        speed_at: None,
                     });
                 }
             }

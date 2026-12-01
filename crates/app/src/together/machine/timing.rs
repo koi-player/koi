@@ -1,9 +1,10 @@
 //! Time passing: scheduled commands, timeouts, stalls, and drift.
 
 use super::{
-    Anchor, CommandKind, DRIFT_DONE, DRIFT_IGNORE, DRIFT_JUMP, Event, Group, GroupState, Local,
-    MAX_SPEED_CHANGE, Machine, Output, Pending, Phase, Player, Request, SEEK_FOLD, SEEK_TIMEOUT,
-    SETTLE, SMALL_JUMP, STALL_GRACE, UnixMs, report, report_at,
+    Anchor, CommandKind, DRIFT_DONE, DRIFT_IGNORE, DRIFT_JUMP, DRIFT_SEEK_EVERY, Event, Group,
+    GroupState, Local, MAX_SPEED_CHANGE, Machine, Output, Pending, Phase, Player, Request,
+    SEEK_FOLD, SEEK_TIMEOUT, SETTLE, SMALL_JUMP, SPEED_EVERY, STALL_GRACE, UnixMs, report,
+    report_at,
 };
 
 impl Machine {
@@ -87,6 +88,15 @@ impl Machine {
         // Positive: we are ahead.
         let drift = local.at(now) - expected;
         if drift.abs() > DRIFT_JUMP {
+            // Not again so soon: a jump that did not bring us there will
+            // not on the next frame either.
+            if group
+                .drift_seek_at
+                .is_some_and(|at| now - at < DRIFT_SEEK_EVERY)
+            {
+                return;
+            }
+            group.drift_seek_at = Some(now);
             self.next_id = seek;
             group.phase = Phase::Seeking {
                 seek,
@@ -103,7 +113,9 @@ impl Machine {
             #[allow(clippy::cast_precision_loss, reason = "drift is at most DRIFT_JUMP ms")]
             let speed = (1.0 - drift as f64 / 2_000.0)
                 .clamp(1.0 - MAX_SPEED_CHANGE, 1.0 + MAX_SPEED_CHANGE);
-            if (speed - group.speed).abs() > 0.005 {
+            let recently = group.speed_at.is_some_and(|at| now - at < SPEED_EVERY);
+            if (speed - group.speed).abs() > 0.005 && !recently {
+                group.speed_at = Some(now);
                 set_speed(group, speed, out);
             }
         } else if adjusting(group.speed) {
