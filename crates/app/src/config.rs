@@ -335,6 +335,11 @@ pub(crate) struct Prefs {
     pub(crate) skip: crate::segments::SkipMode,
     /// Which releases the updater offers (features/0022).
     pub(crate) updates: api::releases::Channel,
+    /// Look for an update when Koi starts.
+    pub(crate) check_updates: bool,
+    /// The picture quality films play at (features/0009); the player's
+    /// quality panel changes the same setting.
+    pub(crate) quality: crate::quality::Quality,
     /// Discord Rich Presence (features/0020).
     pub(crate) discord: DiscordPrefs,
     /// How much the app animates (ADR-0008).
@@ -428,6 +433,9 @@ pub(crate) struct Config {
     /// Which releases Koi updates to: `"stable"` (the default) or `"beta"`
     /// (the nightly builds of `main` too). Settings → Updates.
     pub update_channel: api::releases::Channel,
+    /// Koi asks GitHub for an update when it starts. On unless switched
+    /// off (Settings → Updates).
+    pub check_updates: On,
     /// The next episode starts by itself, after a countdown, at the end of
     /// one (features/0023).
     pub autoplay_next: On,
@@ -591,6 +599,8 @@ impl Config {
             glass: crate::ui::material::to_u8(self.glass_intensity.clamp(0.0, 1.0) * 100.0),
             skip: self.skip,
             updates: self.update_channel,
+            check_updates: self.check_updates.0,
+            quality: self.quality,
             discord: self.discord.prefs(),
             motion: self.motion,
             autoplay_next: self.autoplay_next.0,
@@ -613,6 +623,8 @@ impl Config {
         self.item_view = prefs.item_view;
         self.skip = prefs.skip;
         self.update_channel = prefs.updates;
+        self.check_updates = On(prefs.check_updates);
+        self.quality = prefs.quality;
         self.discord.set_prefs(prefs.discord);
         self.motion = prefs.motion;
         self.autoplay_next = On(prefs.autoplay_next);

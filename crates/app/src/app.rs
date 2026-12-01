@@ -186,6 +186,9 @@ pub(crate) struct KoiApp {
     /// Check now was pressed (the clock's seconds), and when its answer
     /// came: the notice at the top says so, and the answer a moment.
     update_notice: Option<(f64, Option<f64>)>,
+    /// The release the notice last announced, so a found update is said
+    /// once, not every frame.
+    update_announced: Option<String>,
     /// Watch together (features/0010): the group machine, the server's
     /// groups for the popover, and the members' pictures — by user name,
     /// from the server's users (looked up once).
@@ -297,7 +300,12 @@ impl KoiApp {
         } else {
             ImageStore::with_disk(paths.shared_cache_dir.join("images"), &runtime)
         };
-        let updater = crate::update::Updater::start(&runtime, &cc.egui_ctx, config.update_channel);
+        let updater = crate::update::Updater::start(
+            &runtime,
+            &cc.egui_ctx,
+            config.update_channel,
+            config.check_updates.0,
+        );
         // The dev menu's settings, remembered from the last run — not for a
         // scenario, which starts from the defaults and saves nothing.
         #[cfg(debug_assertions)]
@@ -364,6 +372,7 @@ impl KoiApp {
             first_setup: crate::first_setup::FirstSetup::default(),
             demo: crate::demo::Demo::default(),
             update_notice: None,
+            update_announced: None,
             together: crate::together::driver::Together::default(),
             groups: Vec::new(),
             faces: std::collections::HashMap::new(),
@@ -1761,6 +1770,11 @@ impl KoiApp {
             crate::player::set_sub_scale(prefs.subtitle_size.scale());
         }
         crate::tracks::set_preference(&self.egui_ctx, prefs.subtitle_preference());
+        if prefs.quality != before.quality {
+            // As the player's quality panel does: kept, and what plays
+            // now plays on at it.
+            self.set_quality(prefs.quality);
+        }
         self.config.set_prefs(prefs);
         if prefs.discord.on != before.discord.on {
             self.restart_presence();
@@ -2042,11 +2056,32 @@ impl KoiApp {
                     }
                 }
                 // The shell draws the search and settings pages itself.
-                shell::Page::Search | shell::Page::Settings => {}
+                shell::Page::Search | shell::Page::Settings(_) => {}
             });
         // The detail card, over whatever page it was opened on.
         let overlay = crate::home::zoom_overlay(&self.egui_ctx, images, details, series);
         let from_home = overlay.or(from_home);
+        // The card in the back history: opened and closed here are steps;
+        // Back and Forward open and close it. Nothing is decided while a
+        // card asked for is still loading.
+        let seen = if self.pending_card.is_some() {
+            crate::home::zoom::Seen::Changing
+        } else {
+            crate::home::zoom::seen(&self.egui_ctx)
+        };
+        self.shell.card_seen(seen);
+        match self.shell.take_card_change() {
+            // From the middle of the window, as a search result's card.
+            Some(shell::CardChange::Open(card)) => {
+                let middle = egui::Rect::from_center_size(
+                    self.egui_ctx.content_rect().center(),
+                    egui::vec2(160.0, 240.0),
+                );
+                self.pending_card = Some((card.id, card.title, middle));
+            }
+            Some(shell::CardChange::Close) => crate::home::zoom::close(&self.egui_ctx),
+            None => {}
+        }
         if let Some((id, ask)) = library_ask {
             self.library_ask(&id, ask);
         }
@@ -2122,6 +2157,11 @@ impl KoiApp {
                 self.update_notice = Some((self.egui_ctx.input(|i| i.time), None));
                 UiAction::None
             }
+            Some(shell::Action::InstallUpdate) => {
+                self.updater.install(&self.egui_ctx);
+                UiAction::None
+            }
+            Some(shell::Action::OpenLink(url)) => UiAction::OpenLink(url),
             Some(shell::Action::OpenLogs) => {
                 crate::external::open_folder(&self.runtime, self.paths.log_dir.clone());
                 UiAction::None
@@ -2206,16 +2246,24 @@ impl KoiApp {
     /// Measures what Koi keeps on the disk, or clears one kind and measures
     /// again — on the blocking pool (features/0027).
     fn storage_ask(&mut self, ask: crate::storage::Ask) {
-        use crate::storage::{Ask, Usage};
+        use crate::storage::{Ask, Kind, Usage};
+        let dirs = crate::storage::Dirs::of(&self.paths);
+        if let Ask::Open(kind) = ask {
+            if let Some(folder) = dirs.folder(kind) {
+                crate::external::open_folder(&self.runtime, folder);
+            }
+            return;
+        }
         if self.storage == Usage::Measuring {
             return;
         }
-        let dirs = crate::storage::Dirs::of(&self.paths);
         let (tx, ctx) = (self.events_tx.clone(), self.egui_ctx.clone());
         self.storage = Usage::Measuring;
         drop(self.runtime.spawn_blocking(move || {
-            if let Ask::Clear(kind) = ask {
-                dirs.clear(kind);
+            match ask {
+                Ask::Clear(kind) => dirs.clear(kind),
+                Ask::ClearAll => Kind::ALL.into_iter().for_each(|kind| dirs.clear(kind)),
+                Ask::Measure | Ask::Open(_) => {}
             }
             let _ = tx.send(AppEvent::Storage(dirs.measure()));
             ctx.request_repaint();
@@ -2643,10 +2691,25 @@ impl eframe::App for KoiApp {
         self.first_setup.opening(ui.ctx());
         self.updater.poll(ui.ctx());
         let now = ui.input(|i| i.time);
-        let status = self.updater.status(now);
-        self.shell.set_update_status(status);
+        let update = self.updater.view(now);
+        let status = update.status;
+        // A release found, by the check on start or by Check now: said once
+        // at the top (the avatar's dot and Settings keep saying it).
+        let found = update.found.as_ref().map(|found| found.version.clone());
+        if found.is_some() && found != self.update_announced {
+            self.update_notice = Some((now, Some(now)));
+        }
+        self.update_announced = found;
+        self.shell.set_update(update);
         self.shell.set_enhanced(&self.enhanced);
         self.shell.set_storage(&self.storage);
+        if let Some(account) = self.config.active_account() {
+            self.shell.set_server(&shell::settings::Server {
+                name: account.server_name.clone().unwrap_or_default(),
+                address: account.server_url.clone(),
+                user: account.user_name.clone(),
+            });
+        }
         crate::poster_size::set(&self.egui_ctx, self.config.poster_size);
         if let Some((_, answered @ None)) = &mut self.update_notice
             && status != crate::update::Status::Checking

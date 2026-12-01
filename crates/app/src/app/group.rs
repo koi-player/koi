@@ -385,29 +385,39 @@ impl KoiApp {
 }
 
 impl KoiApp {
-    /// Check now's notice (Settings → Updates): "Checking for updates…"
-    /// while it looks, then the answer for a few seconds.
+    /// The updater's notice: what Check now found, or a release found on
+    /// start, for a few seconds. Only the answer: while it looks, the row
+    /// in Settings has the spinner, and a notice that changed its words
+    /// halfway read as two.
     fn update_notice_now(&self, ctx: &egui::Context) -> Option<crate::notice::Notice> {
         use crate::update::Status;
         use crate::widgets::icon::lucide;
         const ANSWER_FOR: f64 = 4.0;
         let (_, answered) = self.update_notice?;
+        let at = answered?;
         let now = ctx.input(|i| i.time);
-        if answered.is_some_and(|at| now - at >= ANSWER_FOR) {
+        if now - at >= ANSWER_FOR {
             return None;
         }
-        ctx.request_repaint_after(Duration::from_millis(250));
-        let (icon, words) = match self.updater.status(now) {
-            Status::Checking | Status::Unchecked => (lucide::REFRESH_CW, "Checking for updates…"),
-            Status::UpToDate => (lucide::CIRCLE_CHECK, "Koi is up to date"),
-            Status::Available => (lucide::DOWNLOAD, "An update is available"),
-            Status::Unreachable => (lucide::WIFI_OFF, "Couldn't reach GitHub"),
-            Status::Off => (lucide::INFO, "Dev builds don't update by themselves"),
+        ctx.request_repaint_after(Duration::from_secs_f64(ANSWER_FOR - (now - at)));
+        let view = self.updater.view(now);
+        let (icon, words) = match view.status {
+            Status::Checking | Status::Unchecked => return None,
+            Status::UpToDate => (lucide::CIRCLE_CHECK, "Koi is up to date".to_owned()),
+            Status::Available => (
+                lucide::DOWNLOAD,
+                view.found.map_or_else(
+                    || "An update is available".to_owned(),
+                    |found| format!("Koi {} is available", found.version),
+                ),
+            ),
+            Status::Unreachable => (lucide::WIFI_OFF, "Couldn't reach GitHub".to_owned()),
+            Status::Off => (
+                lucide::INFO,
+                "Dev builds don't update by themselves".to_owned(),
+            ),
         };
-        Some(crate::notice::Notice {
-            icon,
-            words: words.to_owned(),
-        })
+        Some(crate::notice::Notice { icon, words })
     }
 
     /// Watch together as the screen shows it: the group and its members

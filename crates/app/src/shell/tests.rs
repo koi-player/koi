@@ -48,7 +48,7 @@ fn shell<'a>(window: [f32; 2]) -> egui_kittest::Harness<'a, State> {
                 page_asked = detail::show(ui, title, details.get(id), images);
             }
             // The shell draws these itself.
-            Page::Settings | Page::Search => {}
+            Page::Settings(_) | Page::Search => {}
         });
         if page_asked.is_some() {
             s.page_asked = page_asked;
@@ -68,7 +68,7 @@ fn page_name(harness: &egui_kittest::Harness<'_, State>) -> String {
         Page::Library(library) => library.name.clone(),
         Page::Item { title, .. } => title.to_owned(),
         Page::Search => "Search".to_owned(),
-        Page::Settings => "Settings".to_owned(),
+        Page::Settings(section) => format!("Settings: {}", section.name()),
     }
 }
 
@@ -297,7 +297,7 @@ fn the_account_menu_opens_settings_and_asks_to_sign_out_or_switch() {
 
     // Accounts…, New window (a dev build's), Settings, Sign out.
     choose_from_account_menu(&mut harness, SETTINGS_ROW);
-    assert_eq!(page_name(&harness), "Settings");
+    assert_eq!(page_name(&harness), "Settings: Playback");
     harness
         .get_by_role_and_label(Role::Button, BACK_LABEL)
         .click();
@@ -350,14 +350,12 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     let mut harness = shell(WINDOW);
     harness.step();
     choose_from_account_menu(&mut harness, SETTINGS_ROW);
-    assert_eq!(page_name(&harness), "Settings");
+    assert_eq!(page_name(&harness), "Settings: Playback");
     ui_test::snapshot(&mut harness, "settings_page");
-    // Appearance: the glass preview, the stepped slider, Motion's cards.
-    settings::go_to(&harness.ctx, 2);
-    harness.run_steps(10);
+    // Appearance: the glass preview, the stepped slider, Motion.
+    go_to(&mut harness, settings::Section::Appearance);
     ui_test::snapshot(&mut harness, "settings_appearance");
-    settings::go_to(&harness.ctx, 3);
-    harness.run_steps(10);
+    go_to(&mut harness, settings::Section::Discord);
 
     harness
         .get_by_role_and_label(Role::Switch, settings::DISCORD)
@@ -373,15 +371,105 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     ui_test::snapshot(&mut harness, "settings_discord_off");
 
     // The server's section (Koi Enhanced: nothing answered yet), then About.
-    settings::go_to(&harness.ctx, 5);
-    harness.run_steps(10);
+    go_to(&mut harness, settings::Section::Server);
     ui_test::snapshot(&mut harness, "settings_server");
-    settings::go_to(&harness.ctx, 7);
-    harness.run_steps(10);
+    // Storage while it measures: the skeleton of its bar.
+    go_to(&mut harness, settings::Section::Storage);
+    ui_test::snapshot(&mut harness, "settings_storage_measuring");
+    // Storage measured, and an update on offer: its row, its notes.
+    {
+        use crate::storage::{Kind, Usage};
+        let shell = &mut harness.state_mut().shell;
+        shell.set_storage(&Usage::Known(vec![
+            (Kind::Pictures, 180_000_000),
+            (Kind::Logs, 4_200_000),
+            (Kind::Downloads, 0),
+            (Kind::Settings, 9_000),
+        ]));
+        shell.set_update(crate::update::View {
+            status: crate::update::Status::Available,
+            found: Some(crate::update::Found {
+                version: "0.0.2".to_owned(),
+                published: "2026-12-01".to_owned(),
+                size: 31_000_000,
+                notes: crate::update::notes(
+                    "## What's new\n- Settings reworked\n- Back closes a card",
+                ),
+                ..Default::default()
+            }),
+            checked_minutes_ago: Some(3),
+            ..Default::default()
+        });
+    }
+    go_to(&mut harness, settings::Section::Storage);
+    ui_test::snapshot(&mut harness, "settings_storage");
+    go_to(&mut harness, settings::Section::Updates);
+    ui_test::snapshot(&mut harness, "settings_updates");
+    go_to(&mut harness, settings::Section::About);
     ui_test::snapshot(&mut harness, "settings_about");
     harness.get_by_role_and_label(Role::Button, "Show").click();
     harness.run_steps(5);
     assert_eq!(harness.state().asked, Some(Action::Tour));
+}
+
+/// Shows the settings at `section`, as its tab does.
+fn go_to(harness: &mut egui_kittest::Harness<'_, State>, section: settings::Section) {
+    harness.state_mut().shell.open_settings(section);
+    harness.run_steps(10);
+}
+
+/// A section chosen (as its tab does) is a step: Back goes to the section
+/// before, then out of the settings.
+#[test]
+fn back_goes_through_the_settings_sections() {
+    let mut harness = shell(WINDOW);
+    harness.step();
+    choose_from_account_menu(&mut harness, SETTINGS_ROW);
+    go_to(&mut harness, settings::Section::Storage);
+    assert_eq!(page_name(&harness), "Settings: Storage");
+    go_to(&mut harness, settings::Section::Updates);
+    assert!(harness.state_mut().shell.back());
+    assert_eq!(page_name(&harness), "Settings: Storage");
+    assert!(harness.state_mut().shell.back());
+    assert_eq!(page_name(&harness), "Settings: Playback");
+    assert!(harness.state_mut().shell.back());
+    assert_eq!(page_name(&harness), nav::HOME);
+    assert!(harness.state_mut().shell.forward());
+    assert_eq!(page_name(&harness), "Settings: Playback");
+}
+
+/// A detail card opened is a step: Back closes it (the app is asked to),
+/// Forward opens it again; one closed by its own Close is a step back.
+#[test]
+fn a_detail_card_is_a_step_in_the_history() {
+    use crate::home::zoom::Seen;
+    let mut shell = Shell::default();
+    shell.set_libraries(preview_libraries());
+    let dune = nav::Card {
+        id: "dune".to_owned(),
+        title: "Dune".to_owned(),
+    };
+    shell.card_seen(Seen::Open(dune.clone()));
+    assert!(shell.back(), "the card is a step");
+    assert_eq!(
+        shell.take_card_change(),
+        Some(CardChange::Close),
+        "closed by Back"
+    );
+    shell.card_seen(Seen::Closed);
+    assert!(shell.forward());
+    assert_eq!(
+        shell.take_card_change(),
+        Some(CardChange::Open(dune.clone()))
+    );
+    // Still loading: nothing decided.
+    shell.card_seen(Seen::Changing);
+    shell.card_seen(Seen::Open(dune));
+    assert!(shell.take_card_change().is_none());
+    // Its own Close: a step back, so Forward opens it again.
+    shell.card_seen(Seen::Closed);
+    assert!(!shell.history.can_go_back());
+    assert!(shell.history.can_go_forward());
 }
 
 /// The account menu opens under the avatar in the toolbar, not over it

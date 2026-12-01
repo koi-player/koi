@@ -159,6 +159,8 @@ pub struct Release {
     pub published: String,
     /// The release's page, for the notes.
     pub page: String,
+    /// What it changes: the release's description, in GitHub's Markdown.
+    pub notes: String,
     /// Its Windows installer, if it has one.
     pub installer: Option<Asset>,
 }
@@ -179,6 +181,8 @@ struct ReleaseDto {
     html_url: String,
     #[serde(default)]
     published_at: Option<String>,
+    #[serde(default)]
+    body: Option<String>,
     #[serde(default)]
     draft: bool,
     #[serde(default)]
@@ -322,6 +326,7 @@ fn release(dto: ReleaseDto) -> Option<Release> {
         version,
         published: dto.published_at.unwrap_or_default(),
         page: dto.html_url,
+        notes: dto.body.unwrap_or_default(),
         installer,
     })
 }
@@ -399,6 +404,7 @@ mod tests {
             version: Version::parse(tag).unwrap(),
             published: published.to_owned(),
             page: String::new(),
+            notes: String::new(),
             installer: None,
         };
         let list = || {

@@ -20,15 +20,28 @@ pub(crate) enum Choice {
     /// Another Koi window — a dev build's, for testing with two users.
     NewWindow,
     Settings,
+    /// Settings → Updates, from the row an update on offer adds.
+    Update,
     SignOut,
 }
 
 /// The menu's rows, each with what choosing it means (`None`: a separator).
-fn rows() -> Vec<(MenuItem<'static>, Option<Choice>)> {
-    let mut rows = vec![(
+/// `update` is the row an update on offer adds at the top, if one is.
+fn rows(update: Option<&str>) -> Vec<(MenuItem<'_>, Option<Choice>)> {
+    let mut rows = Vec::new();
+    if let Some(update) = update {
+        rows.extend([
+            (
+                MenuItem::new(update).icon(lucide::CIRCLE_ARROW_DOWN),
+                Some(Choice::Update),
+            ),
+            (MenuItem::Separator, None),
+        ]);
+    }
+    rows.push((
         MenuItem::new("Accounts…").icon(lucide::CIRCLE_USER),
         Some(Choice::Accounts),
-    )];
+    ));
     if cfg!(debug_assertions) {
         rows.push((
             MenuItem::new("New window").icon(lucide::APP_WINDOW),
@@ -62,12 +75,15 @@ pub(crate) struct Shown {
 }
 
 /// Draws the avatar button with its right edge at `right` (the middle of
-/// its right side), and the menu when it is open.
+/// its right side), and the menu when it is open. With `update` (the
+/// version of an update on offer) the avatar has a dot, and the menu a row
+/// to it at the top: a nudge, not a dialog over what the user is doing.
 pub(crate) fn show(
     ui: &mut egui::Ui,
     right: egui::Pos2,
     name: &str,
     picture: Option<(TextureId, Vec2)>,
+    update: Option<&str>,
 ) -> Shown {
     let rect = super::toolbar_button(right);
     let mut child = ui.new_child(UiBuilder::new().id_salt("shell-account").max_rect(rect));
@@ -86,8 +102,19 @@ pub(crate) fn show(
     if response.has_focus() {
         popup::keep_arrows(&child, id);
     }
-    let rows = rows();
-    let items: Vec<MenuItem<'static>> = rows.iter().map(|(item, _)| *item).collect();
+    if update.is_some() {
+        // A dot at the avatar's top right, ringed in the bar's dark so it
+        // stands off the picture.
+        use crate::ui::tokens::{color, toolbar};
+        let inset = toolbar::NUDGE + 2.0;
+        let at = response.rect.right_top() + Vec2::new(-inset, inset);
+        let painter = ui.painter();
+        painter.circle_filled(at, toolbar::NUDGE + 1.5, toolbar::NUDGE_RING);
+        painter.circle_filled(at, toolbar::NUDGE, color::ACCENT);
+    }
+    let update_row = update.map(|version| format!("Update to Koi {version}"));
+    let rows = rows(update_row.as_deref());
+    let items: Vec<MenuItem<'_>> = rows.iter().map(|(item, _)| *item).collect();
     let list = List {
         rows: Rows::Items(&items),
         checked: None,

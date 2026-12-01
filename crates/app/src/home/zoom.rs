@@ -190,6 +190,31 @@ pub(crate) fn close(ctx: &egui::Context) {
     }
 }
 
+/// What the back history needs to know of the detail card (`Shell::card_seen`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Seen {
+    /// None open, or the one there is on its way back to its card.
+    Closed,
+    /// One open, at rest.
+    Open(crate::shell::nav::Card),
+    /// One growing into the player or a page, or held for the player, or
+    /// shrinking back from it: neither open nor closed for the history.
+    Changing,
+}
+
+/// The detail card as the back history sees it.
+pub(crate) fn seen(ctx: &egui::Context) -> Seen {
+    match get(ctx) {
+        None => Seen::Closed,
+        Some(zoom) if zoom.onward != Onward::Stay || zoom.returning => Seen::Changing,
+        Some(zoom) if !zoom.open => Seen::Closed,
+        Some(zoom) => Seen::Open(crate::shell::nav::Card {
+            id: zoom.card.item_id,
+            title: zoom.card.title,
+        }),
+    }
+}
+
 /// Whether a zoom is showing — the page under it leaves the keys alone.
 pub(crate) fn showing(ctx: &egui::Context) -> bool {
     get(ctx).is_some()

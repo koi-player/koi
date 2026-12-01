@@ -118,12 +118,24 @@ pub(crate) fn entries(libraries: &[Library]) -> Vec<SidebarEntry<'_>> {
     entries
 }
 
-/// Where the user is: a place in the menu (0 is Home, `n` library `n - 1`)
-/// and the pages gone to on top of its page, the last one showing.
+/// Where the user is: a place in the menu (0 is Home, `n` library `n - 1`),
+/// the pages gone to on top of its page, the last one showing, and the
+/// detail card open over that page, if one is. The card counts as a step,
+/// so Back closes it and Forward opens it again, as on a website whose
+/// pictures open in a box over the page.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Location {
     pub(crate) place: usize,
     pub(crate) stack: Vec<Route>,
+    pub(crate) card: Option<Card>,
+}
+
+/// A detail card open over the page: the item it was opened for (an
+/// episode's card shows its series), and its title while it loads again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Card {
+    pub(crate) id: String,
+    pub(crate) title: String,
 }
 
 /// How many steps back are kept.
@@ -163,6 +175,11 @@ impl History {
         Some(to)
     }
 
+    /// Where one step back would go, without going.
+    pub(crate) fn behind(&self) -> Option<&Location> {
+        self.back.last()
+    }
+
     pub(crate) fn can_go_back(&self) -> bool {
         !self.back.is_empty()
     }
@@ -176,14 +193,13 @@ impl History {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Route {
     /// An item's detail page. `title` is shown while the item loads.
-    Item {
-        id: String,
-        title: String,
-    },
+    Item { id: String, title: String },
     /// The search page (features/0013) — the shell draws it itself.
     Search,
-    Settings,
-    /// A library the top navigation leaves out (Settings → General), gone
+    /// The settings, at one section. Choosing another section is a step
+    /// in the history, so Back goes to the section before.
+    Settings(super::settings::Section),
+    /// A library the top navigation leaves out (Settings → Browsing), gone
     /// to from Home's "See all". The shell finds its page itself.
     Library(String),
 }
@@ -195,7 +211,7 @@ pub(crate) enum Page<'a> {
     Library(&'a Library),
     Item { id: &'a str, title: &'a str },
     Search,
-    Settings,
+    Settings(super::settings::Section),
 }
 
 /// The page showing: the last page gone to, or else the page of menu place
@@ -205,7 +221,7 @@ pub(crate) fn page<'a>(libraries: &'a [Library], place: usize, top: Option<&'a R
     match top {
         Some(Route::Item { id, title }) => Page::Item { id, title },
         Some(Route::Search) => Page::Search,
-        Some(Route::Settings) => Page::Settings,
+        Some(Route::Settings(section)) => Page::Settings(*section),
         // Needs the libraries that are left out too: the shell looks it up.
         Some(Route::Library(_)) => Page::Home,
         None => place
@@ -239,7 +255,8 @@ mod tests {
     fn back_and_forward_go_through_tabs_and_pages_as_a_browser_does() {
         let at = |place: usize, pages: usize| Location {
             place,
-            stack: vec![Route::Settings; pages],
+            stack: vec![Route::Search; pages],
+            card: None,
         };
         let mut history = History::default();
         // Home → Films → a page on Films.
@@ -272,7 +289,11 @@ mod tests {
         let before = [library("films", Kind::Movies), library("tv", Kind::Shows)];
         assert_eq!(page(&before, 0, None), Page::Home);
         assert_eq!(page(&before, 2, None), Page::Library(&before[1]));
-        assert_eq!(page(&before, 2, Some(&Route::Settings)), Page::Settings);
+        let playback = Route::Settings(crate::shell::settings::Section::Playback);
+        assert_eq!(
+            page(&before, 2, Some(&playback)),
+            Page::Settings(crate::shell::settings::Section::Playback)
+        );
         let dune = Route::Item {
             id: "dune".to_owned(),
             title: "Dune".to_owned(),

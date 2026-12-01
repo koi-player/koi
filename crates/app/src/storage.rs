@@ -35,8 +35,8 @@ impl Kind {
 
     pub(crate) fn line(self) -> &'static str {
         match self {
-            Self::Pictures => "Cached posters and your profile picture",
-            Self::Logs => "Koi's log files. Include them when reporting bugs",
+            Self::Pictures => "Posters and your profile picture, so they load at once",
+            Self::Logs => "Koi's log files. Add them to a bug report",
             Self::Downloads => "Saved media. Not available yet",
             Self::Settings => "Your settings and saved accounts",
         }
@@ -93,6 +93,10 @@ impl Usage {
 pub(crate) enum Ask {
     Measure,
     Clear(Kind),
+    /// Every kind that can be cleared.
+    ClearAll,
+    /// Show where `kind` is kept, in the system's file manager.
+    Open(Kind),
 }
 
 /// Where each kind is on the disk.
@@ -116,6 +120,21 @@ impl Dirs {
             logs: paths.log_dir.clone(),
             downloads: paths.cache_dir.join("downloads"),
             settings: vec![paths.config_file.clone(), paths.accounts_file.clone()],
+        }
+    }
+
+    /// The folder to show for `kind`: where most of it is.
+    pub(crate) fn folder(&self, kind: Kind) -> Option<PathBuf> {
+        match kind {
+            // The art kept between runs, not the splash's few.
+            Kind::Pictures => self.pictures.last().cloned(),
+            Kind::Logs => Some(self.logs.clone()),
+            Kind::Downloads => Some(self.downloads.clone()),
+            Kind::Settings => self
+                .settings
+                .first()
+                .and_then(|file| file.parent())
+                .map(Path::to_path_buf),
         }
     }
 

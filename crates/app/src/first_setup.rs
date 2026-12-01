@@ -39,7 +39,7 @@ const STEPS: [(char, &str, &str); 4] = [
     (
         lucide::CHEVRONS_RIGHT,
         "Intros and credits",
-        "What happens when your server knows where an intro or the credits are.",
+        "Choose what the player does when your server marks an intro or the credits.",
     ),
     (
         lucide::CAPTIONS,
@@ -49,7 +49,7 @@ const STEPS: [(char, &str, &str); 4] = [
     (
         lucide::BLEND,
         "Glass",
-        "How see-through Koi's glass is. This card changes as you drag.",
+        "Choose how see-through Koi's glass is. This card changes as you drag.",
     ),
     (
         lucide::GAMEPAD_2,
@@ -543,14 +543,40 @@ fn footer(ui: &mut egui::Ui, step: usize) -> Asked {
 }
 
 fn playback_rows(ui: &mut egui::Ui, prefs: &mut Prefs) {
-    let _ = settings::skip_row(ui, &mut prefs.skip);
+    skip_cards(ui, &mut prefs.skip);
     let _ = settings::toggle(
         ui,
         settings::AUTOPLAY,
-        "Starts the next one after a short countdown",
+        "Start the next one after a short countdown",
         lucide::SKIP_FORWARD,
         &mut prefs.autoplay_next,
     );
+}
+
+/// Intros and credits as three cards: the setup walks through one choice
+/// at a time, with room to show each. Settings has the same choice as a
+/// row like its others (`settings::skip_row`).
+fn skip_cards(ui: &mut egui::Ui, skip: &mut crate::segments::SkipMode) {
+    use crate::segments::SkipMode;
+    const MODES: [SkipMode; 3] = [SkipMode::Ask, SkipMode::Auto, SkipMode::Off];
+    let mut chosen = MODES.iter().position(|m| m == skip).unwrap_or(0);
+    let options = [
+        (
+            lucide::MOUSE_POINTER_CLICK,
+            "Ask",
+            "Show a Skip button to press",
+        ),
+        (lucide::CHEVRONS_RIGHT, "Skip", "Skip without asking"),
+        (lucide::PLAY, "Off", "Play everything"),
+    ];
+    if ui
+        .push_id(settings::SKIP, |ui| {
+            settings::cards(ui, &options, &mut chosen)
+        })
+        .inner
+    {
+        *skip = MODES.get(chosen).copied().unwrap_or_default();
+    }
 }
 
 fn subtitle_rows(ui: &mut egui::Ui, prefs: &mut Prefs) {
@@ -560,9 +586,13 @@ fn subtitle_rows(ui: &mut egui::Ui, prefs: &mut Prefs) {
         SubtitleMode::Off => 2,
     };
     let options = [
-        (lucide::SERVER, "Server default", "Your Jellyfin settings"),
-        (lucide::LANGUAGES, "My language", "When it's available"),
-        (lucide::CAPTIONS_OFF, "Off", "Turn on anytime"),
+        (lucide::SERVER, "Server", "Use what your server picks"),
+        (
+            lucide::LANGUAGES,
+            "My language",
+            "Show them when they exist",
+        ),
+        (lucide::CAPTIONS_OFF, "Off", "Turn them on anytime"),
     ];
     if ui
         .push_id(settings::SUBTITLES, |ui| {
@@ -607,7 +637,7 @@ fn discord_rows(ui: &mut egui::Ui, prefs: &mut Prefs) {
         let _ = settings::toggle(
             ui,
             settings::PAUSED,
-            "Keep your status while a video is paused",
+            "Keep your status while you pause a video",
             lucide::PAUSE,
             &mut prefs.discord.paused,
         );

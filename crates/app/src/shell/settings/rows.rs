@@ -119,36 +119,22 @@ pub(crate) fn cards(ui: &mut egui::Ui, options: &[(char, &str, &str)], chosen: &
     changed
 }
 
-/// What the player does at an intro, recap or credits (features/0017):
-/// three cards. Whether it changed.
-pub(crate) fn skip_row(ui: &mut egui::Ui, skip: &mut SkipMode) -> bool {
-    let mut chosen = match skip {
-        SkipMode::Ask => 0,
-        SkipMode::Auto => 1,
-        SkipMode::Off => 2,
-    };
-    let options = [
-        (
-            lucide::MOUSE_POINTER_CLICK,
-            "Show a button",
-            "You press Skip",
-        ),
-        (
-            lucide::CHEVRONS_RIGHT,
-            "Skip automatically",
-            "Skips without asking",
-        ),
-        (lucide::PLAY, "Don't skip", "Plays everything"),
-    ];
-    let changed = ui
-        .push_id(SKIP, |ui| cards(ui, &options, &mut chosen))
-        .inner;
+/// What the player does at an intro, recap or credits (features/0017): a
+/// row like every other — Ask (a Skip button), Skip, or Off. Whether it
+/// changed.
+pub(super) fn skip_row(ui: &mut egui::Ui, skip: &mut SkipMode) -> bool {
+    const MODES: [SkipMode; 3] = [SkipMode::Ask, SkipMode::Auto, SkipMode::Off];
+    let mut chosen = MODES.iter().position(|m| m == skip).unwrap_or(0);
+    let changed = choice(
+        ui,
+        SKIP,
+        "Choose what the player does",
+        lucide::CHEVRONS_RIGHT,
+        &["Ask", "Skip", "Off"],
+        &mut chosen,
+    );
     if changed {
-        *skip = match chosen {
-            1 => SkipMode::Auto,
-            2 => SkipMode::Off,
-            _ => SkipMode::Ask,
-        };
+        *skip = MODES.get(chosen).copied().unwrap_or_default();
     }
     changed
 }
@@ -174,9 +160,9 @@ pub(crate) fn glass_row(ui: &mut egui::Ui) -> Option<u8> {
     // With the system's transparency effects off the glass is frosted
     // whatever this says (`ui::material::system`): say so.
     let line = if material::system::transparency() {
-        "From clear to frosted"
+        "Set how clear or frosted the glass is"
     } else {
-        "Always frosted while Windows transparency is off"
+        "Windows transparency is off, so Koi keeps the glass frosted"
     };
     let _ = ListRow::new(GLASS)
         .subtitle(line)

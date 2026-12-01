@@ -1,4 +1,4 @@
-//! A list of rows to reorder by dragging (Settings → Jellyfin: the libraries
+//! A list of rows to reorder by dragging (Settings → Browsing: the libraries
 //! in the top bar). Each row has a grip at its end; a row picked up by it
 //! follows the pointer, a faint slot shows where it will land, and the
 //! other rows slide out of the way. Each row also has its on/off switch.

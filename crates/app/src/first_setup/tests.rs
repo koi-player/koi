@@ -42,7 +42,7 @@ fn choices_are_settings_and_done_ends_it() {
     let mut harness = setup();
     harness.run_steps(30);
     harness
-        .get_by_role_and_label(Role::RadioButton, "Skip automatically")
+        .get_by_role_and_label(Role::RadioButton, "Skip")
         .click();
     harness.run_steps(5);
     assert_eq!(harness.state().prefs.skip, SkipMode::Auto);

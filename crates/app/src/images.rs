@@ -15,6 +15,9 @@
 
 mod disk;
 
+/// How much artwork is kept on the disk at most (Settings → Storage says).
+pub(crate) const DISK_MOST_BYTES: u64 = disk::MOST_BYTES;
+
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

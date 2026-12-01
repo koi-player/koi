@@ -1,11 +1,16 @@
 //! Updating Koi from its GitHub releases (features/0019).
 //!
-//! On start, a release build asks GitHub for the newest release of
-//! [`REPO`]. If it is newer than this build and has a Windows installer,
-//! the user is asked; on "Update" the installer is downloaded, checked
-//! against the release's SHA-256, started quietly (`/VERYSILENT`) with
-//! `/RELAUNCH=1`, and Koi closes — the installer replaces it and starts the
-//! new one (`packaging/windows/koi.iss`).
+//! On start (unless switched off in Settings → Updates), a release build
+//! asks GitHub for the newest release of [`REPO`]. If it is newer than this
+//! build and has a Windows installer, nothing pops up over what the user is
+//! doing: a notice says so once, the avatar gets a dot, the account menu an
+//! "Update to Koi …" row, and Settings → Updates shows the release with
+//! its notes and Update now. On Update now the installer is downloaded
+//! (a dialog shows its progress), checked against the release's SHA-256,
+//! started quietly (`/VERYSILENT`) with `/RELAUNCH=1`, and Koi closes — the
+//! installer replaces it and starts the new one
+//! (`packaging/windows/koi.iss`). A portable Koi opens the release's page
+//! instead.
 //!
 //! While the repository is private GitHub answers "not found", which reads
 //! as "no update": nothing is shown and nothing is logged as an error.
@@ -59,6 +64,60 @@ pub(crate) enum Status {
     Unreachable,
 }
 
+/// What Settings → Updates and the account menu show of the updater: built
+/// each frame by [`Updater::view`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct View {
+    pub(crate) status: Status,
+    /// The newer release found, while it is on offer.
+    pub(crate) found: Option<Found>,
+    /// How this build takes an update.
+    pub(crate) installs: Installs,
+    /// Whole minutes since GitHub last answered; `None` before it has.
+    pub(crate) checked_minutes_ago: Option<u64>,
+    /// The download under way, of 1000.
+    pub(crate) downloading: Option<u16>,
+}
+
+impl View {
+    /// The version to nudge about at the avatar and in the account menu:
+    /// a release on offer that this build can take.
+    pub(crate) fn nudge(&self) -> Option<&str> {
+        self.found
+            .as_ref()
+            .filter(|_| self.installs != Installs::Never)
+            .map(|found| found.version.as_str())
+    }
+}
+
+/// A newer release, as Settings shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Found {
+    /// "0.0.2", or "0.0.2-a1b2c3d" for a beta.
+    pub(crate) version: String,
+    pub(crate) beta: bool,
+    /// The day it came out, "2026-11-29".
+    pub(crate) published: String,
+    /// The installer's size, in bytes (0 when unknown).
+    pub(crate) size: u64,
+    /// Its notes, a line each (Markdown's marks taken off: [`notes`]).
+    pub(crate) notes: Vec<String>,
+    /// Its page on GitHub.
+    pub(crate) page: String,
+}
+
+/// How a build takes an update.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Installs {
+    /// It downloads the installer and runs it.
+    #[default]
+    Itself,
+    /// A portable Koi: the zip is unpacked over its folder by hand.
+    ByHand,
+    /// A dev build: it only says what it found.
+    Never,
+}
+
 /// The update, from being found to being installed.
 pub(crate) struct Updater {
     runtime: Handle,
@@ -70,6 +129,8 @@ pub(crate) struct Updater {
     /// spinner shows at least [`CHECKING_AT_LEAST`] from then, so a quick
     /// answer is still seen to be looked for.
     checking_since: Option<f64>,
+    /// When GitHub last answered (or couldn't be reached).
+    checked_at: Option<std::time::Instant>,
     /// Whether the dialog of the current step is open.
     open: bool,
 }
@@ -84,9 +145,10 @@ impl std::fmt::Debug for Updater {
 
 #[derive(Debug)]
 enum Step {
-    /// Nothing to show: not checked, checking, up to date, or put off.
+    /// Nothing found: not checked, checking, or up to date.
     Idle,
-    /// A newer release, waiting for the user to say yes.
+    /// A newer release, on offer until the user takes it (no dialog: the
+    /// nudges and Settings show it).
     Offered { release: Release, installer: Asset },
     /// Downloading it: how much has arrived, of how much.
     Downloading {
@@ -98,7 +160,7 @@ enum Step {
     /// The installer has started; the window is closing.
     Installing,
     /// It went wrong, and why — with the release's page to fall back on.
-    Failed { reason: String, page: String },
+    Failed { reason: String, release: Release },
 }
 
 #[derive(Debug)]
@@ -118,8 +180,14 @@ enum Message {
 }
 
 impl Updater {
-    /// Starts the check in the background, if this build checks.
-    pub(crate) fn start(runtime: &Handle, ctx: &egui::Context, offered: Channel) -> Self {
+    /// Starts the check in the background, if this build checks and
+    /// `automatic` (Settings → Updates' "Check on start") says to.
+    pub(crate) fn start(
+        runtime: &Handle,
+        ctx: &egui::Context,
+        offered: Channel,
+        automatic: bool,
+    ) -> Self {
         let (tx, rx) = channel();
         let mut updater = Self {
             runtime: runtime.clone(),
@@ -128,10 +196,69 @@ impl Updater {
             step: Step::Idle,
             status: Status::Unchecked,
             checking_since: None,
+            checked_at: None,
             open: false,
         };
-        updater.check(ctx, offered);
+        if !checks() {
+            updater.status = Status::Off;
+        } else if automatic {
+            updater.check(ctx, offered);
+        }
         updater
+    }
+
+    /// What Settings and the account menu show, as of `now` (the clock's
+    /// seconds).
+    pub(crate) fn view(&self, now: f64) -> View {
+        let found = match &self.step {
+            Step::Offered { release, .. } | Step::Downloading { release, .. } => Some(Found {
+                version: release.version.to_string(),
+                beta: release.version.is_beta(),
+                published: release.published.chars().take(10).collect(),
+                size: installer_size(release),
+                notes: notes(&release.notes),
+                page: release.page.clone(),
+            }),
+            _ => None,
+        };
+        let downloading = match &self.step {
+            Step::Downloading { arrived, size, .. } => {
+                let of = arrived.load(Ordering::Relaxed).saturating_mul(1000) / (*size).max(1);
+                Some(u16::try_from(of.min(1000)).unwrap_or(1000))
+            }
+            _ => None,
+        };
+        let installs = if !checks() {
+            Installs::Never
+        } else if crate::config::portable_data().is_some() {
+            Installs::ByHand
+        } else {
+            Installs::Itself
+        };
+        View {
+            status: self.status(now),
+            found,
+            installs,
+            checked_minutes_ago: self.checked_at.map(|at| at.elapsed().as_secs() / 60),
+            downloading,
+        }
+    }
+
+    /// Update now (Settings → Updates): downloads and installs the release
+    /// on offer, or for a portable Koi opens its page.
+    pub(crate) fn install(&mut self, ctx: &egui::Context) {
+        let Step::Offered { release, installer } = &self.step else {
+            return;
+        };
+        if !checks() {
+            return;
+        }
+        if crate::config::portable_data().is_some() {
+            let _ = crate::external::open_in_browser(&self.runtime, &release.page);
+            return;
+        }
+        let (release, installer) = (release.clone(), installer.clone());
+        self.download(ctx, release, installer);
     }
 
     /// What the last check found, as of `now` (the clock's seconds).
@@ -173,7 +300,7 @@ impl Updater {
             self.status = Status::Off;
             return;
         }
-        if !matches!(self.step, Step::Idle) {
+        if !matches!(self.step, Step::Idle | Step::Offered { .. }) {
             return;
         }
         self.query(ctx, channel);
@@ -195,52 +322,10 @@ impl Updater {
     /// playing video.
     pub(crate) fn show(&mut self, ui: &egui::Ui) {
         self.poll(ui.ctx());
-        let current = this_version();
         match &self.step {
-            Step::Idle | Step::Installing => {}
-            Step::Offered { release, installer } => {
-                let beta = if release.version.is_beta() {
-                    " (beta)"
-                } else {
-                    ""
-                };
-                // A portable Koi isn't installed anywhere the installer
-                // could replace it: it points to the release instead.
-                let portable = crate::config::portable_data().is_some();
-                let message = if portable {
-                    format!(
-                        "Koi {}{beta} is out — you have {current}. Download the portable \
-                         zip and unpack it over this folder.",
-                        release.version
-                    )
-                } else {
-                    format!(
-                        "Koi {}{beta} is out — you have {current}. It downloads, installs, \
-                         and Koi starts again.",
-                        release.version
-                    )
-                };
-                let go = if portable {
-                    "Open the release"
-                } else {
-                    "Update"
-                };
-                let buttons = [("Later", ButtonKind::Plain), (go, ButtonKind::Tinted)];
-                let answer = Dialog::new("Update available")
-                    .message(&message)
-                    .buttons(&buttons)
-                    .show(ui, &mut self.open);
-                if answer == Some(1) && portable {
-                    let _ = crate::external::open_in_browser(&self.runtime, &release.page);
-                    self.step = Step::Idle;
-                    self.open = false;
-                } else if answer == Some(1) {
-                    let (release, installer) = (release.clone(), installer.clone());
-                    self.download(ui.ctx(), release, installer);
-                } else if !self.open {
-                    self.step = Step::Idle;
-                }
-            }
+            // On offer: the nudges and Settings show it, not a dialog over
+            // whatever the user is doing.
+            Step::Idle | Step::Installing | Step::Offered { .. } => {}
             Step::Downloading {
                 release,
                 arrived,
@@ -261,10 +346,11 @@ impl Updater {
                     if let Step::Downloading { task, .. } = &self.step {
                         task.abort();
                     }
-                    self.step = Step::Idle;
+                    self.offer_again();
                 }
             }
-            Step::Failed { reason, page } => {
+            Step::Failed { reason, release } => {
+                let page = &release.page;
                 let message = format!("Koi couldn't update: {reason}.");
                 let buttons = [
                     ("Close", ButtonKind::Plain),
@@ -278,9 +364,20 @@ impl Updater {
                     let _ = crate::external::open_in_browser(&self.runtime, page);
                 }
                 if !self.open {
-                    self.step = Step::Idle;
+                    self.offer_again();
                 }
             }
+        }
+    }
+
+    /// A download cancelled or failed: the release is on offer again, as
+    /// before Update now.
+    fn offer_again(&mut self) {
+        let step = std::mem::replace(&mut self.step, Step::Idle);
+        if let Step::Downloading { release, .. } | Step::Failed { release, .. } = step
+            && let Some(installer) = release.installer.clone()
+        {
+            self.step = Step::Offered { release, installer };
         }
     }
 
@@ -289,15 +386,15 @@ impl Updater {
             Message::Found { release, installer } => {
                 tracing::info!(version = %release.version, "an update is available");
                 self.status = Status::Available;
-                // A dev build only says so (Check now); it installs nothing.
-                if !checks() {
-                    return;
+                self.checked_at = Some(std::time::Instant::now());
+                // A dev build shows it too; only `install` checks whether
+                // this build may take it.
+                if !matches!(self.step, Step::Downloading { .. } | Step::Installing) {
+                    self.step = Step::Offered {
+                        release: *release,
+                        installer,
+                    };
                 }
-                self.step = Step::Offered {
-                    release: *release,
-                    installer,
-                };
-                self.open = true;
             }
             Message::Started => {
                 tracing::info!("the update's installer has started; closing");
@@ -306,17 +403,28 @@ impl Updater {
             }
             Message::Failed { reason } => {
                 // Only a download the user is still waiting for reports.
-                if let Step::Downloading { release, .. } = &self.step {
+                if matches!(self.step, Step::Downloading { .. }) {
                     tracing::warn!(%reason, "the update failed");
-                    self.step = Step::Failed {
-                        reason,
-                        page: release.page.clone(),
-                    };
+                    let step = std::mem::replace(&mut self.step, Step::Idle);
+                    if let Step::Downloading { release, .. } = step {
+                        self.step = Step::Failed { reason, release };
+                    }
                     self.open = true;
                 }
             }
-            Message::UpToDate => self.status = Status::UpToDate,
-            Message::Unreachable => self.status = Status::Unreachable,
+            Message::UpToDate => {
+                self.status = Status::UpToDate;
+                self.checked_at = Some(std::time::Instant::now());
+                // Nothing newer on this channel now (Beta back to Stable):
+                // what was on offer is no longer.
+                if matches!(self.step, Step::Offered { .. }) {
+                    self.step = Step::Idle;
+                }
+            }
+            Message::Unreachable => {
+                self.status = Status::Unreachable;
+                self.checked_at = Some(std::time::Instant::now());
+            }
         }
     }
 
@@ -347,6 +455,51 @@ impl Updater {
 
 fn installer_size(release: &Release) -> u64 {
     release.installer.as_ref().map_or(0, |asset| asset.size)
+}
+
+/// How many lines of a release's notes Settings shows; the rest are on its
+/// page.
+const NOTES_AT_MOST: usize = 12;
+
+/// A release's notes as plain lines for Settings: headings and list items
+/// without their Markdown marks (a list item starts with "• "), links as
+/// their words, empty lines and GitHub's "Full Changelog" line left out.
+/// The text is drawn as it is, so nothing else needs to go.
+pub(crate) fn notes(markdown: &str) -> Vec<String> {
+    markdown
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("**Full Changelog**"))
+        .map(|line| {
+            let line = line.trim_start_matches('#').trim_start();
+            let line = match line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+                Some(item) => format!("• {item}"),
+                None => line.to_owned(),
+            };
+            unlink(&line.replace("**", "").replace('`', ""))
+        })
+        .take(NOTES_AT_MOST)
+        .collect()
+}
+
+/// `[words](url)` as `words`.
+fn unlink(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(open) = rest.find('[') {
+        let after = &rest[open + 1..];
+        let Some((words, tail)) = after.split_once("](") else {
+            break;
+        };
+        let Some(close) = tail.find(')') else {
+            break;
+        };
+        out.push_str(&rest[..open]);
+        out.push_str(words);
+        rest = &tail[close + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Whether this build checks for updates: an official one does
@@ -439,4 +592,22 @@ fn run(path: &PathBuf, bytes: &[u8]) -> Result<(), String> {
         .spawn()
         .map(drop)
         .map_err(|error| format!("couldn't start the installer ({error})"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn release_notes_read_as_plain_lines() {
+        let notes = super::notes(
+            "## What's new\n\n- **Settings** reworked in [#12](https://x/12)\n* `Escape` closes\n\n**Full Changelog**: https://x",
+        );
+        assert_eq!(
+            notes,
+            [
+                "What's new",
+                "• Settings reworked in #12",
+                "• Escape closes"
+            ]
+        );
+    }
 }

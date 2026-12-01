@@ -1,113 +1,31 @@
 //! Each section of the settings page: its groups, and the rows in them.
+//! Storage and Updates have files of their own (`storage.rs`,
+//! `updates.rs`).
 
 use eframe::egui::{self, Align2, Sense, Vec2};
 
 use api::releases::Channel;
 
-use super::rows::{button, cards, choice, glass_row, select, skip_row, toggle};
+use super::rows::{button, choice, glass_row, select, skip_row, toggle};
 use super::{
-    AUTOPLAY, CHECK, CREDITS_VIEW, ENDS_AT, FILMS, INVITES, ITEM_VIEW, LANGUAGE, LOGS, MOTION,
-    MUSIC, PAUSED, POSTERS, RATING, SEARCH_BUTTON, SETUP, SHOWS, SIZE, SUBTITLES, TOUR, group,
-    preview, separator,
+    AUTOPLAY, CREDITS_VIEW, ENDS_AT, FILMS, INVITES, ITEM_VIEW, LANGUAGE, LOGS, MOTION, MUSIC,
+    PAUSED, POSTERS, QUALITY, RATING, SEARCH_BUTTON, SETUP, SHOWS, SIZE, SUBTITLES, Seen, TOUR,
+    group, note, preview, separator,
 };
 use crate::config::{
     DiscordPrefs, ItemView, LANGUAGES, Prefs, SearchButton, SubtitleMode, SubtitleSize,
 };
 use crate::enhanced::Enhanced;
+use crate::quality::{Quality, Resolution, Tier};
 use crate::ui::label;
 use crate::ui::motion::Setting as Motion;
 use crate::ui::tokens::{color, settings as tokens, text};
 use crate::widgets::icon::lucide;
 
-pub(super) fn general(ui: &mut egui::Ui, prefs: &mut Prefs) {
-    group(ui, Some(SEARCH_BUTTON), |ui| {
-        let mut chosen = usize::from(prefs.search_button == SearchButton::Page);
-        let options = [
-            (lucide::SEARCH, "Quick search", "A box over the page"),
-            (
-                lucide::LAYOUT_LIST,
-                "Search page",
-                "A full page with filters",
-            ),
-        ];
-        if ui
-            .push_id(SEARCH_BUTTON, |ui| cards(ui, &options, &mut chosen))
-            .inner
-        {
-            prefs.search_button = if chosen == 1 {
-                SearchButton::Page
-            } else {
-                SearchButton::Quick
-            };
-        }
-    });
-    note(ui, "Right-click the search button to use the other one.");
-    group(ui, Some(ITEM_VIEW), |ui| {
-        let mut chosen = usize::from(prefs.item_view == ItemView::Page);
-        let options = [
-            (lucide::PANEL_TOP, "Detail card", "Opens over the page"),
-            (lucide::MAXIMIZE_2, "Detail page", "Opens as its own page"),
-        ];
-        if ui
-            .push_id(ITEM_VIEW, |ui| cards(ui, &options, &mut chosen))
-            .inner
-        {
-            prefs.item_view = if chosen == 1 {
-                ItemView::Page
-            } else {
-                ItemView::Card
-            };
-        }
-    });
-}
-
-/// Settings of this server: which libraries the top bar lists, and the
-/// plugin that adds features to it.
-pub(super) fn server(
-    ui: &mut egui::Ui,
-    libraries: &[crate::shell::nav::Library],
-    hidden: &[String],
-    enhanced_state: &Enhanced,
-    shown: &mut super::Shown,
-) {
-    if !libraries.is_empty() {
-        let mut now: Vec<String> = hidden.to_vec();
-        let rows: Vec<super::reorder::Row<'_>> = libraries
-            .iter()
-            .map(|library| super::reorder::Row {
-                id: &library.id,
-                name: &library.name,
-                icon: library.kind.icon(),
-                on: !hidden.contains(&library.id),
-            })
-            .collect();
-        let mut done = super::reorder::Done::default();
-        group(ui, Some(super::NAV_LIBRARIES), |ui| {
-            done = super::reorder::show(ui, &rows);
-        });
-        note(
-            ui,
-            "Drag a library by its handle to move it. Switch one off to hide it from the top bar; it stays on Home and \"See all\" still opens it.",
-        );
-        if let Some((id, on)) = done.switched {
-            now.retain(|hidden_id| *hidden_id != id);
-            if !on {
-                now.push(id);
-            }
-        }
-        if now != hidden {
-            shown.hidden = Some(now);
-        }
-        shown.order = done.order;
-    }
-    enhanced(ui, enhanced_state);
-}
-
 pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
-    group(ui, Some(super::SKIP), |ui| {
-        let _ = skip_row(ui, &mut prefs.skip);
-    });
     group(ui, None, |ui| {
+        let _ = skip_row(ui, &mut prefs.skip);
+        separator(ui);
         let _ = toggle(
             ui,
             AUTOPLAY,
@@ -129,7 +47,7 @@ pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
             if choice(
                 ui,
                 "Countdown",
-                "How long before the next episode starts",
+                "Choose how long to wait before the next episode",
                 lucide::TIMER,
                 &words,
                 &mut at,
@@ -140,7 +58,8 @@ pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
                     .unwrap_or(crate::config::AUTOPLAY_DEFAULT);
             }
         });
-        separator(ui);
+    });
+    group(ui, Some("While you watch"), |ui| {
         let _ = toggle(
             ui,
             CREDITS_VIEW,
@@ -152,7 +71,7 @@ pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
         let _ = toggle(
             ui,
             ENDS_AT,
-            "Show the time the video will finish, like \"Ends at 21:47\"",
+            "Show when the video finishes, like \"Ends at 21:47\"",
             lucide::CLOCK,
             &mut prefs.show_ends_at,
         );
@@ -165,39 +84,94 @@ pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
             &mut prefs.show_rating,
         );
     });
+    quality(ui, prefs);
     subtitles(ui, prefs);
+}
+
+/// The qualities Settings offers, in the player's quality panel's order:
+/// Original, Auto, then each resolution at each tier (480p has one).
+fn qualities() -> Vec<Quality> {
+    let mut all = vec![Quality::Original, Quality::Auto];
+    for resolution in Resolution::ALL {
+        if resolution == Resolution::P480 {
+            all.push(Quality::Fixed(resolution, Tier::Medium));
+            continue;
+        }
+        for tier in Tier::ALL.into_iter().rev() {
+            all.push(Quality::Fixed(resolution, tier));
+        }
+    }
+    all
+}
+
+fn quality_name(quality: Quality) -> String {
+    match quality {
+        Quality::Original => "Original".to_owned(),
+        Quality::Auto => "Auto".to_owned(),
+        Quality::Fixed(resolution, tier) => crate::quality::Target { resolution, tier }.name(),
+    }
+}
+
+fn quality(ui: &mut egui::Ui, prefs: &mut Prefs) {
+    group(ui, None, |ui| {
+        let all = qualities();
+        let names: Vec<String> = all.iter().copied().map(quality_name).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        // 480p is one choice whatever its tier says (the player's panel
+        // may have kept any of them).
+        let same = |q: &Quality| match (q, prefs.quality) {
+            (Quality::Fixed(Resolution::P480, _), Quality::Fixed(Resolution::P480, _)) => true,
+            (q, now) => *q == now,
+        };
+        let mut at = all.iter().position(same).unwrap_or(0);
+        let line = match prefs.quality {
+            Quality::Original => "Play the file as it is, without converting it",
+            Quality::Auto => "Pick the best quality your connection allows",
+            Quality::Fixed(..) => "Have the server convert films to this size",
+        };
+        if select(ui, QUALITY, line, lucide::GAUGE, &names, &mut at) {
+            prefs.quality = all.get(at).copied().unwrap_or_default();
+        }
+    });
+    note(
+        ui,
+        "The player's quality button changes this too. Koi plays the original whenever it already fits.",
+    );
 }
 
 pub(super) fn subtitles(ui: &mut egui::Ui, prefs: &mut Prefs) {
     group(ui, Some(SUBTITLES), |ui| {
-        let mut chosen = match prefs.subtitles {
-            SubtitleMode::Server => 0,
-            SubtitleMode::Language => 1,
-            SubtitleMode::Off => 2,
-        };
-        let options = [
-            (lucide::SERVER, "Server default", "What your server picks"),
-            (lucide::LANGUAGES, "My language", "If the video has it"),
-            (lucide::CAPTIONS_OFF, "Off", "Turn on in the player"),
+        const MODES: [SubtitleMode; 3] = [
+            SubtitleMode::Server,
+            SubtitleMode::Language,
+            SubtitleMode::Off,
         ];
-        if ui
-            .push_id(SUBTITLES, |ui| cards(ui, &options, &mut chosen))
-            .inner
-        {
-            prefs.subtitles = match chosen {
-                1 => SubtitleMode::Language,
-                2 => SubtitleMode::Off,
-                _ => SubtitleMode::Server,
-            };
+        let mut chosen = MODES
+            .iter()
+            .position(|m| *m == prefs.subtitles)
+            .unwrap_or(0);
+        let line = match prefs.subtitles {
+            SubtitleMode::Server => "Use what your server picks",
+            SubtitleMode::Language => "Show them in your language when the video has it",
+            SubtitleMode::Off => "Hide them until you turn them on in the player",
+        };
+        if choice(
+            ui,
+            "Show",
+            line,
+            lucide::CAPTIONS,
+            &["Server", "My language", "Off"],
+            &mut chosen,
+        ) {
+            prefs.subtitles = MODES.get(chosen).copied().unwrap_or(SubtitleMode::Server);
         }
-    });
-    group(ui, None, |ui| {
+        separator(ui);
         let names: Vec<&str> = LANGUAGES.iter().map(|(name, _)| *name).collect();
         ui.add_enabled_ui(prefs.subtitles == SubtitleMode::Language, |ui| {
             let _ = select(
                 ui,
                 LANGUAGE,
-                "The language for My language",
+                "Pick the language My language uses",
                 lucide::GLOBE,
                 &names,
                 &mut prefs.subtitle_language,
@@ -211,7 +185,7 @@ pub(super) fn subtitles(ui: &mut egui::Ui, prefs: &mut Prefs) {
         if choice(
             ui,
             SIZE,
-            "Text size",
+            "Set how big subtitles are",
             lucide::A_LARGE_SMALL,
             &["Small", "Normal", "Large", "Larger"],
             &mut size,
@@ -224,11 +198,53 @@ pub(super) fn subtitles(ui: &mut egui::Ui, prefs: &mut Prefs) {
     });
 }
 
-pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
-    preview::show(ui);
+/// Finding things: which libraries the top bar lists and in what order,
+/// how an item opens, what the search button opens, how big posters are.
+pub(super) fn browsing(
+    ui: &mut egui::Ui,
+    prefs: &mut Prefs,
+    seen: &Seen<'_>,
+    shown: &mut super::Shown,
+) {
     group(ui, None, |ui| {
-        if let Some(glass) = glass_row(ui) {
-            prefs.glass = glass;
+        let mut chosen = usize::from(prefs.item_view == ItemView::Page);
+        let line = match prefs.item_view {
+            ItemView::Card => "Open a film or show in a card over the page",
+            ItemView::Page => "Open a film or show on a page of its own",
+        };
+        if choice(
+            ui,
+            ITEM_VIEW,
+            line,
+            lucide::PANEL_TOP,
+            &["Card", "Page"],
+            &mut chosen,
+        ) {
+            prefs.item_view = if chosen == 1 {
+                ItemView::Page
+            } else {
+                ItemView::Card
+            };
+        }
+        separator(ui);
+        let mut chosen = usize::from(prefs.search_button == SearchButton::Page);
+        let line = match prefs.search_button {
+            SearchButton::Quick => "Open a search box over the page. Right-click for the page",
+            SearchButton::Page => "Open the search page with filters. Right-click for the box",
+        };
+        if choice(
+            ui,
+            SEARCH_BUTTON,
+            line,
+            lucide::SEARCH,
+            &["Quick", "Page"],
+            &mut chosen,
+        ) {
+            prefs.search_button = if chosen == 1 {
+                SearchButton::Page
+            } else {
+                SearchButton::Quick
+            };
         }
     });
     group(ui, None, |ui| {
@@ -239,9 +255,9 @@ pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
         if choice(
             ui,
             super::POSTER_SIZE,
-            "On Home, in libraries, in search",
+            "Set how big posters are on Home, in libraries and in search",
             lucide::LAYOUT_GRID,
-            &["Small", "Medium", "Large", "Extra large"],
+            &["S", "M", "L", "XL"],
             &mut size,
         ) {
             prefs.poster_size = crate::poster_size::PosterSize::ALL
@@ -252,27 +268,73 @@ pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
         separator(ui);
         preview::poster_example(ui, prefs.poster_size);
     });
-    group(ui, Some(MOTION), |ui| {
-        // (An older config may say "system": shown as Full.)
-        let mut chosen = match prefs.motion {
-            Motion::System | Motion::Full => 0,
-            Motion::Reduced => 1,
-            Motion::Off => 2,
+    libraries(ui, seen.libraries, seen.hidden, shown);
+}
+
+/// Which libraries the top bar lists, in which order.
+fn libraries(
+    ui: &mut egui::Ui,
+    libraries: &[crate::shell::nav::Library],
+    hidden: &[String],
+    shown: &mut super::Shown,
+) {
+    if libraries.is_empty() {
+        return;
+    }
+    let mut now: Vec<String> = hidden.to_vec();
+    let rows: Vec<super::reorder::Row<'_>> = libraries
+        .iter()
+        .map(|library| super::reorder::Row {
+            id: &library.id,
+            name: &library.name,
+            icon: library.kind.icon(),
+            on: !hidden.contains(&library.id),
+        })
+        .collect();
+    let mut done = super::reorder::Done::default();
+    group(ui, Some(super::NAV_LIBRARIES), |ui| {
+        done = super::reorder::show(ui, &rows);
+    });
+    note(
+        ui,
+        "Drag a library by its handle to move it. Switch one off to hide it from the top bar; Home and \"See all\" still show it.",
+    );
+    if let Some((id, on)) = done.switched {
+        now.retain(|hidden_id| *hidden_id != id);
+        if !on {
+            now.push(id);
+        }
+    }
+    if now != hidden {
+        shown.hidden = Some(now);
+    }
+    shown.order = done.order;
+}
+
+pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
+    // (An older config may say "system": shown as Full.)
+    const MOTIONS: [Motion; 3] = [Motion::Full, Motion::Reduced, Motion::Off];
+    preview::show(ui);
+    group(ui, None, |ui| {
+        if let Some(glass) = glass_row(ui) {
+            prefs.glass = glass;
+        }
+        separator(ui);
+        let mut chosen = MOTIONS.iter().position(|m| *m == prefs.motion).unwrap_or(0);
+        let line = match prefs.motion {
+            Motion::System | Motion::Full => "Animate everything",
+            Motion::Reduced => "Fade instead of zoom, and move less",
+            Motion::Off => "Keep everything still",
         };
-        let options = [
-            (lucide::SPARKLES, "Full", "Everything animates"),
-            (lucide::FEATHER, "Reduced", "Less movement"),
-            (lucide::CIRCLE_SLASH, "Off", "Nothing moves"),
-        ];
-        if ui
-            .push_id(MOTION, |ui| cards(ui, &options, &mut chosen))
-            .inner
-        {
-            prefs.motion = match chosen {
-                1 => Motion::Reduced,
-                2 => Motion::Off,
-                _ => Motion::Full,
-            };
+        if choice(
+            ui,
+            MOTION,
+            line,
+            lucide::SPARKLES,
+            &["Full", "Reduced", "Off"],
+            &mut chosen,
+        ) {
+            prefs.motion = MOTIONS.get(chosen).copied().unwrap_or(Motion::Full);
         }
     });
 }
@@ -296,7 +358,7 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
             let _ = toggle(
                 ui,
                 PAUSED,
-                "Keep showing it while a video is paused",
+                "Keep showing it while you pause a video",
                 lucide::PAUSE,
                 &mut discord.paused,
             );
@@ -304,7 +366,7 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
             let _ = toggle(
                 ui,
                 POSTERS,
-                "Needs your server to be reachable over https",
+                "Show the poster instead of Koi's logo. Your server must use https",
                 lucide::IMAGE,
                 &mut discord.posters,
             );
@@ -320,70 +382,39 @@ pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {
     });
 }
 
-pub(super) fn updates(
-    ui: &mut egui::Ui,
-    prefs: &mut Prefs,
-    status: crate::update::Status,
-    shown: &mut super::Shown,
-) {
-    group(ui, Some("Channel"), |ui| {
-        let mut chosen = usize::from(prefs.updates == Channel::Beta);
-        let options = [
-            (lucide::BADGE_CHECK, "Stable", "Tested releases only"),
-            (
-                lucide::FLASK_CONICAL,
-                "Beta",
-                "Newest builds, may have bugs",
-            ),
-        ];
-        if ui
-            .push_id("Channel", |ui| cards(ui, &options, &mut chosen))
-            .inner
-        {
-            prefs.updates = if chosen == 1 {
-                Channel::Beta
-            } else {
-                Channel::Stable
-            };
-        }
-    });
-    group(ui, None, |ui| {
-        use crate::update::Status;
-        let version = format!("{} {}", crate::config::APP_NAME, env!("CARGO_PKG_VERSION"));
-        let found = match status {
-            Status::Unchecked => None,
-            Status::Off => Some("Dev builds don't update by themselves"),
-            Status::Checking => Some("Checking for updates…"),
-            Status::UpToDate => Some("You're up to date"),
-            Status::Available => Some("An update is available"),
-            Status::Unreachable => Some("Couldn't reach GitHub"),
+/// The server signed in to and who is, then Koi Enhanced on it.
+pub(super) fn server(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut super::Shown) {
+    let server = seen.server;
+    group(ui, Some("This server"), |ui| {
+        let name = if server.name.is_empty() {
+            "Jellyfin"
+        } else {
+            server.name.as_str()
         };
-        let line = found.map_or_else(|| version.clone(), |found| format!("{version} · {found}"));
-        let _ = crate::ui::components::ListRow::new("Current version")
-            .subtitle(&line)
-            .icon(lucide::DOWNLOAD)
-            .show_with(ui, |ui| {
-                if status == Status::Checking {
-                    let _ = ui.add(crate::ui::components::Progress::spinner("Checking"));
-                } else {
-                    shown.check_updates = ui
-                        .add(
-                            crate::ui::components::Button::new(CHECK)
-                                .kind(crate::ui::components::ButtonKind::Plain),
-                        )
-                        .clicked();
-                }
-            });
+        let _ = crate::ui::components::ListRow::new(name)
+            .subtitle(&server.address)
+            .icon(lucide::SERVER)
+            .show_with(ui, |_| {});
+        separator(ui);
+        let signed_in = if server.user.is_empty() {
+            "Accounts".to_owned()
+        } else {
+            format!("Signed in as {}", server.user)
+        };
+        shown.accounts = button(
+            ui,
+            &signed_in,
+            "Switch to another account or server, or add one",
+            lucide::CIRCLE_USER,
+            "Accounts…",
+        );
     });
-    note(
-        ui,
-        "Switching back to Stable waits for the next stable release. Koi never downgrades.",
-    );
+    enhanced(ui, seen.enhanced);
 }
 
 /// Koi Enhanced, the companion server plugin: each of its features, what it
 /// does, and what it is on this server (its spec's §4).
-pub(super) fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced) {
+fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced) {
     use crate::enhanced::{Answer, FEATURES, Status};
     // Whether the plugin is there at all, in plain words.
     group(ui, Some("Koi Enhanced plugin"), |ui| {
@@ -435,54 +466,10 @@ pub(super) fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced) {
     if enhanced.admin && enhanced.answer == crate::enhanced::Answer::NotInstalled {
         group(ui, Some("You administer this server"), |ui| {
             let _ = crate::ui::components::ListRow::new("Install the plugin")
-                .subtitle("Not published yet. The steps will show here once it is")
+                .subtitle("Koi will show the steps here once the plugin is published")
                 .icon(lucide::DOWNLOAD)
                 .show_with(ui, |_| {});
         });
-    }
-}
-
-/// What Koi keeps on the disk: each kind with its size and a button to
-/// clear it, and the total.
-pub(super) fn storage(ui: &mut egui::Ui, usage: &crate::storage::Usage, shown: &mut super::Shown) {
-    use crate::storage::{Ask, Kind, Usage, format_size};
-    if *usage == Usage::Unknown {
-        shown.storage = Some(Ask::Measure);
-    }
-    group(ui, Some("Used by Koi"), |ui| {
-        for (n, kind) in Kind::ALL.iter().enumerate() {
-            if n > 0 {
-                separator(ui);
-            }
-            let size = usage.of(*kind).map_or_else(|| "…".to_owned(), format_size);
-            let _ = crate::ui::components::ListRow::new(kind.name())
-                .subtitle(kind.line())
-                .icon(kind.icon())
-                .value(&size)
-                .show_with(ui, |ui| {
-                    if kind.clearable()
-                        && usage.of(*kind).is_some_and(|bytes| bytes > 0)
-                        && ui
-                            .add(
-                                crate::ui::components::Button::new(super::CLEAR)
-                                    .kind(crate::ui::components::ButtonKind::Plain)
-                                    .size(crate::ui::tokens::Size::Small),
-                            )
-                            .clicked()
-                    {
-                        shown.storage = Some(Ask::Clear(*kind));
-                    }
-                });
-        }
-    });
-    if let Some(total) = usage.total() {
-        note(
-            ui,
-            &format!(
-                "{} used in all. Clearing is safe: pictures download again when needed, and nothing on your server changes.",
-                format_size(total)
-            ),
-        );
     }
 }
 
@@ -515,7 +502,7 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
         shown.tour = button(
             ui,
             TOUR,
-            "A short walkthrough of Koi",
+            "Take a short walk through Koi",
             lucide::SPARKLES,
             "Show",
         );
@@ -527,28 +514,26 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
             lucide::SLIDERS_HORIZONTAL,
             "Run",
         );
-        separator(ui);
+    });
+    group(ui, None, |ui| {
         shown.open_logs = button(
             ui,
             LOGS,
-            "Open the folder with Koi's log files",
+            "Open the folder with Koi's log files to add to a bug report",
             lucide::FOLDER_OPEN,
             "Open",
         );
+        separator(ui);
+        if button(
+            ui,
+            "Koi on GitHub",
+            "See its code and releases, or report a bug",
+            lucide::EXTERNAL_LINK,
+            "Open",
+        ) {
+            shown.link = Some(format!("https://github.com/{}", crate::update::REPO));
+        }
     });
-}
-
-/// A line of small words under a group.
-fn note(ui: &mut egui::Ui, words: &str) {
-    ui.add_space(tokens::HEADING_GAP);
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(words)
-                .font(text::caption())
-                .color(color::TEXT_TERTIARY),
-        )
-        .wrap(),
-    );
 }
 
 /// One line of words, centred across the column.

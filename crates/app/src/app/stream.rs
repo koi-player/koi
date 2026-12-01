@@ -240,6 +240,8 @@ impl KoiApp {
                 .map(|t| t.target)
         });
         self.config.quality = quality;
+        // Settings → Playback shows the same choice.
+        self.shell.set_prefs(self.config.prefs());
         self.persist
             .save_config(&self.config, &self.paths.config_file);
         let Some(item) = item else {

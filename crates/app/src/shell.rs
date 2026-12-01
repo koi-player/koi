@@ -81,6 +81,12 @@ pub(crate) enum Action {
     Setup,
     /// Look for an update now (Settings → Updates).
     CheckUpdates,
+    /// Download and install the update that was found (Settings →
+    /// Updates).
+    InstallUpdate,
+    /// Open the release's page in the browser: its notes, or the portable
+    /// zip.
+    OpenLink(String),
     /// Open the folder of Koi's log (Settings → About).
     OpenLogs,
     /// Ask the server what this kind can be filtered by, and hand the
@@ -105,6 +111,15 @@ pub(crate) enum Action {
     },
 }
 
+/// What the back history did to the detail card, for the app to carry out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum CardChange {
+    /// Open this card again (Forward, or Back to where it was open).
+    Open(nav::Card),
+    /// Close the card that is open (Back from it).
+    Close,
+}
+
 /// The shell's state: where the user is, and what its controls are doing.
 #[derive(Debug, Default)]
 pub(crate) struct Shell {
@@ -115,10 +130,20 @@ pub(crate) struct Shell {
     stack: Vec<Route>,
     /// Back and forward, through tabs and pages alike.
     history: nav::History,
+    /// The detail card open over the page, as far as the history knows.
+    card: Option<nav::Card>,
+    /// A card the history went to or away from, for the app to open or
+    /// close.
+    card_change: Option<CardChange>,
+    /// The settings' section last shown: Settings opens there again.
+    settings_section: settings::Section,
+    /// Settings → Storage was just gone to: measure again, as files come
+    /// and go while Koi runs.
+    measure_storage: bool,
     /// The libraries the navigation lists (those not hidden).
     libraries: Vec<Library>,
     /// Every library of the server, and the ids the user hid from the
-    /// navigation (Settings → General).
+    /// navigation (Settings → Browsing).
     all_libraries: Vec<Library>,
     hidden: Vec<String>,
     /// The order the user put them in (ids); the rest follow.
@@ -133,8 +158,10 @@ pub(crate) struct Shell {
     /// The user's choices: what the search button opens, and the rest the
     /// settings page shows.
     prefs: Prefs,
-    /// What the last check for an update found (Settings → Updates).
-    update_status: crate::update::Status,
+    /// What the updater knows now (Settings → Updates, the account menu).
+    update: crate::update::View,
+    /// The server and the user signed in to it (Settings → Server).
+    server: settings::Server,
     /// Koi Enhanced on this server (Settings → Koi Enhanced).
     enhanced: crate::enhanced::Enhanced,
     /// What Koi keeps on the disk (Settings → Storage).
@@ -216,6 +243,18 @@ impl Shell {
     /// What the settings page asked on this frame, if it was showing.
     fn settings_answer(&mut self, shown: Option<settings::Shown>) -> Option<Action> {
         let shown = shown?;
+        if let Some(section) = shown.section {
+            self.open_settings(section);
+        }
+        if std::mem::take(&mut self.measure_storage) {
+            return Some(Action::Storage(crate::storage::Ask::Measure));
+        }
+        if let Some(url) = shown.link {
+            return Some(Action::OpenLink(url));
+        }
+        if shown.accounts {
+            return Some(Action::Accounts);
+        }
         if let Some(ask) = shown.storage {
             return Some(Action::Storage(ask));
         }
@@ -235,21 +274,87 @@ impl Shell {
             (shown.tour, Action::Tour),
             (shown.setup, Action::Setup),
             (shown.check_updates, Action::CheckUpdates),
+            (shown.install_update, Action::InstallUpdate),
             (shown.open_logs, Action::OpenLogs),
         ]
         .into_iter()
         .find_map(|(asked, action)| asked.then_some(action))
     }
 
-    /// What the last check for an update found.
-    pub(crate) fn set_update_status(&mut self, status: crate::update::Status) {
-        self.update_status = status;
+    /// What the updater knows now.
+    pub(crate) fn set_update(&mut self, update: crate::update::View) {
+        if self.update != update {
+            self.update = update;
+        }
+    }
+
+    /// The settings, at `section`. From another page it is a page on top;
+    /// from another section of the settings it takes that one's place —
+    /// a step in the history either way.
+    pub(crate) fn open_settings(&mut self, section: settings::Section) {
+        self.settings_section = section;
+        self.measure_storage |= section == settings::Section::Storage;
+        match self.stack.last_mut() {
+            Some(Route::Settings(now)) if *now == section => {}
+            Some(Route::Settings(_)) => {
+                self.history.left(self.here());
+                if let Some(top) = self.stack.last_mut() {
+                    *top = Route::Settings(section);
+                }
+            }
+            _ => self.open(Route::Settings(section)),
+        }
+    }
+
+    /// The detail card showing over the page now (`home::zoom::seen`), for
+    /// the history: a card opened is a step, a card closed by its own
+    /// Close, Escape or a click outside is a step back (so Forward opens it
+    /// again). While a card the app was asked to open is still loading, or
+    /// one is on its way to the player or a page (`Seen::Changing`),
+    /// nothing is decided.
+    pub(crate) fn card_seen(&mut self, seen: crate::home::zoom::Seen) {
+        use crate::home::zoom::Seen;
+        if self.card_change.is_some() {
+            return;
+        }
+        match seen {
+            Seen::Changing => {}
+            Seen::Open(card) if self.card.as_ref() == Some(&card) => {}
+            Seen::Open(card) => {
+                self.history.left(self.here());
+                self.card = Some(card);
+            }
+            Seen::Closed if self.card.is_none() => {}
+            Seen::Closed => {
+                let without = nav::Location {
+                    card: None,
+                    ..self.here()
+                };
+                if self.history.behind() == Some(&without) {
+                    let _ = self.history.back(self.here());
+                }
+                self.card = None;
+            }
+        }
+    }
+
+    /// A card the history went to (open it) or away from (close it), for
+    /// the app to do.
+    pub(crate) fn take_card_change(&mut self) -> Option<CardChange> {
+        self.card_change.take()
     }
 
     /// What Koi keeps on the disk, as last measured.
     pub(crate) fn set_storage(&mut self, usage: &crate::storage::Usage) {
         if self.storage != *usage {
             self.storage = usage.clone();
+        }
+    }
+
+    /// The server and who is signed in to it, for Settings → Server.
+    pub(crate) fn set_server(&mut self, server: &settings::Server) {
+        if self.server != *server {
+            self.server = server.clone();
         }
     }
 
@@ -291,6 +396,7 @@ impl Shell {
         let to = nav::Location {
             place: index + 1,
             stack: Vec::new(),
+            card: None,
         };
         if to != self.here() {
             self.history.left(self.here());
@@ -304,6 +410,7 @@ impl Shell {
         let to = nav::Location {
             place: 0,
             stack: Vec::new(),
+            card: None,
         };
         if to != self.here() {
             self.history.left(self.here());
@@ -328,17 +435,28 @@ impl Shell {
         nav::Location {
             place: self.place,
             stack: self.stack.clone(),
+            card: self.card.clone(),
         }
     }
 
-    /// Shows `to` — a place that has since gone from the menu is Home.
+    /// Shows `to` — a place that has since gone from the menu is Home. A
+    /// card it has, or doesn't, is opened or closed by the app
+    /// ([`Self::take_card_change`]).
     fn go(&mut self, to: nav::Location) {
         self.place = if to.place <= self.libraries.len() {
             to.place
         } else {
             0
         };
+        if let Some(Route::Settings(section)) = to.stack.last() {
+            self.settings_section = *section;
+            self.measure_storage |= *section == settings::Section::Storage;
+        }
         self.stack = to.stack;
+        if to.card != self.card {
+            self.card_change = Some(to.card.clone().map_or(CardChange::Close, CardChange::Open));
+            self.card = to.card;
+        }
     }
 
     /// The item whose page is showing, if one is.
@@ -456,7 +574,7 @@ impl Shell {
         let group = GlassGroup::begin(ui, light);
         let step = TOOLBAR_BUTTON.height() + toolbar::GAP;
         let right = pos2(bar.right() - toolbar::PAD, line);
-        let account = account::show(ui, right, user_name, picture);
+        let account = account::show(ui, right, user_name, picture, self.update.nudge());
         let search_right = right - Vec2::new(step, 0.0);
         let together_right = search_right - Vec2::new(step, 0.0);
         tour_spots(&ctx, bar, [together_right, search_right, right]);
@@ -486,16 +604,15 @@ impl Shell {
     /// Alt+Right or the mouse's forward button — when nothing else wants
     /// those keys.
     fn history_keys(&mut self, ui: &egui::Ui, menu_open: bool) {
-        // A detail card open over the page takes its own Escape.
-        if self.quiet
-            || menu_open
-            || self.switcher.is_open()
-            || crate::home::zoom::showing(ui.ctx())
-        {
+        if self.quiet || menu_open || self.switcher.is_open() {
             return;
         }
+        // A detail card open over the page takes its own Escape; the
+        // mouse's buttons and Alt+arrows still step through the history,
+        // which has the card in it.
+        let card = crate::home::zoom::showing(ui.ctx());
         let typing = ui.ctx().memory(|m| m.focused().is_some());
-        let on_a_page = !self.stack.is_empty();
+        let on_a_page = !self.stack.is_empty() && !card;
         let (back, forward) = ui.input_mut(|i| {
             (
                 i.pointer.button_pressed(PointerButton::Extra1)
@@ -554,18 +671,21 @@ impl Shell {
         };
         let entries = nav::entries(&self.libraries);
         // Only the settings page lists them all, in the user's order.
-        let all_libraries = if current == Page::Settings {
+        let all_libraries = if matches!(current, Page::Settings(_)) {
             self.ordered_all()
         } else {
             Vec::new()
         };
         let search_page = &mut self.search_page;
-        let preference = self.prefs;
-        let update_status = self.update_status;
-        let enhanced = &self.enhanced;
-        let all_libraries = &all_libraries;
-        let hidden = &self.hidden;
-        let storage = &self.storage;
+        let seen = settings::Seen {
+            prefs: self.prefs,
+            update: &self.update,
+            enhanced: &self.enhanced,
+            libraries: &all_libraries,
+            hidden: &self.hidden,
+            storage: &self.storage,
+            server: &self.server,
+        };
         let mut page_shown = None;
         let mut settings_shown = None;
         let mut moved = None;
@@ -587,16 +707,8 @@ impl Shell {
                 // other page is the app's.
                 match current {
                     Page::Search => page_shown = Some(search_page.show(&mut child, images)),
-                    Page::Settings => {
-                        settings_shown = Some(settings::show(
-                            &mut child,
-                            preference,
-                            update_status,
-                            enhanced,
-                            all_libraries,
-                            hidden,
-                            storage,
-                        ));
+                    Page::Settings(section) => {
+                        settings_shown = Some(settings::show(&mut child, section, &seen));
                     }
                     _ => page(&mut child, current),
                 }
@@ -663,7 +775,11 @@ impl Shell {
     fn account_action(&mut self, choice: account::Choice) -> Option<Action> {
         match choice {
             account::Choice::Settings => {
-                self.open(Route::Settings);
+                self.open_settings(self.settings_section);
+                None
+            }
+            account::Choice::Update => {
+                self.open_settings(settings::Section::Updates);
                 None
             }
             account::Choice::Accounts => Some(Action::Accounts),

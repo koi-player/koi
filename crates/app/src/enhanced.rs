@@ -44,13 +44,13 @@ pub(crate) const FEATURES: [Feature; 7] = [
         id: "syncplay-members",
         name: "Group status",
         icon: lucide::USERS_ROUND,
-        what: "Watch together: see who is ready and who is still watching",
+        what: "See who in your group is ready and who is still watching",
     },
     Feature {
         id: "watchlist",
         name: "Watchlist",
         icon: lucide::BOOKMARK_CHECK,
-        what: "Removes an item from your watchlist as soon as you watch it",
+        what: "Take things off your watchlist as soon as you watch them",
     },
     Feature {
         id: "trakt",
@@ -68,7 +68,7 @@ pub(crate) const FEATURES: [Feature; 7] = [
         id: "ratings",
         name: "More ratings",
         icon: lucide::STAR,
-        what: "Shows Rotten Tomatoes audience scores and more",
+        what: "See Rotten Tomatoes audience scores and more",
     },
     Feature {
         id: "requests",
@@ -80,7 +80,7 @@ pub(crate) const FEATURES: [Feature; 7] = [
         id: "upcoming",
         name: "Upcoming episodes",
         icon: lucide::CALENDAR_CLOCK,
-        what: "Shows the episodes that haven't aired yet, with their dates",
+        what: "See episodes that haven't aired yet, with their dates",
     },
 ];
 
@@ -109,15 +109,16 @@ impl Status {
         }
     }
 
-    /// What it means, in the spec's words (§4); `None` when On or unknown.
+    /// What it means, after the spec's words (§4), said actively as the
+    /// rest of Settings is; `None` when On or unknown.
     pub(crate) fn explained(self) -> Option<&'static str> {
         match self {
             Self::NotInstalled => {
                 Some("The plugin isn't installed. Ask your server's admin to install it.")
             }
-            Self::Off => Some("Turned off by your server's admin."),
+            Self::Off => Some("Your server's admin turned this off."),
             Self::NeedsSetup => Some("Your server's admin has to set this up."),
-            Self::Unavailable => Some("Doesn't work with this server's Jellyfin version yet."),
+            Self::Unavailable => Some("This server's Jellyfin version doesn't support it yet."),
             Self::On | Self::Unknown => None,
         }
     }

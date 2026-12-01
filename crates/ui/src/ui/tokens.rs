@@ -689,6 +689,11 @@ pub mod toolbar {
     /// Room at each end of the glass, and between its controls.
     pub const PAD: f32 = 4.0;
     pub const GAP: f32 = 2.0;
+    /// A nudge on a control (an update on offer, at the avatar): a dot
+    /// this wide in radius, set this far in from the control's corner, in
+    /// a ring of the bar's dark so it stands off any picture.
+    pub const NUDGE: f32 = 4.0;
+    pub const NUDGE_RING: super::Color32 = super::Color32::from_rgb(22, 24, 30);
 }
 
 /// A tooltip. Ours; the delay is in the range desktop systems use.
@@ -987,6 +992,21 @@ pub mod settings {
     pub const PREVIEW_BAND_GAP: f32 = 10.0;
     /// The words under the glass slider's stops.
     pub const STOP_GAP: f32 = 2.0;
+    /// Lines of words inside a group (a release's notes): the gap
+    /// between them.
+    pub const LINE_GAP: f32 = 3.0;
+    /// Storage's bar of the whole: its height, the least a kind's part is,
+    /// the key's dots and the gap between its entries, and the kinds'
+    /// colours in the order the page lists the kinds (the glass preview's
+    /// own).
+    pub const STORAGE_BAR: f32 = 10.0;
+    pub const STORAGE_SLIVER: f32 = 4.0;
+    pub const STORAGE_DOT: f32 = 4.0;
+    pub const STORAGE_KEY_GAP: f32 = 16.0;
+    /// The placeholder for the total while it is measured: as wide as
+    /// "176 MB" in the title's size.
+    pub const STORAGE_SKELETON: f32 = 96.0;
+    pub const STORAGE_INKS: [Color32; 4] = PREVIEW_INKS;
     /// About: the logo's height, and the room round it.
     pub const LOGO: f32 = 84.0;
     pub const LOGO_ROOM: f32 = 28.0;
