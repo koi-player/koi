@@ -45,6 +45,11 @@ pub enum Error {
     /// The server's WebSocket could not be opened, or broke.
     #[error("server connection: {0}")]
     Socket(String),
+
+    /// The server answered, but not with what was asked for (it would not
+    /// transcode, or offered no stream).
+    #[error("the server can't do that: {0}")]
+    Unsupported(String),
 }
 
 impl From<reqwest::Error> for Error {

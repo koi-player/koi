@@ -440,6 +440,12 @@ pub struct MediaSourceInfo {
     pub default_audio_stream_index: Option<i32>,
     /// `-1` or absent: no subtitles.
     pub default_subtitle_stream_index: Option<i32>,
+    /// The file's container: `"matroska,webm"`, `"mov,mp4,m4a"`, …
+    pub container: Option<String>,
+    /// The whole file's bits per second.
+    pub bitrate: Option<i64>,
+    /// Bytes.
+    pub size: Option<i64>,
 }
 
 /// One stream of a file (`MediaStream`): video, audio or subtitles.
@@ -472,6 +478,21 @@ pub struct MediaStreamDto {
     /// `"SDR"`, `"HDR10"`, `"HDR10Plus"`, `"DOVI"`, `"DOVIWithHDR10"`, `"HLG"`…
     pub video_range_type: Option<String>,
     pub channels: Option<i32>,
+    /// Bits per second.
+    pub bit_rate: Option<i64>,
+    /// Frames per second (video).
+    pub average_frame_rate: Option<f32>,
+    pub real_frame_rate: Option<f32>,
+    /// Hz (audio).
+    pub sample_rate: Option<i32>,
+    pub bit_depth: Option<i32>,
+    /// `"yuv420p10le"`, …
+    pub pixel_format: Option<String>,
+    /// `"5.1"`, `"stereo"`, …
+    pub channel_layout: Option<String>,
+    /// `"bt709"`, `"bt2020nc"`, …
+    pub color_space: Option<String>,
+    pub level: Option<f64>,
 }
 
 impl BaseItemDto {

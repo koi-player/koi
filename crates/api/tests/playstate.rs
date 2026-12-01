@@ -14,9 +14,14 @@ fn state(paused: bool) -> PlayState {
         item_id: "film".to_owned(),
         media_source_id: "film".to_owned(),
         position_ms: 61_500,
+        duration_ms: 0,
         paused,
         muted: false,
         volume: 80,
+        audio_index: Some(1),
+        subtitle_index: None,
+        play_session_id: "session".to_owned(),
+        transcoding: false,
     }
 }
 

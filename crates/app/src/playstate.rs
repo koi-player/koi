@@ -18,6 +18,15 @@ const EVERY_MS: i64 = 10_000;
 /// Further than this from where it should be: a jump, reported at once.
 const JUMP_MS: i64 = 3_000;
 
+/// From how far in a stopped video counts as watched, in percent: what
+/// Jellyfin's own clients use.
+const WATCHED_FROM_PERCENT: i64 = 90;
+
+/// Whether `state`, stopped, was watched to (nearly) the end.
+pub(crate) fn watched_to_the_end(state: &PlayState) -> bool {
+    state.duration_ms > 0 && state.position_ms * 100 >= state.duration_ms * WATCHED_FROM_PERCENT
+}
+
 /// What to tell the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Report {
@@ -34,6 +43,24 @@ struct Current {
     reported_at: i64,
 }
 
+/// `state` with the id of its playback (one value from start to stop): the
+/// one the server gave a transcode, else the one in use for this film as it
+/// is played, else a new one — also when the film goes from a transcode to
+/// the original or back, which is a new stream to the server.
+fn in_session(mut state: PlayState, before: Option<&PlayState>) -> PlayState {
+    if state.play_session_id.is_empty() {
+        state.play_session_id = match before {
+            Some(before)
+                if before.transcoding == state.transcoding && before.item_id == state.item_id =>
+            {
+                before.play_session_id.clone()
+            }
+            _ => uuid::Uuid::new_v4().simple().to_string(),
+        };
+    }
+    state
+}
+
 /// What has been reported, and what to report next.
 #[derive(Debug, Default)]
 pub(crate) struct Tracker {
@@ -48,6 +75,7 @@ impl Tracker {
         match (self.current.take(), seen) {
             (None, None) => {}
             (None, Some(state)) => {
+                let state = in_session(state, None);
                 out.push(Report::Started(state.clone()));
                 self.current = Some(Current {
                     state,
@@ -58,6 +86,7 @@ impl Tracker {
             (Some(current), None) => out.push(Report::Stopped(current.state)),
             (Some(current), Some(state)) if current.state.item_id != state.item_id => {
                 out.push(Report::Stopped(current.state));
+                let state = in_session(state, None);
                 out.push(Report::Started(state.clone()));
                 self.current = Some(Current {
                     state,
@@ -66,6 +95,7 @@ impl Tracker {
                 });
             }
             (Some(current), Some(state)) => {
+                let state = in_session(state, Some(&current.state));
                 let expected = if current.state.paused {
                     current.state.position_ms
                 } else {
@@ -77,7 +107,10 @@ impl Tracker {
                     } else {
                         ProgressEvent::Unpause
                     })
-                } else if (state.position_ms - expected).abs() > JUMP_MS
+                } else if state.play_session_id != current.state.play_session_id
+                    || state.audio_index != current.state.audio_index
+                    || state.subtitle_index != current.state.subtitle_index
+                    || (state.position_ms - expected).abs() > JUMP_MS
                     || (!state.paused && now - current.reported_at >= EVERY_MS)
                 {
                     Some(ProgressEvent::TimeUpdate)
@@ -102,15 +135,39 @@ impl Tracker {
     }
 }
 
+/// What the sending task is told.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a handful in flight at a time: boxing would only add a step"
+)]
+enum Message {
+    Report(api::Client, Report),
+    /// Everything before this has been sent: say so.
+    Flush(std::sync::mpsc::Sender<()>),
+}
+
 /// Sends reports, in order, from one task.
 #[derive(Debug, Clone)]
-pub(crate) struct Sender(mpsc::UnboundedSender<(api::Client, Report)>);
+pub(crate) struct Sender(mpsc::UnboundedSender<Message>);
+
+impl std::fmt::Debug for Message {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Message")
+    }
+}
 
 impl Sender {
     pub(crate) fn start(runtime: &tokio::runtime::Handle) -> Self {
-        let (tx, mut rx) = mpsc::unbounded_channel::<(api::Client, Report)>();
+        let (tx, mut rx) = mpsc::unbounded_channel::<Message>();
         drop(runtime.spawn(async move {
-            while let Some((client, report)) = rx.recv().await {
+            while let Some(message) = rx.recv().await {
+                let (client, report) = match message {
+                    Message::Report(client, report) => (client, report),
+                    Message::Flush(done) => {
+                        let _ = done.send(());
+                        continue;
+                    }
+                };
                 let sent = match &report {
                     Report::Started(state) => client.report_playing(state).await,
                     Report::Progress(state, event) => client.report_progress(state, *event).await,
@@ -126,7 +183,18 @@ impl Sender {
 
     pub(crate) fn send(&self, client: api::Client, report: Report) {
         // Closed only as the app ends.
-        let _ = self.0.send((client, report));
+        let _ = self.0.send(Message::Report(client, report));
+    }
+
+    /// Waits, for at most `limit`, until everything sent so far has gone
+    /// to the server. For the end of the program only, where the last
+    /// report (the stop) would otherwise die with the runtime: the server
+    /// went on showing the film as playing long after the window closed.
+    pub(crate) fn flush(&self, limit: std::time::Duration) {
+        let (done, wait) = std::sync::mpsc::channel();
+        if self.0.send(Message::Flush(done)).is_ok() {
+            let _ = wait.recv_timeout(limit);
+        }
     }
 }
 
@@ -143,9 +211,14 @@ mod tests {
             item_id: item.to_owned(),
             media_source_id: item.to_owned(),
             position_ms,
+            duration_ms: 0,
             paused,
             muted: false,
             volume: 100,
+            audio_index: None,
+            subtitle_index: None,
+            play_session_id: String::new(),
+            transcoding: false,
         })
     }
 

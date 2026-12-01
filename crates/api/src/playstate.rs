@@ -21,10 +21,23 @@ pub struct PlayState {
     /// The file played (an item's only one: its own id).
     pub media_source_id: String,
     pub position_ms: i64,
+    /// How long the file is; 0 if not known yet. Not sent: the client
+    /// decides from it when something is watched.
+    pub duration_ms: i64,
     pub paused: bool,
     pub muted: bool,
     /// 0–100.
     pub volume: i32,
+    /// The server's numbers of the audio and subtitle streams playing; none
+    /// for subtitles off (or not known).
+    pub audio_index: Option<i32>,
+    pub subtitle_index: Option<i32>,
+    /// One value for one playback, from start to stop, so the server can
+    /// tell the reports of one viewing from another's.
+    pub play_session_id: String,
+    /// The server is transcoding it for Koi (rather than Koi playing the
+    /// file as it is).
+    pub transcoding: bool,
 }
 
 /// Why a progress report is sent.
@@ -47,16 +60,28 @@ impl ProgressEvent {
 
 impl PlayState {
     fn body(&self) -> Value {
-        json!({
+        let mut body = json!({
             "ItemId": self.item_id,
             "MediaSourceId": self.media_source_id,
+            "PlaySessionId": self.play_session_id,
             "PositionTicks": self.position_ms.max(0) * TICKS_PER_MS,
             "IsPaused": self.paused,
             "IsMuted": self.muted,
             "VolumeLevel": self.volume,
-            "PlayMethod": "DirectPlay",
+            "PlayMethod": if self.transcoding { "Transcode" } else { "DirectPlay" },
             "CanSeek": true,
-        })
+            "RepeatMode": "RepeatNone",
+            "PlaybackOrder": "Default",
+            "NowPlayingQueue": [
+                { "Id": self.item_id, "PlaylistItemId": "koi-0" }
+            ],
+        });
+        if let Some(index) = self.audio_index {
+            body["AudioStreamIndex"] = json!(index);
+        }
+        // `-1` is how the server says "no subtitles".
+        body["SubtitleStreamIndex"] = json!(self.subtitle_index.unwrap_or(-1));
+        body
     }
 }
 
@@ -91,6 +116,7 @@ impl Client {
         let body = json!({
             "ItemId": state.item_id,
             "MediaSourceId": state.media_source_id,
+            "PlaySessionId": state.play_session_id,
             "PositionTicks": state.position_ms.max(0) * TICKS_PER_MS,
         });
         self.post_playstate("/Sessions/Playing/Stopped", body).await

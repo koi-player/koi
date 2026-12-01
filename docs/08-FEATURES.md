@@ -65,8 +65,9 @@ The feature catalogue: what Koi does, what it will do, and the state of each. [D
 | Intro / recap / credit skip | P3 | M5 → built early | Built (headless + preview) | `/MediaSegments`; Settings → Skipping: Button · Automatic · Never ([features/0017](../features/0017-skip-and-episodes.md)) |
 | "Next episode" / autoplay | P1 | M3 | Built | A Next episode button in the credits, counting down when skipping is Automatic; track picks carry over |
 | Episode list in the player | — | M3 | Built | Seasons as chips, switch without leaving the player |
-| Transcoding / HLS fallback | P1 | M4 | Planned | `/Videos/{id}/master.m3u8`; release on stop |
-| Quality selector | P2 | M4 | Partly | The menu exists and offers only Original; resolution steps wait for transcoding ([features/0009](../features/0009-quality-selector.md)) |
+| Transcoding / HLS fallback | P1 | M4 | Built (headless) | `POST /Items/{id}/PlaybackInfo`, the `TranscodingUrl` (HLS, H.264, AAC); the stop report ends the encoding ([features/0009](../features/0009-quality-selector.md)) |
+| Quality selector | P2 | M4 | Built (headless) | A panel in the player: Original, Auto, or a resolution then Low / Medium / High; the choice is kept |
+| Bit rate test | — | M4 | Built (headless) | `GET /Playback/BitrateTest` at the start and from the panel; remembered; Auto goes by it |
 | Hardware decoding control | P2 | M4 | Planned | MPV `hwdec` setting |
 | Audio passthrough config | P3 | M5 | Planned | |
 
@@ -102,6 +103,7 @@ The feature catalogue: what Koi does, what it will do, and the state of each. [D
 | Update check and install | P3 | M5 → built early | Built (local tests) | Checks the latest GitHub release on start, asks, downloads, verifies, installs (`update.rs`, `api::releases`) |
 | macOS / Linux packages | P0 (for "ship") | M4 | Planned | bundle libmpv per OS; notarisation |
 | Code signing | P1 | M4 | Planned | |
+| Keep the computer awake while playing | P1 | M4 | Built (Windows) | `SetThreadExecutionState` (`player/awake.rs`): no sleep while something plays, the screen stays on while there is a picture; paused or ended, the system's settings apply. Nothing yet on macOS and Linux |
 | OS "now playing" / media keys | P2 | M5 | Planned | `souvlaki` (SMTC/MPRIS/macOS) |
 
 ## G. Remote control / casting (later)
@@ -109,8 +111,9 @@ The feature catalogue: what Koi does, what it will do, and the state of each. [D
 | Feature | Priority | Milestone | State | Notes |
 | --- | --- | --- | --- | --- |
 | Session capabilities | P3 | M5 | Partly | `/Sessions/Capabilities/Full` is sent (Koi's icon, `DisplayMessage`, media control) |
-| Be a cast target ("play on this device") | P3 | M5 | Planned | Listen for `Play`/`Playstate`/`GeneralCommand`. The player's Cast button is a placeholder |
-| Control other sessions from Koi | P3 | post-v1 | Planned | `/Sessions/{id}/Playing` etc. |
+| Be a cast target ("play on this device") | P3 | M5 | Built (headless) | `Play`/`Playstate`/`GeneralCommand` over the socket: play, transport, volume, mute, full screen, streams. One item at a time, no queue ([features/0030](../features/0030-remote-control-and-device-info.md)) |
+| Control other sessions from Koi | P3 | post-v1 | Built (headless) | The player's Cast button lists the sessions this user may drive; sends what plays; pause, resume, stop there. `/Sessions`, `/Sessions/{id}/Playing` |
+| Device profile and full playback reports | P2 | M5 | Built | Direct play of everything, stream numbers, play session id; the stop reported when the window closes |
 
 ## H. Explicitly NOT planned (see [doc 01 §1.7](01-VISION-AND-SCOPE.md))
 

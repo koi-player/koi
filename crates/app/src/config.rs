@@ -307,6 +307,11 @@ pub(crate) const LANGUAGES: [(&str, &[&str]); 10] = [
     ("Korean", &["kor", "ko"]),
 ];
 
+/// The countdown lengths Settings → Playback offers, in seconds.
+pub(crate) const AUTOPLAY_SECONDS: [u32; 5] = [5, 10, 15, 20, 30];
+/// The countdown when none was chosen.
+pub(crate) const AUTOPLAY_DEFAULT: u32 = 10;
+
 impl Prefs {
     /// The subtitles a film starts with, for `tracks`.
     pub(crate) fn subtitle_preference(&self) -> crate::tracks::Preference {
@@ -320,6 +325,7 @@ impl Prefs {
 
 /// The user's choices the shell's settings page shows and changes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
 pub(crate) struct Prefs {
     pub(crate) search_button: SearchButton,
     pub(crate) item_view: ItemView,
@@ -335,8 +341,14 @@ pub(crate) struct Prefs {
     pub(crate) motion: crate::ui::motion::Setting,
     /// The next episode starts by itself after a countdown.
     pub(crate) autoplay_next: bool,
+    /// How many seconds that countdown is ([`AUTOPLAY_SECONDS`]).
+    pub(crate) autoplay_seconds: u32,
     /// What to watch next over the credits (features/0024).
     pub(crate) credits_view: bool,
+    /// "Ends at 21:47" and the scores, on a pill between the player's
+    /// two groups of controls.
+    pub(crate) show_ends_at: bool,
+    pub(crate) show_rating: bool,
     /// Which subtitles, in which language (an index into [`LANGUAGES`]),
     /// how large.
     pub(crate) subtitles: SubtitleMode,
@@ -419,9 +431,26 @@ pub(crate) struct Config {
     /// The next episode starts by itself, after a countdown, at the end of
     /// one (features/0023).
     pub autoplay_next: On,
+    /// How long that countdown is, in seconds; `0` (not set) is
+    /// [`AUTOPLAY_DEFAULT`].
+    pub autoplay_seconds: u32,
+    /// The picture quality: `"original"`, `"auto"` (the default) or a
+    /// resolution and tier, `"1080p-medium"` (features/0009).
+    pub quality: crate::quality::Quality,
+    /// The last measured speed of the line to the server, bits per second;
+    /// `0` if never measured. What Auto goes by.
+    pub bitrate_bps: i64,
+    /// When it was measured, in seconds since 1970.
+    pub bitrate_at: u64,
     /// At a marked credits segment, the picture shrinks and what to watch
     /// next shows beside it (features/0024). On unless switched off.
     pub credits_view: On,
+    /// The time the video ends at, on a pill between the player's two
+    /// groups of controls. On unless switched off.
+    pub show_ends_at: On,
+    /// The IMDb and Rotten Tomatoes scores, beside it. On unless switched
+    /// off.
+    pub show_rating: On,
     /// Which subtitles a film starts with: `"server"` (the default),
     /// `"language"` (the first in `subtitle_language`) or `"off"`.
     pub subtitles: SubtitleMode,
@@ -546,6 +575,14 @@ impl Discord {
 }
 
 impl Config {
+    /// The next episode's countdown, in seconds.
+    pub(crate) fn autoplay_secs(&self) -> u32 {
+        match self.autoplay_seconds {
+            0 => AUTOPLAY_DEFAULT,
+            seconds => seconds.clamp(3, 60),
+        }
+    }
+
     /// The choices the settings page shows.
     pub(crate) fn prefs(&self) -> Prefs {
         Prefs {
@@ -557,7 +594,10 @@ impl Config {
             discord: self.discord.prefs(),
             motion: self.motion,
             autoplay_next: self.autoplay_next.0,
+            autoplay_seconds: self.autoplay_secs(),
             credits_view: self.credits_view.0,
+            show_ends_at: self.show_ends_at.0,
+            show_rating: self.show_rating.0,
             subtitles: self.subtitles,
             subtitle_language: LANGUAGES
                 .iter()
@@ -576,7 +616,10 @@ impl Config {
         self.discord.set_prefs(prefs.discord);
         self.motion = prefs.motion;
         self.autoplay_next = On(prefs.autoplay_next);
+        self.autoplay_seconds = prefs.autoplay_seconds;
         self.credits_view = On(prefs.credits_view);
+        self.show_ends_at = On(prefs.show_ends_at);
+        self.show_rating = On(prefs.show_rating);
         self.subtitles = prefs.subtitles;
         LANGUAGES
             .get(prefs.subtitle_language)

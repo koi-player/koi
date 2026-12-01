@@ -12,12 +12,17 @@
 //! pointer hidden too). The screen never talks to mpv itself: it reports
 //! what was done ([`Act`]) and the app does it.
 
+mod card;
 mod cinema;
 pub(crate) mod column;
 mod credits;
 mod episodes;
+mod extras;
+mod facts;
 mod parts;
+mod quality;
 mod skip;
+mod stats;
 
 use eframe::egui::{self, Color32, CursorIcon, Key, Rect, Sense};
 
@@ -41,6 +46,18 @@ const SKIP: f64 = 10.0;
 /// How much an arrow key changes the volume.
 const VOLUME_STEP: f64 = 5.0;
 
+/// The id under which an item is noted as seen playing (`show`).
+fn seen_playing_id(item_id: &str) -> egui::Id {
+    egui::Id::unique(("player-seen-playing", item_id))
+}
+
+/// A new stream of `item_id` was loaded (another quality, another audio
+/// track): until it has been seen playing, an "ended" is the old one's, left
+/// over from the file it replaced.
+pub(crate) fn forget_playing(ctx: &egui::Context, item_id: &str) {
+    ctx.data_mut(|d| d.remove::<bool>(seen_playing_id(item_id)));
+}
+
 /// Something done with the controls, for the app to carry out.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
@@ -57,6 +74,9 @@ pub(crate) enum Act {
     Mute(bool),
     Speed(f64),
     Tracks(Choice),
+    /// Show the subtitles this many seconds later (negative: earlier);
+    /// `None` puts them back in step with the file.
+    SubDelay(Option<f64>),
     Fullscreen(bool),
     /// Play this episode of the series playing (by its place in
     /// [`Series::episodes`]).
@@ -64,17 +84,65 @@ pub(crate) enum Act {
     /// Play this item instead: a pick from a film's credits
     /// (features/0024) — its id and title.
     Play(String, String),
+    /// Send what plays to another device, or drive the one it was sent to
+    /// (features/0030).
+    Cast(Cast),
+    /// Play it at this quality from now on (features/0009).
+    Quality(crate::quality::Quality),
+    /// Measure the line to the server.
+    SpeedTest,
+}
+
+/// What the quality panel shows (`quality.rs` is the logic, `app/stream.rs`
+/// the state).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct QualityState {
+    /// What was chosen.
+    pub(crate) quality: crate::quality::Quality,
+    /// What of the file the options come from, once its details are here.
+    pub(crate) source: Option<crate::quality::Source>,
+    /// The subtitles chosen are images, which only the original can show
+    /// as they are: it plays whatever quality was chosen.
+    pub(crate) held: bool,
+    /// The line to the server, bits per second, and when it was measured
+    /// (seconds since 1970); a measurement is being made.
+    pub(crate) measured: Option<i64>,
+    pub(crate) measured_at: u64,
+    pub(crate) testing: bool,
+    /// What plays now, if it is a transcode.
+    pub(crate) now: Option<crate::quality::Target>,
+}
+
+/// What the Cast button asks.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Cast {
+    /// Play it on the session with this id.
+    To(String),
+    /// Pause, resume or stop it on the device cast to.
+    Command(api::remote::PlaystateCommand),
 }
 
 /// What the player shows besides the item itself: what can be skipped, and
 /// — for an episode — its series (features/0017).
 #[derive(Clone, Copy)]
+#[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
 pub(crate) struct Extras<'a> {
     pub(crate) segments: &'a [Segment],
     pub(crate) series: Option<&'a Series>,
     pub(crate) skip: SkipMode,
     /// The next episode starts by itself after a countdown.
     pub(crate) autoplay_next: bool,
+    /// How many seconds that countdown is.
+    pub(crate) autoplay_secs: f64,
+    /// The time it ends at, and the ratings, on the controls (Settings →
+    /// Playback).
+    pub(crate) show_ends_at: bool,
+    pub(crate) show_rating: bool,
+    /// The devices it can be sent to (id, name), and the one it was sent to.
+    pub(crate) devices: &'a [(String, String)],
+    pub(crate) casting: Option<&'a str>,
+    /// The quality chosen, and what it is made from.
+    pub(crate) quality: QualityState,
     /// Watch together, for its button and the members' row
     /// (features/0010).
     pub(crate) group: &'a crate::together_ui::GroupView,
@@ -128,9 +196,38 @@ pub(super) struct Shown<'a> {
     pub(super) series: Option<&'a Series>,
     pub(super) episode: Option<usize>,
     pub(super) next: Option<usize>,
+    /// The episode before this one, by its place in the series.
+    pub(super) previous: Option<usize>,
+    /// The community score (IMDb) and the critics' (Rotten Tomatoes, of
+    /// 100), if the server has them.
+    pub(super) community: Option<f32>,
+    pub(super) critic: Option<f32>,
+    /// What Settings → Playback asks to show on the controls.
+    pub(super) show_ends_at: bool,
+    pub(super) show_rating: bool,
+    /// For the Cast button: where it can go, and where it went.
+    pub(super) devices: &'a [(String, String)],
+    pub(super) casting: Option<&'a str>,
+    pub(super) quality: QualityState,
 }
 
 impl Shown<'_> {
+    /// Why the subtitles can't be moved in time right now, if they can't:
+    /// none are on, or the server is transcoding with image subtitles
+    /// (PGS, DVD) burned into the picture, which no player can move. (A
+    /// text subtitle can be, in a transcode too: Koi loads it itself. And
+    /// image subtitles can be, in the original: mpv shifts those.)
+    pub(super) fn sync_blocked(&self) -> Option<&'static str> {
+        if self.choice.subtitle == 0 {
+            return Some("Turn subtitles on first");
+        }
+        let burned = self.quality.now.is_some()
+            && self
+                .streams
+                .is_some_and(|streams| streams.burn_in(self.choice).is_some());
+        burned.then_some("Burned in by the server. Play the original to move them.")
+    }
+
     /// The scene playing at `seconds`, with its number.
     pub(super) fn scene_at(&self, seconds: f64) -> Option<(usize, &Scene)> {
         self.scenes
@@ -156,8 +253,27 @@ pub(crate) fn show(
         Some(detail::State::Ready(found)) => Some(found),
         _ => None,
     };
-    let now = now(detail);
+    let mut now = now(detail);
+    // mpv says "ended" for the file before until the next one is loaded:
+    // an item only ends once it has been seen playing, or the next episode
+    // would end the moment it was chosen, and skip on, and on.
+    let seen_playing = seen_playing_id(&playing.item_id);
+    // Seen playing means a picture was there, not merely that it was
+    // loaded: a stream that never started (a transcode the server was
+    // still preparing) is not one that could end.
+    if !now.ended && crate::player::video_ready() {
+        ctx.data_mut(|d| d.insert_temp(seen_playing, true));
+    }
+    now.ended = now.ended && ctx.data(|d| d.get_temp::<bool>(seen_playing).unwrap_or(false));
     let fullscreen = crate::player::fullscreen::is_on(&ctx);
+    // A cancelled countdown stays cancelled, in the end screen and the
+    // skip button both.
+    // (The end of the file goes on whatever was cancelled: `autoplay`.)
+    let autoplay = extras.autoplay_next;
+    let extras = Extras {
+        autoplay_next: extras.autoplay_next && !skip::cancelled(&ctx, &playing.item_id),
+        ..extras
+    };
 
     let series = extras.series;
     let episode = series.and_then(|s| s.episodes.iter().position(|e| e.id == playing.item_id));
@@ -169,6 +285,15 @@ pub(crate) fn show(
             .find(|(_, e)| !e.upcoming)
             .map(|(n, _)| n)
     });
+    let previous = series.zip(episode).and_then(|(s, at)| {
+        s.episodes
+            .iter()
+            .enumerate()
+            .take(at)
+            .rev()
+            .find(|(_, e)| !e.upcoming)
+            .map(|(n, _)| n)
+    });
     // A marked credits segment: the picture shrinks and what to watch
     // next comes beside it (features/0024).
     let chapters = detail.and_then(|d| {
@@ -177,7 +302,17 @@ pub(crate) fn show(
             now.duration,
         )
     });
-    let credits = credits::place(&ctx, rect, &playing.item_id, now, extras, (next, chapters));
+    // At the end of the file with one to go on to, the view is done: the
+    // next episode is on its way.
+    let going_on = now.ended && autoplay && next.is_some();
+    let credits = credits::place(
+        &ctx,
+        rect,
+        &playing.item_id,
+        now,
+        extras,
+        (next, chapters, going_on),
+    );
 
     ui.painter().rect_filled(rect, 0.0, Color32::BLACK);
     // The credits view's art: the main pick's, or this film's or show's.
@@ -211,12 +346,32 @@ pub(crate) fn show(
     credits::round_corners(ui, rect, credits.video, art, credits.shown);
 
     let mut acts = Vec::new();
+    // Played to the end of an episode with one after it: on to that one
+    // at once, the countdown or not (a countdown longer than what is
+    // left of the file would leave a frozen last picture).
+    let advanced_id = egui::Id::unique(("player-ended-advanced", &playing.item_id));
+    if now.ended
+        && autoplay
+        && let Some(n) = next
+        && crate::player::playback().is_some()
+        && !ctx.data(|d| d.get_temp::<bool>(advanced_id).unwrap_or(false))
+    {
+        ctx.data_mut(|d| d.insert_temp(advanced_id, true));
+        acts.push(Act::Episode(n));
+    }
     // Played to the end with nothing next: the player closes by itself
     // — not in a group, whose film is the group's, nor
-    // in the tour's demo.
+    // in the tour's demo. An episode whose series isn't known yet stays:
+    // its next one may be on the way.
+    // Only when it is known to be a film (its details are here, with no
+    // series), or the last of a series that is known: a jump to the end
+    // before the series arrived used to close the player.
+    let is_film = detail.is_some_and(|d| d.card.series_id.is_none());
+    let last_episode = episode.is_some() && next.is_none();
     let closed_id = egui::Id::unique(("player-ended-closed", &playing.item_id));
     if now.ended
         && next.is_none()
+        && (is_film || last_episode)
         && extras.group.group.is_none()
         && !extras.keep_controls
         && crate::player::playback().is_some()
@@ -255,7 +410,11 @@ pub(crate) fn show(
     );
 
     // The controls give way to the credits view.
-    let seen = visibility(ui, now.paused || !ready || extras.keep_controls) * (1.0 - credits.shown);
+    let seen = visibility(
+        ui,
+        &playing.item_id,
+        now.paused || !ready || extras.keep_controls,
+    ) * (1.0 - credits.shown);
     let shown = Shown {
         title: &playing.title,
         subtitle: detail
@@ -276,6 +435,18 @@ pub(crate) fn show(
         series,
         episode,
         next,
+        previous,
+        community: detail
+            .and_then(|d| d.card.community_rating)
+            .filter(|s| *s > 0.0),
+        critic: detail
+            .and_then(|d| d.card.critic_rating)
+            .filter(|s| *s > 0.0),
+        show_ends_at: extras.show_ends_at,
+        show_rating: extras.show_rating,
+        devices: extras.devices,
+        casting: extras.casting,
+        quality: extras.quality,
     };
 
     // Loading: mpv waiting for data, or the item's details still on the way
@@ -330,6 +501,8 @@ pub(crate) fn show(
             &mut acts,
         );
     }
+    delay_readout(ui, rect);
+    extras::info_hud(ui, rect, &shown);
     // The credits view put away: the way back to it.
     credits::reopen(ui, &mut column, credits, &playing.item_id, seen);
     // Who is watching (features/0010).
@@ -346,6 +519,56 @@ pub(crate) fn show(
     };
     crate::player::lift_subtitles(lift, rect.height());
     acts
+}
+
+/// How long the subtitle delay shows after it changes.
+const DELAY_READOUT: f64 = 2.0;
+
+/// When Z or X was last pressed with subtitles that can't be moved.
+fn sync_refused_id() -> egui::Id {
+    egui::Id::unique("player-sub-sync-refused")
+}
+
+/// "Subtitles +0.3 s" at the top, for a couple of seconds after the delay
+/// changes (from the keys or the menu), so a nudge is seen to land; or why
+/// the subtitles can't be moved, if Z or X was pressed for ones that can't.
+fn delay_readout(ui: &egui::Ui, rect: Rect) {
+    let ctx = ui.ctx();
+    let time = ctx.input(|i| i.time);
+    let refused = ctx.data(|d| d.get_temp::<f64>(sync_refused_id()));
+    if refused.is_some_and(|at| time - at < DELAY_READOUT) {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(DELAY_READOUT));
+        crate::ui::label::draw(
+            ui.painter(),
+            egui::pos2(rect.center().x, rect.top() + cinema::MARGIN),
+            egui::Align2::CENTER_TOP,
+            "These subtitles are burned into the picture and can't be moved",
+            crate::ui::tokens::text::title(),
+            crate::ui::tokens::color::TEXT,
+        );
+        return;
+    }
+    let delay = crate::player::sub_delay();
+    let id = egui::Id::unique("player-sub-delay-seen");
+    let (seen, since) = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || (delay, f64::MIN)));
+    let since = if (seen - delay).abs() > 1e-6 {
+        ctx.data_mut(|d| d.insert_temp(id, (delay, time)));
+        time
+    } else {
+        since
+    };
+    if time - since >= DELAY_READOUT {
+        return;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(DELAY_READOUT));
+    crate::ui::label::draw(
+        ui.painter(),
+        egui::pos2(rect.center().x, rect.top() + cinema::MARGIN),
+        egui::Align2::CENTER_TOP,
+        &format!("Subtitles {}", parts::delay_words(delay)),
+        crate::ui::tokens::text::title(),
+        crate::ui::tokens::color::TEXT,
+    );
 }
 
 /// A click on the picture plays or pauses at once; a second click soon
@@ -445,9 +668,11 @@ fn loading(ui: &mut egui::Ui, rect: Rect) {
 /// How far the controls are shown (0–1), and the pointer hidden with them.
 /// They stay while `keep` (paused, or nothing to watch yet), while the
 /// pointer moves or is over them, and for [`LINGER`] seconds after.
-fn visibility(ui: &egui::Ui, keep: bool) -> f32 {
+fn visibility(ui: &egui::Ui, item_id: &str, keep: bool) -> f32 {
     let ctx = ui.ctx();
-    let id = egui::Id::unique("player-last-stir");
+    // Per item: the tour's demo film must not hand its last stir to the
+    // next film.
+    let id = egui::Id::unique(("player-last-stir", item_id));
     let time = ctx.input(|i| i.time);
     let stirred = ctx.input(|i| {
         i.pointer.delta() != egui::Vec2::ZERO
@@ -459,7 +684,10 @@ fn visibility(ui: &egui::Ui, keep: bool) -> f32 {
     if stirred {
         ctx.data_mut(|d| d.insert_temp(id, time));
     }
-    let last = ctx.data(|d| d.get_temp::<f64>(id)).unwrap_or(time);
+    // Remembered from the first frame: without a stir (the pointer still
+    // since the film opened) "last" was "now" every frame, and the
+    // controls never went until the pointer moved or clicked.
+    let last = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || time));
     let menu_open = parts::menu_open(ctx);
     let showing = keep || menu_open || time - last < LINGER;
     if !showing {
@@ -525,6 +753,20 @@ fn keys(ui: &egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
     if pressed(Key::ArrowDown) {
         acts.push(Act::Volume(now.volume - VOLUME_STEP));
     }
+    // As in mpv: Z shows the subtitles earlier, X later.
+    for (key, step) in [(Key::Z, -parts::SUB_STEP), (Key::X, parts::SUB_STEP)] {
+        if !pressed(key) || shown.choice.subtitle == 0 {
+            continue;
+        }
+        if shown.sync_blocked().is_some() {
+            // Said, not ignored: the picture has the words in it.
+            let time = ui.ctx().input(|i| i.time);
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(sync_refused_id(), time));
+        } else {
+            acts.push(Act::SubDelay(Some(step)));
+        }
+    }
     if pressed(Key::M) {
         acts.push(Act::Mute(!now.muted));
     }
@@ -578,6 +820,12 @@ mod tests {
                 series: None,
                 skip: SkipMode::Ask,
                 autoplay_next: false,
+                autoplay_secs: 10.0,
+                show_ends_at: false,
+                show_rating: false,
+                devices: &[],
+                casting: None,
+                quality: QualityState::default(),
                 group: &s.group,
                 keep_controls: false,
                 picks: &s.picks,

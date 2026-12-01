@@ -13,7 +13,10 @@
 //! [`prefetch`]: ImageStore::prefetch
 //! [`upload_ready`]: ImageStore::upload_ready
 
+mod disk;
+
 use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use eframe::egui::{ColorImage, Context, TextureHandle, TextureOptions};
@@ -101,6 +104,9 @@ pub(crate) struct ImageStore {
     inner: Arc<Mutex<Inner>>,
     /// Bounds concurrent network fetches (see [`CONCURRENT_FETCHES`]).
     limiter: Arc<Semaphore>,
+    /// Where pictures are kept between runs (`disk`); none keeps them in
+    /// memory only.
+    disk: Option<Arc<Path>>,
 }
 
 #[derive(Default)]
@@ -164,6 +170,18 @@ impl ImageStore {
         Self {
             inner: Arc::new(Mutex::new(Inner::default())),
             limiter: Arc::new(Semaphore::new(CONCURRENT_FETCHES)),
+            disk: None,
+        }
+    }
+
+    /// A store that keeps pictures in `dir` between runs, and trims the
+    /// folder to [`disk::MOST_BYTES`] now, in the background.
+    pub(crate) fn with_disk(dir: PathBuf, runtime: &Handle) -> Self {
+        let prune = dir.clone();
+        drop(runtime.spawn_blocking(move || disk::prune(&prune, disk::MOST_BYTES)));
+        Self {
+            disk: Some(dir.into()),
+            ..Self::new()
         }
     }
 
@@ -321,6 +339,7 @@ impl ImageStore {
         let ctx = ctx.clone();
         let client = client.clone();
         let limiter = self.limiter.clone();
+        let disk = self.disk.clone();
         #[cfg(debug_assertions)]
         let delay = self.lock().dev.delay;
         runtime.spawn(async move {
@@ -328,7 +347,7 @@ impl ImageStore {
             if delay > 0.0 {
                 tokio::time::sleep(std::time::Duration::from_secs_f32(delay)).await;
             }
-            let loaded = load(&client, &key, tag.as_deref(), &limiter).await;
+            let loaded = load(&client, &key, tag.as_deref(), (&limiter, disk.as_deref())).await;
             {
                 let mut inner = store.lock();
                 match loaded {
@@ -428,25 +447,92 @@ async fn load(
     client: &Client,
     key: &ImageKey,
     tag: Option<&str>,
-    limiter: &Semaphore,
+    (limiter, disk): (&Semaphore, Option<&Path>),
 ) -> Option<ColorImage> {
-    let bytes = {
-        // Hold a fetch permit only across the network call (see CONCURRENT_FETCHES).
-        let _permit = limiter.acquire().await.ok()?;
-        match key.source {
-            ImageSource::Item => {
-                client
-                    .image_bytes(&key.id, key.kind, tag, key.max_width)
-                    .await
-            }
-            ImageSource::User => client.user_image_bytes(&key.id, tag, key.max_width).await,
+    let bytes = match key.source {
+        ImageSource::Item => item_bytes(client, key, tag, (limiter, disk)).await?,
+        ImageSource::User => {
+            // Hold a fetch permit only across the network call (see CONCURRENT_FETCHES).
+            let _permit = limiter.acquire().await.ok()?;
+            client
+                .user_image_bytes(&key.id, tag, key.max_width)
+                .await
+                .ok()?
         }
-        .ok()?
     };
     // Decoding is CPU-bound — keep it off the async worker threads.
     tokio::task::spawn_blocking(move || decode(&bytes))
         .await
         .ok()?
+}
+
+/// An item picture's bytes: from the disk when the same tag was kept,
+/// confirmed with the server when there is no tag (`ETag`), fetched when
+/// new or changed — and the kept copy when the server can't be reached.
+async fn item_bytes(
+    client: &Client,
+    key: &ImageKey,
+    tag: Option<&str>,
+    (limiter, disk): (&Semaphore, Option<&Path>),
+) -> Option<Vec<u8>> {
+    let name = format!(
+        "{:?}|{}|{:?}|{}",
+        key.source, key.id, key.kind, key.max_width
+    );
+    let kept = match disk {
+        Some(dir) => {
+            let (dir, name) = (dir.to_owned(), name.clone());
+            tokio::task::spawn_blocking(move || disk::read(&dir, &name))
+                .await
+                .ok()
+                .flatten()
+        }
+        None => None,
+    };
+    // The same tag is the same picture: nothing to ask.
+    if kept
+        .as_ref()
+        .is_some_and(|k| tag.is_some() && k.tag.as_deref() == tag)
+    {
+        return kept.map(|k| k.bytes);
+    }
+    // With no tag to tell, ask whether it changed.
+    let known = kept
+        .as_ref()
+        .filter(|_| tag.is_none())
+        .map(|k| &k.validators);
+    let fetched = {
+        // Hold a fetch permit only across the network call (see CONCURRENT_FETCHES).
+        let _permit = limiter.acquire().await.ok()?;
+        client
+            .image_if_changed(&key.id, key.kind, tag, key.max_width, known)
+            .await
+    };
+    match fetched {
+        Ok(api::ImageFetch::Fresh { bytes, validators }) => {
+            if let Some(dir) = disk {
+                let (dir, name, tag, copy) =
+                    (dir.to_owned(), name, tag.map(str::to_owned), bytes.clone());
+                // Not waited for: the picture is on its way to the screen.
+                drop(tokio::task::spawn_blocking(move || {
+                    disk::write(&dir, &name, &copy, tag.as_deref(), &validators);
+                }));
+            }
+            Some(bytes)
+        }
+        Ok(api::ImageFetch::NotModified) => {
+            if let Some(dir) = disk {
+                let dir = dir.to_owned();
+                let name = name.clone();
+                drop(tokio::task::spawn_blocking(move || {
+                    disk::touch(&dir, &name);
+                }));
+            }
+            kept.map(|k| k.bytes)
+        }
+        // Unreachable or missing: what was kept still beats a blank.
+        Err(_) => kept.map(|k| k.bytes),
+    }
 }
 
 /// Decode encoded image `bytes` (JPEG/PNG/WebP) into an egui [`ColorImage`].

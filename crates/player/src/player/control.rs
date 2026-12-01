@@ -36,6 +36,10 @@ use eframe::egui;
 use libmpv2::Mpv;
 use libmpv2::events::{Event, PropertyData};
 
+mod stats;
+
+pub use stats::Stats;
+
 /// A call into mpv that took longer than this gets a line in the log —
 /// harmless now that it happens off the UI thread, but it is how long the
 /// user waited for that action to take effect.
@@ -76,6 +80,16 @@ pub(super) enum Command {
     SetSubPos(f64),
     /// How large the subtitles are (`sub-scale`: 1 is mpv's own size).
     SetSubScale(f64),
+    /// How late the subtitles show, in seconds (`sub-delay`; negative:
+    /// earlier), for a track that is out of step with the speech.
+    SetSubDelay(f64),
+    /// The picture's shape: mpv's `video-aspect-override` (`"-1"` is the
+    /// file's own, else `"16:9"` and so on) and `panscan` (0 shows all of it,
+    /// 1 fills the window, cropping).
+    SetShape {
+        aspect: &'static str,
+        panscan: f64,
+    },
     /// Other tracks for what is playing, without loading it again.
     SetTracks {
         generation: u64,
@@ -99,6 +113,8 @@ impl Command {
             Self::SetSpeed(_) => "speed",
             Self::SetSubPos(_) => "sub-pos",
             Self::SetSubScale(_) => "sub-scale",
+            Self::SetSubDelay(_) => "sub-delay",
+            Self::SetShape { .. } => "shape",
             Self::SetTracks { .. } => "tracks",
             Self::Stop => "stop",
         }
@@ -128,6 +144,8 @@ impl Command {
             | Self::SetSpeed(_)
             | Self::SetSubPos(_)
             | Self::SetSubScale(_)
+            | Self::SetSubDelay(_)
+            | Self::SetShape { .. }
             | Self::Stop => None,
         }
     }
@@ -148,6 +166,17 @@ struct Shared {
     issued: Mutex<Option<(u64, String)>>,
     /// Where playback is, as mpv last said. Held only to copy it in or out.
     playback: Mutex<Playback>,
+    /// What mpv decodes the picture with (`hwdec-current`: `"d3d11va"`,
+    /// `"no"` for software), once the first frame is there; empty before.
+    decoder: Mutex<String>,
+    /// The numbers for the playback info panel, as last read. Held only to
+    /// copy it in or out.
+    stats: Mutex<Stats>,
+    /// Counted up by the UI on each frame the info panel shows. Reading
+    /// two dozen properties costs the events thread a few calls into mpv's
+    /// core, so it only does so while this keeps moving: a panel that is
+    /// closed, or a player screen no longer drawn, stops it by itself.
+    stats_wanted: AtomicU64,
 }
 
 /// Where playback is, as mpv reports it.
@@ -204,6 +233,9 @@ impl Control {
                 speed: 1.0,
                 ..Playback::default()
             }),
+            decoder: Mutex::new(String::new()),
+            stats: Mutex::new(Stats::default()),
+            stats_wanted: AtomicU64::new(0),
         });
         let (tx, rx) = mpsc::channel();
         let for_commands = Arc::clone(&shared);
@@ -238,9 +270,27 @@ impl Control {
         *lock(&self.shared.playback)
     }
 
+    /// What decodes the picture, as mpv last said; empty until known.
+    pub(super) fn decoder(&self) -> String {
+        lock(&self.shared.decoder).clone()
+    }
+
+    /// The info panel's numbers, as last read.
+    pub(super) fn stats(&self) -> Stats {
+        lock(&self.shared.stats).clone()
+    }
+
+    /// Asks for the info panel's numbers to be kept current: call on each
+    /// frame the panel shows.
+    pub(super) fn want_stats(&self) {
+        let _ = self.shared.stats_wanted.fetch_add(1, Ordering::Relaxed);
+    }
+
     /// Forgets the last item's place, for a new load: nothing of it shows
     /// while the new one starts.
     pub(super) fn reset_playback(&self) {
+        lock(&self.shared.decoder).clear();
+        *lock(&self.shared.stats) = Stats::default();
         let mut playback = lock(&self.shared.playback);
         *playback = Playback {
             volume: playback.volume,
@@ -303,6 +353,10 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
             Command::SetSpeed(speed) => mpv.set_property("speed", speed),
             Command::SetSubPos(pos) => mpv.set_property("sub-pos", pos),
             Command::SetSubScale(scale) => mpv.set_property("sub-scale", scale),
+            Command::SetSubDelay(delay) => mpv.set_property("sub-delay", delay),
+            Command::SetShape { aspect, panscan } => mpv
+                .set_property("video-aspect-override", aspect)
+                .and_then(|()| mpv.set_property("panscan", panscan)),
             Command::SetTracks { pick, number, .. } => {
                 let done = set_tracks(mpv, &pick);
                 // `sub-add` returns once the file is in: the switch is done
@@ -446,6 +500,7 @@ fn note(playback: &mut Playback, name: &str, change: &PropertyData<'_>) {
 
 fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
     let mut hwdec_logged = false;
+    let mut reader = stats::Reader::default();
     for (id, (name, format)) in (1..).zip(WATCHED) {
         if let Err(error) = mpv.observe_property(name, format, id) {
             tracing::warn!(%error, name, "player: mpv won't report a property");
@@ -476,6 +531,10 @@ fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
                     }
                     ctx.request_repaint();
                 }
+                if let Ok(decoder) = mpv.get_property::<String>("hwdec-current") {
+                    *lock(&shared.decoder) = decoder;
+                    ctx.request_repaint();
+                }
                 // A known gotcha with mpv's render API in a host-owned WGL
                 // context is `hwdec` quietly falling back to software
                 // decoding; say once which decoder is actually in use.
@@ -498,12 +557,33 @@ fn run_events(mpv: &Mpv, shared: &Shared, ctx: &egui::Context) {
                     ctx.request_repaint();
                 }
             }
-            Some(Ok(Event::EndFile(_))) => {
-                lock(&shared.playback).ended = true;
+            Some(Ok(Event::EndFile(reason))) => {
+                // Only a file that played to its end has ended. One that was
+                // replaced (a new stream of the same film, a quality change)
+                // or stopped, or could not be opened (a transcode the server
+                // was still starting), is not the film's end: the player
+                // closed itself on it.
+                if reason == libmpv2::mpv_end_file_reason::Eof {
+                    lock(&shared.playback).ended = true;
+                } else if reason == libmpv2::mpv_end_file_reason::Error {
+                    tracing::warn!("player: mpv could not play the file");
+                }
                 ctx.request_repaint();
             }
             Some(Ok(Event::Shutdown)) => return,
             _ => {}
+        }
+        // Here, between events, rather than on a timer thread of its own:
+        // this loop wakes at least once a second anyway, and mpv's calls
+        // stay on the one thread that already reads from it.
+        if reader.due(shared.stats_wanted.load(Ordering::Relaxed)) {
+            let stats = reader.read(mpv);
+            // The decoder can change mid-file (a fallback to software).
+            if let Ok(decoder) = mpv.get_property::<String>("hwdec-current") {
+                *lock(&shared.decoder) = decoder;
+            }
+            *lock(&shared.stats) = stats;
+            ctx.request_repaint();
         }
     }
 }

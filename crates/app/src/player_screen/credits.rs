@@ -56,16 +56,15 @@ pub(super) fn place(
     item_id: &str,
     now: Now,
     extras: Extras<'_>,
-    (next, chapters): (Option<usize>, Option<f64>),
+    (next, chapters, going_on): (Option<usize>, Option<f64>, bool),
 ) -> Credits {
     // A credits segment from the server; else the last chapter, if it is
     // named and timed like the credits (`segments::credits_from_chapters`).
-    let in_credits = crate::segments::at(extras.segments, now.position)
-        .is_some_and(|segment| segment.kind == api::SegmentKind::Outro)
+    let in_credits = crate::segments::credits_running(extras.segments, now.position).is_some()
         || chapters.is_some_and(|start| now.position >= start);
     let something = !extras.picks.is_empty() || next.is_some();
     let dismissed = ctx.data(|d| d.get_temp::<f64>(dismissed_id(item_id)));
-    let could = extras.credits_view && in_credits && something;
+    let could = extras.credits_view && in_credits && something && !going_on;
     let wanted = could && dismissed.is_none();
     let shown = motion::animate(
         ctx,
@@ -324,7 +323,7 @@ pub(super) fn show(
             (beside, rect),
             item_id,
             (n, series),
-            (extras.autoplay_next, images),
+            (extras.autoplay_next.then_some(extras.autoplay_secs), images),
             acts,
         );
     } else if let Some(first) = extras.picks.first() {
@@ -416,7 +415,7 @@ fn next_up(
     (area, rect): (Rect, Rect),
     item_id: &str,
     (n, series): (usize, &crate::series::Series),
-    (autoplay, images): (bool, &ImageStore),
+    (autoplay, images): (Option<f64>, &ImageStore),
     acts: &mut Vec<Act>,
 ) {
     let Some(episode) = series.episodes.get(n) else {
@@ -444,7 +443,9 @@ fn next_up(
         &facts.join(" · "),
         &episode.overview,
     );
-    let left = autoplay.then(|| countdown(ui.ctx(), item_id));
+    let autoplay = autoplay.filter(|_| !super::skip::cancelled(ui.ctx(), item_id));
+    let length = autoplay.unwrap_or(tokens::COUNTDOWN);
+    let left = autoplay.map(|seconds| countdown(ui.ctx(), item_id, seconds));
     // Once, when it runs out.
     let fired = Id::unique(("player-credits-countdown-fired", item_id));
     if left.is_some_and(|left| left <= 0.0)
@@ -475,7 +476,7 @@ fn next_up(
         // The countdown fills the button from the left.
         if let Some(left) = left {
             #[allow(clippy::cast_possible_truncation, reason = "a fraction")]
-            let done = (1.0 - left / tokens::COUNTDOWN).clamp(0.0, 1.0) as f32;
+            let done = (1.0 - left / length).clamp(0.0, 1.0) as f32;
             let fill = Rect::from_min_size(
                 response.rect.min,
                 Vec2::new(response.rect.width() * done, response.rect.height()),
@@ -489,18 +490,30 @@ fn next_up(
         if response.clicked() {
             acts.push(Act::Episode(n));
         }
+        // Stay on this one: the countdown stops, the view stays.
+        if left.is_some()
+            && ui
+                .add(
+                    crate::ui::components::IconButton::new(lucide::X, super::skip::CANCEL)
+                        .glass(crate::ui::material::Glass::Standard)
+                        .size(Size::Large),
+                )
+                .clicked()
+        {
+            super::skip::cancel_next(ui.ctx(), item_id);
+        }
     });
     episodes_row(ui, rect, series, n, images, acts);
 }
 
 /// Seconds left of the next episode's countdown for `item_id`, started the
 /// first frame the end screen is up.
-fn countdown(ctx: &egui::Context, item_id: &str) -> f64 {
+fn countdown(ctx: &egui::Context, item_id: &str, seconds: f64) -> f64 {
     let id = Id::unique(("player-credits-countdown", item_id));
     let now = ctx.input(|i| i.time);
     let since = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
     ctx.request_repaint();
-    tokens::COUNTDOWN - (now - since)
+    seconds - (now - since)
 }
 
 /// The season's episodes after the next one, as wide stills in a row that

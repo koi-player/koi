@@ -22,13 +22,15 @@ mod library;
 mod models;
 pub mod playstate;
 pub mod releases;
+pub mod remote;
 mod server_url;
 pub mod socket;
 pub mod syncplay;
 pub mod time;
+pub mod transcode;
 
 pub use auth::{AccessToken, AuthContext};
-pub use client::{Client, connect};
+pub use client::{Client, ImageFetch, Validators, connect};
 pub use error::{Error, Result};
 pub use library::LibraryPage;
 pub use models::{

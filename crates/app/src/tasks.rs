@@ -350,6 +350,15 @@ pub(crate) async fn load_library_options(
 /// Asks the server whether Koi Enhanced is installed and what is on (once
 /// per server, after signing in), and whether the user administers it
 /// (features/0025). A failure is logged and means "couldn't ask".
+/// The sessions `user_id` may drive; none if the server says no.
+pub(crate) async fn load_sessions(client: Client, user_id: String) -> AppEvent {
+    let sessions = client.sessions(&user_id).await.unwrap_or_else(|error| {
+        tracing::debug!(%error, "remote: couldn't list the sessions");
+        Vec::new()
+    });
+    AppEvent::Sessions(sessions)
+}
+
 pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
     use crate::enhanced::{Answer, Enhanced};
     let answer = match client.koi_enhanced().await {
@@ -602,5 +611,6 @@ pub(crate) fn user_message(error: &api::Error) -> String {
         api::Error::Http { status } => format!("The server returned an error (HTTP {status})."),
         api::Error::Decode(_) => "The server's response couldn't be understood.".to_owned(),
         api::Error::Socket(_) => "Lost the live connection to the server.".to_owned(),
+        api::Error::Unsupported(what) => format!("The server can't do that: {what}."),
     }
 }

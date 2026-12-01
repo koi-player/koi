@@ -2100,6 +2100,7 @@ dependencies = [
  "glow",
  "image",
  "koi-perf",
+ "libc",
  "serde",
  "thiserror 2.0.21",
  "tracing",

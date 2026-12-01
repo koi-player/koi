@@ -35,6 +35,62 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0045 — Short labels sat a little off the middle of their chips and buttons
+- **Date:** 2026-12-01 · **Type:** bug · **Severity:** low
+- **What happened:** the "4K" badge on the player's pill, and short words in chips, switchers and buttons, looked a little off centre, up or down and across.
+- **Root cause:** words were centred by their line box, which keeps room for ascenders and descenders a capital doesn't use, and by the width of their advance rather than where their ink is ("4K" has other side room than "Low").
+- **Fix:** `label::draw_centred_caps` centres across by the text's own ink and up and down by the height of a capital (the same for every label of a font, so neighbours share a baseline); used by `Chip`, `Segmented` and `Button` when they have words only. Five snapshots moved by a pixel or so and were accepted. **Applied retroactively?** yes: those three components. Labels with an icon, and other text, still use the line box.
+- **Guard against recurrence:** none beyond the snapshots.
+
+### L-0044 — Changing quality while the server was still starting a transcode closed the player
+- **Date:** 2026-12-01 · **Type:** bug · **Severity:** high
+- **What happened:** a quality change made while an earlier transcode was still starting closed the player; and the bar went blank while the new stream loaded.
+- **Root cause:** (1) any mpv "end of file" event counted as the film's end, including the end of a file that was replaced, stopped or could not be opened (a transcode the server was not ready with); `keep-open` already reports a real end as `eof-reached`. (2) A film counted as "seen playing" as soon as it was loaded, not when a picture was there, so a stream that never started could still "end". (3) Two askings for a transcode could answer out of order: the older stream loaded last. (4) Loading reset the position to 0.
+- **Fix:** only the end reason `Eof` ends a film (`control.rs`); seen playing needs a picture (`video_ready`); each asking has a serial and an answer to an older one is dropped and its encoding stopped (`transcode_serial`); a load shows its start position at once (`assume_position`). **Applied retroactively?** yes: every load.
+- **Guard against recurrence:** none beyond this note: the checks are on the live player.
+
+### L-0043 — A jump to the end of a film in a group made everyone seek over and over
+- **Date:** 2026-12-01 · **Type:** bug · **Severity:** high
+- **What happened:** in a watch-together session of four, one person jumped to a few seconds before the end. Everyone's player then jumped again every 50–80 ms for the rest of the session (about 100 seeks in a minute), and the picture and sound glitched.
+- **Root cause:** found in the stable build's log (`koi.log`, 2026-11-30 23:06:48 on). The film ended a few seconds after the jump. The player's position then stands still at the end while the group's goes on, so the group machine saw us more than 2 s behind (`DRIFT_JUMP`) and ordered a jump to the group's position, past the end; mpv ended again, and each landed seek started the next, a few frames later. The driver also called a film at its end "playing" (it is not paused). Separately the log shows the speed correction changing the speed every frame (1.0375 to 1.05 and back) for minutes.
+- **Fix:** a film at its end is not "playing" to the machine (`driver::watch_player`), so no drift is judged; a jump to catch up is not repeated within 4 s (`DRIFT_SEEK_EVERY`), whatever the cause; the speed is changed at most every half second (`SPEED_EVERY`). **Applied retroactively?** yes: all three are in the one drift rule.
+- **Guard against recurrence:** `a_jump_to_catch_up_is_not_repeated_every_frame` in `together/machine/tests.rs`.
+
+### L-0042 — Choosing another quality closed the player
+- **Date:** 2026-11-30 · **Type:** bug · **Severity:** high
+- **What happened:** picking a quality in the player closed it, as if the film had ended.
+- **Root cause:** two ends of a file looked like the film's: mpv reports the end of the stream it replaces after a new one is loaded, and Koi stopped the server's encoding of the old stream before the new one was loaded, which ended the file under the player. The "seen playing" guard (L-0040) was already set for that film, so the stale "ended" went through and, for a film, closed the player.
+- **Fix:** the old encoding is stopped only after the new stream is loaded, and each load forgets that the film was seen playing (`player_screen::forget_playing`), so an "ended" counts only once the new stream has been seen playing. **Applied retroactively?** yes: every load, direct or transcoded, goes through `after_load`.
+- **Guard against recurrence:** none beyond this note: a load of the same film again is a new stream to the "ended" logic.
+
+### L-0041 — The server went on showing a film as playing after the window was closed
+- **Date:** 2026-11-30 · **Type:** bug · **Severity:** med
+- **What happened:** the dashboard listed a film as playing on Koi long after Koi was closed; the resume point of the last film was not saved either.
+- **Root cause:** playback reports go through a queue to one task on the runtime. Closing the window ended the process before the last "stopped" left the queue, and `leave_session` cleared the client before it was sent.
+- **Fix:** `Sender::flush` waits (3 s at most) in `on_exit`, which runs when the window is closed however it is closed; `leave_session` sends the stop first; pending settings are saved in `on_exit` too. **Applied retroactively?** yes: every way out of a session.
+- **Guard against recurrence:** none beyond this note. A crash or a kill still leaves a session behind (features/0030).
+
+### L-0040 — The next episode ended the moment it was chosen, and so on down the series
+- **Date:** 2026-11-30 · **Type:** bug · **Severity:** high
+- **What happened:** after an episode ended, the player skipped through episode after episode at once. (Also: a popover opened by a menu row closed in the same frame, so Extras' options showed nothing.)
+- **Root cause:** mpv keeps saying "ended" for the previous file until the next one is loaded, so the new item saw `ended` on its first frame and went on again. A popover treats the click that chose a menu row as a press elsewhere.
+- **Fix:** an item only counts as ended once it has been seen playing (`player_screen::show`, `player-seen-playing`); Extras opens its overlay the frame after the pick. **Applied retroactively?** yes: the end-of-file close, the advance and the Next offer all read the same `now.ended`.
+- **Guard against recurrence:** none beyond this note — read a player-wide flag only through the per-item `Now`.
+
+### L-0039 — Jumping to the last seconds of an episode lost the credits view and "Next episode"
+- **Date:** 2026-11-30 · **Type:** bug · **Severity:** med
+- **What happened:** with the credits view or the Next countdown up, a jump (or just playing on) into the last second or so of the credits made the picture grow back and the countdown vanish; an episode that ended before the countdown did either closed the player or sat on its last picture.
+- **Root cause:** `segments::at` lets go of a segment `NEARLY_OVER` early, so a skip doesn't land back in it, and the credits view and the Next offer both asked `at`. And the player closed at the end of any file with no `next` — including an episode whose series hadn't loaded.
+- **Fix:** `segments::credits_running` holds to the segment's end and is what the credits view and the Next offer use for credits that run to the end. At the end of an episode with a next one and autoplay on, the player goes on at once. A file only closes by itself when it is not an episode, or its series is known and it is the last. **Applied retroactively?** yes: both users of `at` for credits.
+- **Guard against recurrence:** the "very end" asserts in `segments::tests::it_offers_the_right_thing_at_each_moment`.
+
+### L-0038 — The player's controls stayed up after the tour until a click
+- **Date:** 2026-11-30 · **Type:** bug · **Severity:** low
+- **What happened:** after the welcome tour, the next film's bar and buttons did not fade; the first click made them go.
+- **Root cause:** `player_screen::visibility` read the last time the pointer stirred with `unwrap_or(now)` and never stored it. With no stir since the film opened (and the controls kept up while it loaded, as in the tour's demo), "last" was "now" on every frame, so the controls were always within the linger time. A click only helped by storing a real time.
+- **Fix:** the first frame stores its time; the key is per item, so the demo film's stir can't carry over. **Applied retroactively?** yes: the only user of the pattern.
+- **Guard against recurrence:** none beyond this note — a time "since" is stored when first seen, never defaulted to now each frame.
+
 ### L-0037 — Menus and popovers from controls at the right were pinned to the window's edge, and tucked under the toolbar
 - **Date:** 2026-11-30 · **Type:** bug · **Severity:** low
 - **What happened:** the Watch together popover sat almost against the window's right edge and only a couple of points under its button; the account menu hugged the edge; a library's Filters popover went the same way.

@@ -117,14 +117,20 @@ impl Widget for Button<'_> {
                 );
                 x += icon_width;
             }
-            label::draw(
-                painter,
-                egui::pos2(x, centre.y),
-                Align2::LEFT_CENTER,
-                self.label,
-                font,
-                ink,
-            );
+            if self.icon.is_none() {
+                // Words alone: centred by their ink and capitals, not by the
+                // line box.
+                label::draw_centred_caps(painter, centre, self.label, font, ink);
+            } else {
+                label::draw(
+                    painter,
+                    egui::pos2(x, centre.y),
+                    Align2::LEFT_CENTER,
+                    self.label,
+                    font,
+                    ink,
+                );
+            }
         }
 
         state::cursor(ui, response, CursorIcon::PointingHand)

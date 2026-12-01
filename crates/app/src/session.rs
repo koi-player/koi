@@ -88,6 +88,23 @@ pub(crate) enum AppEvent {
     Accounts(Vec<crate::config::Account>),
     /// The server's watch-together groups (features/0010).
     Groups(Vec<api::syncplay::GroupInfo>),
+    /// The sessions this user may drive, for casting (features/0030).
+    Sessions(Vec<api::remote::SessionDto>),
+    /// The server's answer to a transcode asked for item `item_id`: the
+    /// stream, or `None` if it would not; with how to play it, and from
+    /// where (features/0009).
+    Transcoded {
+        item_id: String,
+        /// Which asking this answers (`KoiApp::transcode_serial`).
+        serial: u64,
+        transcode: Option<api::transcode::Transcode>,
+        pick: crate::player::PlayOptions,
+        target: crate::quality::Target,
+        start: Option<f64>,
+    },
+    /// How fast the line to the server is, bits per second; `None` if it
+    /// could not be measured.
+    Speed(Option<i64>),
     /// The server's users, for putting faces to a group's names.
     People(Vec<api::UserDto>),
     /// Login or restore succeeded. The token is carried back for the UI thread to

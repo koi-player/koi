@@ -80,6 +80,12 @@ impl Demo {
             // A button to point at, whatever the setting.
             skip: SkipMode::Ask,
             autoplay_next: false,
+            autoplay_secs: 10.0,
+            show_ends_at: false,
+            show_rating: false,
+            devices: &[],
+            casting: None,
+            quality: crate::player_screen::QualityState::default(),
             group,
             keep_controls: true,
             picks: &[],
@@ -103,6 +109,10 @@ impl Demo {
                 Act::Close
                 | Act::Fullscreen(_)
                 | Act::Tracks(_)
+                | Act::SubDelay(_)
+                | Act::Cast(_)
+                | Act::Quality(_)
+                | Act::SpeedTest
                 | Act::Episode(_)
                 | Act::Group(_)
                 | Act::Play(..) => {}

@@ -51,6 +51,7 @@ mod persist;
 mod player_screen;
 mod playstate;
 mod poster_size;
+mod quality;
 mod secrets;
 mod segments;
 mod series;

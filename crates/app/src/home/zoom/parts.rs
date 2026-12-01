@@ -284,7 +284,7 @@ fn drop_downs(ui: &mut egui::Ui, streams: &Streams, item_id: &str, series: Optio
     let pairs = [
         (
             !streams.audio.is_empty(),
-            lucide::AUDIO_LINES,
+            lucide::MUSIC_2,
             &audio_full,
             &audio_short,
             AUDIO,

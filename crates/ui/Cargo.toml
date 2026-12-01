@@ -24,3 +24,8 @@ serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 windows-sys.workspace = true
+
+# The local time of day where the standard library only knows UTC
+# (`ui::clock`); already in the build through other crates.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"

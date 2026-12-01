@@ -59,7 +59,9 @@ pub enum ServerMessage {
         /// How long to show it, if the sender said.
         timeout_ms: Option<u64>,
     },
-    /// Anything else (remote control, admin events …), by its type name.
+    /// Another session asking this one to play, pause, seek… (features/0030).
+    Remote(crate::remote::RemoteCommand),
+    /// Anything else (admin events …), by its type name.
     Other(String),
 }
 
@@ -139,6 +141,19 @@ pub fn parse(text: &str) -> Option<ServerMessage> {
                 timeout_ms: argument("TimeoutMs").parse().ok(),
             }
         }
+        // Another session driving this one (features/0030).
+        "Play" => match crate::remote::RemoteCommand::parse_play(&data) {
+            Some(command) => ServerMessage::Remote(command),
+            None => ServerMessage::Other("Play (unreadable)".to_owned()),
+        },
+        "Playstate" => match crate::remote::RemoteCommand::parse_playstate(&data) {
+            Some(command) => ServerMessage::Remote(command),
+            None => ServerMessage::Other("Playstate (unreadable)".to_owned()),
+        },
+        "GeneralCommand" => match crate::remote::RemoteCommand::parse_general(&data) {
+            Some(command) => ServerMessage::Remote(command),
+            None => ServerMessage::Other("GeneralCommand (unreadable)".to_owned()),
+        },
         _ => ServerMessage::Other(message_type),
     })
 }
@@ -280,7 +295,8 @@ mod tests {
         assert!(changed.user_data_list[0].played);
         assert!(matches!(
             parse(r#"{"MessageType":"GeneralCommand","Data":{"Name":"SetVolume"}}"#),
-            Some(ServerMessage::Other(name)) if name == "GeneralCommand"
+            Some(ServerMessage::Remote(crate::remote::RemoteCommand::General { name, .. }))
+                if name == "SetVolume"
         ));
         let message = parse(
             r#"{"MessageType":"GeneralCommand","Data":{"Name":"DisplayMessage",

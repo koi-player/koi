@@ -6,8 +6,9 @@ use api::releases::Channel;
 
 use super::rows::{button, cards, choice, glass_row, select, skip_row, toggle};
 use super::{
-    AUTOPLAY, CHECK, CREDITS_VIEW, FILMS, INVITES, ITEM_VIEW, LANGUAGE, LOGS, MOTION, MUSIC,
-    PAUSED, POSTERS, SEARCH_BUTTON, SETUP, SHOWS, SIZE, SUBTITLES, TOUR, group, preview, separator,
+    AUTOPLAY, CHECK, CREDITS_VIEW, ENDS_AT, FILMS, INVITES, ITEM_VIEW, LANGUAGE, LOGS, MOTION,
+    MUSIC, PAUSED, POSTERS, RATING, SEARCH_BUTTON, SETUP, SHOWS, SIZE, SUBTITLES, TOUR, group,
+    preview, separator,
 };
 use crate::config::{
     DiscordPrefs, ItemView, LANGUAGES, Prefs, SearchButton, SubtitleMode, SubtitleSize,
@@ -115,6 +116,31 @@ pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
             &mut prefs.autoplay_next,
         );
         separator(ui);
+        ui.add_enabled_ui(prefs.autoplay_next, |ui| {
+            let words: Vec<String> = crate::config::AUTOPLAY_SECONDS
+                .iter()
+                .map(|s| format!("{s} s"))
+                .collect();
+            let words: Vec<&str> = words.iter().map(String::as_str).collect();
+            let mut at = crate::config::AUTOPLAY_SECONDS
+                .iter()
+                .position(|s| *s == prefs.autoplay_seconds)
+                .unwrap_or(1);
+            if choice(
+                ui,
+                "Countdown",
+                "How long before the next episode starts",
+                lucide::TIMER,
+                &words,
+                &mut at,
+            ) {
+                prefs.autoplay_seconds = crate::config::AUTOPLAY_SECONDS
+                    .get(at)
+                    .copied()
+                    .unwrap_or(crate::config::AUTOPLAY_DEFAULT);
+            }
+        });
+        separator(ui);
         let _ = toggle(
             ui,
             CREDITS_VIEW,
@@ -122,7 +148,24 @@ pub(super) fn playback(ui: &mut egui::Ui, prefs: &mut Prefs) {
             lucide::PICTURE_IN_PICTURE_2,
             &mut prefs.credits_view,
         );
+        separator(ui);
+        let _ = toggle(
+            ui,
+            ENDS_AT,
+            "Show the time the video will finish, like \"Ends at 21:47\"",
+            lucide::CLOCK,
+            &mut prefs.show_ends_at,
+        );
+        separator(ui);
+        let _ = toggle(
+            ui,
+            RATING,
+            "Show the IMDb and Rotten Tomatoes scores while you watch",
+            lucide::STAR,
+            &mut prefs.show_rating,
+        );
     });
+    subtitles(ui, prefs);
 }
 
 pub(super) fn subtitles(ui: &mut egui::Ui, prefs: &mut Prefs) {
@@ -232,8 +275,6 @@ pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
             };
         }
     });
-    // Subtitles are how the picture is read: here too.
-    subtitles(ui, prefs);
 }
 
 pub(super) fn discord(ui: &mut egui::Ui, discord: &mut DiscordPrefs) {

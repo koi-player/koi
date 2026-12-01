@@ -50,6 +50,7 @@ pub struct Segmented<'a> {
     label: &'a str,
     size: Size,
     plain: bool,
+    min_width: f32,
 }
 
 impl<'a> Segmented<'a> {
@@ -61,7 +62,15 @@ impl<'a> Segmented<'a> {
             label,
             size: Size::Small,
             plain: false,
+            min_width: 0.0,
         }
+    }
+
+    /// At least this wide overall, the segments equal: a switcher that
+    /// fills a card's width.
+    pub fn min_width(mut self, width: f32) -> Self {
+        self.min_width = width;
+        self
     }
 
     /// For a control that sits on glass (a panel, a bar): the track is a
@@ -200,14 +209,7 @@ impl Content<'_> {
         for (index, option) in self.options.iter().enumerate() {
             let centre = track.slot(as_slot(index)).center();
             let Some(glyph) = self.icons.get(index) else {
-                label::draw(
-                    painter,
-                    centre,
-                    Align2::CENTER_CENTER,
-                    option,
-                    self.font.clone(),
-                    ink,
-                );
+                label::draw_centred_caps(painter, centre, option, self.font.clone(), ink);
                 continue;
             };
             // The icon above, the word below, the pair centred together.
@@ -262,6 +264,8 @@ impl Widget for Segmented<'_> {
         } else {
             (widest + 2.0 * self.size.pad_x(), self.size.height())
         };
+        // Wider when asked: the same share to every segment.
+        let segment_width = segment_width.max((self.min_width - 2.0 * INSET) / as_slot(count));
         let size = Vec2::new(segment_width * as_slot(count) + 2.0 * INSET, height);
 
         let (rect, mut response) = ui.allocate_exact_size(size, Sense::click_and_drag());
@@ -273,7 +277,12 @@ impl Widget for Segmented<'_> {
             segment_width,
             count,
         };
+        // An index past the last option is "none chosen": no pill, until one
+        // is pressed (what is chosen lives elsewhere, as when a list below
+        // the control makes the choice instead).
+        let none = *self.selected >= count;
         let mut selected = (*self.selected).min(count - 1);
+        let mut picked = false;
 
         // A press puts the pill on the option pressed (where it is already,
         // for the current one); dragged, it goes with the pointer from
@@ -283,14 +292,16 @@ impl Widget for Segmented<'_> {
             |x: f32| track.left + track.segment_width * (as_slot(track.segment_at(x)) + 0.5);
         if let Some(x) = hold.chosen_at(centre_of) {
             selected = track.segment_at(x);
+            picked = true;
         }
         if enabled && response.has_focus() {
             state::keep_arrows(ui, id, false);
             if let Some(to) = Move::read(ui) {
                 selected = keyed(selected, count, to);
+                picked = true;
             }
         }
-        if selected != *self.selected {
+        if (picked || !none) && selected != *self.selected {
             *self.selected = selected;
             response.mark_changed();
         }
@@ -303,11 +314,28 @@ impl Widget for Segmented<'_> {
         let ix = Interaction::track(ui, id, rect, &response);
         if ui.is_rect_visible(rect.expand(16.0)) {
             let pill_at = hold.pill_centre(centre_of).map(|x| track.slot_at(x));
-            paint(ui, id, track, &ix, &content, selected, pill_at);
+            let shown = if none && !picked {
+                None
+            } else {
+                Some(selected)
+            };
+            paint(ui, id, track, &ix, &content, shown, pill_at);
         }
 
         state::cursor(ui, response, CursorIcon::PointingHand)
     }
+}
+
+/// The control with no option chosen: all of them alike, no pill.
+fn paint_unchosen(
+    painter: &egui::Painter,
+    content: &Content<'_>,
+    track: Track,
+    ix: &Interaction,
+    body: Body,
+) {
+    content.draw(painter, track, color::TEXT.gamma_multiply(ix.opacity()));
+    material::focus_ring(painter, body, ix.focus);
 }
 
 fn paint(
@@ -316,7 +344,7 @@ fn paint(
     track: Track,
     ix: &Interaction,
     content: &Content<'_>,
-    selected: usize,
+    selected: Option<usize>,
     pill_at: Option<f32>,
 ) {
     let ctx = ui.ctx().clone();
@@ -327,7 +355,12 @@ fn paint(
     // it slides to the chosen segment.
     let slot = match pill_at {
         Some(target) => motion::animate(&ctx, id.with("pill"), target, Preset::Press),
-        None => motion::animate(&ctx, id.with("pill"), as_slot(selected), Preset::Snappy),
+        None => motion::animate(
+            &ctx,
+            id.with("pill"),
+            as_slot(selected.unwrap_or(0)),
+            Preset::Snappy,
+        ),
     };
     let lifted = ix.press.clamp(0.0, 1.0);
     let grow = 1.0 + (liquid::PILL_GROW - 1.0) * lifted * elasticity;
@@ -365,13 +398,18 @@ fn paint(
     let painter = ui.painter().clone();
     if let Some(pointer) = ix.pointer.filter(|_| ix.hover > 0.01 && lifted < 0.01) {
         let index = track.segment_at(track.rect.center().x + pointer.x);
-        if index != selected {
+        if Some(index) != selected {
             painter.rect_filled(
                 track.slot(as_slot(index)),
                 pill_radius,
                 Color32::from_white_alpha(material::to_u8(16.0 * ix.hover)),
             );
         }
+    }
+    // None chosen: every option the same, no pill.
+    if selected.is_none() {
+        paint_unchosen(&painter, content, track, ix, body);
+        return;
     }
     // Quiet content beside the pill, selected-colour content inside it — so
     // whatever the pill is over reads as chosen, mid-slide too. Both are

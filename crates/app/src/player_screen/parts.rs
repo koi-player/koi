@@ -33,10 +33,9 @@ const PREVIEW_GAP: f32 = 16.0;
 /// How far a drag must move (seconds) before mpv is sent there again.
 const DRAG_STEP: f64 = 0.4;
 /// The speeds offered.
-const SPEEDS: [f64; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-/// The qualities a server could transcode to — not offered yet: there is
-/// no transcoding (docs/05 §5.5).
-const TRANSCODES: [&str; 3] = ["1080p · 20 Mbps", "720p · 8 Mbps", "480p · 3 Mbps"];
+/// As many steps below Normal as above it, so Normal is in the middle of
+/// the speed slider.
+const SPEEDS: [f64; 7] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
 pub(super) fn menu_open_id() -> Id {
     Id::unique("player-menu-open")
@@ -44,7 +43,7 @@ pub(super) fn menu_open_id() -> Id {
 
 /// Notes that a menu of the player is open on this frame: the controls
 /// don't fade while one is.
-fn note_menu_open(ctx: &egui::Context, open: bool) {
+pub(super) fn note_menu_open(ctx: &egui::Context, open: bool) {
     if open {
         ctx.data_mut(|d| d.insert_temp(menu_open_id(), true));
     }
@@ -54,25 +53,6 @@ fn note_menu_open(ctx: &egui::Context, open: bool) {
 /// open on the last frame drawn.
 pub(super) fn menu_open(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<bool>(menu_open_id()).unwrap_or(false))
-}
-
-fn menu_top_id() -> Id {
-    Id::unique("player-menu-top")
-}
-
-/// Says where the glass the menus' buttons sit on begins: their lists open
-/// above it, leaving the bar and the other controls in sight.
-pub(super) fn menus_above(ctx: &egui::Context, top: f32) {
-    ctx.data_mut(|d| d.insert_temp(menu_top_id(), top));
-}
-
-/// A menu button's rect, stretched up to the top of its glass.
-fn menu_anchor(ctx: &egui::Context, button: Rect) -> Rect {
-    let top = ctx
-        .data(|d| d.get_temp::<f32>(menu_top_id()))
-        .unwrap_or(button.top())
-        .min(button.top());
-    Rect::from_min_max(pos2(button.left(), top), button.max)
 }
 
 /// Clears the note of [`note_menu_open`] — once a frame, before the menus.
@@ -217,6 +197,21 @@ pub(super) fn panel(
         .paint(ui, id, rect, ix);
 }
 
+/// A panel over the picture, for the panels of Extras and Quality: the
+/// glass floating panels use everywhere (part-way frosted, following the
+/// glass setting), darkened a little while it is clear so text on it stays
+/// readable over any film. (Fully frosted was too much on the picture.)
+pub(super) fn frosted(ui: &mut egui::Ui, id: Id, rect: Rect, radius: f32, opacity: f32) {
+    let _ = ui.interact(rect, id.with("absorb"), Sense::click_and_drag());
+    let clear = 1.0 - material::glassiness(ui.ctx());
+    let _ = Liquid::new(Glass::Panel)
+        .radius(radius)
+        .opacity(opacity)
+        .shadow(0.6)
+        .dim(crate::ui::tokens::menu::CLEAR_DIM * clear)
+        .paint(ui, id, rect, &Interaction::rest());
+}
+
 /// Play or pause.
 pub(super) fn play_pause(ui: &mut egui::Ui, shown: &Shown<'_>, size: Size, acts: &mut Vec<Act>) {
     let (icon, label) = if shown.now.paused {
@@ -244,6 +239,26 @@ pub(super) fn skips(ui: &mut egui::Ui, shown: &Shown<'_>, size: Size, acts: &mut
             exact: true,
         });
     }
+}
+
+/// The episode before and the one after, for a series: how many buttons
+/// there are ([`episode_buttons`]) is how wide the pill must be.
+pub(super) fn episode_steps(ui: &mut egui::Ui, shown: &Shown<'_>, size: Size, acts: &mut Vec<Act>) {
+    if let Some(n) = shown.previous
+        && button(ui, lucide::SKIP_BACK, "Previous episode", size)
+    {
+        acts.push(Act::Episode(n));
+    }
+    if let Some(n) = shown.next
+        && button(ui, lucide::SKIP_FORWARD, "Next episode", size)
+    {
+        acts.push(Act::Episode(n));
+    }
+}
+
+/// How many buttons [`episode_steps`] draws.
+pub(super) fn episode_buttons(shown: &Shown<'_>) -> usize {
+    usize::from(shown.previous.is_some()) + usize::from(shown.next.is_some())
 }
 
 pub(super) fn fullscreen(ui: &mut egui::Ui, shown: &Shown<'_>, size: Size, acts: &mut Vec<Act>) {
@@ -653,7 +668,28 @@ fn choose(
     checked: Option<usize>,
     disabled_from: Option<usize>,
 ) -> Option<usize> {
-    let response = ui.add(IconButton::new(icon, label).plain());
+    choose_at(
+        ui,
+        icon,
+        label,
+        rows,
+        (checked, disabled_from),
+        Size::Medium,
+    )
+    .0
+}
+
+/// [`choose`], and the button too (for something to open beside it). The
+/// list opens over the controls, from the button.
+pub(super) fn choose_at(
+    ui: &mut egui::Ui,
+    icon: char,
+    label: &str,
+    rows: &[String],
+    (checked, disabled_from): (Option<usize>, Option<usize>),
+    size: Size,
+) -> (Option<usize>, egui::Response) {
+    let response = ui.add(IconButton::new(icon, label).plain().size(size));
     tip(ui, &response, label);
     let id = response.id;
     let items: Vec<Item<'_>> = rows
@@ -675,12 +711,12 @@ fn choose(
         lead: None,
     };
     let was_open = popup::is_open(ui.ctx(), id);
-    let chosen = popup::show_beside(ui, id, menu_anchor(ui.ctx(), response.rect), &list);
+    let chosen = popup::show_beside(ui, id, response.rect, &list);
     if response.clicked() {
         popup::set_open(ui.ctx(), id, !was_open, None);
     }
     note_menu_open(ui.ctx(), was_open || popup::is_open(ui.ctx(), id));
-    chosen
+    (chosen, response)
 }
 
 /// The rows of each choice, for the menus.
@@ -696,18 +732,6 @@ pub(super) fn audio_rows(shown: &Shown<'_>) -> Vec<String> {
     shown.streams.map_or_else(Vec::new, |s| {
         s.audio.iter().map(|t| t.label.clone()).collect()
     })
-}
-
-/// "Original · 4K · Dolby Vision", then the transcodes (not offered yet).
-pub(super) fn quality_rows(shown: &Shown<'_>) -> Vec<String> {
-    let mut original = vec!["Original".to_owned()];
-    if let Some(streams) = shown.streams {
-        original.extend(streams.resolution.map(str::to_owned));
-        original.extend(streams.range.map(str::to_owned));
-    }
-    let mut rows = vec![original.join(" · ")];
-    rows.extend(TRANSCODES.iter().map(|t| (*t).to_owned()));
-    rows
 }
 
 pub(super) fn speed_rows() -> Vec<String> {
@@ -727,7 +751,7 @@ pub(super) fn speed_at(shown: &Shown<'_>) -> usize {
     SPEEDS
         .iter()
         .position(|s| (*s - shown.now.speed).abs() < 0.01)
-        .unwrap_or(2)
+        .unwrap_or(3)
 }
 
 pub(super) fn speed(n: usize) -> Option<Act> {
@@ -741,6 +765,47 @@ pub(super) fn chapter_name(n: usize, scene: &crate::about::Scene) -> String {
     } else {
         scene.name.clone()
     }
+}
+
+/// The name of the Cast button.
+pub(super) const CAST_LABEL: &str = "Play on another device";
+
+/// The Cast button: the other devices this film can be sent to, and, once
+/// it has been, pausing, resuming or stopping it there. With nowhere to
+/// send to it says so, rather than doing nothing.
+pub(super) fn cast_menu(ui: &mut egui::Ui, shown: &Shown<'_>, size: Size, acts: &mut Vec<Act>) {
+    let mut rows: Vec<String> = shown.devices.iter().map(|(_, name)| name.clone()).collect();
+    let devices = rows.len();
+    if let Some(name) = shown.casting {
+        rows.push(format!("Pause on {name}"));
+        rows.push(format!("Resume on {name}"));
+        rows.push(format!("Stop on {name}"));
+    }
+    let none = rows.is_empty();
+    if none {
+        rows.push("No other devices are signed in".to_owned());
+    }
+    let (picked, _) = choose_at(
+        ui,
+        lucide::CAST,
+        CAST_LABEL,
+        &rows,
+        (None, none.then_some(0)),
+        size,
+    );
+    let Some(n) = picked else {
+        return;
+    };
+    let cast = match n.checked_sub(devices) {
+        None => shown
+            .devices
+            .get(n)
+            .map(|(id, _)| super::Cast::To(id.clone())),
+        Some(0) => Some(super::Cast::Command(api::remote::PlaystateCommand::Pause)),
+        Some(1) => Some(super::Cast::Command(api::remote::PlaystateCommand::Unpause)),
+        Some(_) => Some(super::Cast::Command(api::remote::PlaystateCommand::Stop)),
+    };
+    acts.extend(cast.map(Act::Cast));
 }
 
 pub(super) fn subtitles_menu(ui: &mut egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
@@ -765,6 +830,21 @@ pub(super) fn subtitles_menu(ui: &mut egui::Ui, shown: &Shown<'_>, acts: &mut Ve
     }
 }
 
+/// How far one press of Z or X moves the subtitles, in seconds. (The
+/// Extras panel has the slider.)
+pub(super) const SUB_STEP: f64 = 0.1;
+
+/// "+0.3 s", "−1.2 s" or "in step": how far the subtitles are moved.
+pub(super) fn delay_words(delay: f64) -> String {
+    if delay.abs() < 0.05 {
+        "in step".to_owned()
+    } else if delay > 0.0 {
+        format!("+{delay:.1} s")
+    } else {
+        format!("\u{2212}{:.1} s", -delay)
+    }
+}
+
 pub(super) fn audio_menu(ui: &mut egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
     let rows = audio_rows(shown);
     if rows.is_empty() {
@@ -772,7 +852,7 @@ pub(super) fn audio_menu(ui: &mut egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Ac
     }
     if let Some(n) = choose(
         ui,
-        lucide::AUDIO_LINES,
+        lucide::MUSIC_2,
         "Audio",
         &rows,
         Some(shown.choice.audio),
@@ -782,25 +862,6 @@ pub(super) fn audio_menu(ui: &mut egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Ac
             audio: n,
             ..shown.choice
         }));
-    }
-}
-
-pub(super) fn quality_menu(ui: &mut egui::Ui, shown: &Shown<'_>) {
-    let rows = quality_rows(shown);
-    let _ = choose(ui, lucide::SETTINGS_2, "Quality", &rows, Some(0), Some(1));
-}
-
-pub(super) fn speed_menu(ui: &mut egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
-    let rows = speed_rows();
-    if let Some(n) = choose(
-        ui,
-        lucide::GAUGE,
-        "Speed",
-        &rows,
-        Some(speed_at(shown)),
-        None,
-    ) {
-        acts.extend(speed(n));
     }
 }
 

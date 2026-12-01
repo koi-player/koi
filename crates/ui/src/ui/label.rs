@@ -70,6 +70,35 @@ pub fn draw_centred_ink(painter: &Painter, centre: Pos2, text: &str, font: FontI
     painter.galley(centre - ink.to_vec2(), galley, color);
 }
 
+/// Draws a short label (a button's, a chip's, a switcher's) with its ink
+/// centred on `centre` across, and its *capitals* centred up and down.
+/// By the line box it sits low or high by the room the font keeps for
+/// ascenders and descenders; by its own ink, a word with a "g" sits higher
+/// than the "4K" beside it. So: across by this text's ink (the letters'
+/// side room differs: "4K" is not "Low"), up and down by the height of a
+/// capital, the same for every label of the font.
+pub fn draw_centred_caps(
+    painter: &Painter,
+    centre: Pos2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+) {
+    let galley = painter.layout_no_wrap(text.to_owned(), font.clone(), Color32::PLACEHOLDER);
+    let capital = painter.layout_no_wrap("H".to_owned(), font, Color32::PLACEHOLDER);
+    let across = if galley.mesh_bounds.is_positive() {
+        galley.mesh_bounds.center().x
+    } else {
+        galley.rect.center().x
+    };
+    let up_down = if capital.mesh_bounds.is_positive() {
+        capital.mesh_bounds.center().y
+    } else {
+        galley.rect.center().y
+    };
+    painter.galley(centre - egui::vec2(across, up_down), galley, color);
+}
+
 /// Text in the layout flow, each line in a line box of the height the
 /// tokens give its size ([`text::line_height`]).
 pub fn show(

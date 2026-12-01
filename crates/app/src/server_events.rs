@@ -57,6 +57,9 @@ pub(crate) enum Event {
         received: i64,
         server: api::syncplay::ServerTime,
     },
+    /// Another session driving this one: play, pause, seek, volume…
+    /// (features/0030).
+    Remote(api::remote::RemoteCommand),
     /// A message sent from the server's dashboard, to show.
     Message {
         header: String,
@@ -72,7 +75,18 @@ const CLOCK_STARTUP_EVERY: Duration = Duration::from_secs(1);
 const CLOCK_EVERY: Duration = Duration::from_secs(30);
 
 /// What the server's dashboard may ask of Koi (`GeneralCommand` names).
-const COMMANDS: [&str; 1] = ["DisplayMessage"];
+const COMMANDS: [&str; 10] = [
+    "DisplayMessage",
+    "SetVolume",
+    "Mute",
+    "Unmute",
+    "ToggleMute",
+    "ToggleFullscreen",
+    "GoHome",
+    "GoBack",
+    "SetAudioStreamIndex",
+    "SetSubtitleStreamIndex",
+];
 
 /// The running connection; dropping it closes it.
 #[derive(Debug)]
@@ -258,6 +272,7 @@ fn handle(message: ServerMessage, sink: &Sink) {
             tracing::info!(?update, "together: group update");
             return deliver_late(sink, Event::SyncPlayUpdate(update));
         }
+        ServerMessage::Remote(command) => Event::Remote(command),
         ServerMessage::UserChanged { deleted } => {
             tracing::info!(deleted, "server: the signed-in user was changed");
             return;

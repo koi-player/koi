@@ -110,6 +110,8 @@ impl Dirs {
             pictures: vec![
                 paths.cache_dir.join("splash-posters"),
                 paths.shared_cache_dir.join("splash-avatar"),
+                // The art kept between runs (`images::disk`).
+                paths.shared_cache_dir.join("images"),
             ],
             logs: paths.log_dir.clone(),
             downloads: paths.cache_dir.join("downloads"),

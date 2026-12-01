@@ -12,6 +12,26 @@ use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use url::Url;
 
+/// What a server said about a picture it sent, to ask later whether it
+/// changed (`ETag`, `Last-Modified`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Validators {
+    pub etag: Option<String>,
+    pub last_modified: Option<String>,
+}
+
+/// The answer to [`Client::image_if_changed`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageFetch {
+    /// The copy asked about is still the picture.
+    NotModified,
+    /// The picture, and what to ask about it next time.
+    Fresh {
+        bytes: Vec<u8>,
+        validators: Validators,
+    },
+}
+
 use crate::auth::{AccessToken, AuthContext};
 use crate::error::{Error, Result};
 use crate::models::{
@@ -85,6 +105,11 @@ impl Client {
     /// The authentication context (read-only).
     pub fn auth(&self) -> &AuthContext {
         &self.auth
+    }
+
+    /// The server's address as a [`Url`], base path included.
+    pub(crate) fn base(&self) -> &Url {
+        &self.base
     }
 
     /// Mutable access to the auth context — e.g. to set the token after login.
@@ -251,6 +276,7 @@ impl Client {
             "SupportsMediaControl": true,
             "SupportsPersistentIdentifier": true,
             "IconUrl": icon_url,
+            "DeviceProfile": device_profile(),
         });
         let response = self
             .request(Method::POST, "/Sessions/Capabilities/Full")
@@ -732,6 +758,30 @@ impl Client {
         tag: Option<&str>,
         max_width: u32,
     ) -> Result<Vec<u8>> {
+        match self
+            .image_if_changed(item_id, image_type, tag, max_width, None)
+            .await?
+        {
+            ImageFetch::Fresh { bytes, .. } => Ok(bytes),
+            ImageFetch::NotModified => Err(status_to_error(StatusCode::NOT_MODIFIED)),
+        }
+    }
+
+    /// Like [`Client::image_bytes`], but asks the server only to send the
+    /// picture if it differs from the copy `known` describes (`If-None-Match`
+    /// and `If-Modified-Since`): a picture that hasn't changed costs a
+    /// header, not a download.
+    ///
+    /// # Errors
+    /// As for [`Client::image_bytes`].
+    pub async fn image_if_changed(
+        &self,
+        item_id: &str,
+        image_type: ImageType,
+        tag: Option<&str>,
+        max_width: u32,
+        known: Option<&Validators>,
+    ) -> Result<ImageFetch> {
         let trickplay = matches!(image_type, ImageType::Trickplay { .. });
         let path = if trickplay {
             format!("/Videos/{item_id}/Trickplay/{}", image_type.as_path())
@@ -749,15 +799,38 @@ impl Client {
         if let Some(tag) = tag {
             query.push(("tag", tag));
         }
-        let response = self
-            .request_with_query(Method::GET, &path, &query)
-            .send()
-            .await?;
+        let mut request = self.request_with_query(Method::GET, &path, &query);
+        if let Some(known) = known {
+            if let Some(etag) = &known.etag {
+                request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+            }
+            if let Some(modified) = &known.last_modified {
+                request = request.header(reqwest::header::IF_MODIFIED_SINCE, modified);
+            }
+        }
+        let response = request.send().await?;
         let status = response.status();
+        if status == StatusCode::NOT_MODIFIED {
+            return Ok(ImageFetch::NotModified);
+        }
         if !status.is_success() {
             return Err(status_to_error(status));
         }
-        Ok(response.bytes().await?.to_vec())
+        let header = |name| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned)
+        };
+        let validators = Validators {
+            etag: header(reqwest::header::ETAG),
+            last_modified: header(reqwest::header::LAST_MODIFIED),
+        };
+        Ok(ImageFetch::Fresh {
+            bytes: response.bytes().await?.to_vec(),
+            validators,
+        })
     }
 
     /// The URL of an item's picture *without* the access token — for
@@ -944,6 +1017,42 @@ pub(crate) fn filter_query(filter: &ItemFilter, query: &mut Vec<(&'static str, S
         };
         query.push(("sortOrder", order.to_owned()));
     }
+}
+
+/// What Koi can play, for the server (`DeviceProfile`): everything, as it
+/// is. mpv decodes any container and codec, so there are no limits to list
+/// and nothing to transcode to; the subtitles come as files or inside the
+/// video, in every format mpv reads. A server asked what this device
+/// handles (and a dashboard that shows it) gets the whole truth.
+fn device_profile() -> serde_json::Value {
+    let subtitle_formats = [
+        "srt", "subrip", "ass", "ssa", "vtt", "webvtt", "sub", "smi", "pgs", "pgssub", "dvdsub",
+        "dvbsub", "idx",
+    ];
+    let subtitle_profiles: Vec<serde_json::Value> = subtitle_formats
+        .iter()
+        .flat_map(|format| {
+            [
+                serde_json::json!({ "Format": format, "Method": "Embed" }),
+                serde_json::json!({ "Format": format, "Method": "External" }),
+            ]
+        })
+        .collect();
+    serde_json::json!({
+        "Name": "Koi",
+        "MaxStreamingBitrate": 400_000_000,
+        "MaxStaticBitrate": 400_000_000,
+        "MusicStreamingTranscodingBitrate": 320_000,
+        "DirectPlayProfiles": [
+            { "Type": "Video" },
+            { "Type": "Audio" }
+        ],
+        "TranscodingProfiles": [],
+        "ContainerProfiles": [],
+        "CodecProfiles": [],
+        "ResponseProfiles": [],
+        "SubtitleProfiles": subtitle_profiles,
+    })
 }
 
 pub(crate) async fn read_json<T: serde::de::DeserializeOwned>(

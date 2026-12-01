@@ -99,6 +99,17 @@ pub(crate) fn at(segments: &[Segment], position: f64) -> Option<Segment> {
         .find(|s| s.start <= position && position < s.end - NEARLY_OVER)
 }
 
+/// The credits segment `position` is in, right up to its end — unlike
+/// [`at`], which lets go of a segment a moment early so a skip doesn't
+/// land back in it. The credits view and "Next episode" must hold through
+/// the last seconds, or a jump to the very end found neither.
+pub(crate) fn credits_running(segments: &[Segment], position: f64) -> Option<Segment> {
+    segments
+        .iter()
+        .copied()
+        .find(|s| s.kind == SegmentKind::Outro && s.start <= position && position <= s.end)
+}
+
 /// What to offer at `position` of a video `duration` long: skipping the
 /// segment playing — or, with an episode after this one (`next`), "Next
 /// episode" in credits that run to the end, or near the end when no credits
@@ -118,6 +129,14 @@ pub(crate) fn offer(
             kind: segment.kind,
             to: segment.end,
         });
+    }
+    // The last moments of credits that run to the end: `at` has let go,
+    // but the next episode is still what is wanted.
+    if next
+        && duration > 0.0
+        && credits_running(segments, position).is_some_and(|s| s.end >= duration - RUNS_TO_END)
+    {
+        return Some(Offer::Next);
     }
     let credits_marked = segments.iter().any(|s| s.kind == SegmentKind::Outro);
     (next && !credits_marked && duration > LAST_SECONDS && position >= duration - LAST_SECONDS)
@@ -222,6 +241,10 @@ mod tests {
         );
         assert_eq!(at(149.5, true), None, "the intro is all but over");
         assert_eq!(at(1260.0, true), Some(Offer::Next), "credits to the end");
+        // A jump to the last seconds: `at` has let go of the credits, but
+        // the next episode (and the credits view) still hold.
+        assert_eq!(at(1318.0, true), Some(Offer::Next), "the very end");
+        assert!(credits_running(&segments, 1319.9).is_some());
         assert_eq!(
             at(1260.0, false).map(Offer::words),
             Some("Skip credits"),

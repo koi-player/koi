@@ -24,6 +24,8 @@ use crate::tasks;
 use crate::ui::components::{ButtonKind, Dialog};
 
 mod group;
+mod remote;
+mod stream;
 
 pub(crate) const CLIENT_NAME: &str = "Koi";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -196,6 +198,24 @@ pub(crate) struct KoiApp {
     group_view: crate::together_ui::GroupView,
     /// The next item started stays paused, unmuted: the group starts it.
     hold_paused: bool,
+    /// What another session asked to be played, with the audio and subtitle
+    /// streams it named, until the item starts (`app/remote.rs`).
+    remote_tracks: Option<(String, Option<i32>, Option<i32>)>,
+    /// The other devices the player may cast to (id, name), when they were
+    /// last asked for, and the one cast to now (`app/remote.rs`).
+    cast_devices: Vec<(String, String)>,
+    cast_asked: Option<std::time::Instant>,
+    casting: Option<(String, String)>,
+    /// The server's transcode of what plays, if it is one
+    /// (`app/stream.rs`); a film to play as it is whatever the quality
+    /// (the server would not transcode it); the line measured, or being.
+    transcode: Option<stream::ActiveTranscode>,
+    /// Which asking of the server for a transcode is the newest: an answer
+    /// to an older one (the quality changed again meanwhile) is dropped.
+    transcode_serial: u64,
+    force_direct: Option<String>,
+    speed_testing: bool,
+    speed_asked: bool,
     /// The live connection dropped: a group must be rejoined when it is
     /// back (v12 ends the session with it).
     server_lost: bool,
@@ -271,7 +291,12 @@ impl KoiApp {
             || scenario
                 .as_ref()
                 .is_some_and(crate::dev_scenario::Launch::preview_data);
-        let images = ImageStore::new();
+        // Scenarios start from nothing kept, so each run loads the same way.
+        let images = if testing {
+            ImageStore::new()
+        } else {
+            ImageStore::with_disk(paths.shared_cache_dir.join("images"), &runtime)
+        };
         let updater = crate::update::Updater::start(&runtime, &cc.egui_ctx, config.update_channel);
         // The dev menu's settings, remembered from the last run — not for a
         // scenario, which starts from the defaults and saves nothing.
@@ -346,6 +371,15 @@ impl KoiApp {
             people_asked: false,
             group_view: crate::together_ui::GroupView::default(),
             hold_paused: false,
+            remote_tracks: None,
+            cast_devices: Vec::new(),
+            cast_asked: None,
+            casting: None,
+            transcode: None,
+            transcode_serial: 0,
+            force_direct: None,
+            speed_testing: false,
+            speed_asked: false,
             server_lost: false,
             away_bar: None,
             playstate: crate::playstate::Tracker::default(),
@@ -473,6 +507,20 @@ impl KoiApp {
         }
     }
 
+    /// A film started for the window (a group's, joined) has no title until
+    /// its details arrive: put it in once they have.
+    fn fill_playing_title(&mut self) {
+        let Screen::Connected(view) = &mut self.screen else {
+            return;
+        };
+        let Some(playing) = view.playing.as_mut().filter(|p| p.title.is_empty()) else {
+            return;
+        };
+        if let Some(detail::State::Ready(found)) = self.details.get(&playing.item_id) {
+            playing.title.clone_from(&found.card.title);
+        }
+    }
+
     /// Tells the server what plays here, as it changes (`playstate.rs`).
     fn report_playstate(&mut self) {
         let playing = match &self.screen {
@@ -484,6 +532,17 @@ impl KoiApp {
             .filter(|_| crate::player::video_ready())
             .and_then(|item_id| {
                 let (playback, paused) = crate::player::playback()?;
+                // The transcode of this film, if what plays is one.
+                let transcode = self.transcode.as_ref().filter(|t| t.item_id == item_id);
+                // Which streams play, as the server numbers them.
+                let (audio_index, subtitle_index) = match self.details.get(&item_id) {
+                    Some(detail::State::Ready(found)) => {
+                        found.streams.as_ref().map_or((None, None), |streams| {
+                            streams.server_indices(streams.chosen(&self.egui_ctx, &item_id))
+                        })
+                    }
+                    _ => (None, None),
+                };
                 (!playback.ended).then(|| {
                     #[allow(
                         clippy::cast_possible_truncation,
@@ -493,17 +552,42 @@ impl KoiApp {
                         media_source_id: item_id.clone(),
                         item_id,
                         position_ms: (playback.position * 1_000.0).round() as i64,
+                        duration_ms: (playback.duration * 1_000.0).round() as i64,
                         paused,
                         muted: playback.muted,
                         volume: playback.volume.round() as i32,
+                        audio_index,
+                        subtitle_index,
+                        // A transcode has the server's own; else the tracker
+                        // gives one, once per playback.
+                        play_session_id: transcode
+                            .map_or_else(String::new, |t| t.play_session_id.clone()),
+                        transcoding: transcode.is_some(),
                     }
                 })
             });
         let reports = self.playstate.step(crate::together::clock::now_ms(), seen);
+        // Something stopped past nine tenths of the way is watched. (The
+        // server is meant to decide that from the stop; it didn't here.)
+        let finished: Vec<String> = reports
+            .iter()
+            .filter_map(|report| match report {
+                crate::playstate::Report::Stopped(state)
+                    if crate::playstate::watched_to_the_end(state)
+                        && !crate::watched::is(&self.egui_ctx, &state.item_id, false) =>
+                {
+                    Some(state.item_id.clone())
+                }
+                _ => None,
+            })
+            .collect();
         if let Some(client) = &self.client {
             for report in reports {
                 self.playstate_sender.send(client.clone(), report);
             }
+        }
+        for id in finished {
+            self.mark(id, shell::Mark::Watched, true);
         }
     }
 
@@ -541,6 +625,14 @@ impl KoiApp {
     /// Hands `item_id` to mpv, with its tracks and its starting point.
     fn start_playing(&mut self, item_id: &str) {
         let item_id = item_id.to_owned();
+        // Streams another session asked for, if it asked for this item.
+        if self
+            .remote_tracks
+            .as_ref()
+            .is_some_and(|(asked, ..)| *asked == item_id)
+        {
+            self.apply_remote_tracks();
+        }
         if let Some(client) = &self.client {
             let url = client.direct_stream_url(&item_id);
             // The tracks chosen on the detail card, or the server's
@@ -574,19 +666,26 @@ impl KoiApp {
             let start = crate::about::take_start(&self.egui_ctx, &item_id)
                 .or_else(|| found.and_then(|found| found.about.resume));
             pick.start = start.filter(|s| *s > 0.0).map(|s| format!("{s:.3}"));
-            crate::player::load(&url, &pick);
-            crate::player::set_sub_scale(self.config.subtitle_size.scale());
-            if std::mem::take(&mut self.hold_paused) {
-                // A group's item: heard, but paused until the group starts.
-                crate::player::unmute_paused();
-            } else {
-                crate::player::commit_playback();
+            // What the quality chosen means for this file: the server
+            // makes the stream, and it is played when it is ready.
+            if let Some(plan) = self.transcode_plan(&item_id, start) {
+                self.begin_transcode(plan);
+                return;
             }
-            // The volume it was last left at.
-            crate::player::set_volume(self.config.volume.unwrap_or(100.0));
+            let had_details = found.is_some();
+            self.force_direct = None;
+            // The old stream goes on until the new one is loaded: ending its
+            // encoding first ends the file under the player, which then
+            // looks like the film's end.
+            let before = self.transcode.take();
+            // Whatever transcode is still being made is not wanted now.
+            self.transcode_serial += 1;
+            crate::player::load(&url, &pick);
+            self.after_load(&item_id);
+            self.stop_encoding_of(before);
             tracing::info!(
                 item_id,
-                details = found.is_some(),
+                details = had_details,
                 start = pick.start.as_deref().unwrap_or("beginning"),
                 audio = pick.audio,
                 subtitle = pick.subtitle,
@@ -623,6 +722,12 @@ impl KoiApp {
             self.persist
                 .save_config(&self.config, &self.paths.config_file);
         }
+        // The computer stays awake while something plays (and the screen
+        // while there is a picture); paused or ended, it may sleep as its
+        // settings say.
+        let playing =
+            crate::player::playback().is_some_and(|(playback, paused)| !paused && !playback.ended);
+        crate::player::awake::set(playing, playing && crate::player::video_ready());
     }
 
     /// What the player needs besides the item (features/0017): what of it
@@ -759,9 +864,14 @@ impl KoiApp {
             }
             Act::Mute(mute) => crate::player::set_mute(mute),
             Act::Speed(speed) => crate::player::set_speed(speed),
+            Act::SubDelay(Some(by)) => crate::player::nudge_sub_delay(by),
+            Act::SubDelay(None) => crate::player::set_sub_delay(0.0),
             Act::Fullscreen(on) => crate::player::fullscreen::set(&self.egui_ctx, on),
             Act::Episode(n) => self.play_episode(n),
             Act::Play(id, title) => self.play_here(id, title),
+            Act::Cast(cast) => self.cast_act(cast),
+            Act::Quality(quality) => self.set_quality(quality),
+            Act::SpeedTest => self.start_speed_test(),
             Act::Tracks(choice) => {
                 let Screen::Connected(view) = &self.screen else {
                     return;
@@ -770,6 +880,16 @@ impl KoiApp {
                     return;
                 };
                 crate::tracks::choose(&self.egui_ctx, &item_id, choice);
+                // A transcode carries one audio track and burns its images
+                // in: another is another stream.
+                if self
+                    .transcode
+                    .as_ref()
+                    .is_some_and(|t| t.item_id == item_id)
+                {
+                    self.restart_playing();
+                    return;
+                }
                 let (Some(client), Some(detail::State::Ready(found))) =
                     (&self.client, self.details.get(&item_id))
                 else {
@@ -994,6 +1114,14 @@ impl KoiApp {
     /// account itself (and its token) stays saved.
     fn leave_session(&mut self) {
         crate::player::stop();
+        // What was playing has stopped: say so while there is a client to
+        // say it with.
+        let reports = self.playstate.step(crate::together::clock::now_ms(), None);
+        if let Some(client) = &self.client {
+            for report in reports {
+                self.playstate_sender.send(client.clone(), report);
+            }
+        }
         self.presence.set(None);
         self.client = None;
         self.server_events = None;
@@ -1098,6 +1226,7 @@ impl KoiApp {
         crate::external::open_window(&self.runtime, next, account);
     }
 
+    #[allow(clippy::too_many_lines, reason = "one arm for each kind of event")]
     fn handle_event(&mut self, event: AppEvent) {
         match event {
             AppEvent::Connected {
@@ -1188,6 +1317,29 @@ impl KoiApp {
             AppEvent::MarkFailed { id, mark, on } => self.on_mark_failed(&id, mark, on),
             AppEvent::Accounts(accounts) => self.config.accounts = accounts,
             AppEvent::Groups(groups) => self.groups = groups,
+            AppEvent::Sessions(sessions) => self.on_sessions(&sessions),
+            AppEvent::Transcoded {
+                item_id,
+                serial,
+                transcode,
+                pick,
+                target,
+                start,
+            } => {
+                // An answer to an older asking: the quality changed again
+                // while the server was still starting it. Its encoding is
+                // stopped, nothing is loaded.
+                if serial == self.transcode_serial {
+                    self.on_transcoded(&item_id, transcode, (pick, target, start));
+                } else if let Some(stale) = transcode {
+                    self.stop_encoding_of(Some(stream::ActiveTranscode {
+                        item_id,
+                        play_session_id: stale.play_session_id,
+                        target,
+                    }));
+                }
+            }
+            AppEvent::Speed(speed) => self.on_speed(speed),
             AppEvent::People(users) => {
                 self.people = users
                     .into_iter()
@@ -1250,6 +1402,7 @@ impl KoiApp {
             Event::ServerGoingAway => {
                 tracing::info!("server: restarting or shutting down; will reconnect");
             }
+            Event::Remote(command) => self.on_remote(command),
             Event::Message {
                 header,
                 text,
@@ -2332,6 +2485,28 @@ impl eframe::App for KoiApp {
         }
     }
 
+    /// The window is closing, by its X as much as by closing the film:
+    /// tell the server what was playing has stopped (and where, which is
+    /// where it resumes), and wait a moment for it to be sent, or the
+    /// server keeps showing the film as playing until it gives up on us.
+    /// What was changed and not yet written goes to the disk too (the
+    /// writer finishes its queue as the app is dropped).
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        crate::player::awake::set(false, false);
+        if std::mem::take(&mut self.volume_unsaved) {
+            self.persist
+                .save_config(&self.config, &self.paths.config_file);
+        }
+        let reports = self.playstate.step(crate::together::clock::now_ms(), None);
+        if let Some(client) = &self.client {
+            for report in reports {
+                self.playstate_sender.send(client.clone(), report);
+            }
+        }
+        self.playstate_sender
+            .flush(std::time::Duration::from_secs(3));
+    }
+
     #[allow(clippy::too_many_lines, reason = "the frame, in the order it is drawn")]
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         crate::player::fullscreen::remember_window(frame);
@@ -2345,6 +2520,9 @@ impl eframe::App for KoiApp {
 
         self.drain_events(ui.ctx());
         self.group_frame(ui.ctx());
+        self.fill_playing_title();
+        self.refresh_cast_devices();
+        self.maybe_speed_test();
         self.report_playstate();
 
         #[cfg(debug_assertions)]
@@ -2362,6 +2540,16 @@ impl eframe::App for KoiApp {
         let gallery_open = self.gallery.begin(ui.ctx());
         #[cfg(not(debug_assertions))]
         let gallery_open = false;
+        // What the player's quality panel shows, read before the screen is
+        // borrowed to draw.
+        let quality_state = match &self.screen {
+            Screen::Connected(view) => view
+                .playing
+                .as_ref()
+                .map(|now| self.quality_view(&now.item_id)),
+            _ => None,
+        }
+        .unwrap_or_default();
         let action = match (gallery_open, &mut self.screen) {
             (true, _) => {
                 #[cfg(debug_assertions)]
@@ -2380,16 +2568,21 @@ impl eframe::App for KoiApp {
                 .as_ref()
                 .map(|now| {
                     let known = (&self.details, &self.series, &self.segments, &self.similar);
-                    let (found, extras) = player_extras(
+                    let (found, mut extras) = player_extras(
                         known,
                         (
                             self.config.skip,
                             self.config.autoplay_next.0,
                             self.config.credits_view.0,
+                            self.config.autoplay_secs(),
+                            (self.config.show_ends_at.0, self.config.show_rating.0),
                         ),
                         &now.item_id,
                         &self.group_view,
                     );
+                    extras.devices = &self.cast_devices;
+                    extras.casting = self.casting.as_ref().map(|(_, name)| name.as_str());
+                    extras.quality = quality_state;
                     crate::player_screen::show(ui, now, found, &self.images, extras)
                 })
                 .filter(|acts| !acts.is_empty())
@@ -2506,7 +2699,13 @@ fn player_extras<'a>(
         &'a std::collections::HashMap<String, Option<Vec<crate::segments::Segment>>>,
         &'a std::collections::HashMap<String, Option<Vec<crate::media::MediaCard>>>,
     ),
-    (skip, autoplay_next, credits_view): (crate::segments::SkipMode, bool, bool),
+    (skip, autoplay_next, credits_view, autoplay_secs, (show_ends_at, show_rating)): (
+        crate::segments::SkipMode,
+        bool,
+        bool,
+        u32,
+        (bool, bool),
+    ),
     item_id: &str,
     group: &'a crate::together_ui::GroupView,
 ) -> (Option<&'a detail::State>, crate::player_screen::Extras<'a>) {
@@ -2528,6 +2727,13 @@ fn player_extras<'a>(
         series,
         skip,
         autoplay_next,
+        autoplay_secs: f64::from(autoplay_secs),
+        show_ends_at,
+        show_rating,
+        // Filled in by the caller, which has them.
+        devices: &[],
+        casting: None,
+        quality: crate::player_screen::QualityState::default(),
         group,
         keep_controls: false,
         credits_view,

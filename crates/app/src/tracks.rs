@@ -6,6 +6,8 @@
 //! user's language preferences) is the starting point. At Play it becomes
 //! mpv's track numbers ([`Streams::pick`]).
 
+mod technical;
+
 use api::{BaseItemDto, MediaStreamDto};
 use eframe::egui;
 
@@ -36,6 +38,9 @@ pub(crate) struct Track {
     extra: bool,
     /// Subtitles for the foreign parts only.
     forced: bool,
+    /// The stream's codec, layout, rate and bit rate in words (playback
+    /// info); empty for subtitles.
+    pub(crate) technical: String,
 }
 
 impl Track {
@@ -71,6 +76,12 @@ pub(crate) struct Streams {
     pub(crate) resolution: Option<&'static str>,
     /// "Dolby Vision", "HDR10+", "HDR10", "HLG".
     pub(crate) range: Option<&'static str>,
+    /// The container, video and picture in words (playback info).
+    pub(crate) file: Vec<(&'static str, String)>,
+    /// The picture's size, and the whole file's bit rate, if the server
+    /// said: what quality options can be offered (`quality.rs`).
+    size: Option<(i32, i32)>,
+    bitrate: Option<i64>,
     default: Choice,
 }
 
@@ -115,8 +126,104 @@ impl Streams {
             subtitles,
             resolution: video.and_then(resolution),
             range: video.and_then(range),
+            file: technical::file_lines(source, video),
+            size: video.and_then(|v| v.width.zip(v.height)),
+            bitrate: source.bitrate,
             default,
         })
+    }
+
+    /// What of this file quality choices are made from, if its picture's
+    /// size is known.
+    pub(crate) fn quality_source(&self) -> Option<crate::quality::Source> {
+        let (width, height) = self.size?;
+        Some(crate::quality::Source {
+            resolution: crate::quality::Resolution::of_source(width, height),
+            bitrate: self.bitrate,
+        })
+    }
+
+    /// The server's number of the subtitle stream `choice` picks, if it is
+    /// one that is images (it can only be burned into a transcoded picture).
+    pub(crate) fn burn_in(&self, choice: Choice) -> Option<i32> {
+        let track = choice
+            .subtitle
+            .checked_sub(1)
+            .and_then(|at| self.subtitles.get(at))?;
+        matches!(
+            track.codec.as_str(),
+            "pgssub" | "pgs" | "dvdsub" | "dvbsub" | "xsub"
+        )
+        .then_some(track.index)
+    }
+
+    /// `choice` in mpv's terms for a transcoded stream: the server sends one
+    /// audio track, with no subtitles in it, so the subtitles of a text
+    /// kind are loaded as files, embedded or not (the server extracts them),
+    /// and images are burned in by the server.
+    pub(crate) fn pick_transcoded(
+        &self,
+        choice: Choice,
+        subtitle_url: impl Fn(&str, i32, &str) -> String,
+    ) -> PlayOptions {
+        let track = choice
+            .subtitle
+            .checked_sub(1)
+            .and_then(|at| self.subtitles.get(at))
+            .filter(|_| self.burn_in(choice).is_none());
+        let (subtitle, subtitle_file) = match track {
+            Some(track) => (
+                // After the (no) embedded ones.
+                "1".to_owned(),
+                Some(subtitle_url(
+                    &self.source_id,
+                    track.index,
+                    format(&track.codec),
+                )),
+            ),
+            None => ("no".to_owned(), None),
+        };
+        PlayOptions {
+            audio: "auto".to_owned(),
+            subtitle,
+            subtitle_file,
+            start: None,
+        }
+    }
+
+    /// The id of the file, for the server's calls.
+    pub(crate) fn source_id(&self) -> &str {
+        &self.source_id
+    }
+
+    /// The place in the audio tracks of the stream the server numbers
+    /// `index` (what a remote control says).
+    pub(crate) fn audio_place(&self, index: i32) -> Option<usize> {
+        self.audio.iter().position(|t| t.index == index)
+    }
+
+    /// The place in "Off, then the subtitles" of the stream numbered `index`
+    /// by the server; a negative one is "Off".
+    pub(crate) fn subtitle_place(&self, index: i32) -> Option<usize> {
+        if index < 0 {
+            return Some(0);
+        }
+        self.subtitles
+            .iter()
+            .position(|t| t.index == index)
+            .map(|at| at + 1)
+    }
+
+    /// The server's numbers of the audio and subtitle streams `choice`
+    /// picks, for what the server is told is playing.
+    pub(crate) fn server_indices(&self, choice: Choice) -> (Option<i32>, Option<i32>) {
+        let audio = self.audio.get(choice.audio).map(|t| t.index);
+        let subtitle = choice
+            .subtitle
+            .checked_sub(1)
+            .and_then(|at| self.subtitles.get(at))
+            .map(|t| t.index);
+        (audio, subtitle)
     }
 
     /// The chosen tracks of `item_id`; or the server's pick, with the
@@ -413,6 +520,11 @@ fn tracks(streams: &[&MediaStreamDto]) -> Vec<Track> {
                 flagged: s.is_default,
                 extra: is_extra(s),
                 forced: s.is_forced,
+                technical: if s.kind.as_deref() == Some("Audio") {
+                    technical::audio_line(s)
+                } else {
+                    String::new()
+                },
             }
         })
         .collect()

@@ -22,8 +22,6 @@ use crate::widgets::icon::lucide;
 pub(crate) const LABEL: &str = "Skip";
 /// Seconds it stays by itself, the controls hidden.
 const SHOW_FOR: f64 = 10.0;
-/// Seconds "Next episode" counts down before it goes on by itself.
-const COUNTDOWN: f64 = 5.0;
 /// The widest the button can be.
 const ROOM: f32 = 320.0;
 /// How far it rises as it pops in.
@@ -69,7 +67,8 @@ pub(super) fn show(
     let playing = crate::player::playback().is_some();
     let auto = playing
         && match offer {
-            Some(Offer::Next) => extras.autoplay_next,
+            // (Checked here too: a cancelled countdown never shows again.)
+            Some(Offer::Next) => extras.autoplay_next && !cancelled(&ctx, item_id),
             _ => extras.skip == SkipMode::Auto,
         };
     if let Some(offer) = offer
@@ -92,7 +91,13 @@ pub(super) fn show(
     // Its words, kept while it goes so it leaves as it was.
     let words_id = egui::Id::unique(("skip-words", item_id));
     if let Some(offer) = offer {
-        let words = words_for(&ctx, offer, auto, countdown_id, time);
+        let words = words_for(
+            &ctx,
+            offer,
+            auto,
+            countdown_id,
+            (time, extras.autoplay_secs),
+        );
         ctx.data_mut(|d| d.insert_temp(words_id, (words, offer == Offer::Next)));
     }
     if !presence.visible {
@@ -143,17 +148,52 @@ pub(super) fn show(
             go(offer, shown, acts);
         }
     }
+    // An X to its left while the next episode counts down: stay on this one.
+    if auto && is_next && wanted {
+        cancel_button(&mut child, item_id);
+    }
+}
+
+/// The X that stops the countdown.
+fn cancel_button(ui: &mut egui::Ui, item_id: &str) {
+    let cancel = ui.add(
+        crate::ui::components::IconButton::new(lucide::X, CANCEL)
+            .glass(crate::ui::material::Glass::Standard)
+            .size(Size::Large),
+    );
+    if cancel.clicked() {
+        cancel_next(ui.ctx(), item_id);
+    }
+}
+
+/// The name of the button that stops the countdown.
+pub(crate) const CANCEL: &str = "Cancel autoplay";
+
+fn cancelled_id(item_id: &str) -> egui::Id {
+    egui::Id::unique(("next-cancelled", item_id))
+}
+
+/// Stops the next episode counting down for `item_id`: it stays on this
+/// one until it is played again.
+pub(super) fn cancel_next(ctx: &egui::Context, item_id: &str) {
+    ctx.data_mut(|d| d.insert_temp(cancelled_id(item_id), true));
+}
+
+/// Whether the countdown to the next episode was stopped for `item_id`.
+pub(super) fn cancelled(ctx: &egui::Context, item_id: &str) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(cancelled_id(item_id)).unwrap_or(false))
 }
 
 /// What to offer now: the segment playing — or, at the end of the file,
 /// the next episode.
 fn offer_now(shown: &Shown<'_>, extras: Extras<'_>) -> Option<Offer> {
-    if extras.skip == SkipMode::Off {
-        return None;
-    }
     let now = shown.now;
+    // The end of the file is the next episode's, whatever the skipping.
     if now.ended {
         return shown.next.map(|_| Offer::Next);
+    }
+    if extras.skip == SkipMode::Off {
+        return None;
     }
     segments::offer(
         extras.segments,
@@ -189,7 +229,7 @@ fn words_for(
     offer: Offer,
     auto: bool,
     countdown_id: egui::Id,
-    time: f64,
+    (time, seconds): (f64, f64),
 ) -> String {
     let words = offer.words();
     if !(auto && offer == Offer::Next) {
@@ -203,7 +243,7 @@ fn words_for(
         clippy::cast_sign_loss,
         reason = "a few seconds"
     )]
-    let whole = (COUNTDOWN - (time - since)).max(0.0).ceil() as u32;
+    let whole = (seconds - (time - since)).max(0.0).ceil() as u32;
     format!("{words} in {whole}")
 }
 
@@ -231,7 +271,7 @@ fn automatic(
         Offer::Next => {
             let time = ctx.input(|i| i.time);
             let since = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(countdown_id, || time));
-            let left = COUNTDOWN - (time - since);
+            let left = extras.autoplay_secs - (time - since);
             if left <= 0.0 {
                 ctx.data_mut(|d| d.remove::<f64>(countdown_id));
                 go(offer, shown, acts);

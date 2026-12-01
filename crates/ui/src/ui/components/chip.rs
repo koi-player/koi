@@ -24,6 +24,7 @@ pub struct Chip<'a> {
     menu: bool,
     plain: bool,
     size: Size,
+    min_width: f32,
 }
 
 impl<'a> Chip<'a> {
@@ -35,7 +36,15 @@ impl<'a> Chip<'a> {
             menu: false,
             plain: false,
             size: Size::Small,
+            min_width: 0.0,
         }
+    }
+
+    /// At least this wide, its words centred: for chips that share a row
+    /// and fill it equally.
+    pub fn min_width(mut self, width: f32) -> Self {
+        self.min_width = width;
+        self
     }
 
     /// A leading icon (a Lucide glyph).
@@ -65,7 +74,9 @@ impl Widget for Chip<'_> {
         let lead = self.icon.map_or(0.0, |_| glyph + chip::GAP);
         let trail = if self.menu { chip::GAP + glyph } else { 0.0 };
         let height = self.size.height();
-        let width = (lead + words + trail + 2.0 * self.size.pad_x()).max(height);
+        let width = (lead + words + trail + 2.0 * self.size.pad_x())
+            .max(height)
+            .max(self.min_width);
 
         let (rect, response) = state::pressable(ui, Vec2::new(width, height));
         let enabled = ui.is_enabled();
@@ -109,14 +120,20 @@ impl Widget for Chip<'_> {
                 );
                 x += lead;
             }
-            label::draw(
-                painter,
-                egui::pos2(x, centre.y),
-                Align2::LEFT_CENTER,
-                self.label,
-                font,
-                ink,
-            );
+            if self.icon.is_none() && !self.menu {
+                // Words alone: centred as their ink and capitals are, not by
+                // the line box (a "4K" sat a little off).
+                label::draw_centred_caps(painter, centre, self.label, font, ink);
+            } else {
+                label::draw(
+                    painter,
+                    egui::pos2(x, centre.y),
+                    Align2::LEFT_CENTER,
+                    self.label,
+                    font,
+                    ink,
+                );
+            }
             if self.menu {
                 label::draw(
                     painter,

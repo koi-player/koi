@@ -41,11 +41,12 @@
 //! callback wakes the UI when it is asleep: mpv is never left holding a
 //! frame nobody is going to render.
 
+pub mod awake;
 mod control;
 pub mod fullscreen;
 mod surface;
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -57,8 +58,8 @@ use libmpv2::render::{
     OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType, mpv_render_update,
 };
 
-pub use control::Playback;
 use control::{Command, Control};
+pub use control::{Playback, Stats};
 use surface::{Blit, Target};
 
 /// While the requested size keeps changing with no new video frame arriving
@@ -486,6 +487,11 @@ pub fn load(url: &str, pick: &PlayOptions) {
     }
     state.generation = state.control.next_generation();
     state.control.reset_playback();
+    // Where it starts, shown at once: the bar waits there for the stream
+    // (a transcode can take seconds to begin) rather than going back to 0.
+    if let Some(start) = pick.start.as_deref().and_then(|s| s.parse::<f64>().ok()) {
+        state.control.assume_position(start);
+    }
     state.control.send(Command::Load {
         generation: state.generation,
         url: url.to_owned(),
@@ -495,6 +501,15 @@ pub fn load(url: &str, pick: &PlayOptions) {
     state.loaded_pick = pick.clone();
     state.paused = true;
     state.has_frame = false;
+    // A delay is for the file it was set on; mpv keeps the property
+    // from one file to the next.
+    SUB_DELAY.store(0, Ordering::Relaxed);
+    state.control.send(Command::SetSubDelay(0.0));
+    SHAPE.store(0, Ordering::Relaxed);
+    state.control.send(Command::SetShape {
+        aspect: SHAPES[0].1,
+        panscan: SHAPES[0].2,
+    });
 }
 
 /// Whether there is an actual picture of the currently loaded item to show
@@ -630,6 +645,37 @@ pub fn playback() -> Option<(Playback, bool)> {
     Some((state.control.playback(), state.paused))
 }
 
+/// What decodes the picture of what is playing: `Some("d3d11va")` for the
+/// hardware decoder by that name, `Some("software")`, or `None` before the
+/// first frame.
+pub fn decoder() -> Option<String> {
+    let guard = lock_player();
+    let PlayerStateCell(state) = guard.as_ref()?;
+    state.loaded_url.as_ref()?;
+    let decoder = state.control.decoder();
+    match decoder.as_str() {
+        "" => None,
+        "no" => Some("software".to_owned()),
+        _ => Some(decoder),
+    }
+}
+
+/// The playback info panel's numbers for what is playing, as mpv last
+/// gave them (about once a second while [`want_stats`] is called); `None`
+/// with nothing loaded.
+pub fn stats() -> Option<Stats> {
+    let guard = lock_player();
+    let PlayerStateCell(state) = guard.as_ref()?;
+    state.loaded_url.as_ref()?;
+    Some(state.control.stats())
+}
+
+/// Keeps [`stats`] current: call on each frame the playback info panel
+/// shows. Once the calls stop, so does the reading.
+pub fn want_stats() {
+    with_control(Control::want_stats);
+}
+
 /// Jumps to `seconds` in. `exact` for a click or a key; a drag along the
 /// bar asks for the nearest keyframe, which keeps up with the pointer.
 /// Returns the seek's number, which [`seek_landed`] reaches once it has
@@ -679,6 +725,64 @@ pub fn set_speed(speed: f64) {
 /// with each load (mpv keeps it from one file to the next).
 pub fn set_sub_scale(scale: f64) {
     with_control(|control| control.send(Command::SetSubScale(scale.clamp(0.5, 3.0))));
+}
+
+/// The subtitle delay last asked for (`sub-delay` in seconds, as `f64`
+/// bits; 0.0 is all zero bits), for the controls to show.
+static SUB_DELAY: AtomicU64 = AtomicU64::new(0);
+
+/// The furthest the subtitles can be moved either way, in seconds.
+const SUB_DELAY_MAX: f64 = 60.0;
+
+/// How late the subtitles show now, in seconds (negative: early).
+pub fn sub_delay() -> f64 {
+    f64::from_bits(SUB_DELAY.load(Ordering::Relaxed))
+}
+
+/// Moves the subtitles `by` seconds later (negative: earlier), in steps
+/// kept to a tenth so repeated nudges don't drift in the last digits.
+pub fn nudge_sub_delay(by: f64) {
+    set_sub_delay(sub_delay() + by);
+}
+
+/// Sets the subtitle delay; 0 puts them back in step with the file.
+pub fn set_sub_delay(seconds: f64) {
+    let delay = ((seconds * 10.0).round() / 10.0).clamp(-SUB_DELAY_MAX, SUB_DELAY_MAX);
+    SUB_DELAY.store(delay.to_bits(), Ordering::Relaxed);
+    with_control(|control| control.send(Command::SetSubDelay(delay)));
+}
+
+/// The shapes the picture can take: its name, mpv's aspect override and
+/// panscan. The first is the file's own.
+const SHAPES: [(&str, &str, f64); 5] = [
+    ("Auto", "-1", 0.0),
+    ("16:9", "16:9", 0.0),
+    ("4:3", "4:3", 0.0),
+    ("21:9", "21:9", 0.0),
+    ("Fill", "-1", 1.0),
+];
+
+/// Which of [`SHAPES`] is on.
+static SHAPE: AtomicUsize = AtomicUsize::new(0);
+
+/// The names of the shapes, in order.
+#[must_use]
+pub fn shape_names() -> [&'static str; 5] {
+    SHAPES.map(|(name, ..)| name)
+}
+
+/// Which shape is on, as a place in [`shape_names`].
+pub fn shape() -> usize {
+    SHAPE.load(Ordering::Relaxed)
+}
+
+/// Shows the picture in shape `n` of [`shape_names`]; a number past them
+/// is the file's own.
+pub fn set_shape(n: usize) {
+    let n = if n < SHAPES.len() { n } else { 0 };
+    let (_, aspect, panscan) = SHAPES[n];
+    SHAPE.store(n, Ordering::Relaxed);
+    with_control(|control| control.send(Command::SetShape { aspect, panscan }));
 }
 
 /// The subtitles' place last asked for (`sub-pos`, as `f64` bits), so a

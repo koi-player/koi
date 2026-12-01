@@ -116,6 +116,10 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_Registry",
     # The monitor a window is on, for the player's full screen.
     "Win32_Graphics_Gdi",
+    # The local time of day, for the player's "Ends at" (`koi-ui`'s clock).
+    "Win32_System_SystemInformation",
+    # Keeping the computer awake while something plays (`koi-player`'s awake).
+    "Win32_System_Power",
 ] }
 
 # --- dev-only ---

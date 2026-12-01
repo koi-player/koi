@@ -84,9 +84,8 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, acts: &mut 
     let pills_mid = rect.bottom() - PILLS + sink;
     let (bar, words_y) = bar_row(ui, rect, shown, pills_mid - BAR_ABOVE);
     left_pill(ui, rect, shown, pills_mid, acts);
-    // Lists open above the times, leaving the bar and the times in sight.
-    parts::menus_above(ui.ctx(), words_y - 12.0);
     let (strip_open, list_open) = right_pill(ui, rect, shown, pills_mid, acts);
+    super::facts::show(ui, rect, shown, pills_mid);
     let strip = ui
         .ctx()
         .animate_bool_with_time(strip_id().with("seen"), strip_open, 0.2);
@@ -221,12 +220,7 @@ fn corner(ui: &mut egui::Ui, rect: Rect, back: Rect, shown: &Shown<'_>, acts: &m
     );
     inside.spacing_mut().item_spacing.x = SPACING;
     let shared = GlassGroup::begin(&inside, light);
-    let cast = inside.add(
-        IconButton::new(lucide::CAST, CAST_LABEL)
-            .plain()
-            .size(Size::Large),
-    );
-    parts::tip(&inside, &cast, CAST_LABEL);
+    parts::cast_menu(&mut inside, shown, Size::Large, acts);
     let response = inside.add(
         IconButton::new(lucide::USERS, crate::together_ui::LABEL)
             .plain()
@@ -242,9 +236,6 @@ fn corner(ui: &mut egui::Ui, rect: Rect, back: Rect, shown: &Shown<'_>, acts: &m
 
 /// How far the top right capsule reaches above and below its buttons.
 const CORNER_PILL_V: f32 = 4.0;
-
-/// Cast's name: it does nothing yet.
-const CAST_LABEL: &str = "Cast (coming soon)";
 
 /// The bar on a glass capsule of its own, the window's width, with the time
 /// played and the time left at its ends — as Apple's player has it — and
@@ -296,7 +287,7 @@ fn bar_row(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, bar_mid: f32) -> (R
 }
 
 /// The pills' height.
-fn pill_h() -> f32 {
+pub(super) fn pill_h() -> f32 {
     Size::Large.height() + 8.0
 }
 
@@ -309,10 +300,13 @@ fn left_pill(
     acts: &mut Vec<Act>,
 ) {
     let pill_h = pill_h();
+    // Previous and next episode, for a series, make it wider.
+    #[allow(clippy::cast_precision_loss, reason = "two buttons at most")]
+    let steps = parts::episode_buttons(shown) as f32;
     let left_w = Size::Large.height()
-        + 3.0 * Size::Medium.height()
+        + (3.0 + steps) * Size::Medium.height()
         + VOLUME_W
-        + 4.0 * SPACING
+        + (4.0 + steps) * SPACING
         + 2.0 * PILL_PAD
         + 6.0
         + VOLUME_END;
@@ -339,6 +333,7 @@ fn left_pill(
     // One highlight that flows between the pill's controls (toolbar.rs).
     let shared = GlassGroup::begin(&left, light);
     parts::play_pause(&mut left, shown, Size::Large, acts);
+    parts::episode_steps(&mut left, shown, Size::Medium, acts);
     parts::skips(&mut left, shown, Size::Medium, acts);
     left.add_space(6.0);
     parts::volume(&mut left, shown, VOLUME_W, acts);
@@ -359,10 +354,15 @@ fn right_pill(
     let has_audio = shown.streams.is_some_and(|s| !s.audio.is_empty());
     let has_chapters = !shown.scenes.is_empty();
     let has_episodes = shown.episode.is_some();
+    // The square buttons, and the quality badge, whose width follows its
+    // words ("4K", "1080p").
     #[allow(clippy::cast_precision_loss, reason = "a handful of buttons")]
     let buttons =
-        (4 + usize::from(has_audio) + usize::from(has_chapters) + usize::from(has_episodes)) as f32;
-    let right_w = buttons * Size::Medium.height() + (buttons - 1.0) * SPACING + 2.0 * PILL_PAD;
+        (3 + usize::from(has_audio) + usize::from(has_chapters) + usize::from(has_episodes)) as f32;
+    let right_w = buttons * Size::Medium.height()
+        + super::quality::button_width(ui, shown)
+        + buttons * SPACING
+        + 2.0 * PILL_PAD;
     let right_pill = Rect::from_min_size(
         pos2(
             rect.right() - MARGIN + PILL_PAD - right_w,
@@ -388,8 +388,8 @@ fn right_pill(
     right.spacing_mut().item_spacing.x = SPACING;
     let shared = GlassGroup::begin(&right, light);
     parts::fullscreen(&mut right, shown, Size::Medium, acts);
-    parts::speed_menu(&mut right, shown, acts);
-    parts::quality_menu(&mut right, shown);
+    super::extras::button(&mut right, shown, right_pill, acts);
+    super::quality::button(&mut right, shown, right_pill, acts);
     parts::audio_menu(&mut right, shown, acts);
     parts::subtitles_menu(&mut right, shown, acts);
     let mut strip_open = ui

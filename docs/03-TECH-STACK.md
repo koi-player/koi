@@ -48,7 +48,8 @@ Five crates: `api`, `koi-ui` (`crates/ui`), `koi-player` (`crates/player`), `koi
 | GUI + window | `eframe` (+ `egui`) | 0.37.0 | ui, player, app | The app *is* an egui app; eframe gives the window and the glow GL context. Features: `glow`, `default_fonts`, `clipboard`. |
 | Raw GL | `egui_glow`, `glow` | 0.37.0 / 0.17.0 | ui, player, app | GL calls inside egui's own render pass (paint callbacks): the glass shader and the video surface. `glow` is pinned to egui_glow's own version — a mismatch gives two incompatible `glow::Context` types. |
 | Video | `libmpv2` (+ `libmpv2-sys`) | 7.0.1 (4.0.1) | player (also listed by app) | The video engine; `render` feature. Needs the native libmpv (`vendor/mpv/` for development, bundled by the installer). |
-| OS calls (Windows) | `windows-sys` | 0.61.2 | ui, player, app | Loading GL functions for mpv, the system's animation, contrast and transparency settings (motion and glass follow them), the monitor for full screen. |
+| OS calls (Windows) | `windows-sys` | 0.61.2 | ui, player, app | Loading GL functions for mpv, the system's animation, contrast and transparency settings (motion and glass follow them), the monitor for full screen, the local time of day (the player's "Ends at"). |
+| OS calls (Unix) | `libc` | 0.2.191 | ui | The same local time of day (`localtime_r`) where the standard library only knows UTC. Already in the build through other crates. |
 | Window handle | `raw-window-handle` | 0.6.2 | player (also listed by app) | The window's handle for the player's own full screen (`player/fullscreen.rs`). Already built for eframe. |
 | Async runtime | `tokio` | 1.54.1 | api, app | Runs all I/O. No default features; `api` takes `net`, `time`, `macros`; `app` adds `rt-multi-thread`, `sync`, `io-util` (Discord's pipe). |
 | HTTP | `reqwest` | 0.13.5 | api | Talks to Jellyfin and to GitHub's releases (the update check). `default-features = false` + `json`, `rustls-no-provider`. |
