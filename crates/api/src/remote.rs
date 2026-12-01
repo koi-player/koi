@@ -276,7 +276,8 @@ impl Client {
             self.request_with_query(Method::POST, &path, &query)
                 .send()
                 .await?,
-        )?;
+        )
+        .await?;
         Ok(())
     }
 
@@ -301,7 +302,8 @@ impl Client {
             self.request_with_query(Method::POST, &path, &query)
                 .send()
                 .await?,
-        )?;
+        )
+        .await?;
         Ok(())
     }
 
@@ -326,7 +328,8 @@ impl Client {
                 .json(&json!({ "Name": name, "Arguments": arguments }))
                 .send()
                 .await?,
-        )?;
+        )
+        .await?;
         Ok(())
     }
 }

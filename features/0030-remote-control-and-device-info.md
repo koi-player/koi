@@ -51,3 +51,5 @@ Koi is a device other Jellyfin clients can send things to (a phone, the dashboar
 ## Resume here
 
 Try a cast from the Jellyfin web client to Koi and from Koi to it, and look at the dashboard while a film plays and after the window is closed with its X.
+
+2026-12-01: the server had refused the capabilities report on every connection (HTTP 400, "GoBack" is not a `GeneralCommandType`; it is "Back", docs/13 L-0046), so nothing of remote control could have worked before. Fixed; the report is accepted against the real server. Casting itself is still untried.

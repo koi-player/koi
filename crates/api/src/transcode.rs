@@ -184,7 +184,8 @@ impl Client {
             )
             .send()
             .await?,
-        )?;
+        )
+        .await?;
         Ok(())
     }
 
@@ -204,7 +205,7 @@ impl Client {
             )
             .send()
             .await?;
-        let bytes = check(response)?.bytes().await?;
+        let bytes = check(response).await?.bytes().await?;
         Ok(speed(bytes.len(), started.elapsed()))
     }
 }

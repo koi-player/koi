@@ -286,6 +286,10 @@ async fn get<T: serde::de::DeserializeOwned>(url: &str) -> Result<Option<T>, Err
         return Ok(None);
     }
     if !status.is_success() {
+        // GitHub says why (a rate limit, most often): kept in the log.
+        let path = response.url().path().to_owned();
+        let reason = crate::client::reason_of(&response.text().await.unwrap_or_default());
+        tracing::warn!(status = status.as_u16(), %path, %reason, "github: request failed");
         return Err(Error::Http(status.as_u16()));
     }
     response.json().await.map(Some).map_err(Error::Decode)
@@ -344,6 +348,8 @@ pub async fn download(asset: &Asset, progress: impl Fn(u64)) -> Result<Vec<u8>, 
         .await
         .map_err(Error::Network)?;
     if !response.status().is_success() {
+        let path = response.url().path().to_owned();
+        tracing::warn!(status = response.status().as_u16(), %path, "github: download failed");
         return Err(Error::Http(response.status().as_u16()));
     }
     let mut bytes = Vec::with_capacity(usize::try_from(asset.size).unwrap_or(0));

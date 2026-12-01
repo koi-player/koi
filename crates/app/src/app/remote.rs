@@ -119,7 +119,7 @@ impl KoiApp {
                 let on = crate::player::fullscreen::is_on(&self.egui_ctx);
                 crate::player::fullscreen::set(&self.egui_ctx, !on);
             }
-            "GoHome" | "GoBack" => self.player_act(Act::Close),
+            "GoHome" | "Back" => self.player_act(Act::Close),
             "SetAudioStreamIndex" | "SetSubtitleStreamIndex" => {
                 let audio = name == "SetAudioStreamIndex";
                 if let Some(index) = number("Index") {

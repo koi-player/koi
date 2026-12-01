@@ -49,7 +49,13 @@ impl KoiApp {
     }
 
     fn group_player(&mut self, player: Player) {
-        tracing::info!(?player, "together: player");
+        // The speed nudges that keep a group in step come every few
+        // seconds: only with `RUST_LOG=debug`.
+        if matches!(player, Player::Speed(_)) {
+            tracing::debug!(?player, "together: player");
+        } else {
+            tracing::info!(?player, "together: player");
+        }
         match player {
             Player::Load { item_id, .. }
                 if matches!(&self.screen, Screen::Connected(view)

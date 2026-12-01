@@ -123,7 +123,7 @@ impl Client {
     }
 
     async fn post_playstate(&self, path: &str, body: Value) -> Result<()> {
-        check(self.request(Method::POST, path).json(&body).send().await?)?;
+        check(self.request(Method::POST, path).json(&body).send().await?).await?;
         Ok(())
     }
 }

@@ -84,9 +84,12 @@ const UNPACED_ABOVE_HZ: f32 = 400.0;
 /// compositor, the GPU being busy with something else, the OS not running
 /// this thread — and limits are not applied to those.
 const WORK_BUDGET: Duration = Duration::from_millis(4);
-/// At most this many `jank:` lines per [`LOG_INTERVAL`]; the rest are
-/// counted in the `fps` line's `late_frames` instead of flooding the log.
+/// At most this many `jank:` lines per [`LOG_INTERVAL`], and per minute;
+/// the rest are counted in `late_frames` (the overlay, the report, the
+/// `fps` line at `debug`) instead of flooding the log — six every half
+/// second was most of a dev log.
 const MAX_JANK_LOGS_PER_WINDOW: u32 = 6;
+const MAX_JANK_LOGS_PER_MINUTE: u32 = 12;
 
 thread_local! {
     /// Slices recorded on this thread since the current frame began.
@@ -394,6 +397,8 @@ pub(crate) struct Perf {
     readout: Readout,
     overlay: OverlayMode,
     overlay_at: Option<egui::Pos2>,
+    /// `jank:` lines written in the current minute, and when it began.
+    jank_minute: (Option<Instant>, u32),
 }
 
 impl Default for Perf {
@@ -409,6 +414,7 @@ impl Default for Perf {
             readout: Readout::default(),
             overlay: OverlayMode::Graph,
             overlay_at: None,
+            jank_minute: (None, 0),
         }
     }
 }
@@ -571,8 +577,14 @@ impl Perf {
         }
         if late {
             window.late_frames += 1;
-            if window.jank_logged < MAX_JANK_LOGS_PER_WINDOW {
+            let (minute, logged) = &mut self.jank_minute;
+            if minute.is_none_or(|began| began.elapsed() >= Duration::from_mins(1)) {
+                *minute = Some(Instant::now());
+                *logged = 0;
+            }
+            if window.jank_logged < MAX_JANK_LOGS_PER_WINDOW && *logged < MAX_JANK_LOGS_PER_MINUTE {
                 window.jank_logged += 1;
+                *logged += 1;
                 tracing::warn!(
                     gap_ms = ms(gap),
                     expected_ms = interval_ms,
@@ -647,7 +659,9 @@ impl Perf {
             }),
         };
         let gpu = readout.gpu.unwrap_or_default();
-        tracing::info!(
+        // Twice a second while drawing: `RUST_LOG=koi::dev_perf=debug` for
+        // it; the overlay and the report have the same numbers.
+        tracing::debug!(
             app_fps = readout.fps,
             active_fps = readout.active_fps,
             mpv_fps = readout.video_fps,

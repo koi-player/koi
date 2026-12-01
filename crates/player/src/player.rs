@@ -72,9 +72,30 @@ use surface::{Blit, Target};
 /// stretch is at most this many milliseconds of size change, i.e. invisible.
 const RESIZE_REDRAW_INTERVAL: Duration = Duration::from_millis(30);
 
-/// A single `render()` call slower than this gets a warning in the log:
-/// roughly one frame at 120Hz+, so anything above it is a dropped UI frame.
+/// A `render()` call slower than this is counted as slow: roughly one frame
+/// at 120Hz+, so anything above it is a dropped UI frame.
 const SLOW_RENDER: Duration = Duration::from_millis(8);
+/// How often the slow calls are summed up in the log — one line, not one
+/// per frame (that was most of the log: 12,000 lines in a session).
+const RENDER_REPORT_EVERY: Duration = Duration::from_secs(60);
+/// The share of slow calls in a report from which it is a warning: below
+/// it, an odd slow frame (a seek, a resize) is normal and only `debug`.
+const SLOW_SHARE_WARNS: f32 = 0.05;
+
+/// The render calls since the last report: how many, how many slow, the
+/// slowest. Only the UI thread renders, so a thread-local needs no lock.
+#[derive(Default)]
+struct RenderTally {
+    since: Option<Instant>,
+    calls: u32,
+    slow: u32,
+    slowest: Duration,
+}
+
+thread_local! {
+    static RENDERS: std::cell::RefCell<RenderTally> =
+        std::cell::RefCell::new(RenderTally::default());
+}
 
 /// The size mpv is asked to render at when it wants a frame drawn before any
 /// video surface has ever been on screen. The picture is never shown at
@@ -403,22 +424,56 @@ impl PlayerState {
 }
 
 /// Bookkeeping after a `render()` call: its cost goes to the frame
-/// profiler (`dev_perf`, debug builds), and a call slow enough to have cost
-/// a UI frame gets a warning.
+/// profiler (`dev_perf`, debug builds), and into a tally that is logged
+/// once a minute while video plays.
 fn record_render(elapsed: Duration) {
     #[cfg(debug_assertions)]
     koi_perf::add("mpv_render", elapsed);
     // `render()` runs on the UI thread, so its cost comes straight out of
     // the frame budget. With `video-timing-offset=0` it should be a few
-    // milliseconds of real GPU work at most; a steady stream of these at
-    // roughly one video-frame interval each means mpv is blocking for
-    // display time again (see `PlayerState::new`).
-    if elapsed > SLOW_RENDER {
-        tracing::warn!(
-            elapsed_ms = elapsed.as_secs_f32() * 1000.0,
-            "player: render_ctx.render took unusually long this frame"
-        );
-    }
+    // milliseconds of real GPU work at most; a large share of slow calls
+    // means mpv is blocking for display time again (see
+    // `PlayerState::new`).
+    RENDERS.with_borrow_mut(|tally| {
+        let now = Instant::now();
+        let since = *tally.since.get_or_insert(now);
+        tally.calls += 1;
+        if elapsed > SLOW_RENDER {
+            tally.slow += 1;
+            tally.slowest = tally.slowest.max(elapsed);
+        }
+        if now.duration_since(since) < RENDER_REPORT_EVERY {
+            return;
+        }
+        if tally.slow > 0 {
+            #[allow(clippy::cast_precision_loss, reason = "frame counts")]
+            let share = tally.slow as f32 / tally.calls.max(1) as f32;
+            let (slow, calls) = (tally.slow, tally.calls);
+            let slowest_ms = tally.slowest.as_secs_f32() * 1000.0;
+            let over_ms = SLOW_RENDER.as_millis();
+            if share >= SLOW_SHARE_WARNS {
+                tracing::warn!(
+                    slow,
+                    calls,
+                    slowest_ms,
+                    over_ms,
+                    "player: many video frames were slow to draw in the last minute"
+                );
+            } else {
+                tracing::debug!(
+                    slow,
+                    calls,
+                    slowest_ms,
+                    over_ms,
+                    "player: a few video frames were slow to draw in the last minute"
+                );
+            }
+        }
+        *tally = RenderTally {
+            since: Some(now),
+            ..RenderTally::default()
+        };
+    });
 }
 
 /// Runs `f` on the player from inside a GL callback, creating the player

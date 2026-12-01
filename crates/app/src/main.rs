@@ -119,6 +119,7 @@ fn main() -> Result<()> {
     let run_log_dir = scenario.as_ref().map(dev_scenario::Launch::out_dir);
     #[cfg(not(debug_assertions))]
     let run_log_dir = None;
+    keep_previous_log(&paths.log_dir);
     // Held until the end: dropping them flushes what is still queued.
     let log_guards = init_tracing(&paths.log_dir, run_log_dir);
     tracing::info!(
@@ -292,6 +293,23 @@ fn vsync() -> bool {
 }
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The last run's log, kept beside this run's.
+const PREVIOUS_LOG_FILE_NAME: &str = "koi.previous.log";
+
+/// Moves the last run's `koi.log` to [`PREVIOUS_LOG_FILE_NAME`] (over the
+/// one before), so each run starts its own file: a bug report holds this
+/// run and the one before, not every run since installing (one log had
+/// grown to 8.6 MB). Before the window exists, so the disk wait holds up
+/// no frame; a failure only means the old log is appended to.
+fn keep_previous_log(log_dir: &Path) {
+    let current = log_dir.join(LOG_FILE_NAME);
+    if current.exists()
+        && let Err(error) = std::fs::rename(&current, log_dir.join(PREVIOUS_LOG_FILE_NAME))
+    {
+        eprintln!("koi: couldn't keep the last log aside ({error}); appending to it");
+    }
+}
 
 /// Initialise `tracing` to both stderr and a `koi.log` file in the cache
 /// dir — and, for a scenario run, to an `app.log` of that run alone in its

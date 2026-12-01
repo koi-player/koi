@@ -35,6 +35,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0046 — The server refused Koi's capabilities, and the log only said "HTTP 400"; the log was mostly one warning
+- **Date:** 2026-12-01 · **Type:** bug · **Severity:** medium
+- **What happened:** every connection logged "couldn't report what Koi can do: unexpected HTTP status 400", so the server never listed Koi as remote-controllable and its dashboard's commands never came. Separately, `koi.log` was 87 % one line, "render_ctx.render took unusually long this frame", plus `dev_perf`'s twice-a-second `fps` line, and it was appended to forever (8.6 MB).
+- **Root cause:** `SupportedCommands` listed `"GoBack"`; Jellyfin's `GeneralCommandType` calls it `"Back"`, and one unknown name makes ASP.NET reject the whole body. The error kept only the status, dropping the server's answer that named `$[7]`. The render warning fired once per slow frame, and the log file had no rotation.
+- **Fix:** `"Back"` in `server_events::COMMANDS` and in `app/remote.rs`. Every failed request to the server is logged where the `api` crate sees it (`client::check` / `client::failure`, used by every endpoint): the path (never the query), the status and the start of the answer — `debug` for an expected 401 or 404, a warning otherwise. GitHub's update check and download log theirs the same way (`github: request failed`). The slow renders are tallied and logged once a minute — a warning only when at least 5 % were slow; `fps` is `debug`; `jank:` lines are capped at 12 a minute; group speed nudges are `debug`; each run starts a fresh log and keeps the last as `koi.previous.log`. **Applied retroactively?** yes: every endpoint goes through `check`, which is now async and logs.
+- **Guard against recurrence:** a command name must be one of `GeneralCommandType`'s. A new endpoint turns a failed response into an error only through `client::check` (or `read_json`, which uses it), never by hand from the status, so its failures are logged with the server's reason.
+- **Refs:** features/0030.
+
 ### L-0045 — Short labels sat a little off the middle of their chips and buttons
 - **Date:** 2026-12-01 · **Type:** bug · **Severity:** low
 - **What happened:** the "4K" badge on the player's pill, and short words in chips, switchers and buttons, looked a little off centre, up or down and across.

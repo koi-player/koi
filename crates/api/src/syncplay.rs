@@ -279,7 +279,7 @@ impl Client {
             .json(&json!({ "GroupName": name }))
             .send()
             .await?;
-        let dto: GroupInfoDto = crate::client::check(response)?.json().await?;
+        let dto: GroupInfoDto = crate::client::check(response).await?.json().await?;
         Ok(dto.into())
     }
 
@@ -289,7 +289,7 @@ impl Client {
     /// The usual network, HTTP and decode errors.
     pub async fn syncplay_list(&self) -> Result<Vec<GroupInfo>> {
         let response = self.request(Method::GET, "/SyncPlay/List").send().await?;
-        let groups: Vec<GroupInfoDto> = crate::client::check(response)?.json().await?;
+        let groups: Vec<GroupInfoDto> = crate::client::check(response).await?.json().await?;
         Ok(groups.into_iter().map(Into::into).collect())
     }
 
@@ -408,7 +408,7 @@ impl Client {
     /// the server's times are unreadable.
     pub async fn server_time(&self) -> Result<ServerTime> {
         let response = self.request(Method::GET, "/GetUtcTime").send().await?;
-        let dto: UtcTimeDto = crate::client::check(response)?.json().await?;
+        let dto: UtcTimeDto = crate::client::check(response).await?.json().await?;
         let read = |text: &str| parse_utc(text).ok_or(crate::Error::Http { status: 502 });
         Ok(ServerTime {
             received: read(&dto.request_reception_time)?,
@@ -421,7 +421,7 @@ impl Client {
         if let Some(body) = body {
             request = request.json(&body);
         }
-        crate::client::check(request.send().await?)?;
+        crate::client::check(request.send().await?).await?;
         Ok(())
     }
 }

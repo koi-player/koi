@@ -283,7 +283,7 @@ impl Client {
             .json(&body)
             .send()
             .await?;
-        check(response)?;
+        check(response).await?;
         Ok(())
     }
 
@@ -298,12 +298,7 @@ impl Client {
             .request(Method::POST, "/Sessions/Logout")
             .send()
             .await?;
-        let status = response.status();
-        if status.is_success() {
-            Ok(())
-        } else {
-            Err(status_to_error(status))
-        }
+        check(response).await.map(drop)
     }
 
     /// `GET /Users/Me` — the current user for the active token (`docs/04 §4.1`).
@@ -733,12 +728,7 @@ impl Client {
             .request_with_query(method, &path, &[("userId", user_id)])
             .send()
             .await?;
-        let status = response.status();
-        if status.is_success() {
-            Ok(())
-        } else {
-            Err(status_to_error(status))
-        }
+        check(response).await.map(drop)
     }
 
     /// `GET /Items/{item_id}/Images/{type}` — the encoded image bytes for an
@@ -813,9 +803,7 @@ impl Client {
         if status == StatusCode::NOT_MODIFIED {
             return Ok(ImageFetch::NotModified);
         }
-        if !status.is_success() {
-            return Err(status_to_error(status));
-        }
+        let response = check(response).await?;
         let header = |name| {
             response
                 .headers()
@@ -916,11 +904,7 @@ impl Client {
             .request_with_query(Method::GET, &path, &query)
             .send()
             .await?;
-        let status = response.status();
-        if !status.is_success() {
-            return Err(status_to_error(status));
-        }
-        Ok(response.bytes().await?.to_vec())
+        Ok(check(response).await?.bytes().await?.to_vec())
     }
 }
 
@@ -1058,23 +1042,52 @@ fn device_profile() -> serde_json::Value {
 pub(crate) async fn read_json<T: serde::de::DeserializeOwned>(
     response: reqwest::Response,
 ) -> Result<T> {
-    let status = response.status();
-    if !status.is_success() {
-        return Err(status_to_error(status));
-    }
-    Ok(response.json::<T>().await?)
+    Ok(check(response).await?.json::<T>().await?)
 }
 
-/// Map a non-success HTTP status to a typed error, distinguishing 401 so the app
-/// can prompt for re-authentication (`docs/06 §6.3`).
-/// The response if it succeeded, else its status as an [`Error`].
-pub(crate) fn check(response: reqwest::Response) -> Result<reqwest::Response> {
-    let status = response.status();
-    if status.is_success() {
+/// The response if it succeeded, else its status as an [`Error`] —
+/// distinguishing 401 so the app can prompt for re-authentication
+/// (`docs/06 §6.3`) — after logging the failure ([`failure`]).
+pub(crate) async fn check(response: reqwest::Response) -> Result<reqwest::Response> {
+    if response.status().is_success() {
         Ok(response)
     } else {
-        Err(status_to_error(status))
+        Err(failure(response).await)
     }
+}
+
+/// How much of a failed request's answer is logged: enough for ASP.NET's
+/// list of the fields it couldn't read, not a page of HTML.
+const REASON_AT_MOST: usize = 400;
+
+/// The start of a failed request's answer, on one line, for the log.
+pub(crate) fn reason_of(text: &str) -> String {
+    let mut reason: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if let Some((cut, _)) = reason.char_indices().nth(REASON_AT_MOST) {
+        reason.truncate(cut);
+        reason.push('…');
+    }
+    reason
+}
+
+/// A failed response as an [`Error`], logged first, so any HTTP error can
+/// be read back from a user's log and fixed: the path (never the query,
+/// which can hold a key), the status, and the start of the server's answer
+/// on one line — ASP.NET's names the field it couldn't read, which a bare
+/// "400" didn't (docs/13 L-0046). A 401 or 404 is often expected (a token
+/// that expired, a user without a picture, Quick Connect not yet approved):
+/// those are `debug`, everything else a warning.
+pub(crate) async fn failure(response: reqwest::Response) -> Error {
+    let status = response.status();
+    let path = response.url().path().to_owned();
+    let reason = reason_of(&response.text().await.unwrap_or_default());
+    let code = status.as_u16();
+    if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND) {
+        tracing::debug!(status = code, %path, %reason, "server: request failed");
+    } else {
+        tracing::warn!(status = code, %path, %reason, "server: request failed");
+    }
+    status_to_error(status)
 }
 
 fn status_to_error(status: StatusCode) -> Error {

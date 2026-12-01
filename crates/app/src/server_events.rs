@@ -83,7 +83,9 @@ const COMMANDS: [&str; 10] = [
     "ToggleMute",
     "ToggleFullscreen",
     "GoHome",
-    "GoBack",
+    // Jellyfin's name is "Back" (`GeneralCommandType`): "GoBack" made the
+    // server refuse the whole report with a 400 (docs/13 L-0046).
+    "Back",
     "SetAudioStreamIndex",
     "SetSubtitleStreamIndex",
 ];
