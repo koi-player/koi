@@ -86,6 +86,7 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 - 2026-11-29 — Joining needs a single-instance hand-off that doesn't exist: every Koi start, release or not, is its own process and opens a main window (extra windows are processes too, features/0021). A second start from `discord-<id>://` must find the running Koi (a lock per data folder), hand it the secret over a local pipe, and quit. The launch protocol is registered by official builds only (the installer for an installed Koi, the app itself when portable), never by Koi Dev outside the invite test.
 - 2026-11-27 — The join secret is **not** wired to anything yet: it will carry the native SyncPlay group (0010), not an item and position. Only the invite test exists, to find out whether invites work over IPC at all.
 - 2026-11-27 — The clock is sent as wall-clock start and end times, so Discord counts by itself; we send only on play, pause, or a jump.
+- 2026-12-02 — Koi's icon links to the repository (`small_url`, or `large_url` when the icon is the large image), so friends who see the presence can find out what Koi is. The poster links nowhere. Discord documents both fields as making the image a clickable link (1–256 characters; Social SDK `ActivityAssets`, checked 2026-12-02), and IPC libraries send them the same way. Not yet seen live; the docs don't say whether the user can click their own status, only that buttons show to others only.
 
 ## Invite test
 

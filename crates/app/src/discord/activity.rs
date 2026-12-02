@@ -14,6 +14,12 @@ use serde_json::{Value, json};
 /// a new id — update it here.
 const APP_ICON: &str = crate::brand::LOGO_URL;
 
+/// Where clicking Koi's icon in the presence leads (Discord's `small_url`,
+/// or `large_url` when the icon is the large image): friends who see
+/// "Watching … on Koi" can find out what Koi is. The repository until the
+/// project has its own homepage.
+const PROJECT_URL: &str = "https://github.com/koi-player/koi";
+
 /// Discord's activity type for "Watching …".
 const WATCHING: u8 = 3;
 
@@ -124,7 +130,7 @@ impl Watching {
             "type": WATCHING,
             "status_display_type": SHOW_DETAILS,
             "details": fit(&self.title),
-            "assets": { "large_image": APP_ICON, "large_text": "Koi" },
+            "assets": { "large_image": APP_ICON, "large_text": "Koi", "large_url": PROJECT_URL },
         });
         if let Some(state) = Some(fit(&state)).filter(|s| !s.is_empty()) {
             activity["state"] = Value::String(state);
@@ -135,6 +141,7 @@ impl Watching {
                 "large_text": fit(&self.title),
                 "small_image": APP_ICON,
                 "small_text": "Koi",
+                "small_url": PROJECT_URL,
             });
         }
         if let Clock::Playing { started, ends } = self.clock {
