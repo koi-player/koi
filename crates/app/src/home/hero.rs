@@ -14,7 +14,7 @@ use eframe::egui::{self, Color32, Mesh, Rect, Sense, UiBuilder, Vec2, pos2};
 use super::{Action, art_key, logo_key};
 use crate::images::ImageStore;
 use crate::media::MediaCard;
-use crate::ui::components::{Button, ButtonKind};
+use crate::ui::components::Button;
 use crate::ui::marks::{self, Mark};
 use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::{Size, color, home as tokens, space, text};
@@ -79,6 +79,7 @@ pub(super) fn show(
     let painter = egui::Painter::new(ctx.clone(), ui.layer_id(), window);
     paint_slides(ui, &painter, id, full, slides, state.current, images);
     paint_scrim(&painter, full);
+    paint_words_backing(&painter, full);
 
     let mut action = None;
     if let Some(slide) = slides.get(state.current) {
@@ -253,6 +254,46 @@ fn paint_scrim(painter: &egui::Painter, full: Rect) {
     painter.add(mesh);
 }
 
+/// Light mode only: the picture fades into a pale page at its foot, which is
+/// where the white words sit. A soft dark patch behind the words, feathered
+/// on its three free sides, keeps them readable; dark mode fades into black
+/// and needs nothing.
+fn paint_words_backing(painter: &egui::Painter, full: Rect) {
+    const FEATHER: f32 = 200.0;
+    const HEIGHT: f32 = 250.0;
+    const PEAK: f32 = 0.5;
+    if color::appearance() != color::Appearance::Light {
+        return;
+    }
+    let dark = Color32::from_black_alpha(crate::ui::material::to_u8(255.0 * PEAK));
+    let clear = Color32::TRANSPARENT;
+    let wide = full.left() + tokens::TEXT_WIDTH;
+    let foot = full.bottom() - tokens::TEXT_BOTTOM + space::M;
+    let top = foot - HEIGHT;
+    let xs = [full.left(), wide, wide + FEATHER];
+    let ys = [
+        top - FEATHER,
+        top,
+        foot,
+        (foot + FEATHER).min(full.bottom()),
+    ];
+    let mut mesh = Mesh::default();
+    for (row, y) in ys.into_iter().enumerate() {
+        for (column, x) in xs.into_iter().enumerate() {
+            let solid = column < 2 && (1..=2).contains(&row);
+            mesh.colored_vertex(pos2(x, y), if solid { dark } else { clear });
+        }
+    }
+    for row in 0..3_u32 {
+        for column in 0..2_u32 {
+            let a = row * 3 + column;
+            mesh.add_triangle(a, a + 1, a + 4);
+            mesh.add_triangle(a, a + 4, a + 3);
+        }
+    }
+    painter.add(mesh);
+}
+
 /// The slide's words and buttons, from the hero's foot up. Returns Play or
 /// More info pressed.
 fn words(ui: &mut egui::Ui, rect: Rect, slide: &MediaCard, images: &ImageStore) -> Option<Action> {
@@ -272,40 +313,41 @@ fn words(ui: &mut egui::Ui, rect: Rect, slide: &MediaCard, images: &ImageStore) 
     ui.spacing_mut().item_spacing = Vec2::new(space::S, tokens::TEXT_GAP);
 
     let mut action = None;
-    ui.horizontal(|ui| {
-        let (id, title) = (slide.item_id.clone(), slide.title.clone());
-        let play = if slide.progress > 0.0 {
-            "Resume"
-        } else {
-            "Play"
-        };
-        if ui
-            .add(
-                Button::new(play)
-                    .icon(lucide::PLAY)
-                    .kind(ButtonKind::Prominent)
-                    .size(Size::Large),
-            )
-            .clicked()
-        {
-            action = Some(Action::Play {
-                id: id.clone(),
-                title: title.clone(),
-            });
-        }
-        if ui
-            .add(
-                Button::new("More info")
-                    .icon(lucide::INFO)
-                    .size(Size::Large),
-            )
-            .clicked()
-        {
-            action = Some(Action::Open { id, title });
-        }
+    // The buttons sit on the picture: drawn as dark mode in either.
+    color::drawn_as(color::Appearance::Dark, || {
+        ui.horizontal(|ui| {
+            let (id, title) = (slide.item_id.clone(), slide.title.clone());
+            let play = if slide.progress > 0.0 {
+                "Resume"
+            } else {
+                "Play"
+            };
+            if ui.add(Button::prominent(play).icon(lucide::PLAY)).clicked() {
+                action = Some(Action::Play {
+                    id: id.clone(),
+                    title: title.clone(),
+                });
+            }
+            if ui
+                .add(
+                    Button::glass("More info")
+                        .icon(lucide::INFO)
+                        .size(Size::Large),
+                )
+                .clicked()
+            {
+                action = Some(Action::Open { id, title });
+            }
+        })
     });
     if !slide.overview.is_empty() {
-        paragraph(&mut ui, &slide.overview, text::body(), color::TEXT, 2);
+        paragraph(
+            &mut ui,
+            &slide.overview,
+            text::body(),
+            color::on_picture::PRIMARY,
+            2,
+        );
     }
     facts_line(&mut ui, slide);
     if crate::watched::is(ui.ctx(), &slide.item_id, slide.played) {
@@ -333,7 +375,7 @@ fn watched_line(ui: &mut egui::Ui) {
         Align2::LEFT_CENTER,
         watched_check::WATCHED,
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::on_picture::SECONDARY,
     );
 }
 
@@ -420,7 +462,12 @@ pub(super) fn rated_line(
     };
     if let Some(score) = card.community_rating.filter(|score| *score > 0.0) {
         mark(&mut x, Mark::Imdb, height - pad);
-        words(&painter, &mut x, &format!("{score:.1}"), color::TEXT);
+        words(
+            &painter,
+            &mut x,
+            &format!("{score:.1}"),
+            color::on_picture::PRIMARY,
+        );
         x += tokens::RATING_GAP;
     }
     if let Some(score) = card.critic_rating.filter(|score| *score > 0.0) {
@@ -430,11 +477,16 @@ pub(super) fn rated_line(
             Mark::Rotten
         };
         mark(&mut x, which, height - pad);
-        words(&painter, &mut x, &format!("{score:.0}%"), color::TEXT);
+        words(
+            &painter,
+            &mut x,
+            &format!("{score:.0}%"),
+            color::on_picture::PRIMARY,
+        );
         x += tokens::RATING_GAP;
     }
     if !facts.is_empty() {
-        words(&painter, &mut x, &facts, color::TEXT_SECONDARY);
+        words(&painter, &mut x, &facts, color::on_picture::SECONDARY);
     }
 }
 
@@ -473,7 +525,13 @@ pub(super) fn title(ui: &mut egui::Ui, slide: &MediaCard, images: &ImageStore) {
         );
         return;
     }
-    paragraph(ui, &slide.title, text::display(), color::TEXT, 2);
+    paragraph(
+        ui,
+        &slide.title,
+        text::display(),
+        color::on_picture::PRIMARY,
+        2,
+    );
 }
 
 /// The slide dots, centred at the hero's foot. The current one stretches
@@ -529,7 +587,8 @@ fn dots(
                 format!("Slide {}", index + 1),
             )
         });
-        let track = color::TEXT.gamma_multiply(if response.hovered() { 0.6 } else { 0.35 });
+        let track =
+            color::on_picture::PRIMARY.gamma_multiply(if response.hovered() { 0.6 } else { 0.35 });
         ui.painter().rect_filled(dot, round, track);
         if index == current {
             // The time gone, filled in; never thinner than a dot, so it
@@ -541,7 +600,7 @@ fn dots(
             // it moved in visible one-pixel ticks however often it was
             // drawn. Unsnapped, its edge is anti-aliased between pixels.
             ui.painter().add(
-                egui::epaint::RectShape::filled(done, round, color::TEXT)
+                egui::epaint::RectShape::filled(done, round, color::on_picture::PRIMARY)
                     .with_round_to_pixels(false),
             );
         }

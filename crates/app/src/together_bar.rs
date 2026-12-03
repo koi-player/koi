@@ -10,7 +10,7 @@
 use eframe::egui::{self, Align2, Id, Order, Rect, Vec2, pos2};
 
 use crate::together_ui::Member;
-use crate::ui::components::{Button, ButtonKind};
+use crate::ui::components::Button;
 use crate::ui::label;
 use crate::ui::material::{Glass, Liquid};
 use crate::ui::motion::{self, Preset};
@@ -86,7 +86,7 @@ pub(crate) fn show(ctx: &egui::Context, away: Option<&Away>) -> bool {
         .show(ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(place.size(), egui::Sense::hover());
             ui.set_opacity(presence.opacity);
-            let _ = Liquid::new(Glass::Bar)
+            let _ = Liquid::new(Glass::Regular)
                 .radius(CORNER)
                 .shadow(crate::ui::tokens::tab_bar::SHADOW)
                 .opacity(presence.opacity)
@@ -114,7 +114,7 @@ fn content(ui: &mut egui::Ui, rect: Rect, shown: &Away) -> bool {
             );
         }
         None => {
-            painter.rect_filled(poster, 6.0, color::TRACK);
+            painter.rect_filled(poster, 6.0, color::track());
         }
     }
 
@@ -130,9 +130,8 @@ fn content(ui: &mut egui::Ui, rect: Rect, shown: &Away) -> bool {
     let pressed = ui
         .put(
             button,
-            Button::new(REJOIN)
+            Button::prominent(REJOIN)
                 .icon(lucide::PLAY)
-                .kind(ButtonKind::Prominent)
                 .size(Size::Medium),
         )
         .clicked();
@@ -162,7 +161,7 @@ fn content(ui: &mut egui::Ui, rect: Rect, shown: &Away) -> bool {
         Align2::LEFT_CENTER,
         &shown.title,
         text::body(),
-        color::TEXT,
+        color::primary(),
     );
     #[allow(clippy::cast_precision_loss, reason = "a position in ms")]
     let at = crate::about::clock(shown.position as f64 / 1_000.0);
@@ -178,7 +177,7 @@ fn content(ui: &mut egui::Ui, rect: Rect, shown: &Away) -> bool {
         Align2::LEFT_CENTER,
         &format!("{} · {state} · {place}", shown.group),
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
     // Where the group is in the film.
     if let Some(length) = shown.length.filter(|l| *l > 0) {
@@ -188,10 +187,10 @@ fn content(ui: &mut egui::Ui, rect: Rect, shown: &Away) -> bool {
             pos2(words.left(), inner.bottom() - TRACK - 2.0),
             Vec2::new(words.width().max(0.0), TRACK),
         );
-        painter.rect_filled(track, TRACK * 0.5, color::TRACK);
+        painter.rect_filled(track, TRACK * 0.5, color::track());
         let mut filled = track;
         filled.set_width(track.width() * done);
-        painter.rect_filled(filled, TRACK * 0.5, color::TEXT);
+        painter.rect_filled(filled, TRACK * 0.5, color::primary());
     }
     pressed
 }

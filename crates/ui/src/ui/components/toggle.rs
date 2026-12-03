@@ -121,7 +121,7 @@ impl Widget for Toggle<'_> {
 
         if ui.is_rect_visible(rect.expand(16.0)) {
             let elasticity = motion::elasticity(&ctx);
-            let track_fill = color::TRACK
+            let track_fill = color::track()
                 .lerp_to_gamma(color::POSITIVE, travel.clamp(0.0, 1.0))
                 .gamma_multiply(ix.opacity());
             ui.painter()
@@ -144,7 +144,7 @@ impl Widget for Toggle<'_> {
                 knob,
                 material::CAPSULE,
                 lifted,
-                color::TEXT,
+                color::KNOB,
                 &knob_ix,
             );
             let _ = material::knob_lens(

@@ -172,20 +172,15 @@ fn row(
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
     if confirming.as_deref() == Some(account.id.as_str()) {
-        let sure = Button::new("Sign out")
+        let sure = Button::tinted("Sign out")
             .icon(lucide::LOG_OUT)
-            .kind(ButtonKind::Tinted)
             .size(Size::Small);
         if controls.add(sure).clicked() {
             *confirming = None;
             chosen = Some(Choice::SignOut(account.id.clone()));
         }
     } else if controls
-        .add(
-            IconButton::new(lucide::LOG_OUT, &sign_out_label)
-                .plain()
-                .size(Size::Small),
-        )
+        .add(IconButton::plain(lucide::LOG_OUT, &sign_out_label).size(Size::Small))
         .clicked()
     {
         *confirming = Some(account.id.clone());
@@ -193,14 +188,7 @@ fn row(
     controls.add_space(space::S);
     if current {
         controls.add(Badge::new("Current"));
-    } else if controls
-        .add(
-            Button::new("Switch")
-                .kind(ButtonKind::Plain)
-                .size(Size::Small),
-        )
-        .clicked()
-    {
+    } else if controls.add(Button::plain("Switch")).clicked() {
         chosen = Some(Choice::Switch(account.id.clone()));
     }
     let controls_left = controls.min_rect().left();
@@ -217,7 +205,7 @@ fn row(
         egui::Align2::LEFT_BOTTOM,
         &name,
         text::body(),
-        color::TEXT,
+        color::primary(),
     );
     let subtitle = label::fit(ui, &subtitle, &text::caption(), room);
     let _ = label::draw(
@@ -226,7 +214,7 @@ fn row(
         egui::Align2::LEFT_TOP,
         &subtitle,
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
     chosen
 }

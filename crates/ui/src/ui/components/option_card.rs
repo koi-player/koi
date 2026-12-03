@@ -90,7 +90,7 @@ impl Widget for OptionCard<'_> {
             };
             let painter = ui.painter();
             let opacity = ix.opacity();
-            let resting = egui::Color32::from_white_alpha(material::to_u8(
+            let resting = color::wash(material::to_u8(
                 f32::from(tokens::REST) + tokens::HOVER * ix.hover,
             ));
             let wash = color::ACCENT.gamma_multiply(tokens::CHOSEN_FILL * chosen);
@@ -114,10 +114,10 @@ impl Widget for OptionCard<'_> {
                     egui::pos2(inner.left(), y),
                     Align2::LEFT_TOP,
                     &glyph.to_string(),
-                    icon::font(tokens::ICON),
-                    color::TEXT.gamma_multiply(opacity),
+                    icon::font(text::symbol(tokens::ICON)),
+                    color::primary().gamma_multiply(opacity),
                 );
-                y += tokens::ICON + tokens::ICON_GAP;
+                y += text::symbol(tokens::ICON) + tokens::ICON_GAP;
             }
             // The name on one line, cut short with "…" if it must be; the
             // line under it wrapped to two lines at most.
@@ -128,20 +128,20 @@ impl Widget for OptionCard<'_> {
                 Align2::LEFT_TOP,
                 &title,
                 text::body(),
-                color::TEXT.gamma_multiply(opacity),
+                color::primary().gamma_multiply(opacity),
             );
             if !self.line.is_empty() {
                 y += text::line_height(text::body().size);
                 let mut job = egui::text::LayoutJob::simple(
                     self.line.to_owned(),
                     text::caption(),
-                    color::PANEL_SECONDARY.gamma_multiply(opacity),
+                    color::secondary().gamma_multiply(opacity),
                     inner.width(),
                 );
                 job.wrap.max_rows = 2;
                 job.wrap.break_anywhere = false;
                 let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
-                painter.galley(egui::pos2(inner.left(), y), galley, color::PANEL_SECONDARY);
+                painter.galley(egui::pos2(inner.left(), y), galley, color::secondary());
             }
         }
         state::cursor(ui, response, CursorIcon::PointingHand)

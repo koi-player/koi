@@ -3,7 +3,7 @@
 //! follows the pointer, a faint slot shows where it will land, and the
 //! other rows slide out of the way. Each row also has its on/off switch.
 
-use eframe::egui::{self, Color32, Rect, Sense, Stroke, UiBuilder, Vec2, pos2};
+use eframe::egui::{self, Rect, Sense, Stroke, UiBuilder, Vec2, pos2};
 
 use crate::ui::components::{ListRow, Toggle};
 use crate::ui::label;
@@ -115,11 +115,11 @@ pub(super) fn show(ui: &mut egui::Ui, rows: &[Row<'_>]) -> Done {
             Rect::from_min_size(pos2(area.left(), top), Vec2::new(area.width(), height))
                 .shrink2(Vec2::new(0.0, 3.0));
         ui.painter()
-            .rect_filled(slot_rect, radius::FIELD, Color32::from_white_alpha(14));
+            .rect_filled(slot_rect, radius::FIELD, color::wash(14));
         ui.painter().rect_stroke(
             slot_rect,
             radius::FIELD,
-            Stroke::new(1.0, Color32::from_white_alpha(46)),
+            Stroke::new(1.0, color::wash(46)),
             egui::StrokeKind::Inside,
         );
     }
@@ -132,7 +132,7 @@ pub(super) fn show(ui: &mut egui::Ui, rows: &[Row<'_>]) -> Done {
         ui.painter().hline(
             (area.left() + inset)..=(area.right() - list::PAD_X),
             y,
-            Stroke::new(1.0, color::SEPARATOR),
+            Stroke::new(1.0, color::separator()),
         );
     }
 
@@ -175,7 +175,7 @@ pub(super) fn show(ui: &mut egui::Ui, rows: &[Row<'_>]) -> Done {
         if is_held {
             // Lifted: a fill of its own over the list.
             ui.painter()
-                .rect_filled(rect, radius::FIELD, Color32::from_white_alpha(28));
+                .rect_filled(rect, radius::FIELD, color::wash(28));
         }
         let mut child = ui.new_child(
             UiBuilder::new()
@@ -192,9 +192,9 @@ pub(super) fn show(ui: &mut egui::Ui, rows: &[Row<'_>]) -> Done {
                 let name = format!("Move {}", row.name);
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
                 let ink = if response.hovered() || response.dragged() {
-                    color::TEXT
+                    color::primary()
                 } else {
-                    color::TEXT_SECONDARY
+                    color::secondary()
                 };
                 label::draw_centred_ink(
                     ui.painter(),

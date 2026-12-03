@@ -274,7 +274,7 @@ impl SearchPage {
             SearchField::new(&mut self.query, HINT)
                 .size(Size::Large)
                 .width(width)
-                .glass(Glass::Bar)
+                .glass(Glass::Regular)
                 .debounce(switcher::PAUSE),
         );
         self.typing = text_field::typing(ui, &response);
@@ -427,7 +427,7 @@ impl SearchPage {
             Align2::CENTER_BOTTOM,
             &glyph.to_string(),
             icon::font(tokens::EMPTY_ICON),
-            color::TEXT_TERTIARY,
+            color::tertiary(),
         );
         label::draw(
             ui.painter(),
@@ -435,7 +435,7 @@ impl SearchPage {
             Align2::CENTER_TOP,
             &words,
             text::body(),
-            color::TEXT_SECONDARY,
+            color::secondary(),
         );
     }
 

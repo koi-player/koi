@@ -36,7 +36,7 @@ pub fn paint(painter: &Painter, centre: Pos2, opacity: f32) {
         Align2::CENTER_CENTER,
         &lucide::CHECK.to_string(),
         icon::font(poster::WATCHED_ICON),
-        color::TEXT.gamma_multiply(opacity),
+        color::KNOB.gamma_multiply(opacity),
     );
 }
 

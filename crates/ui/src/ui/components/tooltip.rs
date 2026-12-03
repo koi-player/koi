@@ -43,8 +43,12 @@ impl<'a> Tooltip<'a> {
     }
 
     /// Shows the tooltip for the control that gave `response`, when it is
-    /// due.
+    /// due. In the app's appearance, whatever its control is drawn as.
     pub fn show(self, ui: &egui::Ui, response: &Response) {
+        crate::ui::tokens::color::as_the_app(|| self.show_in_force(ui, response));
+    }
+
+    fn show_in_force(self, ui: &egui::Ui, response: &Response) {
         let ctx = ui.ctx().clone();
         let id = response.id.with("tooltip");
         let now = ctx.input(|i| i.time);
@@ -99,7 +103,7 @@ impl<'a> Tooltip<'a> {
                     Align2::CENTER_CENTER,
                     self.words,
                     font,
-                    color::TEXT.gamma_multiply(popup::fade_of(presence)),
+                    color::primary().gamma_multiply(popup::fade_of(presence)),
                 );
             });
     }

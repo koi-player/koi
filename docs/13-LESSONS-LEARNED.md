@@ -35,6 +35,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0047 — Ten text sizes and six text colours grew one patch at a time
+- **Date:** 2026-12-03 · **Type:** design debt · **Severity:** med (text looked uneven; white on menus over bright pictures reached only about 3.5:1)
+- **What happened:** Text was sized at ten values, some half a point apart (11.5 next to 12, 13.5 next to 13, 46 next to 44), with four styles of group label. Text colours were opaque greys, and two more (`PANEL_SECONDARY`, `ON_GLASS_SECONDARY`) were added only to patch them on glass. Five kinds of glass kept a frost floor of 0.8 under panels, so the glass setting barely changed a menu, and a fixed dim faded out as it rose.
+- **Root cause:** No written rule for type or for which glass goes where, and no check. Each screen picked a size and a colour that looked right where it was; greys only read on the surface they were chosen for.
+- **Fix:** One scale and eleven roles (`tokens::text`), three text strengths that follow dark and light mode (`color::primary()` and the rest, `color::on_picture::*` on a picture), two glasses (Regular for words, Clear for symbols over a picture) with the setting matched to iPadOS 26 and a dim that follows the picture. A text size setting on top. **Applied retroactively?** yes — every screen and component moved over.
+- **Guard against recurrence:** [docs/19](19-TYPE-AND-GLASS.md) is the rule; `crates/app/src/type_guard.rs` fails on a font made by hand outside a short allow-list, on a size in points, and on a role off the scale; `material.rs` keeps the shader to the material.
+- **Refs:** [features/0032](../features/0032-typography.md), [docs/19](19-TYPE-AND-GLASS.md).
+
 ### L-0046 — The server refused Koi's capabilities, and the log only said "HTTP 400"; the log was mostly one warning
 - **Date:** 2026-12-01 · **Type:** bug · **Severity:** medium
 - **What happened:** every connection logged "couldn't report what Koi can do: unexpected HTTP status 400", so the server never listed Koi as remote-controllable and its dashboard's commands never came. Separately, `koi.log` was 87 % one line, "render_ctx.render took unusually long this frame", plus `dev_perf`'s twice-a-second `fps` line, and it was appended to forever (8.6 MB).

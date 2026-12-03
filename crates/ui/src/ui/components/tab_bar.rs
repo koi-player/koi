@@ -34,7 +34,7 @@ use eframe::egui::{
 };
 
 use super::icon_button::IconButton;
-use super::segmented::{Move, PILL, as_slot, keyed};
+use super::segmented::{Move, as_slot, keyed, pill_on_glass};
 use super::sidebar::{self, SidebarEntry};
 use crate::ui::label;
 use crate::ui::material::{self, Body, Glass, Liquid};
@@ -227,7 +227,7 @@ impl<'a> TabBar<'a> {
         page(&mut under);
 
         let body = morph(bar, side, open);
-        let _ = Liquid::new(Glass::Bar)
+        let _ = Liquid::new(Glass::Regular)
             .radius(body.radius)
             .shadow(tab_bar::SHADOW)
             .paint(ui, id, body.rect, &Interaction::rest());
@@ -293,7 +293,7 @@ impl<'a> TabBar<'a> {
             "Show sidebar"
         };
         if corner
-            .add(IconButton::new(lucide::PANEL_LEFT, words).plain())
+            .add(IconButton::plain(lucide::PANEL_LEFT, words))
             .clicked()
         {
             *self.open = !*self.open;
@@ -425,7 +425,7 @@ fn more_button(ui: &mut egui::Ui, id: Id, place: Rect, clip: Rect, fade: f32) ->
     let mut end = ui.new_child(UiBuilder::new().id_salt(id.with("more")).max_rect(place));
     end.set_clip_rect(clip);
     end.set_opacity(fade);
-    end.add(IconButton::new(lucide::ELLIPSIS, MORE_LABEL).plain())
+    end.add(IconButton::plain(lucide::ELLIPSIS, MORE_LABEL))
         .clicked()
 }
 
@@ -470,7 +470,7 @@ fn fit(widths: &[f32], selected: usize, room: f32, more: f32) -> Vec<usize> {
 
 /// How wide a tab with these words is.
 fn tab_width(ui: &egui::Ui, words: &str, font: &FontId) -> f32 {
-    tab_bar::ICON
+    text::symbol(tab_bar::ICON)
         + tab_bar::ICON_GAP
         + label::measure(ui, words, font.clone()).x
         + 2.0 * tab_bar::TAB_PAD_X
@@ -573,17 +573,18 @@ impl Tabs<'_> {
         for (index, &(glyph, words)) in self.places.iter().enumerate() {
             let (left, _) = self.strip.span(index);
             let at = pos2(left + tab_bar::TAB_PAD_X, self.strip.rect.center().y);
+            let side = text::symbol(tab_bar::ICON);
             label::draw(
                 painter,
-                at,
-                Align2::LEFT_CENTER,
+                at + Vec2::new(side * 0.5, 0.0),
+                Align2::CENTER_CENTER,
                 &glyph.to_string(),
-                icon::font(tab_bar::ICON),
+                icon::font(side),
                 ink,
             );
             label::draw(
                 painter,
-                at + Vec2::new(tab_bar::ICON + tab_bar::ICON_GAP, 0.0),
+                at + Vec2::new(side + tab_bar::ICON_GAP, 0.0),
                 Align2::LEFT_CENTER,
                 words,
                 self.font.clone(),
@@ -635,7 +636,7 @@ fn paint_tabs(
             painter.rect_filled(
                 strip.slot(as_slot(index)),
                 pill_radius,
-                Color32::from_white_alpha(material::to_u8(side_tokens::HOVER * ix.hover)),
+                color::wash(material::to_u8(side_tokens::HOVER * ix.hover)),
             );
         }
     }
@@ -650,7 +651,7 @@ fn paint_tabs(
         if side.is_positive() {
             tabs.draw(
                 &painter.with_clip_rect(side),
-                color::TEXT_SECONDARY.gamma_multiply(opacity),
+                color::secondary().gamma_multiply(opacity),
             );
         }
     }
@@ -663,12 +664,12 @@ fn paint_tabs(
     if present > 0.001 {
         let mut faded = painter.clone();
         faded.multiply_opacity(present);
-        material::knob_fill(&faded, pill, pill_radius, lifted, PILL, &pill_ix);
+        material::knob_fill(&faded, pill, pill_radius, lifted, pill_on_glass(), &pill_ix);
     }
     tabs.draw(
         &painter.with_clip_rect(pill),
-        color::TEXT_SECONDARY
-            .lerp_to_gamma(color::TEXT, present)
+        color::secondary()
+            .lerp_to_gamma(color::primary(), present)
             .gamma_multiply(opacity),
     );
 

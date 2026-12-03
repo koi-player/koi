@@ -361,6 +361,10 @@ pub(crate) struct Prefs {
     pub(crate) subtitle_size: SubtitleSize,
     /// How big the cover art is, everywhere (features/0026).
     pub(crate) poster_size: crate::poster_size::PosterSize,
+    /// How large text is, everywhere (features/0032).
+    pub(crate) text_size: crate::text_size::TextSize,
+    /// Dark, light or Windows' mode (features/0033).
+    pub(crate) appearance: crate::appearance::Mode,
 }
 
 /// The Discord choices Settings shows (features/0020, 0023).
@@ -469,6 +473,12 @@ pub(crate) struct Config {
     /// How big the cover art is: `"small"`, `"medium"` (the default),
     /// `"large"` or `"extra-large"`.
     pub poster_size: crate::poster_size::PosterSize,
+    /// How large text is: `"smaller"`, `"default"`, `"larger"`,
+    /// `"even-larger"` or `"largest"`.
+    pub text_size: crate::text_size::TextSize,
+    /// `"dark"` (the default), `"light"` or `"system"` (Windows' app
+    /// mode).
+    pub appearance: crate::appearance::Mode,
     /// Before 2026-12-01 these two were one for every server: read once and
     /// moved into each saved server's [`Self::libraries`] entry
     /// ([`Self::libraries_for`]), then left empty, which isn't written.
@@ -630,6 +640,8 @@ impl Config {
                 .unwrap_or(0),
             subtitle_size: self.subtitle_size,
             poster_size: self.poster_size,
+            text_size: self.text_size,
+            appearance: self.appearance,
         }
     }
 
@@ -654,6 +666,8 @@ impl Config {
             .clone_into(&mut self.subtitle_language);
         self.subtitle_size = prefs.subtitle_size;
         self.poster_size = prefs.poster_size;
+        self.text_size = prefs.text_size;
+        self.appearance = prefs.appearance;
         self.glass_intensity = f32::from(prefs.glass.min(100)) / 100.0;
     }
 

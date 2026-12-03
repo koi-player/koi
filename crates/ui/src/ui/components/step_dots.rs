@@ -46,8 +46,8 @@ pub fn width(count: usize) -> f32 {
 fn ink(state: f32) -> Color32 {
     // Done steps and the current one are bright; the ones to come, dim.
     let to_come = state.clamp(0.0, 1.0);
-    let bright = color::TEXT.gamma_multiply(dots::DONE);
-    let dim = color::TEXT.gamma_multiply(dots::TO_COME);
+    let bright = color::primary().gamma_multiply(dots::DONE);
+    let dim = color::primary().gamma_multiply(dots::TO_COME);
     lerp_colour(bright, dim, to_come)
 }
 
@@ -106,7 +106,7 @@ impl Widget for StepDots<'_> {
             let dot = Rect::from_min_size(pos2(x, rect.top()), Vec2::new(wide, dots::DOT));
             let state = if nth <= at { 0.0 } else { (nth - at).min(1.0) };
             let colour = if here > 0.0 {
-                lerp_colour(ink(state), color::TEXT, here)
+                lerp_colour(ink(state), color::primary(), here)
             } else {
                 ink(state)
             };

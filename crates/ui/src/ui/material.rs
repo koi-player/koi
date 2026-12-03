@@ -8,31 +8,31 @@
 //! the [`Body`] the control ended up with, so the component can place its
 //! label on it.
 //!
-//! **One rule for how frosted anything is.** There is one app-wide glass
-//! setting ([`set_glassiness`], `0.0` = clear — the default — to `1.0` =
-//! frosted; the Settings page has the slider), and every surface has a
-//! **floor**: the least frost it ever has. The setting moves each surface
-//! between its floor and fully frosted:
+//! **Two glasses, one setting** (features/0032; Apple's Regular and Clear
+//! variants). Glass is only for what floats above the content; content
+//! itself sits on the page with plain fills. There is one app-wide glass
+//! setting ([`set_glassiness`], `0.0` = Clear — the default — to `1.0` =
+//! Tinted; Settings has the slider), matched to iPadOS 26's own slider
+//! measured at each step from screenshots (docs/19 §19.4):
 //!
-//! ```text
-//! frost = floor + (1 − floor) × setting
-//! ```
+//! | Glass | Frost | Held at (grey, of 255) | What it is for |
+//! | --- | --- | --- | --- |
+//! | [`Glass::Regular`] | `0.2 + 0.8 × setting` | `125 − 45 × setting` | Bars, menus, popovers, the sidebar, the player's panels, controls. Carries words. |
+//! | [`Glass::Clear`] | `0.5 × setting` | `125` | Controls over a picture or video. Symbols only. |
 //!
-//! | Role | Floor | What it is for |
-//! | --- | --- | --- |
-//! | [`Glass::Standard`] | `0.0` | A control. Seen by its edge and its light, so it can be perfectly clear. |
-//! | [`Glass::Panel`] | `0.8` | What floats with words on it: a list, a popover, a dialog, a sidebar. |
-//! | [`Glass::Bar`] | `0.8` | The app's chrome, and anything whose words must read over artwork. Also darkened. |
-//! | [`Glass::Frosted`] | — | Always fully frosted. |
-//! | [`Glass::Clear`] | — | Always clear: a lens. |
+//! "Held at" is the adaptive dim: each piece of glass reads how bright the
+//! picture under it is and dims what shows through until it is no brighter
+//! than that grey — none over a dark picture, as much as needed over a
+//! bright one. The shader does it, from the blurred picture it already
+//! reads, so nothing waits on the graphics card. Never mixed, never glass
+//! on glass. A lens (a slider's knob) is clear and undimmed whatever the
+//! setting. With the system's transparency effects off, glass is fully
+//! frosted (Reduce Transparency).
 //!
-//! This is how Apple's own glass behaves under its Clear/Tinted setting:
-//! the setting is one dial, but a bar or a menu never becomes as clear as
-//! a small control, because each kind of surface keeps what it needs to
-//! stay legible. Everything else about the glass — blur, colour
-//! adjustment, tint, bleed — follows from the frost through one function
+//! Everything else about the glass — blur, colour adjustment, tint, bleed
+//! — follows from the frost through one function
 //! (`glass::style_from_intensity`); a role never sets those itself. The
-//! floors are `tokens::liquid::{CONTROL,PANEL,BAR}_FROST`.
+//! numbers are `tokens::liquid::{REGULAR,CLEAR}_*`.
 //!
 //! **Hovering never moves anything.** Under the pointer the glass changes
 //! its reflection and refraction — the rim nearest the pointer lights up,
@@ -59,77 +59,97 @@ pub const CAPSULE: f32 = f32::INFINITY;
 /// under a press, and for its shadow to fall in.
 const PANEL_PAD: f32 = 12.0;
 
-/// Which glass a surface is made of.
+/// Which glass a surface is made of (see the module doc).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Glass {
-    /// The app's standard glass: as clear or as frosted as the glassiness
-    /// setting says. What a component uses unless it has a reason not to.
-    Standard,
-    /// Frosted whatever the setting: for a surface that must not follow it.
-    /// (What floats over the page with text on it is [`Self::Panel`].)
-    Frosted,
-    /// Clear whatever the setting: a lens, or a large surface over rich
-    /// artwork with bold content on it.
+    /// Apple's Regular: what floats above the content and carries words —
+    /// bars, menus, popovers, the sidebar, the player's panels, controls.
+    Regular,
+    /// Apple's Clear: controls over video, with symbols on them, not words.
     Clear,
-    /// What floats over the page with text on it — a list, a popover, a
-    /// dialog. It follows the setting, but starts part-way frosted: text
-    /// over other text is unreadable on perfectly clear glass.
-    Panel,
-    /// The app's chrome: the tab bar, the search field and the search
-    /// results. Mostly frosted whatever the setting, and darkened, so its
-    /// words read over any page.
-    Bar,
 }
 
 impl Glass {
-    pub const ALL: [Self; 5] = [
-        Self::Standard,
-        Self::Frosted,
-        Self::Clear,
-        Self::Panel,
-        Self::Bar,
-    ];
+    pub const ALL: [Self; 2] = [Self::Regular, Self::Clear];
 
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Standard => "standard",
-            Self::Frosted => "frosted",
+            Self::Regular => "regular",
             Self::Clear => "clear",
-            Self::Panel => "panel",
-            Self::Bar => "bar",
         }
     }
 
-    /// The least frost this glass ever has, however clear the app's glass
-    /// setting — `None` for the two that do not follow the setting at all.
-    ///
-    /// This is the one rule for how frosted anything is (see the module
-    /// doc): the setting moves every surface between its own floor and
-    /// fully frosted. A control's floor is clear; what carries words over
-    /// other things has a floor high enough to keep them readable.
+    /// How frosted this glass is at a glass `setting`, `0.0` clear to
+    /// `1.0` frosted.
     #[must_use]
-    pub fn least_frost(self) -> Option<f32> {
+    pub fn frost_at(self, setting: f32) -> f32 {
+        let setting = setting.clamp(0.0, 1.0);
         match self {
-            Self::Standard => Some(liquid::CONTROL_FROST),
-            Self::Panel => Some(liquid::PANEL_FROST),
-            Self::Bar => Some(liquid::BAR_FROST),
-            Self::Frosted | Self::Clear => None,
+            Self::Regular => liquid::REGULAR_FROST.0 + liquid::REGULAR_FROST.1 * setting,
+            Self::Clear => liquid::CLEAR_FROST * setting,
         }
     }
 
-    /// How frosted this glass is right now, `0.0` clear to `1.0` frosted.
+    /// The grey (of 1) what shows through this glass is held at, at a
+    /// glass `setting`, and the most it may be dimmed to get there.
+    #[must_use]
+    pub fn held_at(self, setting: f32) -> (f32, f32) {
+        let setting = setting.clamp(0.0, 1.0);
+        match self {
+            Self::Regular => (
+                (liquid::REGULAR_GREY.0 - liquid::REGULAR_GREY.1 * setting) / 255.0,
+                liquid::REGULAR_MOST_DIM,
+            ),
+            Self::Clear => (liquid::CLEAR_GREY / 255.0, liquid::CLEAR_MOST_DIM),
+        }
+    }
+
+    /// How frosted this glass is right now, `0.0` clear to `1.0` frosted:
+    /// as the setting says, or fully with the system's transparency off.
     #[must_use]
     pub fn frost(self, ctx: &egui::Context) -> f32 {
-        match (self, self.least_frost()) {
-            (Self::Clear, _) => 0.0,
-            (_, Some(floor)) => floor + (1.0 - floor) * frost(ctx),
-            (_, None) => 1.0,
+        if system::transparency() {
+            self.frost_at(glassiness(ctx))
+        } else {
+            1.0
+        }
+    }
+
+    /// In light mode, the grey (of 1) what shows through Regular glass is
+    /// lifted to at least, at a glass `setting`, and the most it may be
+    /// lifted to get there. Clear glass is not lifted: it stays dark under
+    /// its white symbols in both modes.
+    #[must_use]
+    pub fn lifted_to(self, setting: f32) -> Option<(f32, f32)> {
+        let setting = setting.clamp(0.0, 1.0);
+        match self {
+            Self::Regular => Some((
+                (liquid::REGULAR_LIGHT_GREY.0 + liquid::REGULAR_LIGHT_GREY.1 * setting) / 255.0,
+                liquid::REGULAR_MOST_LIFT,
+            )),
+            Self::Clear => None,
         }
     }
 
     fn style(self, ctx: &egui::Context) -> GlassStyle {
-        glass::style_from_intensity(self.frost(ctx))
+        let mut style = glass::style_from_intensity(self.frost(ctx));
+        let setting = glassiness(ctx);
+        match self.lifted_to(setting) {
+            Some((grey, most)) if color::appearance() == color::Appearance::Light => {
+                style.held_at = grey;
+                style.most_lift = most;
+                // The brightness cap is for white words; under dark ones a
+                // white page must show through white, not grey.
+                style.max_luma = 1.0;
+            }
+            _ => {
+                let (grey, most) = self.held_at(setting);
+                style.held_at = grey;
+                style.most_dim = most;
+            }
+        }
+        style
     }
 }
 
@@ -195,27 +215,16 @@ pub fn mode(ctx: &egui::Context) -> Mode {
     settings(ctx).mode
 }
 
-/// Sets how frosted the standard glass is: `0.0` clear (the default) to
-/// `1.0` frosted. In between is a blend of Apple's two glass variants —
-/// this app's own in-between, not a third Apple material.
+/// Sets the glass setting: `0.0` Clear (the default) to `1.0` Tinted,
+/// Apple's slider of the same name.
 pub fn set_glassiness(ctx: &egui::Context, glassiness: f32) {
     update(ctx, |s| s.glassiness = glassiness.clamp(0.0, 1.0));
 }
 
-/// How frosted the standard glass is set to be, `0.0..=1.0`.
+/// The glass setting, `0.0..=1.0`.
 #[must_use]
 pub fn glassiness(ctx: &egui::Context) -> f32 {
     settings(ctx).glassiness
-}
-
-/// How frosted the standard glass is drawn: as set — or fully, if the
-/// system has transparency effects switched off.
-fn frost(ctx: &egui::Context) -> f32 {
-    if system::transparency() {
-        glassiness(ctx)
-    } else {
-        1.0
-    }
 }
 
 /// Overrides how far colours part at the edge of glass (`None`: the token
@@ -386,10 +395,11 @@ impl Liquid {
         }
     }
 
-    /// Darkens what is seen through the glass by this much more (`0.0` =
-    /// not at all), so that words on it read. The light on the glass is
-    /// not darkened. (The app's chrome, [`Glass::Bar`], is darkened
-    /// already.)
+    /// Darkens what is seen through the glass by at least this much (`0.0`
+    /// = no more than the glass's own adaptive dim). The light on the glass
+    /// is not darkened. For a surface whose own content needs a darker
+    /// ground than the glass holds (the player's episode list over a
+    /// film); not for making words read, which the adaptive dim does.
     pub fn dim(mut self, amount: f32) -> Self {
         self.dim = amount;
         self
@@ -449,7 +459,11 @@ impl Liquid {
     /// along its edge bends light and how far, how bright its rim is, how
     /// much it lifts, magnifies and shadows — for this interaction.
     fn optics(self, ctx: &egui::Context, radius: f32, appear: f32, ix: &Interaction) -> GlassStyle {
-        let mut style = self.glass.style(ctx);
+        let mut style = if self.lens.is_some() {
+            glass::style_from_intensity(0.0)
+        } else {
+            self.glass.style(ctx)
+        };
         let press = ix.press.clamp(0.0, 1.2);
 
         // The band along the edge where the glass bends light: a lens's
@@ -498,13 +512,16 @@ impl Liquid {
             liquid::RIM_LINE
         });
         style.rim_line = rim * appear.min(1.0);
-        // The chrome is darkened, so the words on it read.
-        let of_its_kind = if self.glass == Glass::Bar {
-            liquid::BAR_DIM
+        // The adaptive dim comes up with the glass. A lens is seen through,
+        // undimmed: it is clear whatever the setting.
+        style.dim = self.dim.clamp(0.0, 1.0) * appear.min(1.0);
+        if self.lens.is_some() {
+            style.most_dim = 0.0;
+            style.most_lift = 0.0;
         } else {
-            0.0
-        };
-        style.dim = (of_its_kind + self.dim).clamp(0.0, 1.0) * appear.min(1.0);
+            style.most_dim *= appear.min(1.0);
+            style.most_lift *= appear.min(1.0);
+        }
         style
     }
 
@@ -610,7 +627,7 @@ fn paint_flat(
     let fill = if let Some(tint) = tint {
         tint.gamma_multiply(0.85 + 0.15 * ix.hover)
     } else {
-        Color32::from_white_alpha(to_u8(f32::from(color::FLAT_FILL.a()) + lift))
+        color::flat_fill(lift)
     };
     let smoothing = corner_smoothing(painter.ctx());
     shapes::fill_smooth_rect(
@@ -623,7 +640,7 @@ fn paint_flat(
     edge_line(
         painter,
         body,
-        Stroke::new(1.0, color::FLAT_RIM.gamma_multiply(opacity)),
+        Stroke::new(1.0, color::flat_rim().gamma_multiply(opacity)),
         Edge::Inside,
     );
 }
@@ -689,9 +706,22 @@ pub fn knob_fill(
     solid: Color32,
     ix: &Interaction,
 ) {
-    let fill = solid.gamma_multiply((1.0 - lifted.clamp(0.0, 1.0)) * ix.opacity());
+    let shown = (1.0 - lifted.clamp(0.0, 1.0)) * ix.opacity();
+    let fill = solid.gamma_multiply(shown);
     if fill.a() > 0 {
         let radius = radius.min(rect.width().min(rect.height()) * 0.5);
+        // In light mode a white knob sits on white: a small shadow under it
+        // keeps it seen, as Apple's light knobs have. Only under a solid
+        // one: through a translucent fill it would show as grey.
+        if color::appearance() == color::Appearance::Light && solid.a() == 255 {
+            let shadow = egui::epaint::Shadow {
+                offset: [0, 1],
+                blur: 4,
+                spread: 0,
+                color: Color32::from_black_alpha(to_u8(60.0 * shown)),
+            };
+            painter.add(shadow.as_shape(rect, radius));
+        }
         painter.rect_filled(rect, radius, fill);
     }
 }
@@ -793,52 +823,37 @@ mod tests {
         }
     }
 
-    /// The one rule (the module doc): the setting moves every surface
-    /// between its own floor and fully frosted, and nothing about a
-    /// surface's glass is set anywhere but from that.
+    /// The glass setting as iPadOS 26 measured it (docs/19 §19.4): Regular
+    /// is part-frosted at Clear and frosted at Tinted, held at grey 125
+    /// then 80; Clear glass frosts half way and stays at 125. Nothing about
+    /// a surface's glass is set anywhere but from that.
     #[test]
-    fn every_surface_goes_from_its_own_floor_to_frosted_with_the_setting() {
-        let ctx = egui::Context::default();
-        for glass in Glass::ALL {
-            set_glassiness(&ctx, 0.0);
-            let least = glass.frost(&ctx);
-            set_glassiness(&ctx, 0.5);
-            let half = glass.frost(&ctx);
-            set_glassiness(&ctx, 1.0);
-            let most = glass.frost(&ctx);
-            match glass.least_frost() {
-                Some(floor) => {
-                    assert!(
-                        (least - floor).abs() < 1e-6,
-                        "{glass:?} starts at its floor"
-                    );
-                    assert!((most - 1.0).abs() < 1e-6, "{glass:?} ends frosted");
-                    assert!(
-                        (half - (floor + (1.0 - floor) * 0.5)).abs() < 1e-6,
-                        "{glass:?} in between"
-                    );
-                }
-                None => assert!(
-                    (least - most).abs() < f32::EPSILON,
-                    "{glass:?} does not follow the setting"
-                ),
-            }
-            // Its glass is that amount of frost and nothing else.
-            let style = glass.style(&ctx);
-            let same = glass::style_from_intensity(most);
-            assert!((style.blur_lod - same.blur_lod).abs() < 1e-6);
-            assert!((style.tint.3 - same.tint.3).abs() < 1e-6);
+    fn the_setting_moves_both_glasses_as_ipados_does() {
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-5;
+        assert!(near(Glass::Regular.frost_at(0.0), 0.2));
+        assert!(near(Glass::Regular.frost_at(1.0), 1.0));
+        assert!(near(Glass::Clear.frost_at(0.0), 0.0));
+        assert!(near(Glass::Clear.frost_at(1.0), 0.5));
+        assert!(near(Glass::Regular.held_at(0.0).0 * 255.0, 125.0));
+        assert!(near(Glass::Regular.held_at(1.0).0 * 255.0, 80.0));
+        assert!(near(Glass::Clear.held_at(1.0).0 * 255.0, 125.0));
+        // What carries words is never clearer than what carries symbols.
+        for setting in [0.0, 0.5, 1.0] {
+            assert!(Glass::Regular.frost_at(setting) > Glass::Clear.frost_at(setting));
         }
-        // What carries words is never as clear as a control.
-        assert!(Glass::Standard.least_frost() < Glass::Panel.least_frost());
-        assert!(Glass::Panel.least_frost() <= Glass::Bar.least_frost());
+        let ctx = egui::Context::default();
+        set_glassiness(&ctx, 0.5);
+        let style = Glass::Regular.style(&ctx);
+        let same = glass::style_from_intensity(Glass::Regular.frost_at(0.5));
+        assert!(near(style.blur_lod, same.blur_lod));
+        assert!(near(style.tint.3, same.tint.3));
     }
 
-    /// The rule for anyone adding a screen (docs/15 §15.5): glass is drawn
-    /// by the material, by role. Nothing else calls the shader or makes up
-    /// a glass style, and a screen does not pick the two fixed glasses.
+    /// The rule for anyone adding a component (docs/15 §15.5): glass is
+    /// drawn by the material, by role. Nothing else calls the shader or
+    /// makes up a glass style.
     #[test]
-    fn only_the_material_draws_glass_and_screens_name_roles_that_follow_the_setting() {
+    fn only_the_material_draws_glass() {
         fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
             for entry in std::fs::read_dir(dir).expect("a source directory") {
                 let path = entry.expect("a directory entry").path();
@@ -869,50 +884,17 @@ mod tests {
                     );
                 }
             }
-            let a_screen = !name.starts_with("ui/")
-                && !name.starts_with("widgets/")
-                && !name.starts_with("dev_");
-            if a_screen {
-                for fixed in ["Glass::Frosted", "Glass::Clear"] {
-                    assert!(
-                        !text.contains(fixed),
-                        "{name} names `{fixed}`: a screen uses Standard, Panel or Bar, \
-                         which follow the user's glass setting"
-                    );
-                }
-            }
         }
     }
 
     #[test]
-    fn glass_is_clear_until_the_setting_says_otherwise() {
+    fn the_setting_starts_at_clear_and_is_kept_in_range() {
         let ctx = egui::Context::default();
         assert!(
             glassiness(&ctx).abs() < f32::EPSILON,
-            "clear is the default"
+            "Clear is the default"
         );
-        let clear = Glass::Standard.style(&ctx);
-        assert!(
-            clear.blur_lod.abs() < f32::EPSILON,
-            "clear glass does not blur"
-        );
-        set_glassiness(&ctx, 1.0);
-        let frosted = Glass::Standard.style(&ctx);
-        assert!(
-            frosted.blur_lod > 1.0,
-            "the setting frosts the standard glass"
-        );
-        // A panel is never perfectly clear, and frosts the rest of the way
-        // with the setting.
-        set_glassiness(&ctx, 0.0);
-        let panel = Glass::Panel.style(&ctx);
-        assert!(panel.blur_lod > 0.5 && panel.blur_lod < frosted.blur_lod);
-        set_glassiness(&ctx, 1.0);
-        assert!((Glass::Panel.style(&ctx).blur_lod - frosted.blur_lod).abs() < 1e-4);
-        // The ones that ask for a particular glass keep it.
         assert!(Glass::Clear.style(&ctx).blur_lod.abs() < f32::EPSILON);
-        set_glassiness(&ctx, 0.0);
-        assert!(Glass::Frosted.style(&ctx).blur_lod > 1.0);
         set_glassiness(&ctx, 7.0);
         assert!((glassiness(&ctx) - 1.0).abs() < f32::EPSILON, "clamped");
     }

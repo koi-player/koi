@@ -10,8 +10,8 @@ use super::rows::{choice, toggle};
 use super::{CHANNEL, CHECK, CHECK_ON_START, UPDATE_NOW, group, note, separator, words};
 use crate::config::Prefs;
 use crate::storage::format_size;
-use crate::ui::components::{Button, ButtonKind, ListRow, Progress};
-use crate::ui::tokens::{color, list};
+use crate::ui::components::{Button, ListRow, Progress};
+use crate::ui::tokens::{Size, color, list};
 use crate::update::{Installs, Status, View};
 use crate::widgets::icon::lucide;
 
@@ -35,14 +35,10 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, view: &View, shown: &mu
                         let _ = ui.add(Progress::spinner("Downloading"));
                     }
                     (Installs::Itself, None) => {
-                        shown.install_update = ui
-                            .add(Button::new(UPDATE_NOW).kind(ButtonKind::Tinted))
-                            .clicked();
+                        shown.install_update = ui.add(Button::tinted(UPDATE_NOW)).clicked();
                     }
                     (Installs::ByHand, None) => {
-                        shown.install_update = ui
-                            .add(Button::new("Get the zip").kind(ButtonKind::Tinted))
-                            .clicked();
+                        shown.install_update = ui.add(Button::tinted("Get the zip")).clicked();
                     }
                     (Installs::Never, None) => {}
                 });
@@ -56,7 +52,7 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, view: &View, shown: &mu
             }
             if !found.notes.is_empty() {
                 separator(ui);
-                words(ui, &found.notes, color::TEXT_SECONDARY);
+                words(ui, &found.notes, color::secondary());
             }
             separator(ui);
             if super::rows::button(
@@ -148,8 +144,7 @@ fn current(ui: &mut egui::Ui, channel: Channel, view: &View, shown: &mut super::
                 if view.status == Status::Checking {
                     let _ = ui.add(Progress::spinner("Checking"));
                 } else if view.downloading.is_none() {
-                    shown.check_updates =
-                        ui.add(Button::new(CHECK).kind(ButtonKind::Plain)).clicked();
+                    shown.check_updates = ui.add(Button::plain(CHECK).size(Size::Medium)).clicked();
                 }
             });
     });

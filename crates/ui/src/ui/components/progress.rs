@@ -159,7 +159,7 @@ impl Widget for Progress<'_> {
                 if ui.is_rect_visible(rect) {
                     let radius = rect.height() * 0.5;
                     let painter = ui.painter();
-                    painter.rect_filled(rect, radius, color::TRACK);
+                    painter.rect_filled(rect, radius, color::track());
                     // Never shorter than it is tall: a capsule cannot be.
                     let filled = (rect.width() * shown).max(rect.height());
                     if shown > 0.0 {
@@ -183,7 +183,7 @@ impl Widget for Progress<'_> {
                     let radius = rect.height() * 0.5;
                     let painter = ui.painter();
                     if track {
-                        painter.rect_filled(rect, radius, color::TRACK);
+                        painter.rect_filled(rect, radius, color::track());
                     }
                     // With motion off the part stands still in the middle,
                     // and asks for no frames.
@@ -226,11 +226,11 @@ impl Widget for Progress<'_> {
                     painter.circle_stroke(
                         rect.center(),
                         radius,
-                        Stroke::new(progress::SPINNER_STROKE, color::TRACK),
+                        Stroke::new(progress::SPINNER_STROKE, color::track()),
                     );
                     painter.add(Shape::line(
                         arc(rect.center(), radius, start, progress::SPINNER_SWEEP),
-                        Stroke::new(progress::SPINNER_STROKE, color::TEXT),
+                        Stroke::new(progress::SPINNER_STROKE, color::primary()),
                     ));
                 }
                 response

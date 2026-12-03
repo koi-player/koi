@@ -137,14 +137,14 @@ impl<'a> PosterCard<'a> {
             );
             return;
         }
-        shapes::fill_continuous_rect(painter, art, poster::RADIUS, color::TRACK);
+        shapes::fill_continuous_rect(painter, art, poster::RADIUS, color::track());
         label::draw(
             painter,
             art.center(),
             Align2::CENTER_CENTER,
             &self.icon.to_string(),
             icon::font(poster::ICON),
-            color::TEXT_SECONDARY.gamma_multiply(opacity),
+            color::secondary().gamma_multiply(opacity),
         );
     }
 
@@ -161,8 +161,8 @@ impl<'a> PosterCard<'a> {
     fn tall(width: f32, aspect: f32) -> f32 {
         width * aspect
             + poster::GAP
-            + text::line_height(poster::TITLE)
-            + text::line_height(poster::SUBTITLE)
+            + text::line_height(text::callout_medium().size)
+            + text::line_height(text::caption().size)
     }
 }
 
@@ -210,7 +210,7 @@ pub fn title_line(
     ink: Color32,
 ) {
     let painter = ui.painter();
-    let font = text::poster_title();
+    let font = text::callout_medium();
     let full = painter.layout_no_wrap(title.to_owned(), font.clone(), Color32::PLACEHOLDER);
     let since_id = id.with("hovered-since");
     let ctx = ui.ctx();
@@ -317,25 +317,23 @@ impl Widget for PosterCard<'_> {
             );
 
             let mut y = art.bottom() + poster::GAP;
-            let line = Rect::from_min_size(
-                pos2(art.left(), y),
-                Vec2::new(self.width, text::line_height(poster::TITLE)),
-            );
+            let title_h = text::line_height(text::callout_medium().size);
+            let line = Rect::from_min_size(pos2(art.left(), y), Vec2::new(self.width, title_h));
             title_line(
                 ui,
                 response.id,
                 response.hovered(),
                 self.title,
                 line,
-                color::TEXT.gamma_multiply(opacity),
+                color::primary().gamma_multiply(opacity),
             );
-            y += text::line_height(poster::TITLE);
+            y += title_h;
             if let Some(subtitle) = self.subtitle {
-                let line = one_line(painter, subtitle, text::poster_subtitle(), self.width);
+                let line = one_line(painter, subtitle, text::caption(), self.width);
                 painter.galley(
                     pos2(art.left(), y),
                     line,
-                    color::TEXT_SECONDARY.gamma_multiply(opacity),
+                    color::secondary().gamma_multiply(opacity),
                 );
             }
         }

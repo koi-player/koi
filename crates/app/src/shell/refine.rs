@@ -7,7 +7,7 @@
 
 use eframe::egui::{self, Rect, UiBuilder, Vec2};
 
-use crate::ui::components::{Button, ButtonKind, Chip, Popover, Select};
+use crate::ui::components::{Button, Chip, Popover, Select};
 use crate::ui::label;
 use crate::ui::popup;
 use crate::ui::tokens::{Size, color, popover, search_page as tokens, text};
@@ -293,16 +293,7 @@ fn controls(ui: &mut egui::Ui, refine: &mut Refine, options: Option<&Options>) -
         changed = true;
     }
 
-    if refine.is_set()
-        && ui
-            .add(
-                Button::new(CLEAR)
-                    .icon(lucide::X)
-                    .kind(ButtonKind::Plain)
-                    .size(Size::Small),
-            )
-            .clicked()
-    {
+    if refine.is_set() && ui.add(Button::plain(CLEAR).icon(lucide::X)).clicked() {
         *refine = Refine::default();
         changed = true;
     }
@@ -371,19 +362,9 @@ fn genre_chip(ui: &mut egui::Ui, refine: &mut Refine, genres: &[String]) -> (boo
             UiBuilder::new().max_rect(Rect::from_min_size(at, Vec2::new(inner, footer))),
         );
         if genres.is_empty() {
-            label::show(
-                &mut foot,
-                "No genres",
-                text::caption(),
-                color::TEXT_SECONDARY,
-            );
+            label::show(&mut foot, "No genres", text::caption(), color::secondary());
         } else if foot
-            .add_enabled(
-                !refine.genres.is_empty(),
-                Button::new(CLEAR_GENRES)
-                    .kind(ButtonKind::Plain)
-                    .size(Size::Small),
-            )
+            .add_enabled(!refine.genres.is_empty(), Button::plain(CLEAR_GENRES))
             .clicked()
         {
             refine.genres.clear();

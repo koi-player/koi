@@ -18,6 +18,7 @@ use super::{episodes, parts};
 use crate::images::ImageStore;
 use crate::ui::components::IconButton;
 use crate::ui::components::toolbar::GlassGroup;
+use crate::ui::material::Glass;
 use crate::ui::tokens::{Size, color, text};
 use crate::widgets::icon::lucide;
 
@@ -157,7 +158,7 @@ fn title(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, sink: f32, acts: &mut
         Align2::LEFT_CENTER,
         &title,
         text::heading(),
-        color::TEXT,
+        color::on_picture::PRIMARY,
     );
     if let Some(subtitle) = shown.subtitle {
         parts::words(
@@ -166,7 +167,7 @@ fn title(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, sink: f32, acts: &mut
             Align2::LEFT_CENTER,
             subtitle,
             text::caption(),
-            color::TEXT_SECONDARY,
+            color::on_picture::SECONDARY,
         );
     }
 }
@@ -208,7 +209,7 @@ fn corner(ui: &mut egui::Ui, rect: Rect, back: Rect, shown: &Shown<'_>, acts: &m
     parts::panel(
         ui,
         ui.scope_id().with("cinema-corner"),
-        pill,
+        (pill, Glass::Clear),
         pill.height() * 0.5,
         shown.seen,
         &GlassGroup::glass_interaction(ui.ctx(), light, pill),
@@ -221,12 +222,13 @@ fn corner(ui: &mut egui::Ui, rect: Rect, back: Rect, shown: &Shown<'_>, acts: &m
     inside.spacing_mut().item_spacing.x = SPACING;
     let shared = GlassGroup::begin(&inside, light);
     parts::cast_menu(&mut inside, shown, Size::Large, acts);
-    let response = inside.add(
-        IconButton::new(lucide::USERS, crate::together_ui::LABEL)
-            .plain()
-            .size(Size::Large)
-            .selected(shown.group.group.is_some()),
-    );
+    let response = parts::on_clear(|| {
+        inside.add(
+            IconButton::plain(lucide::USERS, crate::together_ui::LABEL)
+                .size(Size::Large)
+                .selected(shown.group.group.is_some()),
+        )
+    });
     parts::tip(&inside, &response, crate::together_ui::LABEL);
     if let Some(ask) = crate::together_ui::popover(&inside, &response, pill, shown.group) {
         acts.push(Act::Group(ask));
@@ -249,7 +251,7 @@ fn bar_row(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, bar_mid: f32) -> (R
     parts::panel(
         ui,
         ui.scope_id().with("cinema-bar"),
-        bar_pill,
+        (bar_pill, Glass::Clear),
         BAR_PILL_H * 0.5,
         shown.seen,
         &crate::ui::state::Interaction::rest(),
@@ -259,8 +261,8 @@ fn bar_row(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, bar_mid: f32) -> (R
         pos2(bar_pill.left() + BAR_PILL_PAD, bar_mid),
         Align2::LEFT_CENTER,
         &parts::clock(shown.now.position),
-        text::subheading(),
-        color::TEXT,
+        text::headline(),
+        color::on_picture::PRIMARY,
     );
     parts::end_time(ui, pos2(bar_pill.right() - BAR_PILL_PAD, bar_mid), shown);
     // Where the welcome tour points (features/0023).
@@ -280,7 +282,7 @@ fn bar_row(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, bar_mid: f32) -> (R
             Align2::CENTER_CENTER,
             &words,
             text::caption(),
-            color::TEXT_SECONDARY,
+            color::on_picture::SECONDARY,
         );
     }
     (bar, words_y)
@@ -319,7 +321,7 @@ fn left_pill(
     parts::panel(
         ui,
         ui.scope_id().with("cinema-left"),
-        left_pill,
+        (left_pill, Glass::Clear),
         pill_h * 0.5,
         shown.seen,
         &GlassGroup::glass_interaction(ui.ctx(), light, left_pill),
@@ -375,7 +377,7 @@ fn right_pill(
     parts::panel(
         ui,
         ui.scope_id().with("cinema-right"),
-        right_pill,
+        (right_pill, Glass::Clear),
         pill_h * 0.5,
         shown.seen,
         &GlassGroup::glass_interaction(ui.ctx(), light, right_pill),
@@ -396,11 +398,9 @@ fn right_pill(
         .ctx()
         .data(|d| d.get_temp::<bool>(strip_id()).unwrap_or(false));
     if has_chapters {
-        let response = right.add(
-            IconButton::new(lucide::LIST_VIDEO, "Chapters")
-                .plain()
-                .selected(strip_open),
-        );
+        let response = parts::on_clear(|| {
+            right.add(IconButton::plain(lucide::LIST_VIDEO, "Chapters").selected(strip_open))
+        });
         parts::tip(&right, &response, "Chapters");
         if response.clicked() {
             strip_open = !strip_open;
@@ -412,11 +412,12 @@ fn right_pill(
     }
     let mut list_open = episodes::is_open(ui.ctx());
     if has_episodes {
-        let response = right.add(
-            IconButton::new(lucide::GALLERY_VERTICAL_END, episodes::LABEL)
-                .plain()
-                .selected(list_open),
-        );
+        let response = parts::on_clear(|| {
+            right.add(
+                IconButton::plain(lucide::GALLERY_VERTICAL_END, episodes::LABEL)
+                    .selected(list_open),
+            )
+        });
         parts::tip(&right, &response, episodes::LABEL);
         let hovered = response.contains_pointer();
         ui.ctx()
@@ -476,7 +477,7 @@ fn chapter_strip(
     parts::panel(
         ui,
         Id::unique("player-strip-glass"),
-        place,
+        (place, Glass::Regular),
         22.0,
         seen * shown.seen,
         &crate::ui::state::Interaction::rest(),
@@ -564,20 +565,16 @@ fn chapter_card(
         if let Some(tag) = scene.image_tag.clone() {
             ImageStore::want(ui.ctx(), [(key, Some(tag))]);
         }
-        painter.rect_filled(still, 10.0, color::TRACK);
+        painter.rect_filled(still, 10.0, color::track());
     }
     if hot > 0.0 {
-        painter.rect_filled(
-            still,
-            10.0,
-            Color32::from_white_alpha(parts::byte(hot * 30.0)),
-        );
+        painter.rect_filled(still, 10.0, color::wash(parts::byte(hot * 30.0)));
     }
     if current {
         painter.rect_stroke(
             still,
             10.0,
-            Stroke::new(2.0, color::TEXT),
+            Stroke::new(2.0, color::primary()),
             StrokeKind::Inside,
         );
     }
@@ -588,7 +585,7 @@ fn chapter_card(
         Align2::LEFT_CENTER,
         &name,
         text::caption(),
-        color::TEXT,
+        color::primary(),
     );
     parts::words(
         ui,
@@ -596,7 +593,7 @@ fn chapter_card(
         Align2::RIGHT_CENTER,
         &scene.at(),
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

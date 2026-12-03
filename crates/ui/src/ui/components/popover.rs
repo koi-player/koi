@@ -20,7 +20,7 @@ use crate::ui::tokens::popover;
 /// A popover of a set size.
 ///
 /// ```ignore
-/// let gear = ui.add(IconButton::new(lucide::SETTINGS, "Playback settings"));
+/// let gear = ui.add(IconButton::glass(lucide::SETTINGS, "Playback settings"));
 /// Popover::new(vec2(260.0, 120.0)).show(ui, &gear, |ui| { … });
 /// ```
 #[must_use = "a Popover does nothing until it is shown"]
@@ -66,7 +66,17 @@ impl Popover {
     /// Shows the popover of the control that gave `anchor` while it is open
     /// (or closing), and opens or closes it when that control is pressed.
     /// `add` draws its content, top to bottom. Returns whether it is open.
+    /// In the app's appearance, whatever its control is drawn as.
     pub fn show(self, ui: &egui::Ui, anchor: &Response, add: impl FnOnce(&mut egui::Ui)) -> bool {
+        crate::ui::tokens::color::as_the_app(|| self.show_in_force(ui, anchor, add))
+    }
+
+    fn show_in_force(
+        self,
+        ui: &egui::Ui,
+        anchor: &Response,
+        add: impl FnOnce(&mut egui::Ui),
+    ) -> bool {
         let ctx = ui.ctx().clone();
         let id = anchor.id;
         let was_open = is_open(&ctx, id);

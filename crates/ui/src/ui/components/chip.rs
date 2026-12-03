@@ -70,10 +70,10 @@ impl Widget for Chip<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
         let font = text::control(self.size.text());
         let words = label::measure(ui, self.label, font.clone()).x;
-        let glyph = self.size.icon();
+        let glyph = self.size.worded_icon();
         let lead = self.icon.map_or(0.0, |_| glyph + chip::GAP);
         let trail = if self.menu { chip::GAP + glyph } else { 0.0 };
-        let height = self.size.height();
+        let height = self.size.worded_height();
         let width = (lead + words + trail + 2.0 * self.size.pad_x())
             .max(height)
             .max(self.min_width);
@@ -88,17 +88,14 @@ impl Widget for Chip<'_> {
 
         if ui.is_rect_visible(rect.expand(16.0)) {
             let body = match (self.plain, on) {
-                (false, false) => Liquid::new(Glass::Standard).paint(ui, id, rect, &ix),
-                (false, true) => Liquid::new(Glass::Standard)
+                (false, false) => Liquid::new(Glass::Regular).paint(ui, id, rect, &ix),
+                (false, true) => Liquid::new(Glass::Regular)
                     .tint(color::ACCENT)
                     .paint(ui, id, rect, &ix),
                 (true, true) => material::solid(ui, rect, CAPSULE, color::ACCENT, &ix),
                 (true, false) => {
-                    ui.painter().rect_filled(
-                        rect,
-                        rect.height() * 0.5,
-                        egui::Color32::from_white_alpha(chip::REST),
-                    );
+                    ui.painter()
+                        .rect_filled(rect, rect.height() * 0.5, color::wash(chip::REST));
                     plain_body(ui, rect, &ix)
                 }
             };
@@ -106,7 +103,7 @@ impl Widget for Chip<'_> {
             material::focus_ring(painter, body, ix.focus);
             // Words at full strength either way: a chip off is told from one
             // on by its fill (solid blue when on), not by dimmer words.
-            let ink = color::TEXT.gamma_multiply(ix.opacity());
+            let ink = color::primary().gamma_multiply(ix.opacity());
             let centre = body.rect.center();
             let mut x = centre.x - (lead + words + trail) * 0.5;
             if let Some(glyph_char) = self.icon {

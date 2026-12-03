@@ -34,13 +34,11 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// (placeholder) dark visuals and the app's fonts. Shared with the headless
 /// UI tests (`ui_test`), so a test frame is styled like the app's.
 pub(crate) fn prepare_context(ctx: &egui::Context) {
-    // Minimal placeholder styling — dark egui defaults. `ui::fonts`
-    // registers the icon font and the UI typeface under their own family
-    // names; egui's default font stays as it is, so the screens that have
-    // not moved onto the foundation yet look unchanged. The old theme/shell
-    // were dropped wholesale (AGENTS.md §7, 2026-11-23); a real design pass
-    // comes once the card interaction is settled.
-    ctx.set_visuals(egui::Visuals::dark());
+    // egui's own colours for the appearance in force (dark until the
+    // config says otherwise; `appearance::apply` sets them again when it
+    // changes). `ui::fonts` registers the icon font and the UI typeface
+    // under their own family names.
+    crate::appearance::set_visuals(ctx);
     // egui's own few animations — the scroll bars fading in and out — at
     // a pace that reads as a fade, not a blink (egui's default is 1/12 s).
     // Everything of ours goes through `ui::motion`.
@@ -2588,6 +2586,11 @@ impl eframe::App for KoiApp {
             .flush(std::time::Duration::from_secs(3));
     }
 
+    /// The page: the window is cleared to it, dark or light.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        crate::ui::tokens::color::page().to_normalized_gamma_f32()
+    }
+
     #[allow(clippy::too_many_lines, reason = "the frame, in the order it is drawn")]
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         crate::player::fullscreen::remember_window(frame);
@@ -2595,6 +2598,11 @@ impl eframe::App for KoiApp {
         crate::ui_thread::claim();
         #[cfg(debug_assertions)]
         self.perf.begin_frame(ui);
+        // First, so every screen (the splash, setup, the dev gallery too)
+        // is drawn at the chosen text size and appearance from its first
+        // frame.
+        crate::text_size::apply(ui.ctx(), self.config.text_size);
+        crate::appearance::apply(ui.ctx(), self.config.appearance);
 
         // Hand egui this frame's share of the images that finished decoding.
         self.images.upload_ready(ui.ctx());

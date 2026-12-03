@@ -17,6 +17,7 @@ use crate::config::{
 };
 use crate::enhanced::Enhanced;
 use crate::quality::{Quality, Resolution, Tier};
+use crate::text_size::TextSize;
 use crate::ui::label;
 use crate::ui::motion::Setting as Motion;
 use crate::ui::tokens::{color, settings as tokens, text};
@@ -316,6 +317,28 @@ pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
     const MOTIONS: [Motion; 3] = [Motion::Full, Motion::Reduced, Motion::Off];
     preview::show(ui);
     group(ui, None, |ui| {
+        use crate::appearance::Mode;
+        let mut mode = Mode::ALL
+            .iter()
+            .position(|m| *m == prefs.appearance)
+            .unwrap_or(0);
+        // Light mode is in alpha: not every screen has been seen in it.
+        let line = match prefs.appearance {
+            Mode::Dark => "Dark · Light is in alpha",
+            Mode::Light => "Light (alpha): some screens may look off",
+            Mode::System => "As Windows is set · Light is in alpha",
+        };
+        if choice(
+            ui,
+            super::APPEARANCE,
+            line,
+            lucide::SUN_MOON,
+            &["Dark", "Light", "Auto"],
+            &mut mode,
+        ) {
+            prefs.appearance = Mode::ALL.get(mode).copied().unwrap_or_default();
+        }
+        separator(ui);
         if let Some(glass) = glass_row(ui) {
             prefs.glass = glass;
         }
@@ -335,6 +358,23 @@ pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
             &mut chosen,
         ) {
             prefs.motion = MOTIONS.get(chosen).copied().unwrap_or(Motion::Full);
+        }
+        separator(ui);
+        let mut size = TextSize::ALL
+            .iter()
+            .position(|s| *s == prefs.text_size)
+            .unwrap_or(1);
+        // Short, so it fits beside the five steps at the largest size.
+        let line = format!("{}, for all text", prefs.text_size.name());
+        if choice(
+            ui,
+            super::TEXT_SIZE,
+            &line,
+            lucide::TYPE,
+            &["S", "M", "L", "XL", "XXL"],
+            &mut size,
+        ) {
+            prefs.text_size = TextSize::ALL.get(size).copied().unwrap_or_default();
         }
     });
 }
@@ -513,7 +553,7 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
         Vec2::new(ui.available_width(), tokens::LOGO),
         Sense::hover(),
     );
-    crate::brand::koi(ui, rect);
+    crate::brand::koi_on_page(ui, rect);
     ui.add_space(tokens::LOGO_ROOM * 0.5);
     // A build from `cargo run` isn't on a release channel at all.
     let channel = if !crate::config::OFFICIAL {
@@ -528,9 +568,9 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
         ui,
         "Jellyfin, beautifully native",
         text::body(),
-        color::TEXT,
+        color::primary(),
     );
-    centred(ui, &line, text::caption(), color::TEXT_SECONDARY);
+    centred(ui, &line, text::caption(), color::secondary());
     group(ui, None, |ui| {
         shown.tour = button(
             ui,

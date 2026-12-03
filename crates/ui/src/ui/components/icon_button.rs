@@ -1,8 +1,9 @@
 //! Icon button: a round button that is only an icon.
 //!
-//! Glass by default — for a button floating over content. [`IconButton::plain`]
-//! gives one with no body of its own, for a button that sits *on* glass (in
-//! a toolbar, on a panel): Apple's rule is no glass on glass.
+//! Made as one of three: glass, for a button floating over content; clear
+//! glass, over a picture or video; plain, with no body of its own, for a
+//! button that sits *on* glass (in a toolbar, on a panel) — Apple's rule is
+//! no glass on glass.
 
 use eframe::egui::{self, Align2, CursorIcon, Response, Role, Vec2, Widget, WidgetInfo};
 
@@ -13,8 +14,8 @@ use crate::ui::state::{self, Interaction};
 use crate::ui::tokens::{Size, color};
 use crate::widgets::icon;
 
-/// A round glass button showing one icon.
-/// `ui.add(IconButton::new(icon::lucide::X, "Close"))`.
+/// A round button showing one icon:
+/// `ui.add(IconButton::glass(icon::lucide::X, "Close"))`.
 ///
 /// The label is required: it is what a screen reader and a test know the
 /// button by.
@@ -29,33 +30,35 @@ pub struct IconButton<'a> {
 }
 
 impl<'a> IconButton<'a> {
-    pub fn new(icon: char, label: &'a str) -> Self {
+    fn made(icon: char, label: &'a str, plain: bool, glass: Glass) -> Self {
         Self {
             icon,
             label,
             size: Size::default(),
             selected: false,
-            plain: false,
-            glass: Glass::Standard,
+            plain,
+            glass,
         }
     }
 
-    /// The glass it is made of — [`Glass::Standard`] unless it is part of
-    /// the app's chrome ([`Glass::Bar`], beside the tab bar).
-    pub fn glass(mut self, glass: Glass) -> Self {
-        self.glass = glass;
-        self
+    /// Regular glass: a button floating over content.
+    pub fn glass(icon: char, label: &'a str) -> Self {
+        Self::made(icon, label, false, Glass::Regular)
     }
 
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
-        self
+    /// Clear glass, over a picture or video: its symbol stays white.
+    pub fn clear(icon: char, label: &'a str) -> Self {
+        Self::made(icon, label, false, Glass::Clear)
     }
 
     /// No glass body: nothing at rest, a faint fill under the pointer. For
     /// a button that sits on glass.
-    pub fn plain(mut self) -> Self {
-        self.plain = true;
+    pub fn plain(icon: char, label: &'a str) -> Self {
+        Self::made(icon, label, true, Glass::Regular)
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
         self
     }
 
@@ -90,10 +93,14 @@ impl Widget for IconButton<'_> {
             material::focus_ring(painter, body, ix.focus);
             // With no body to tint, a plain button shows it is switched on
             // by its icon's colour.
+            // Clear glass sits over a picture, and a selected one is tinted
+            // blue: on both the symbol stays white in either mode.
             let ink = if self.plain && self.selected {
                 color::ACCENT
+            } else if !self.plain && (self.selected || matches!(self.glass, Glass::Clear)) {
+                color::on_picture::PRIMARY
             } else {
-                color::TEXT
+                color::primary()
             };
             label::draw(
                 painter,

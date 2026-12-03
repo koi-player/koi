@@ -75,7 +75,7 @@ pub(super) fn button(ui: &mut egui::Ui, shown: &Shown<'_>, around: Rect, acts: &
     );
     let lit = state.now.is_some();
     // `put` centres the chip in its slot.
-    let response = ui.put(slot, Chip::new(badge(state), lit).plain());
+    let response = parts::on_clear(|| ui.put(slot, Chip::new(badge(state), lit).plain()));
     // The chip names itself by its words ("720p"); a screen reader and the
     // tests know the button as Quality whatever plays. Named again after
     // the chip has named itself: egui keeps the last name given.
@@ -105,16 +105,16 @@ fn body(ui: &mut egui::Ui, state: QualityState, acts: &mut Vec<Act>) {
     // The numbers Auto goes by, over the switcher: the video's bit rate at
     // one end, the speed of the connection (and the button that measures it
     // again) at the other.
-    card::row_with(ui, "", 0.0, color::PANEL_SECONDARY, |ui| {
+    card::row_with(ui, "", 0.0, color::secondary(), |ui| {
         speed(ui, state, acts);
     });
     // The file as it is, or what Auto picks. (A choice from the rows below
     // lights neither.)
-    card::row_with(ui, "", 0.0, color::PANEL_SECONDARY, |ui| {
+    card::row_with(ui, "", 0.0, color::secondary(), |ui| {
         mode(ui, state, acts);
     });
     if let Some(words) = effect(state) {
-        card::note(ui, &words, color::PANEL_SECONDARY);
+        card::note(ui, &words, color::secondary());
     }
     let rows = resolutions(state);
     if !rows.is_empty() {
@@ -168,39 +168,33 @@ fn tiers(
         return;
     };
     let why = |tier| missing(source, Target { resolution, tier });
-    card::row_with(
-        ui,
-        resolution.name(),
-        NAME_W,
-        color::PANEL_SECONDARY,
-        |ui| {
-            // The three share what is left of the row equally.
-            let gap = ui.spacing().item_spacing.x;
-            let share = (ui.available_width() - 2.0 * gap) / 3.0;
-            for tier in Tier::ALL {
-                let target = Target { resolution, tier };
-                let reason = why(tier);
-                let on = chosen == Some(target);
-                let response = state::enabled(ui, reason.is_none(), |ui| {
-                    ui.add(Chip::new(tier.name(), on).plain().min_width(share))
-                });
-                // A dimmed chip is never "hovered" to egui, which is when its
-                // reason is wanted: so the hint hangs on a hover of its own over
-                // the same place.
-                let over = ui.interact(response.rect, response.id.with("why"), Sense::hover());
-                let hint = match reason {
-                    None => format!("About {}", mbps(target.bitrate())),
-                    Some(Missing::NoSmaller) => "No smaller than the original".to_owned(),
-                    Some(Missing::OneSize) => "480p comes in one size".to_owned(),
-                    Some(Missing::Above) => "Higher than the file".to_owned(),
-                };
-                Tooltip::new(&hint).show(ui, &over);
-                if response.clicked() && reason.is_none() {
-                    acts.push(Act::Quality(Quality::Fixed(resolution, tier)));
-                }
+    card::row_with(ui, resolution.name(), NAME_W, color::secondary(), |ui| {
+        // The three share what is left of the row equally.
+        let gap = ui.spacing().item_spacing.x;
+        let share = (ui.available_width() - 2.0 * gap) / 3.0;
+        for tier in Tier::ALL {
+            let target = Target { resolution, tier };
+            let reason = why(tier);
+            let on = chosen == Some(target);
+            let response = state::enabled(ui, reason.is_none(), |ui| {
+                ui.add(Chip::new(tier.name(), on).plain().min_width(share))
+            });
+            // A dimmed chip is never "hovered" to egui, which is when its
+            // reason is wanted: so the hint hangs on a hover of its own over
+            // the same place.
+            let over = ui.interact(response.rect, response.id.with("why"), Sense::hover());
+            let hint = match reason {
+                None => format!("About {}", mbps(target.bitrate())),
+                Some(Missing::NoSmaller) => "No smaller than the original".to_owned(),
+                Some(Missing::OneSize) => "480p comes in one size".to_owned(),
+                Some(Missing::Above) => "Higher than the file".to_owned(),
+            };
+            Tooltip::new(&hint).show(ui, &over);
+            if response.clicked() && reason.is_none() {
+                acts.push(Act::Quality(Quality::Fixed(resolution, tier)));
             }
-        },
-    );
+        }
+    });
 }
 
 /// What the choice plays, and why when that isn't plain: one short line,
@@ -266,9 +260,9 @@ fn speed(ui: &mut egui::Ui, state: QualityState, acts: &mut Vec<Act>) {
             ui,
             lucide::FILM.to_string(),
             icon::font(SMALL_ICON),
-            color::PANEL_SECONDARY,
+            color::secondary(),
         );
-        let native = label::show(ui, mbps(bits), text::caption(), color::PANEL_SECONDARY);
+        let native = label::show(ui, mbps(bits), text::caption(), color::secondary());
         let both = icon.rect.union(native.rect);
         let over = ui.interact(both, icon.id.with("native"), Sense::hover());
         Tooltip::new("This video's native bitrate").show(ui, &over);
@@ -278,11 +272,7 @@ fn speed(ui: &mut egui::Ui, state: QualityState, acts: &mut Vec<Act>) {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let testing = state.testing;
         let button = state::enabled(ui, !testing, |ui| {
-            ui.add(
-                IconButton::new(lucide::ROTATE_CW, TEST)
-                    .plain()
-                    .size(Size::Small),
-            )
+            ui.add(IconButton::plain(lucide::ROTATE_CW, TEST).size(Size::Small))
         });
         let again = match (testing, state.measured) {
             (true, _) => "Measuring…".to_owned(),
@@ -301,12 +291,12 @@ fn speed(ui: &mut egui::Ui, state: QualityState, acts: &mut Vec<Act>) {
             (false, Some(bits)) => mbps(bits),
             (false, None) => "Not tested".to_owned(),
         };
-        let measured = label::show(ui, words, text::caption(), color::PANEL_SECONDARY);
+        let measured = label::show(ui, words, text::caption(), color::secondary());
         let icon = label::show(
             ui,
             lucide::WIFI.to_string(),
             icon::font(SMALL_ICON),
-            color::PANEL_SECONDARY,
+            color::secondary(),
         );
         let both = icon.rect.union(measured.rect);
         let over = ui.interact(both, measured.id.with("speed"), Sense::hover());

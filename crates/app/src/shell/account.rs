@@ -103,13 +103,13 @@ pub(crate) fn show(
         popup::keep_arrows(&child, id);
     }
     if update.is_some() {
-        // A dot at the avatar's top right, ringed in the bar's dark so it
-        // stands off the picture.
+        // A dot at the avatar's top right, ringed in the page's colour so
+        // it stands off the picture in either mode.
         use crate::ui::tokens::{color, toolbar};
         let inset = toolbar::NUDGE + 2.0;
         let at = response.rect.right_top() + Vec2::new(-inset, inset);
         let painter = ui.painter();
-        painter.circle_filled(at, toolbar::NUDGE + 1.5, toolbar::NUDGE_RING);
+        painter.circle_filled(at, toolbar::NUDGE + 1.5, color::page());
         painter.circle_filled(at, toolbar::NUDGE, color::ACCENT);
     }
     let update_row = update.map(|version| format!("Update to Koi {version}"));

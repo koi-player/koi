@@ -159,7 +159,7 @@ impl Toolbar {
         if let Some(known) = measured {
             let rect = Rect::from_min_size(origin + known.offset, known.size);
             let ix = GlassGroup::glass_interaction(ui.ctx(), id.with("highlight"), rect);
-            let _ = Liquid::new(Glass::Standard).paint(ui, id, rect, &ix);
+            let _ = Liquid::new(Glass::Regular).paint(ui, id, rect, &ix);
         }
 
         let inner = ui.allocate_ui_with_layout(

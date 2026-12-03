@@ -13,14 +13,13 @@
 //! outside it, and once an episode is chosen.
 
 use eframe::egui::{
-    self, Align, Align2, Color32, Id, Key, Layout, Rect, ScrollArea, Sense, UiBuilder, Vec2, pos2,
-    vec2,
+    self, Align, Align2, Id, Key, Layout, Rect, ScrollArea, Sense, UiBuilder, Vec2, pos2, vec2,
 };
 
 use super::{Act, Shown};
 use crate::images::ImageStore;
 use crate::series::Series;
-use crate::ui::components::{Button, ButtonKind};
+use crate::ui::components::Button;
 use crate::ui::label;
 use crate::ui::material::{Glass, Liquid};
 use crate::ui::motion::{self, Preset};
@@ -39,8 +38,6 @@ const RADIUS: f32 = 24.0;
 const PAD: f32 = 16.0;
 /// How far it rises as it comes.
 const RISE: f32 = 16.0;
-/// How much the film through the panel is darkened (`Liquid::dim`).
-const DIM: f32 = 0.7;
 /// How far a page slides as it comes or goes, of the panel's width.
 const SLIDE: f32 = 0.35;
 /// A season's row: its height, and its bar of how much is watched.
@@ -123,10 +120,9 @@ pub(super) fn show(
     {
         set_open(&ctx, false);
     }
-    // Words over a moving picture: a panel's glass, frosted, and the film
-    // through it darkened so they read on anything.
-    let _ = Liquid::new(Glass::Panel)
-        .dim(DIM)
+    // Words over a moving picture: Regular glass, which dims the film
+    // through it as much as the film needs.
+    let _ = Liquid::new(Glass::Regular)
         .radius(RADIUS)
         .opacity(seen * shown.seen)
         .shadow(0.6)
@@ -203,9 +199,8 @@ fn episodes_page(
     if series.seasons.len() > 1 {
         // Plain: it sits on the panel's glass.
         let back = ui.add(
-            Button::new(name)
+            Button::plain(name)
                 .icon(lucide::CHEVRON_LEFT)
-                .kind(ButtonKind::Plain)
                 .size(Size::Medium),
         );
         if back.clicked() {
@@ -312,7 +307,7 @@ fn season_row(
         0
     };
     if lit > 0 {
-        painter.rect_filled(row, 12.0, Color32::from_white_alpha(lit));
+        painter.rect_filled(row, 12.0, color::wash(lit));
     }
     let left = row.left() + space::M;
     label::draw(
@@ -320,8 +315,8 @@ fn season_row(
         pos2(left, row.center().y - 9.0),
         Align2::LEFT_CENTER,
         &season.name,
-        text::subheading(),
-        color::TEXT,
+        text::headline(),
+        color::primary(),
     );
     let mut under = match count {
         // Only episodes still to air.
@@ -338,7 +333,7 @@ fn season_row(
         Align2::LEFT_CENTER,
         &under,
         text::caption(),
-        color::ON_GLASS_SECONDARY,
+        color::secondary(),
     );
     // How much is watched: a bar, and the percentage before it.
     if count == 0 {
@@ -349,13 +344,13 @@ fn season_row(
         pos2(right - SEASON_BAR.x, row.center().y - SEASON_BAR.y * 0.5),
         SEASON_BAR,
     );
-    painter.rect_filled(bar, SEASON_BAR.y * 0.5, color::ON_GLASS_TRACK);
+    painter.rect_filled(bar, SEASON_BAR.y * 0.5, color::on_glass_track());
     let done = Rect::from_min_size(
         bar.min,
         vec2(bar.width() * watched.clamp(0.0, 1.0), bar.height()),
     );
     if done.width() > 0.0 {
-        painter.rect_filled(done, SEASON_BAR.y * 0.5, color::TEXT);
+        painter.rect_filled(done, SEASON_BAR.y * 0.5, color::primary());
     }
     let words = if watched >= 1.0 {
         "Watched".to_owned()
@@ -368,7 +363,7 @@ fn season_row(
         Align2::RIGHT_CENTER,
         &words,
         text::caption(),
-        color::ON_GLASS_SECONDARY,
+        color::secondary(),
     );
 }
 
@@ -383,7 +378,7 @@ fn heading(ui: &mut egui::Ui, words: &str) {
         Align2::LEFT_CENTER,
         words,
         text::heading(),
-        color::TEXT,
+        color::primary(),
     );
 }
 

@@ -44,7 +44,7 @@ impl Backdrop {
     pub(super) fn paint(&mut self, ui: &egui::Ui, rect: Rect, kind: usize) {
         let ctx = ui.ctx().clone();
         let painter = ui.painter().with_clip_rect(rect);
-        painter.rect_filled(rect, 0.0, color::PAGE);
+        painter.rect_filled(rect, 0.0, color::page());
         match kind {
             1 => shapes::fill_continuous_rect_vertical_fade(
                 &painter,

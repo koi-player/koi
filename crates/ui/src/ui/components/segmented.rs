@@ -35,8 +35,23 @@ use crate::widgets::icon;
 
 /// Space between the track's edge and the pill.
 const INSET: f32 = 3.0;
-/// The pill at rest: a soft light fill.
-pub(super) const PILL: Color32 = Color32::from_rgba_premultiplied(58, 58, 58, 58);
+/// The pill at rest: a soft light fill in dark mode; in light mode solid
+/// white (with the knob's shadow), as Apple's light segmented control's.
+fn pill_fill() -> Color32 {
+    match color::appearance() {
+        color::Appearance::Dark => Color32::from_rgba_premultiplied(58, 58, 58, 58),
+        color::Appearance::Light => Color32::WHITE,
+    }
+}
+
+/// The pill on glass (a tab bar's): a soft light fill in dark mode, a
+/// soft grey one in light mode — white would not show on light glass.
+pub(super) fn pill_on_glass() -> Color32 {
+    match color::appearance() {
+        color::Appearance::Dark => Color32::from_rgba_premultiplied(58, 58, 58, 58),
+        color::Appearance::Light => color::wash(44),
+    }
+}
 
 /// A segmented control over `options`, with `selected` the chosen index.
 /// `ui.add(Segmented::new(&mut index, &["Full", "Reduced", "Off"], "Motion"))`.
@@ -249,7 +264,7 @@ impl Widget for Segmented<'_> {
             } else {
                 text::control(self.size.text())
             },
-            icon_size: segmented::STACK_ICON,
+            icon_size: text::symbol(segmented::STACK_ICON),
         };
         let widest = self
             .options
@@ -262,7 +277,7 @@ impl Widget for Segmented<'_> {
                 segmented::STACK_HEIGHT,
             )
         } else {
-            (widest + 2.0 * self.size.pad_x(), self.size.height())
+            (widest + 2.0 * self.size.pad_x(), self.size.worded_height())
         };
         // Wider when asked: the same share to every segment.
         let segment_width = segment_width.max((self.min_width - 2.0 * INSET) / as_slot(count));
@@ -334,7 +349,11 @@ fn paint_unchosen(
     ix: &Interaction,
     body: Body,
 ) {
-    content.draw(painter, track, color::TEXT.gamma_multiply(ix.opacity()));
+    content.draw(
+        painter,
+        track,
+        color::primary().gamma_multiply(ix.opacity()),
+    );
     material::focus_ring(painter, body, ix.focus);
 }
 
@@ -378,17 +397,14 @@ fn paint(
         ..*ix
     };
     let body = if content.plain {
-        ui.painter().rect_filled(
-            track.rect,
-            radius,
-            Color32::from_white_alpha(segmented::PLAIN_TRACK),
-        );
+        ui.painter()
+            .rect_filled(track.rect, radius, color::wash(segmented::PLAIN_TRACK));
         Body {
             rect: track.rect,
             radius,
         }
     } else {
-        Liquid::new(Glass::Standard).radius(radius).paint(
+        Liquid::new(Glass::Regular).radius(radius).paint(
             ui,
             id.with("track"),
             track.rect,
@@ -402,7 +418,7 @@ fn paint(
             painter.rect_filled(
                 track.slot(as_slot(index)),
                 pill_radius,
-                Color32::from_white_alpha(material::to_u8(16.0 * ix.hover)),
+                color::wash(material::to_u8(16.0 * ix.hover)),
             );
         }
     }
@@ -424,7 +440,7 @@ fn paint(
             content.draw(
                 &painter.with_clip_rect(side),
                 track,
-                color::TEXT_SECONDARY.gamma_multiply(opacity),
+                color::secondary().gamma_multiply(opacity),
             );
         }
     }
@@ -434,11 +450,11 @@ fn paint(
             .map(|p| p - (pill.center() - track.rect.center())),
         ..*ix
     };
-    material::knob_fill(&painter, pill, pill_radius, lifted, PILL, &pill_ix);
+    material::knob_fill(&painter, pill, pill_radius, lifted, pill_fill(), &pill_ix);
     content.draw(
         &painter.with_clip_rect(pill),
         track,
-        color::TEXT.gamma_multiply(opacity),
+        color::primary().gamma_multiply(opacity),
     );
 
     // The lens: clear glass over all of that while the control is held.

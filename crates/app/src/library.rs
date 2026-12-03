@@ -299,7 +299,7 @@ fn blank(ui: &mut egui::Ui, width: f32, height: f32) {
             ),
         ),
         crate::ui::tokens::poster::RADIUS,
-        color::TRACK.gamma_multiply(0.45),
+        color::track().gamma_multiply(0.45),
     );
 }
 
@@ -311,7 +311,7 @@ fn title(ui: &egui::Ui, library: &Library, total: u32, rect: Rect) {
         Align2::LEFT_CENTER,
         &library.name,
         text::title(),
-        color::TEXT,
+        color::primary(),
     );
     if total > 0 {
         label::draw(
@@ -320,7 +320,7 @@ fn title(ui: &egui::Ui, library: &Library, total: u32, rect: Rect) {
             Align2::RIGHT_CENTER,
             &format!("{total} items"),
             text::body(),
-            color::TEXT_SECONDARY,
+            color::secondary(),
         );
     }
 }
@@ -349,7 +349,7 @@ fn empty(ui: &mut egui::Ui, state: &State) {
         Align2::CENTER_CENTER,
         words,
         text::body(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
 }
 

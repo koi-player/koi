@@ -303,8 +303,14 @@ impl Splash {
     /// Draws the splash over the whole window, above everything else, and
     /// moves it along. `steps_done` is how many of [`STEPS`] the app has
     /// finished; with all of them done the app has its first screen.
-    #[allow(clippy::too_many_lines, reason = "the splash's frame, drawn in order")]
     pub(crate) fn show(&mut self, ctx: &egui::Context, steps_done: u8) {
+        // The wall is dark in both modes, so its glass is drawn as dark
+        // mode: light glass would carry white words.
+        color::drawn_as(color::Appearance::Dark, || self.draw(ctx, steps_done));
+    }
+
+    #[allow(clippy::too_many_lines, reason = "the splash's frame, drawn in order")]
+    fn draw(&mut self, ctx: &egui::Context, steps_done: u8) {
         if self.done() {
             return;
         }
@@ -697,7 +703,7 @@ impl Scene {
             self.coin(ui, rect, old, new, opacity);
             return;
         }
-        let body = Liquid::new(Glass::Standard)
+        let body = Liquid::new(Glass::Regular)
             .radius(CAPSULE)
             .opacity(opacity)
             .paint(ui, self.id.with("badge"), rect, &Interaction::rest());
@@ -711,7 +717,7 @@ impl Scene {
             Align2::CENTER_CENTER,
             &lucide::FILM.to_string(),
             icon::font(setup::BADGE_ICON),
-            color::TEXT.gamma_multiply(opacity * (1.0 - arrived).clamp(0.0, 1.0)),
+            color::on_picture::PRIMARY.gamma_multiply(opacity * (1.0 - arrived).clamp(0.0, 1.0)),
         );
         if let Some((texture, size)) = self.avatar {
             // Inside the glass's rim, grown in from small.
@@ -756,7 +762,7 @@ impl Scene {
             rect.center(),
             Vec2::new(rect.width() * width, rect.height()) * scale,
         );
-        let _ = Liquid::new(Glass::Standard)
+        let _ = Liquid::new(Glass::Regular)
             .radius(CAPSULE)
             .opacity(opacity)
             .paint(ui, self.id.with("badge"), glass, &Interaction::rest());
@@ -779,7 +785,7 @@ impl Scene {
                 Align2::CENTER_CENTER,
                 name,
                 text::title(),
-                color::TEXT.gamma_multiply(opacity),
+                color::on_picture::PRIMARY.gamma_multiply(opacity),
             );
             self.step_and_logo(ui, place, opacity);
             return;
@@ -799,7 +805,7 @@ impl Scene {
                 Align2::CENTER_CENTER,
                 greeting,
                 text::title(),
-                color::TEXT.gamma_multiply(opacity * greeted),
+                color::on_picture::PRIMARY.gamma_multiply(opacity * greeted),
             );
         }
         self.step_and_logo(ui, place, opacity);
@@ -829,7 +835,7 @@ impl Scene {
             Align2::CENTER_CENTER,
             step,
             text::body(),
-            color::TEXT_SECONDARY.gamma_multiply(opacity),
+            color::on_picture::SECONDARY.gamma_multiply(opacity),
         );
     }
 }
@@ -896,7 +902,13 @@ fn face_in(
         Face::Initial(initial) => {
             // On the glass itself, squeezed with the card: drawn at its width.
             let font = egui::FontId::new(text::title().size * width.max(0.2), text::title().family);
-            label::draw_centred_ink(painter, glass.center(), initial, font, lit(color::TEXT));
+            label::draw_centred_ink(
+                painter,
+                glass.center(),
+                initial,
+                font,
+                lit(color::on_picture::PRIMARY),
+            );
         }
         Face::Film => {
             label::draw_centred_ink(
@@ -904,7 +916,7 @@ fn face_in(
                 glass.center(),
                 &lucide::FILM.to_string(),
                 icon::font(setup::BADGE_ICON * width.max(0.2)),
-                lit(color::TEXT),
+                lit(color::on_picture::PRIMARY),
             );
         }
     }

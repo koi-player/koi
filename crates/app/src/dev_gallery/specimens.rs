@@ -9,8 +9,8 @@ mod panels;
 use eframe::egui;
 
 use crate::ui::components::{
-    AvatarButton, Button, ButtonKind, Checkbox, IconButton, ListRow, Menu, Radio, SearchField,
-    Segmented, Select, Slider, TextField, Toggle,
+    AvatarButton, Button, Checkbox, IconButton, ListRow, Menu, Radio, SearchField, Segmented,
+    Select, Slider, TextField, Toggle,
 };
 use crate::ui::label;
 use crate::ui::tokens::{Size, color, text};
@@ -147,28 +147,19 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         live: button_live,
         variants: &[
             ("glass · large", |ui, _| {
-                let _ = ui.add(Button::new("Play").icon(lucide::PLAY).size(Size::Large));
+                let _ = ui.add(Button::glass("Play").icon(lucide::PLAY).size(Size::Large));
             }),
             ("glass · medium", |ui, _| {
-                let _ = ui.add(Button::new("Add to list").icon(lucide::PLUS));
+                let _ = ui.add(Button::glass("Add to list").icon(lucide::PLUS));
             }),
             ("prominent · large", |ui, _| {
-                let _ = ui.add(
-                    Button::new("Play")
-                        .icon(lucide::PLAY)
-                        .kind(ButtonKind::Prominent)
-                        .size(Size::Large),
-                );
+                let _ = ui.add(Button::prominent("Play").icon(lucide::PLAY));
             }),
             ("tinted · medium", |ui, _| {
-                let _ = ui.add(Button::new("Connect").kind(ButtonKind::Tinted));
+                let _ = ui.add(Button::tinted("Connect"));
             }),
             ("plain · small", |ui, _| {
-                let _ = ui.add(
-                    Button::new("Cancel")
-                        .kind(ButtonKind::Plain)
-                        .size(Size::Small),
-                );
+                let _ = ui.add(Button::plain("Cancel"));
             }),
         ],
     },
@@ -180,13 +171,13 @@ pub(super) const SPECIMENS: &[Specimen] = &[
         live: icon_button_live,
         variants: &[
             ("large", |ui, _| {
-                let _ = ui.add(IconButton::new(lucide::X, "Close").size(Size::Large));
+                let _ = ui.add(IconButton::glass(lucide::X, "Close").size(Size::Large));
             }),
             ("medium", |ui, _| {
-                let _ = ui.add(IconButton::new(lucide::PLUS, "Add"));
+                let _ = ui.add(IconButton::glass(lucide::PLUS, "Add"));
             }),
             ("selected", |ui, _| {
-                let _ = ui.add(IconButton::new(lucide::HEART, "Favourite").selected(true));
+                let _ = ui.add(IconButton::glass(lucide::HEART, "Favourite").selected(true));
             }),
         ],
     },
@@ -557,7 +548,7 @@ fn note(ui: &mut egui::Ui, demo: &Demo) {
         ui,
         format!("last: {}", demo.last),
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
 }
 

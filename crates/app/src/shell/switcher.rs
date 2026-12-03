@@ -43,7 +43,7 @@ use super::results::{
     nth,
 };
 use crate::images::ImageStore;
-use crate::ui::components::{Button, ButtonKind, IconButton, Progress, SearchField, text_field};
+use crate::ui::components::{Button, IconButton, Progress, SearchField, text_field};
 use crate::ui::grid_keys::{Step, moved};
 use crate::ui::label;
 use crate::ui::material::{self, Glass, Liquid};
@@ -271,11 +271,8 @@ impl Switcher {
             // The shell decides what a press opens (the user's setting); a
             // right-click opens the other.
             let mut child = ui.new_child(UiBuilder::new().id_salt(id).max_rect(button));
-            let response = child.add(
-                IconButton::new(lucide::SEARCH, LABEL)
-                    .size(super::TOOLBAR_BUTTON)
-                    .plain(),
-            );
+            let response =
+                child.add(IconButton::plain(lucide::SEARCH, LABEL).size(super::TOOLBAR_BUTTON));
             let pressed = if response.secondary_clicked() {
                 Some(Press::Other)
             } else if response.clicked() {
@@ -452,7 +449,7 @@ impl Switcher {
             SearchField::new(&mut self.query, HINT)
                 .size(Size::Large)
                 .width(width)
-                .glass(Glass::Bar)
+                .glass(Glass::Regular)
                 .debounce(tokens::PAUSE),
         );
         self.typing = text_field::typing(ui, &response);
@@ -497,7 +494,7 @@ impl Switcher {
     ) -> (Option<(Chosen, Act)>, bool) {
         let arriving = presence.progress.clamp(0.0, 1.1);
         let body = panel.scale_from_center(0.96 + 0.04 * arriving);
-        let _ = Liquid::new(Glass::Bar)
+        let _ = Liquid::new(Glass::Regular)
             .radius(tokens::RADIUS)
             .appear(presence.progress)
             .opacity(presence.opacity)
@@ -547,7 +544,7 @@ impl Switcher {
             } else {
                 format!("Nothing found for “{}”.", self.query.trim())
             };
-            label::show(ui, words, text::body(), color::TEXT_SECONDARY);
+            label::show(ui, words, text::body(), color::secondary());
             return (None, see_all_link(ui));
         }
         let card_width = card_width(width);
@@ -589,13 +586,8 @@ fn link_height() -> f32 {
 /// "See all results", under the results. Returns whether it was pressed.
 fn see_all_link(ui: &mut egui::Ui) -> bool {
     ui.add_space(tokens::LINK_GAP);
-    ui.add(
-        Button::new(SEE_ALL)
-            .icon(lucide::ARROW_RIGHT)
-            .kind(ButtonKind::Plain)
-            .size(Size::Small),
-    )
-    .clicked()
+    ui.add(Button::plain(SEE_ALL).icon(lucide::ARROW_RIGHT))
+        .clicked()
 }
 
 /// The capsule between the button and the field, `grown` of the way from
@@ -614,7 +606,7 @@ fn travel(
     // taller as it swings back on landing.
     let rect = morphed(button, field, grown)
         .scale_from_center2(Vec2::new(1.0 + stretch, 1.0 - 0.5 * stretch));
-    let _ = Liquid::new(Glass::Bar)
+    let _ = Liquid::new(Glass::Regular)
         .radius(rect.height() * 0.5)
         .opacity(opacity)
         .paint(ui, id.with("travel"), rect, &Interaction::rest());
@@ -632,7 +624,7 @@ fn travel(
             crate::ui::tokens::tab_bar::CONTROLS.icon() + 2.0..=Size::Large.icon(),
             t,
         )),
-        color::TEXT.gamma_multiply(opacity),
+        color::primary().gamma_multiply(opacity),
     );
 }
 

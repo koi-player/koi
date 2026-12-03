@@ -35,7 +35,7 @@ impl<'a> AvatarButton<'a> {
             label,
             picture: None,
             size: Size::default(),
-            glass: Glass::Standard,
+            glass: Glass::Regular,
             plain: false,
         }
     }
@@ -48,8 +48,8 @@ impl<'a> AvatarButton<'a> {
         self
     }
 
-    /// The glass it is made of — [`Glass::Standard`] unless it is part of
-    /// the app's chrome ([`Glass::Bar`], beside the tab bar).
+    /// The glass it is made of: [`Glass::Regular`], or [`Glass::Clear`]
+    /// over a picture.
     pub fn glass(mut self, glass: Glass) -> Self {
         self.glass = glass;
         self
@@ -118,7 +118,7 @@ impl Widget for AvatarButton<'_> {
                     painter.circle_filled(
                         body.rect.center(),
                         body.rect.width() * 0.5,
-                        color::TRACK.gamma_multiply(opacity),
+                        color::track().gamma_multiply(opacity),
                     );
                 }
                 // Centred by its ink: by its line box, a capital sat low.
@@ -127,7 +127,7 @@ impl Widget for AvatarButton<'_> {
                     body.rect.center(),
                     &initial(self.name),
                     text::control(self.size.text()),
-                    color::TEXT.gamma_multiply(opacity),
+                    color::primary().gamma_multiply(opacity),
                 );
             }
             material::focus_ring(painter, body, ix.focus);

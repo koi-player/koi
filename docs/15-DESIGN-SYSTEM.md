@@ -73,20 +73,26 @@ Bundled assets are in `crates/ui/assets/` (`fonts/`, `ratings/`).
 numbers come from: "Apple" means read on an Apple page, "ours" means Apple
 publishes nothing and the value was tuned by eye in the gallery.
 
-- **`color`** — text in three levels (`TEXT`, `TEXT_SECONDARY`,
-  `TEXT_TERTIARY`), text on glass over a picture (`ON_GLASS_*`), the page,
-  the prominent (solid white) control, the flat stand-in for glass, separator,
-  track, `ACCENT` / `POSITIVE` / `DESTRUCTIVE`, `FOCUS_RING`.
+- **`color`** — text in three strengths that follow dark and light mode
+  (`primary()`, `secondary()`, `tertiary()`), text on a picture
+  (`on_picture::*`, white in both modes), `KNOB` for marks on a coloured
+  fill, and fills that follow the mode: `wash(a)`, `page()`, `group()`,
+  `prominent()` / `on_prominent()`, `flat_fill()` / `flat_rim()` (the flat
+  stand-in for glass), `separator()`, `track()`, `on_glass_track()`; then
+  `ACCENT` / `POSITIVE` / `DESTRUCTIVE`, `FOCUS_RING`. Which to use where:
+  [docs/19 §19.3 and §19.5](19-TYPE-AND-GLASS.md).
 - **`space`** — a 4-point scale (`XS` 4 … `XXL` 32) and `PAGE`, the margin
   around a page.
 - **`radius`** — card, panel, field, chip. Controls are capsules.
 - **`Size`** — a control's height, label padding, text and icon size.
-- **`family`** and **`text`** — font families and text styles (`title`,
-  `heading`, `body`, `caption`, `label`, `control`, …).
-  `text::line_height(size)` is one rule for all text: 1.3 × the size,
-  rounded, so a line never changes height with what is in it.
-- **`liquid`** — the glass: frost floors per role, corner smoothing, colour
-  fringes (`DISPERSION`), drag and press amounts.
+- **`family`** and **`text`** — font families, the scale (`text::size`),
+  the roles (`display` … `micro`) and the text size setting
+  (`text::set_scale`). `text::line_height(size)` is one rule for all text:
+  1.3 × the size, rounded, so a line never changes height with what is in
+  it. The roles and when to use each: [docs/19 §19.1](19-TYPE-AND-GLASS.md).
+- **`liquid`** — the glass: Regular's and Clear's frost and the grey each
+  is held at (`REGULAR_*`, `CLEAR_*`), corner smoothing, colour fringes
+  (`DISPERSION`), drag and press amounts.
 - **Per-component and per-screen groups** — `menu`, `list`, `sidebar`,
   `tab_bar`, `toolbar`, `tooltip`, `popover`, `dialog`, `poster`, `home`,
   `switcher`, `search_page`, `splash`, `setup`, and others.
@@ -137,26 +143,25 @@ anything.
 
 **Choose glass by what the surface is for:**
 
-| Role | For |
+| Glass | For |
 | --- | --- |
-| `Glass::Standard` | A control |
-| `Glass::Panel` | What floats with words on it: a list, a popover, a dialog, a sidebar |
-| `Glass::Bar` | The app's chrome, or a control whose label has to read over artwork |
+| `Glass::Regular` | Everything with words: bars, menus, popovers, dialogs, the sidebar, fields, buttons, the player's panels |
+| `Glass::Clear` | Symbols over a picture or video: the player's controls, a poster's play badge and info button |
 
-How frosted a surface is follows one formula, `frost = floor + (1 − floor) ×
-setting`, with the floors in `tokens::liquid::{CONTROL,PANEL,BAR}_FROST`.
+Each glass's frost follows the setting, and its dim follows the picture
+under it, as [docs/19 §19.4](19-TYPE-AND-GLASS.md) describes.
 The setting is the user's (Settings → Glass, config `glass_intensity`);
 Windows' transparency (off → frosted) and contrast-theme (on → flat)
 settings come on top (`ui/material/system.rs`). Everything has to work in
 `Mode::Flat`.
 
-**The glass rules** (features/0016, [ADR-0010](decisions/0010-shared-glass-backdrop.md)). `material.rs`'s module doc is the reference, and tests in it enforce the first three.
+**The glass rules** (features/0016, 0032, [ADR-0010](decisions/0010-shared-glass-backdrop.md)). `material.rs`'s module doc is the reference, and tests in it enforce the first three.
 
 1. **Only the material draws glass.** A surface is `ui::material::Liquid`, usually through a component. Nothing else calls `widgets::glass`, builds a `GlassStyle` or writes a blur. The splash's drops (`widgets::glass::drops`) are the one other glass, used only for the splash, the loader and the logo's lens (`brand.rs`, features/0018).
-2. **Choose glass by what the surface is for, never by how you want it to look.** `Glass::Standard` is a control. `Glass::Panel` is anything that floats with words on it: a list, a popover, a dialog, a sidebar. `Glass::Bar` is the app's chrome, or a control whose label has to read over artwork. A screen never names `Glass::Frosted` or `Glass::Clear`.
-3. **How frosted a surface is comes from one formula:** `frost = floor + (1 − floor) × the user's setting`. The floors are `tokens::liquid::{CONTROL,PANEL,BAR}_FROST` (0, 0.8, 0.8). Blur, tint, colour adjustment and bleed all follow from the frost. Never set any of them for one surface. If something is hard to read, it has the wrong role, or its floor is wrong for every surface of that role.
+2. **Choose glass by what the surface is for, never by how you want it to look.** `Glass::Regular` carries words; `Glass::Clear` is only for symbols over a picture or video. Glass is only for what floats above the content; content is on the page.
+3. **How frosted and how dim a surface is comes from its glass and the setting** (`Glass::frost_at`, `Glass::held_at`; numbers in `tokens::liquid::{REGULAR,CLEAR}_*`). Blur, tint, colour adjustment, bleed and the adaptive dim all follow from them. Never set any of them for one surface. If something is hard to read, it has the wrong glass.
 4. **The user's setting is theirs:** Settings → Glass (config `glass_intensity`, `material::set_glassiness`). The system's settings come on top (`ui/material/system.rs`): transparency effects off makes glass frosted, and a contrast theme makes it flat. Never branch a layout on any of them.
-5. **No glass on glass.** What sits on a bar or a panel is plain (`IconButton::plain()`, `ButtonKind::Plain`). The one exception is a held knob lifting into a lens.
+5. **No glass on glass.** What sits on a bar or a panel is plain (`IconButton::plain`, `Button::plain`). The one exception is a held knob lifting into a lens.
 6. **Lines along glass follow its edge.** Draw a focus ring, an error line or any other line along a glass body with `material::edge_line` (`focus_ring` uses it), never `rect_stroke`. Glass panels have continuous corners, and a circular stroke leaves the edge at the corners. Nothing is laid over glass in its own shape: darkening is `Liquid::dim`, the hairline is `Liquid::rim`.
 7. **Every surface has to work flat** (`Mode::Flat`, the fallback when the shader can't run and the contrast-theme look). Glass is never the only thing that tells two things apart.
 8. **Order of drawing is the cost.** Glass panels share one picture of the frame as long as nothing is drawn under them in between. Where there's a choice, draw a page's content first and its glass after.
@@ -175,7 +180,8 @@ this module — never `Context::add_font`, which cannot change a binding
 ([docs/13 L-0013](13-LESSONS-LEARNED.md)).
 
 - **Inter** (4.1, four weights, bundled in `crates/ui/assets/fonts/`) for all
-  text. Hierarchy comes from weight as much as size.
+  text. Hierarchy comes from weight as much as size. Text is set by role
+  on one scale, never at a size of its own ([docs/19](19-TYPE-AND-GLASS.md)).
 - **Segoe UI Regular for control labels** (`fonts::use_system_for_controls`):
   read from Windows' font folder at start-up, never bundled — it is
   Microsoft's. Without it, labels fall back to Inter.
@@ -187,7 +193,7 @@ this module — never `Context::add_font`, which cannot change a binding
 own font family so text can never pick up icon glyphs). Use
 `widgets::icon::lucide::*` for the glyph and `widgets::icon::font(size)` or
 `icon::text` to draw it; components take an icon as an argument
-(`Button::new("Play").icon(lucide::PLAY)`). Icons are monochrome, like SF
+(`Button::prominent("Play").icon(lucide::PLAY)`). Icons are monochrome, like SF
 Symbols' default rendering.
 
 ## 15.7 Popups
@@ -196,8 +202,8 @@ Symbols' default rendering.
 Everything that floats over the page — lists, popovers, tooltips, dialogs —
 is built on it, so they all look and move alike.
 
-- **The panel** is `Glass::Panel`: it follows the glass setting but is never
-  perfectly clear, because it carries text over other content.
+- **The panel** is `Glass::Regular`: it carries words, so it is never
+  perfectly clear, and its dim follows what is under it.
 - **Where it goes.** A panel belongs to the control that opened it and grows
   out of it. It is placed once, when it opens, keeps its place relative to
   the control (so it scrolls with the page), and closes when the control is
@@ -220,8 +226,8 @@ file's module doc says when to use it and when to use something else.
 
 | Component | What it is |
 | --- | --- |
-| `Button` | A label, optionally with an icon, that acts at once. `ButtonKind`: `Glass`, `Prominent` (solid white), `Tinted`, `Plain` (for use on glass) |
-| `IconButton` | A round button that is only an icon; `plain()` for one that sits on glass |
+| `Button` | A label, optionally with an icon, that acts at once. Made by kind, each at its usual size: `Button::glass` (medium), `::prominent` (solid, large), `::tinted` (medium), `::plain` (on glass, small); `.size()` only for an exception |
+| `IconButton` | A round button that is only an icon: `IconButton::glass`, `::clear` (over a picture or video), `::plain` (on glass) |
 | `AvatarButton` | A round glass button with a person's picture or initial; opens the account menu |
 | `Toolbar` | A capsule of glass holding a few controls that belong together (and `GlassGroup`, below) |
 | `TabBar` | The app's top-level places as a floating capsule that opens into a sidebar |

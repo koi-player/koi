@@ -24,7 +24,7 @@ use eframe::egui::{
     self, Align, Color32, CornerRadius, Frame, Key, Layout, Margin, Rect, UiBuilder,
 };
 
-use crate::ui::components::{Button, ButtonKind, Segmented, Slider};
+use crate::ui::components::{Button, Segmented, Slider};
 use crate::ui::label;
 use crate::ui::layout;
 use crate::ui::material::{self, Mode};
@@ -161,12 +161,12 @@ impl Gallery {
         panel(&mut child, |ui| {
             ui.set_min_size(rect.size() - egui::Vec2::splat(2.0 * space::L));
             layout::row(ui, space::M, |ui| {
-                label::show(ui, "Gallery", text::heading(), color::TEXT);
+                label::show(ui, "Gallery", text::heading(), color::primary());
                 label::show(
                     ui,
                     "dev only · F2 closes · these controls act on the whole app",
                     text::caption(),
-                    color::TEXT_SECONDARY,
+                    color::secondary(),
                 );
             });
             ui.add_space(space::S);
@@ -211,19 +211,19 @@ impl Gallery {
 
                 let pause = if settings.paused { "Resume" } else { "Pause" };
                 if ui
-                    .add(Button::new(pause).size(Size::Small).min_width(78.0))
+                    .add(Button::glass(pause).size(Size::Small).min_width(78.0))
                     .clicked()
                 {
                     motion::update_settings(&ctx, |s| s.paused = !s.paused);
                 }
-                if ui.add(Button::new("Step").size(Size::Small)).clicked() {
+                if ui.add(Button::glass("Step").size(Size::Small)).clicked() {
                     motion::update_settings(&ctx, |s| {
                         s.paused = true;
                         s.step = true;
                     });
                 }
                 if ui
-                    .add(Button::new("Replay all").size(Size::Small))
+                    .add(Button::glass("Replay all").size(Size::Small))
                     .clicked()
                 {
                     self.lab.replay(&ctx);
@@ -287,10 +287,7 @@ impl Gallery {
     }
 
     fn nav_link(&mut self, ui: &mut egui::Ui, title: &str, anchor: &str) {
-        if ui
-            .add(Button::new(title).kind(ButtonKind::Plain).size(Size::Small))
-            .clicked()
-        {
+        if ui.add(Button::plain(title)).clicked() {
             self.jump_to = Some(anchor.to_owned());
         }
     }
@@ -315,7 +312,7 @@ impl Gallery {
                         ui,
                         "Play runs a preset; Reverse turns it round mid-flight. The hollow marker and the dot on the curve are the scrubbed time — the same curve whatever the frame rate.",
                         text::caption(),
-                        color::TEXT_SECONDARY,
+                        color::secondary(),
                     );
                     self.lab.presets(ui);
                 });
@@ -341,7 +338,7 @@ impl Gallery {
                         ui,
                         "Press and hold one: its light spreads through it and reaches the controls beside it. Move the pointer near a control without touching it: the edge nearest the pointer lights. Nothing moves until you press.",
                         text::caption(),
-                        color::TEXT_SECONDARY,
+                        color::secondary(),
                     );
                     ui.add_space(space::S);
                     specimens::neighbours(ui, &mut self.demo);
@@ -358,7 +355,7 @@ impl Gallery {
     fn show_specimen(&mut self, ui: &mut egui::Ui, specimen: &Specimen) {
         let file = format!("ui/components/{}.rs", specimen.name);
         card(ui, specimen.title, &file, |ui| {
-            label::show(ui, specimen.note, text::caption(), color::TEXT_SECONDARY);
+            label::show(ui, specimen.note, text::caption(), color::secondary());
 
             ui.add_space(space::M);
             caption(ui, "TRY IT");
@@ -373,14 +370,14 @@ impl Gallery {
                     cell(ui, egui::vec2(STATE_LABEL, 16.0), |_| {});
                     for forced in Forced::ALL {
                         cell(ui, egui::vec2(STATE_CELL, 16.0), |ui| {
-                            label::show(ui, forced.label(), text::caption(), color::TEXT_TERTIARY);
+                            label::show(ui, forced.label(), text::caption(), color::tertiary());
                         });
                     }
                 });
                 for (name, draw) in specimen.variants {
                     layout::row_tall(ui, STATE_ROW, 0.0, |ui| {
                         cell(ui, egui::vec2(STATE_LABEL, STATE_ROW), |ui| {
-                            label::show(ui, *name, text::caption(), color::TEXT_SECONDARY);
+                            label::show(ui, *name, text::caption(), color::secondary());
                         });
                         for forced in Forced::ALL {
                             cell(ui, egui::vec2(STATE_CELL, STATE_ROW), |ui| {
@@ -403,7 +400,7 @@ impl Gallery {
                 ui,
                 format!("Motion: {}", specimen.motion),
                 text::caption(),
-                color::TEXT_TERTIARY,
+                color::tertiary(),
             );
         });
     }
@@ -423,7 +420,7 @@ fn policy_word(policy: Policy) -> &'static str {
 }
 
 fn caption(ui: &mut egui::Ui, text_value: &str) {
-    label::show(ui, text_value, text::caption(), color::TEXT_TERTIARY);
+    label::show(ui, text_value, text::caption(), color::tertiary());
 }
 
 /// A fixed-size cell of a grid row, its content centred vertically.
@@ -456,8 +453,8 @@ fn card(ui: &mut egui::Ui, title: &str, file: &str, add: impl FnOnce(&mut egui::
     panel(ui, |ui| {
         ui.set_min_width(ui.available_width());
         layout::row(ui, space::M, |ui| {
-            label::show(ui, title, text::heading(), color::TEXT);
-            label::show(ui, file, text::caption(), color::TEXT_TERTIARY);
+            label::show(ui, title, text::heading(), color::primary());
+            label::show(ui, file, text::caption(), color::tertiary());
         });
         ui.add_space(space::S);
         layout::stack(ui, space::S, add);

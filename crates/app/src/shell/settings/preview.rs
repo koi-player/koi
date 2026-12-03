@@ -17,7 +17,14 @@ use crate::ui::tokens::{Size, color, radius, settings as tokens, space, text};
 pub(super) fn show(ui: &mut egui::Ui) {
     ui.add_space(tokens::GROUP_GAP);
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), tokens::PREVIEW),
+        // Taller by as much as the panel's two lines grew.
+        Vec2::new(
+            ui.available_width(),
+            text::grow(
+                text::grow(tokens::PREVIEW, text::size::BODY),
+                text::size::CAPTION,
+            ),
+        ),
         Sense::hover(),
     );
     response.widget_info(|| {
@@ -68,7 +75,7 @@ fn picture(ui: &egui::Ui, rect: Rect) {
 fn samples(ui: &mut egui::Ui, rect: Rect) {
     let id = ui.scope_id().with("glass-preview");
     let inner = rect.shrink(space::L);
-    let bar_height = Size::Medium.height();
+    let bar_height = Size::Medium.worded_height();
     let control = Rect::from_min_size(
         pos2(inner.left() + space::S, inner.top() + space::S),
         Vec2::new(inner.width() * 0.22, bar_height),
@@ -85,48 +92,50 @@ fn samples(ui: &mut egui::Ui, rect: Rect) {
         ),
     );
     let at_rest = Interaction::rest();
-    let control_body = Liquid::new(Glass::Standard).radius(CAPSULE).paint(
-        ui,
-        id.with("control"),
-        control,
-        &at_rest,
-    );
-    // As the player's panels are drawn (`player_screen::parts`): a soft
-    // shadow and, when clear, a little darkening — not the bare rim, which
-    // read as a 1px border no panel in the app has.
-    let clear = 1.0 - crate::ui::material::glassiness(ui.ctx());
-    let panel_body = Liquid::new(Glass::Panel)
+    // Clear glass, as over a film: a symbol on it, no words.
+    let control_body =
+        Liquid::new(Glass::Clear)
+            .radius(CAPSULE)
+            .paint(ui, id.with("control"), control, &at_rest);
+    // Regular glass, as the app's panels and bars: words on it.
+    let panel_body = Liquid::new(Glass::Regular)
         .radius(radius::PANEL)
         .rim(0.0)
         .shadow(0.6)
-        .dim(crate::ui::tokens::menu::CLEAR_DIM * clear)
         .paint(ui, id.with("panel"), panel, &at_rest);
-    let bar_body = Liquid::new(Glass::Bar)
-        .radius(CAPSULE)
-        .paint(ui, id.with("bar"), bar, &at_rest);
+    let bar_body =
+        Liquid::new(Glass::Regular)
+            .radius(CAPSULE)
+            .paint(ui, id.with("bar"), bar, &at_rest);
 
     let painter = ui.painter();
-    for (body, words) in [(control_body, "Control"), (bar_body, "Bar")] {
-        label::draw(
-            painter,
-            body.rect.center(),
-            Align2::CENTER_CENTER,
-            words,
-            text::body(),
-            color::TEXT,
-        );
-    }
+    label::draw(
+        painter,
+        control_body.rect.center(),
+        Align2::CENTER_CENTER,
+        &crate::widgets::icon::lucide::PLAY.to_string(),
+        crate::widgets::icon::font(text::body().size + 4.0),
+        color::on_picture::PRIMARY,
+    );
+    label::draw(
+        painter,
+        bar_body.rect.center(),
+        Align2::CENTER_CENTER,
+        "Bar",
+        text::body(),
+        color::primary(),
+    );
     let top = panel_body.rect.left_top() + Vec2::splat(space::M);
     // Plain words, as on the app's own panels (a secondary line in their
     // lighter grey): the panel's darkening makes them read, and the dark
     // outline they had read as a 1px black border round the letters.
     let lines = [
-        (top, "Panel", text::body(), color::TEXT),
+        (top, "Panel", text::body(), color::primary()),
         (
             top + Vec2::new(0.0, text::line_height(text::body().size)),
             "With some text on it",
             text::caption(),
-            color::PANEL_SECONDARY,
+            color::secondary(),
         ),
     ];
     for (at, words, font, ink) in lines {

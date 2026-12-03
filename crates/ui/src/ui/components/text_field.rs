@@ -61,7 +61,7 @@ impl<'a> TextField<'a> {
             width: 280.0,
             radius: radius::FIELD,
             clearable: false,
-            glass: Glass::Standard,
+            glass: Glass::Regular,
             debounce: None,
         }
     }
@@ -74,8 +74,8 @@ impl<'a> TextField<'a> {
         self
     }
 
-    /// The glass it is made of — [`Glass::Standard`] unless it is part of
-    /// the app's chrome ([`Glass::Bar`]).
+    /// The glass it is made of ([`Glass::Regular`]: a field carries
+    /// words).
     pub fn glass(mut self, glass: Glass) -> Self {
         self.glass = glass;
         self
@@ -145,7 +145,7 @@ fn lay_out_line(
     } else {
         typed.to_owned()
     };
-    let mut job = LayoutJob::simple_singleline(shown, font.clone(), color::TEXT);
+    let mut job = LayoutJob::simple_singleline(shown, font.clone(), color::primary());
     // Trailing spaces stay: hiding them feels wrong while typing.
     job.keep_trailing_whitespace = true;
     for section in &mut job.sections {
@@ -242,7 +242,7 @@ fn paint_body(
 /// the end of `inner`. Returns whether it was pressed, and whether the
 /// pointer is over it.
 fn clear_button(ui: &egui::Ui, id: Id, inner: &mut Rect, size: Size, opacity: f32) -> (bool, bool) {
-    let glyph = size.icon();
+    let glyph = size.worded_icon();
     let hit = Rect::from_center_size(
         egui::pos2(inner.right() - glyph * 0.5, inner.center().y),
         Vec2::splat(glyph + 10.0),
@@ -251,9 +251,9 @@ fn clear_button(ui: &egui::Ui, id: Id, inner: &mut Rect, size: Size, opacity: f3
     // Pressed, never focused: the keyboard stays with the text.
     let response = ui.interact(hit, id.with("clear"), Sense::CLICK);
     let ink = if response.hovered() {
-        color::TEXT
+        color::primary()
     } else {
-        color::TEXT_SECONDARY
+        color::secondary()
     };
     label::draw(
         ui.painter(),
@@ -297,12 +297,12 @@ fn edit_line(
     {
         let visuals = child.visuals_mut();
         visuals.selection.bg_fill = color::ACCENT.gamma_multiply(0.55);
-        visuals.selection.stroke = Stroke::new(1.0, color::TEXT);
-        visuals.text_cursor.stroke = Stroke::new(1.5, color::TEXT);
+        visuals.selection.stroke = Stroke::new(1.0, color::primary());
+        visuals.text_cursor.stroke = Stroke::new(1.5, color::primary());
     }
     let hint = RichText::new(hint)
         .font(font.clone())
-        .color(color::TEXT_TERTIARY)
+        .color(color::tertiary())
         .line_height(Some(line_height));
     let typed_font = font.clone();
     let mut layouter = |ui: &egui::Ui, buffer: &dyn TextBuffer, _wrap_width: f32| {
@@ -316,7 +316,7 @@ fn edit_line(
             .hint_text(hint)
             .password(password)
             .font(font)
-            .text_color(color::TEXT)
+            .text_color(color::primary())
             .layouter(&mut layouter)
             .desired_width(line.width()),
     )
@@ -324,7 +324,7 @@ fn edit_line(
 
 impl Widget for TextField<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
-        let height = self.size.height();
+        let height = self.size.worded_height();
         let width = self.width.min(ui.available_width()).max(height * 2.0);
         // The body is pressed, never focused: the keyboard belongs to the
         // editable line inside. (A focusable body was a stop of its own for
@@ -384,10 +384,10 @@ impl Widget for TextField<'_> {
                 egui::pos2(inner.left(), inner.center().y),
                 Align2::LEFT_CENTER,
                 &glyph.to_string(),
-                icon::font(self.size.icon()),
-                color::TEXT_SECONDARY.gamma_multiply(ix.opacity()),
+                icon::font(self.size.worded_icon()),
+                color::secondary().gamma_multiply(ix.opacity()),
             );
-            inner.min.x += self.size.icon() + 9.0;
+            inner.min.x += self.size.worded_icon() + 9.0;
         }
         let mut cleared = false;
         let mut over_clear = false;

@@ -93,7 +93,7 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, middle: f32
     parts::panel(
         ui,
         ui.scope_id().with("cinema-facts"),
-        pill,
+        (pill, crate::ui::material::Glass::Regular),
         height * 0.5,
         shown.seen,
         &GlassGroup::glass_interaction(&ctx, light, pill),
@@ -120,7 +120,7 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, middle: f32
                     Align2::LEFT_CENTER,
                     score,
                     font.clone(),
-                    color::TEXT.gamma_multiply(shown.seen),
+                    color::primary().gamma_multiply(shown.seen),
                 );
             }
             Part::Words(words) => {
@@ -130,7 +130,7 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, middle: f32
                     Align2::LEFT_CENTER,
                     words,
                     font.clone(),
-                    color::PANEL_SECONDARY.gamma_multiply(shown.seen),
+                    color::secondary().gamma_multiply(shown.seen),
                 );
             }
         }

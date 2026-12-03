@@ -79,8 +79,8 @@ impl<'a> Menu<'a> {
     pub fn show(self, ui: &mut egui::Ui) -> Shown {
         let font = text::control(self.size.text());
         let label_width = label::measure(ui, self.label, font.clone()).x;
-        let chevron = self.size.icon();
-        let height = self.size.height();
+        let chevron = self.size.worded_icon();
+        let height = self.size.worded_height();
         let width = label_width + CHEVRON_GAP + chevron + 2.0 * self.size.pad_x();
 
         let (rect, response) = state::pressable(ui, Vec2::new(width, height));
@@ -110,13 +110,13 @@ impl<'a> Menu<'a> {
         let ix = Interaction::track_pressable(ui, id, rect, &response);
 
         if ui.is_rect_visible(rect.expand(16.0)) {
-            let body = Liquid::new(Glass::Standard).paint(ui, id, rect, &ix);
+            let body = Liquid::new(Glass::Regular).paint(ui, id, rect, &ix);
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
             // The button opens into its list: its own words go as the
             // list takes its place, and come back as it closes.
             let uncovered = 1.0 - popup::ramp(popup::shown(&ctx, id), 0.0, 0.3);
-            let ink = color::TEXT.gamma_multiply(ix.opacity() * uncovered);
+            let ink = color::primary().gamma_multiply(ix.opacity() * uncovered);
             label::draw(
                 painter,
                 egui::pos2(body.rect.left() + self.size.pad_x(), body.rect.center().y),
@@ -131,7 +131,7 @@ impl<'a> Menu<'a> {
                 Align2::RIGHT_CENTER,
                 &lucide::CHEVRON_DOWN.to_string(),
                 icon::font(chevron),
-                color::TEXT_SECONDARY.gamma_multiply(ix.opacity() * uncovered),
+                color::secondary().gamma_multiply(ix.opacity() * uncovered),
             );
         }
 

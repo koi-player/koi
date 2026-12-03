@@ -24,11 +24,6 @@ use eframe::egui;
 use glow::HasContext as _;
 use image::RgbaImage;
 
-/// What eframe clears the window to before painting when the app does not
-/// say otherwise (`eframe::App::clear_color`'s default) — and this app does
-/// not. Repeated here so a test frame starts from the same background.
-const CLEAR_COLOR: egui::Color32 = egui::Color32::from_rgb(12, 12, 12);
-
 /// How often the render thread looks at its hidden window's message queue
 /// while no test is asking for anything.
 const PUMP_INTERVAL: Duration = Duration::from_millis(50);
@@ -252,7 +247,11 @@ fn render(
     // The glass draws into a texture of its own part of the way through,
     // and has to know what to come back to: not the window, here.
     crate::widgets::glass::painting_into(Some(framebuffer));
-    painter.clear(size_px, CLEAR_COLOR.to_normalized_gamma_f32());
+    // The page, as the app clears its window to it (`App::clear_color`).
+    painter.clear(
+        size_px,
+        crate::ui::tokens::color::page().to_normalized_gamma_f32(),
+    );
     painter.paint_primitives(size_px, pixels_per_point, primitives);
     crate::widgets::glass::painting_into(None);
     let frame = painter.read_screen_rgba(size_px);

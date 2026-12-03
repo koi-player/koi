@@ -39,7 +39,7 @@ fn info_open_id() -> Id {
 
 /// The button, and the card it opens above the bar (`around`).
 pub(super) fn button(ui: &mut egui::Ui, shown: &Shown<'_>, around: Rect, acts: &mut Vec<Act>) {
-    let response = ui.add(IconButton::new(lucide::ELLIPSIS, LABEL).plain());
+    let response = parts::on_clear(|| ui.add(IconButton::plain(lucide::ELLIPSIS, LABEL)));
     parts::tip(ui, &response, LABEL);
     // The controls stay up while it is.
     parts::note_menu_open(ui.ctx(), popover::is_open(ui.ctx(), response.id));
@@ -95,11 +95,7 @@ fn slider_width(ui: &egui::Ui) -> f32 {
 /// was pressed.
 fn reset(ui: &mut egui::Ui, label: &str, needed: bool) -> bool {
     let button = state::enabled(ui, needed, |ui| {
-        ui.add(
-            IconButton::new(lucide::ROTATE_CCW, label)
-                .plain()
-                .size(RESET),
-        )
+        ui.add(IconButton::plain(lucide::ROTATE_CCW, label).size(RESET))
     });
     Tooltip::new(label).show(ui, &button);
     button.clicked() && needed
@@ -120,7 +116,11 @@ fn speed(ui: &mut egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
             .width(slider_width(ui))
             .ticks(u16::try_from(names.len()).unwrap_or(0)),
     );
-    card::value(ui, names.get(at).map_or("", String::as_str), color::TEXT);
+    card::value(
+        ui,
+        names.get(at).map_or("", String::as_str),
+        color::primary(),
+    );
     if slider.changed() {
         #[allow(
             clippy::cast_possible_truncation,
@@ -147,7 +147,7 @@ fn sync(ui: &mut egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
             egui::Label::new(
                 egui::RichText::new(why)
                     .font(text::caption())
-                    .color(color::PANEL_SECONDARY),
+                    .color(color::secondary()),
             )
             .wrap(),
         );
@@ -161,9 +161,9 @@ fn sync(ui: &mut egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
                 .width(slider_width(ui)),
         );
         let (words, ink) = if on {
-            (parts::delay_words(delay), color::TEXT)
+            (parts::delay_words(delay), color::primary())
         } else {
-            ("Off".to_owned(), color::PANEL_SECONDARY)
+            ("Off".to_owned(), color::secondary())
         };
         card::value(ui, &words, ink);
         if slider.changed() {

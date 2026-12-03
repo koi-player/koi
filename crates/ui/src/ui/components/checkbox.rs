@@ -69,7 +69,7 @@ impl Widget for Checkbox<'_> {
                     Align2::CENTER_CENTER,
                     &lucide::CHECK.to_string(),
                     icon::font(choice::MARK * ticked.clamp(0.0, 1.15)),
-                    color::TEXT.gamma_multiply(ticked.clamp(0.0, 1.0) * ix.opacity()),
+                    color::KNOB.gamma_multiply(ticked.clamp(0.0, 1.0) * ix.opacity()),
                 );
             }
             label::draw(
@@ -78,7 +78,7 @@ impl Widget for Checkbox<'_> {
                 Align2::LEFT_CENTER,
                 self.label,
                 font,
-                color::TEXT.gamma_multiply(ix.opacity()),
+                color::primary().gamma_multiply(ix.opacity()),
             );
         }
 
@@ -103,9 +103,9 @@ pub(super) fn paint_box(
     let body = Body { rect, radius };
     let opacity = ix.opacity();
     let amount = on.clamp(0.0, 1.0);
-    let fill = color::TRACK
+    let fill = color::track()
         .lerp_to_gamma(color::ACCENT, amount)
-        .lerp_to_gamma(egui::Color32::WHITE, 0.10 * ix.hover)
+        .lerp_to_gamma(color::primary(), 0.10 * ix.hover)
         .gamma_multiply(opacity);
     let painter = ui.painter();
     painter.rect_filled(rect, radius, fill);
@@ -114,7 +114,7 @@ pub(super) fn paint_box(
         radius,
         Stroke::new(
             1.0,
-            color::FLAT_RIM.gamma_multiply((1.0 - amount) * opacity),
+            color::flat_rim().gamma_multiply((1.0 - amount) * opacity),
         ),
         StrokeKind::Inside,
     );

@@ -53,7 +53,7 @@ pub(super) const ACTIONS: [&str; 4] = [
 
 pub(super) fn select_live(ui: &mut egui::Ui, demo: &mut Demo) {
     layout::row_tall(ui, Size::Medium.height(), space::M, |ui| {
-        label::show(ui, "Audio", text::label(), color::TEXT);
+        label::show(ui, "Audio", text::label(), color::primary());
         let audio = ui.add(Select::new(&mut demo.audio, &AUDIO, "Audio track"));
         // Once it has scrolled into view: a list whose button is out of
         // sight closes at once.
@@ -62,14 +62,14 @@ pub(super) fn select_live(ui: &mut egui::Ui, demo: &mut Demo) {
             popup::set_open(ui.ctx(), audio.id, true, Some(demo.audio));
         }
         ui.add_space(space::L);
-        label::show(ui, "Sort by", text::label(), color::TEXT);
+        label::show(ui, "Sort by", text::label(), color::primary());
         let _ = ui.add(Select::new(&mut demo.sort, &SORT, "Sort by").size(Size::Small));
     });
     label::show(
         ui,
         "Press one, or give it focus and press an arrow key.",
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
 }
 
@@ -132,7 +132,7 @@ pub(super) fn tooltip_live(ui: &mut egui::Ui, _demo: &mut Demo) {
             (lucide::HEART, "Favourite"),
             (lucide::SETTINGS, "Playback settings"),
         ] {
-            let response = ui.add(IconButton::new(glyph, words));
+            let response = ui.add(IconButton::glass(glyph, words));
             Tooltip::new(words).show(ui, &response);
         }
     });
@@ -140,20 +140,20 @@ pub(super) fn tooltip_live(ui: &mut egui::Ui, _demo: &mut Demo) {
         ui,
         "Rest the pointer on a button for a moment.",
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
 }
 
 pub(super) fn popover_live(ui: &mut egui::Ui, demo: &mut Demo) {
     layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
-        let anchor = ui.add(Button::new("Playback").icon(lucide::SETTINGS));
+        let anchor = ui.add(Button::glass("Playback").icon(lucide::SETTINGS));
         let _ = Popover::new(egui::vec2(270.0, 124.0)).show(ui, &anchor, |ui| {
             ui.spacing_mut().item_spacing.y = space::S;
             layout::row(ui, space::M, |ui| {
                 let _ = ui.add(Toggle::new(&mut demo.autoplay, "Autoplay trailers"));
-                label::show(ui, "Autoplay trailers", text::body(), color::TEXT);
+                label::show(ui, "Autoplay trailers", text::body(), color::primary());
             });
-            label::show(ui, "Volume", text::caption(), color::TEXT_SECONDARY);
+            label::show(ui, "Volume", text::caption(), color::secondary());
             let _ = ui.add(Slider::new(&mut demo.volume, 0.0..=1.0, "Volume").width(240.0));
         });
     });
@@ -161,16 +161,16 @@ pub(super) fn popover_live(ui: &mut egui::Ui, demo: &mut Demo) {
         ui,
         "Press the button; use what is inside; press anywhere else to close it.",
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
 }
 
 pub(super) fn dialog_live(ui: &mut egui::Ui, demo: &mut Demo) {
     layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
-        if ui.add(Button::new("Remove server…")).clicked() {
+        if ui.add(Button::glass("Remove server…")).clicked() {
             demo.asking = true;
         }
-        if ui.add(Button::new("Add server…")).clicked() {
+        if ui.add(Button::glass("Add server…")).clicked() {
             demo.adding = true;
         }
     });
@@ -244,7 +244,7 @@ pub(super) fn list_row_live(ui: &mut egui::Ui, demo: &mut Demo) {
         ),
         egui::Sense::hover(),
     );
-    Surface::new(Glass::Panel)
+    Surface::new(Glass::Regular)
         .padding(space::S)
         .show(ui, "list-rows", stage, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -335,7 +335,7 @@ pub(super) fn tab_bar_live(ui: &mut egui::Ui, demo: &mut Demo) {
     ui.painter().rect_stroke(
         stage,
         crate::ui::tokens::radius::PANEL,
-        egui::Stroke::new(1.0, color::SEPARATOR),
+        egui::Stroke::new(1.0, color::separator()),
         egui::StrokeKind::Inside,
     );
     let place = NAVIGATION
@@ -355,12 +355,12 @@ pub(super) fn tab_bar_live(ui: &mut egui::Ui, demo: &mut Demo) {
         |ui| {
             let mut page =
                 ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect().shrink(space::L)));
-            label::show(&mut page, place, text::heading(), color::TEXT);
+            label::show(&mut page, place, text::heading(), color::primary());
             label::show(
                 &mut page,
                 "The page goes here. Press the button at the bar's left end.",
                 text::caption(),
-                color::TEXT_SECONDARY,
+                color::secondary(),
             );
         },
     );
@@ -381,7 +381,7 @@ pub(super) fn toolbar_live(ui: &mut egui::Ui, demo: &mut Demo) {
                 (lucide::ARROW_LEFT, "Back"),
                 (lucide::ARROW_RIGHT, "Forward"),
             ] {
-                let response = ui.add(IconButton::new(glyph, words).plain());
+                let response = ui.add(IconButton::plain(glyph, words));
                 Tooltip::new(words).show(ui, &response);
                 if response.clicked() {
                     words.clone_into(&mut demo.last);
@@ -394,22 +394,19 @@ pub(super) fn toolbar_live(ui: &mut egui::Ui, demo: &mut Demo) {
                 (lucide::PLAY, "Play"),
                 (lucide::SKIP_FORWARD, "Next"),
             ] {
-                if ui.add(IconButton::new(glyph, words).plain()).clicked() {
+                if ui.add(IconButton::plain(glyph, words)).clicked() {
                     words.clone_into(&mut demo.last);
                 }
             }
         });
         Toolbar::new("view").show(ui, |ui| {
-            let subtitles = ui.add(
-                IconButton::new(lucide::CAPTIONS, "Subtitles")
-                    .plain()
-                    .selected(demo.subtitles),
-            );
+            let subtitles =
+                ui.add(IconButton::plain(lucide::CAPTIONS, "Subtitles").selected(demo.subtitles));
             if subtitles.clicked() {
                 demo.subtitles = !demo.subtitles;
             }
-            let _ = ui.add(IconButton::new(lucide::VOLUME_2, "Volume").plain());
-            let _ = ui.add(IconButton::new(lucide::MAXIMIZE, "Full screen").plain());
+            let _ = ui.add(IconButton::plain(lucide::VOLUME_2, "Volume"));
+            let _ = ui.add(IconButton::plain(lucide::MAXIMIZE, "Full screen"));
         });
     });
     note(ui, demo);
@@ -431,27 +428,19 @@ pub(super) fn surface_live(ui: &mut egui::Ui, _demo: &mut Demo) {
             egui::vec2(width, stage.height()),
         );
         let name: &'static str = match glass {
-            Glass::Standard => "surface-standard",
-            Glass::Frosted => "surface-frosted",
+            Glass::Regular => "surface-regular",
             Glass::Clear => "surface-clear",
-            Glass::Panel => "surface-panel",
-            Glass::Bar => "surface-bar",
         };
         Surface::new(glass).show(ui, name, rect, |ui| {
-            label::show(ui, glass.label(), text::subheading(), color::TEXT);
+            label::show(ui, glass.label(), text::headline(), color::primary());
             label::show(
                 ui,
                 match glass {
-                    Glass::Standard => "Follows the app's glass setting. Controls.",
-                    Glass::Frosted => "Always frosted. Menus, dialogs, panels with text.",
-                    Glass::Clear => "Always clear. Lenses; large surfaces over artwork.",
-                    Glass::Panel => {
-                        "Follows the setting, never fully clear. Lists, popovers, dialogs."
-                    }
-                    Glass::Bar => "Mostly frosted, darkened. The tab bar, search, results.",
+                    Glass::Regular => "Bars, menus, panels, controls. Carries words.",
+                    Glass::Clear => "Controls over pictures and video. Symbols only.",
                 },
                 text::caption(),
-                color::TEXT_SECONDARY,
+                color::secondary(),
             );
         });
     }
@@ -469,14 +458,14 @@ pub(in crate::dev_gallery) fn neighbours(ui: &mut egui::Ui, demo: &mut Demo) {
             ("Next", lucide::SKIP_FORWARD),
         ] {
             if ui
-                .add(IconButton::new(glyph, name).size(Size::Large))
+                .add(IconButton::glass(glyph, name).size(Size::Large))
                 .clicked()
             {
                 name.clone_into(&mut demo.last);
             }
         }
         ui.add_space(space::S);
-        let _ = ui.add(Button::new("Audio & subtitles").size(Size::Large));
+        let _ = ui.add(Button::glass("Audio & subtitles").size(Size::Large));
     });
 }
 
@@ -484,7 +473,7 @@ pub(in crate::dev_gallery) fn neighbours(ui: &mut egui::Ui, demo: &mut Demo) {
 pub(in crate::dev_gallery) fn stress(ui: &mut egui::Ui) {
     layout::wrap(ui, space::S, |ui| {
         for _ in 0..60 {
-            let _ = ui.add(Button::new("Glass").size(Size::Small));
+            let _ = ui.add(Button::glass("Glass").size(Size::Small));
         }
     });
 }

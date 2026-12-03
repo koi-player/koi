@@ -19,7 +19,7 @@ use eframe::egui::{
 use crate::ui::label;
 use crate::ui::material;
 use crate::ui::state::{self, Interaction};
-use crate::ui::tokens::{color, list, media_row, poster, text};
+use crate::ui::tokens::{color, list, media_row, text};
 use crate::widgets::icon;
 use crate::widgets::shapes;
 
@@ -102,7 +102,7 @@ impl Widget for MediaRow<'_> {
                 painter.rect_filled(
                     rect,
                     list::RADIUS,
-                    Color32::from_white_alpha(material::to_u8(lift + highlight)),
+                    color::wash(material::to_u8(lift + highlight)),
                 );
             }
             let thumb = Rect::from_min_size(
@@ -119,33 +119,39 @@ impl Widget for MediaRow<'_> {
                     Color32::WHITE.gamma_multiply(opacity),
                 );
             } else {
-                shapes::fill_continuous_rect(painter, thumb, media_row::RADIUS, color::TRACK);
+                shapes::fill_continuous_rect(painter, thumb, media_row::RADIUS, color::track());
                 label::draw(
                     painter,
                     thumb.center(),
                     Align2::CENTER_CENTER,
                     &self.icon.to_string(),
                     icon::font(media_row::ICON),
-                    color::TEXT_SECONDARY.gamma_multiply(opacity),
+                    color::secondary().gamma_multiply(opacity),
                 );
             }
 
             let words_x = thumb.right() + media_row::GAP;
             let width = rect.right() - media_row::PAD - words_x;
-            let words_height = text::line_height(poster::TITLE)
+            let (title_font, line_font) = (text::callout_medium(), text::caption());
+            let title_line = text::line_height(title_font.size);
+            let words_height = title_line
                 + self
                     .subtitle
-                    .map_or(0.0, |_| text::line_height(poster::SUBTITLE));
+                    .map_or(0.0, |_| text::line_height(line_font.size));
             let mut y = rect.center().y - words_height * 0.5;
-            let title = one_line(painter, self.title, text::poster_title(), width);
-            painter.galley(pos2(words_x, y), title, color::TEXT.gamma_multiply(opacity));
-            y += text::line_height(poster::TITLE);
+            let title = one_line(painter, self.title, title_font, width);
+            painter.galley(
+                pos2(words_x, y),
+                title,
+                color::primary().gamma_multiply(opacity),
+            );
+            y += title_line;
             if let Some(subtitle) = self.subtitle {
-                let line = one_line(painter, subtitle, text::poster_subtitle(), width);
+                let line = one_line(painter, subtitle, text::caption(), width);
                 painter.galley(
                     pos2(words_x, y),
                     line,
-                    color::TEXT_SECONDARY.gamma_multiply(opacity),
+                    color::secondary().gamma_multiply(opacity),
                 );
             }
         }

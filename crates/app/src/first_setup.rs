@@ -19,7 +19,7 @@ use eframe::egui::{
 
 use crate::config::{LANGUAGES, Prefs, SubtitleMode, SubtitleSize};
 use crate::shell::settings;
-use crate::ui::components::{Button, ButtonKind, Segmented, Select};
+use crate::ui::components::{Button, Segmented, Select};
 use crate::ui::label;
 use crate::ui::material::{Glass, Liquid};
 use crate::ui::motion::{self, Preset};
@@ -101,6 +101,13 @@ impl FirstSetup {
 
     /// Draws the setup over the whole of `ui`: the player, and the card.
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, prefs: Prefs) -> Vec<Outcome> {
+        // The wall is dark in both modes, so the card, its glass and the
+        // shared widgets on it are drawn as dark mode: light glass would
+        // carry white words.
+        color::drawn_as(color::Appearance::Dark, || self.draw(ui, prefs))
+    }
+
+    fn draw(&mut self, ui: &mut egui::Ui, prefs: Prefs) -> Vec<Outcome> {
         let mut out = Vec::new();
         if !self.open {
             return out;
@@ -196,7 +203,7 @@ impl FirstSetup {
                 // It pops in as the setup starts: a panel's glass, words on
                 // it over the wall.
                 let arrival = popup::presence(ctx, moving.with("arrival"), true);
-                let _ = Liquid::new(Glass::Panel)
+                let _ = Liquid::new(Glass::Regular)
                     .radius(tokens::RADIUS)
                     .appear(arrival.progress)
                     .opacity(arrival.opacity * (1.0 - fading))
@@ -338,7 +345,7 @@ fn all_set(ui: &mut egui::Ui, screen: Rect, logo: Rect, shown: f32) {
         Align2::CENTER_TOP,
         "You're all set",
         text::title(),
-        color::TEXT,
+        color::on_picture::PRIMARY,
     );
     label::draw(
         below.painter(),
@@ -346,7 +353,7 @@ fn all_set(ui: &mut egui::Ui, screen: Rect, logo: Rect, shown: f32) {
         Align2::CENTER_TOP,
         "Enjoy the show.",
         text::body(),
-        color::PANEL_SECONDARY,
+        color::on_picture::SECONDARY,
     );
 }
 
@@ -471,7 +478,7 @@ fn words(ui: &mut egui::Ui, line: &str) {
         egui::Label::new(
             egui::RichText::new(line)
                 .font(text::body())
-                .color(color::PANEL_SECONDARY),
+                .color(color::on_picture::SECONDARY),
         )
         .wrap(),
     );
@@ -495,7 +502,7 @@ fn heading(ui: &mut egui::Ui, glyph: char, title: &str) {
         Align2::LEFT_CENTER,
         title,
         font,
-        color::TEXT,
+        color::on_picture::PRIMARY,
     );
 }
 
@@ -513,7 +520,7 @@ fn footer(ui: &mut egui::Ui, step: usize) -> Asked {
         Align2::LEFT_CENTER,
         &format!("{} of {}", step + 1, STEPS.len()),
         text::caption(),
-        color::PANEL_SECONDARY,
+        color::on_picture::SECONDARY,
     );
     let last = step + 1 == STEPS.len();
     let mut buttons = ui.new_child(
@@ -523,21 +530,13 @@ fn footer(ui: &mut egui::Ui, step: usize) -> Asked {
     );
     buttons.spacing_mut().item_spacing.x = space::XS;
     asked.next = buttons
-        .add(
-            Button::new(if last { DONE } else { NEXT })
-                .kind(ButtonKind::Prominent)
-                .size(Size::Small),
-        )
+        .add(Button::prominent(if last { DONE } else { NEXT }).size(Size::Small))
         .clicked();
     if step > 0 {
-        asked.back = buttons
-            .add(Button::new(BACK).kind(ButtonKind::Plain).size(Size::Small))
-            .clicked();
+        asked.back = buttons.add(Button::plain(BACK)).clicked();
     }
     if !last {
-        asked.skip = buttons
-            .add(Button::new(SKIP).kind(ButtonKind::Plain).size(Size::Small))
-            .clicked();
+        asked.skip = buttons.add(Button::plain(SKIP)).clicked();
     }
     asked
 }
@@ -694,7 +693,7 @@ fn discord_example(ui: &egui::Ui, screen: Rect, on: bool) {
         Align2::LEFT_TOP,
         "Your Discord status",
         text::caption(),
-        color::PANEL_SECONDARY,
+        color::on_picture::SECONDARY,
     );
     let line = text::line_height(text::caption().size) + space::S;
     if !on {
@@ -704,7 +703,7 @@ fn discord_example(ui: &egui::Ui, screen: Rect, on: bool) {
             Align2::LEFT_TOP,
             "Nothing is shown",
             text::body(),
-            color::TEXT_SECONDARY,
+            color::on_picture::SECONDARY,
         );
         return;
     }
@@ -725,7 +724,7 @@ fn discord_example(ui: &egui::Ui, screen: Rect, on: bool) {
         Align2::LEFT_TOP,
         "Watching Koi",
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::on_picture::SECONDARY,
     );
     label::draw(
         painter,
@@ -733,7 +732,7 @@ fn discord_example(ui: &egui::Ui, screen: Rect, on: bool) {
         Align2::LEFT_TOP,
         "The film you're watching",
         text::body(),
-        color::TEXT,
+        color::on_picture::PRIMARY,
     );
     label::draw(
         painter,
@@ -741,6 +740,6 @@ fn discord_example(ui: &egui::Ui, screen: Rect, on: bool) {
         Align2::LEFT_TOP,
         "9:12 left",
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::on_picture::SECONDARY,
     );
 }

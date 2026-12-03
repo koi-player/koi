@@ -9,13 +9,13 @@
 //! segment is skipped once as it begins (going back into it plays it), and
 //! "Next episode" counts down before it goes on.
 
-use eframe::egui::{self, Align, Color32, Key, Layout, Rect, UiBuilder, pos2};
+use eframe::egui::{self, Align, Key, Layout, Rect, UiBuilder, pos2};
 
 use super::{Act, Extras, Shown};
 use crate::segments::{self, Offer, SkipMode};
-use crate::ui::components::{Button, ButtonKind};
+use crate::ui::components::Button;
 use crate::ui::motion::{self, Preset};
-use crate::ui::tokens::Size;
+use crate::ui::tokens::{Size, color};
 use crate::widgets::icon::lucide;
 
 /// The name the tests and the scenarios press it by.
@@ -131,12 +131,7 @@ pub(super) fn show(
     } else {
         lucide::CHEVRONS_RIGHT
     };
-    let response = child.add(
-        Button::new(&words)
-            .icon(icon)
-            .kind(ButtonKind::Glass)
-            .size(Size::Large),
-    );
+    let response = child.add(Button::glass(&words).icon(icon).size(Size::Large));
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LABEL));
     crate::welcome::spot(&ctx, crate::welcome::Spot::PlayerSkip, response.rect);
     if timing {
@@ -156,11 +151,8 @@ pub(super) fn show(
 
 /// The X that stops the countdown.
 fn cancel_button(ui: &mut egui::Ui, item_id: &str) {
-    let cancel = ui.add(
-        crate::ui::components::IconButton::new(lucide::X, CANCEL)
-            .glass(crate::ui::material::Glass::Standard)
-            .size(Size::Large),
-    );
+    let cancel =
+        ui.add(crate::ui::components::IconButton::clear(lucide::X, CANCEL).size(Size::Large));
     if cancel.clicked() {
         cancel_next(ui.ctx(), item_id);
     }
@@ -298,7 +290,7 @@ fn drain(ui: &egui::Ui, button: Rect, elapsed: f64) {
     ui.painter().with_clip_rect(level).rect_filled(
         button,
         button.height() * 0.5,
-        Color32::from_white_alpha(TIMER_FILL),
+        color::wash(TIMER_FILL),
     );
 }
 

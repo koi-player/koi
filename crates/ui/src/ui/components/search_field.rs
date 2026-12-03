@@ -33,7 +33,7 @@ impl<'a> SearchField<'a> {
             hint,
             size: Size::default(),
             width: 280.0,
-            glass: Glass::Standard,
+            glass: Glass::Regular,
             debounce: None,
         }
     }
@@ -45,8 +45,8 @@ impl<'a> SearchField<'a> {
         self
     }
 
-    /// The glass it is made of: [`Glass::Bar`] when it is part of the
-    /// app's chrome (the quick switcher's field).
+    /// The glass it is made of ([`Glass::Regular`]: a field carries
+    /// words).
     pub fn glass(mut self, glass: Glass) -> Self {
         self.glass = glass;
         self

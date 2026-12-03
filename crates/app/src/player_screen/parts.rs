@@ -104,8 +104,8 @@ pub(super) fn end_time(ui: &mut egui::Ui, at: Pos2, shown: &Shown<'_>) {
         at,
         Align2::RIGHT_CENTER,
         &words,
-        text::subheading(),
-        color::TEXT_SECONDARY,
+        text::headline(),
+        color::on_picture::SECONDARY,
     );
     let label = if total {
         "Show time left"
@@ -159,56 +159,59 @@ pub(super) fn tip(ui: &egui::Ui, response: &egui::Response, label: &str) {
     crate::ui::components::Tooltip::new(&hint(label)).show(ui, response);
 }
 
+/// Runs `add` drawn as dark mode (`color::drawn_as`): for a widget that sits
+/// on Clear glass over the film or on the dark credits, whose symbols and
+/// words stay white in both modes. A popup it opens still follows the app
+/// (`color::as_the_app`).
+pub(super) fn on_clear<R>(add: impl FnOnce() -> R) -> R {
+    color::drawn_as(color::Appearance::Dark, add)
+}
+
 /// A plain icon button (it sits on glass). Returns whether it was pressed.
 pub(super) fn button(ui: &mut egui::Ui, icon: char, label: &str, size: Size) -> bool {
-    let response = ui.add(IconButton::new(icon, label).plain().size(size));
+    let response = on_clear(|| ui.add(IconButton::plain(icon, label).size(size)));
     tip(ui, &response, label);
     response.clicked()
 }
 
-/// A glass icon button of its own (it floats over the video).
+/// A glass icon button of its own: Clear glass, as it floats over the
+/// video with a symbol on it.
 pub(super) fn glass_button(ui: &mut egui::Ui, icon: char, label: &str, size: Size) -> bool {
-    let response = ui.add(
-        IconButton::new(icon, label)
-            .glass(Glass::Standard)
-            .size(size),
-    );
+    let response = ui.add(IconButton::clear(icon, label).size(size));
     tip(ui, &response, label);
     response.clicked()
 }
 
-/// A glass panel the controls sit on. It takes the clicks that miss its
-/// controls, so they don't reach the video (which would pause).
-/// `ix`: how it answers the pointer — one piece of glass with its
-/// controls (`SharedHighlight::glass_interaction`).
+/// A glass panel controls sit on, over the video: [`Glass::Clear`] for
+/// symbols (the transport, the choices, the bar), [`Glass::Regular`] for
+/// words (the facts, the chapters' names). It takes the clicks that miss
+/// its controls, so they don't reach the video (which would pause). `ix`:
+/// how it answers the pointer — one piece of glass with its controls
+/// (`SharedHighlight::glass_interaction`).
 pub(super) fn panel(
     ui: &mut egui::Ui,
     id: Id,
-    rect: Rect,
+    (rect, glass): (Rect, Glass),
     radius: f32,
     seen: f32,
     ix: &Interaction,
 ) {
     let _ = ui.interact(rect, id.with("absorb"), Sense::click_and_drag());
-    let _ = Liquid::new(Glass::Standard)
+    let _ = Liquid::new(glass)
         .radius(radius)
         .opacity(seen)
         .shadow(0.6)
         .paint(ui, id, rect, ix);
 }
 
-/// A panel over the picture, for the panels of Extras and Quality: the
-/// glass floating panels use everywhere (part-way frosted, following the
-/// glass setting), darkened a little while it is clear so text on it stays
-/// readable over any film. (Fully frosted was too much on the picture.)
+/// A panel over the picture with words on it, for Extras and Quality:
+/// Regular glass, which dims as much as the film under it needs.
 pub(super) fn frosted(ui: &mut egui::Ui, id: Id, rect: Rect, radius: f32, opacity: f32) {
     let _ = ui.interact(rect, id.with("absorb"), Sense::click_and_drag());
-    let clear = 1.0 - material::glassiness(ui.ctx());
-    let _ = Liquid::new(Glass::Panel)
+    let _ = Liquid::new(Glass::Regular)
         .radius(radius)
         .opacity(opacity)
         .shadow(0.6)
-        .dim(crate::ui::tokens::menu::CLEAR_DIM * clear)
         .paint(ui, id, rect, &Interaction::rest());
 }
 
@@ -318,11 +321,11 @@ pub(super) fn volume(ui: &mut egui::Ui, shown: &Shown<'_>, width: f32, acts: &mu
     let painter = ui.painter();
     let height = egui::lerp(TRACK_THIN..=TRACK_THICK * 0.75, hot);
     let track = Rect::from_center_size(rect.center(), vec2(rect.width(), height));
-    painter.rect_filled(track, height * 0.5, color::TRACK);
+    painter.rect_filled(track, height * 0.5, color::on_picture::TRACK);
     #[allow(clippy::cast_possible_truncation, reason = "a fraction of a point")]
     let share = (level / 100.0) as f32;
     let full = Rect::from_min_size(track.min, vec2(track.width() * share, height));
-    painter.rect_filled(full, height * 0.5, color::TEXT);
+    painter.rect_filled(full, height * 0.5, color::on_picture::PRIMARY);
     glass_knob(
         ui,
         response.id.with("knob"),
@@ -380,7 +383,7 @@ fn glass_knob(
         knob,
         material::CAPSULE,
         lifted,
-        color::TEXT,
+        color::KNOB,
         &ix,
     );
     let _ = material::knob_lens(ui, id.with("lens"), knob, material::CAPSULE, lifted, &ix);
@@ -497,14 +500,14 @@ fn paint_track(
     let r = height * 0.5;
     let mid = rect.center().y;
     let span = Rect::from_min_max(pos2(rect.left(), mid - r), pos2(rect.right(), mid + r));
-    painter.rect_filled(span, r, color::TRACK);
+    painter.rect_filled(span, r, color::on_picture::TRACK);
     let buffered = span.intersect(Rect::everything_left_of(buffered_to));
     if buffered.width() > 0.0 {
         painter.rect_filled(buffered, r, Color32::from_white_alpha(70));
     }
     let played = span.intersect(Rect::everything_left_of(played_to));
     if played.width() > 0.0 {
-        painter.rect_filled(played, r, color::TEXT);
+        painter.rect_filled(played, r, color::on_picture::PRIMARY);
     }
     // Exactly the track's height, never past it; a mid grey reads on both
     // the dim unplayed track and the white played part.
@@ -596,12 +599,15 @@ pub(super) fn preview(ui: &egui::Ui, shown: &Shown<'_>, seconds: f64, x: f32, ba
             } else {
                 size.y * 0.5
             };
-            let _ = Liquid::new(Glass::Panel).radius(radius).shadow(0.8).paint(
-                ui,
-                Id::unique("player-preview-glass"),
-                rect,
-                &Interaction::rest(),
-            );
+            let _ = Liquid::new(Glass::Regular)
+                .radius(radius)
+                .shadow(0.8)
+                .paint(
+                    ui,
+                    Id::unique("player-preview-glass"),
+                    rect,
+                    &Interaction::rest(),
+                );
             if let Some((texture, uv)) = picture.map(|(texture, uv, _)| (texture, uv)) {
                 preview_picture(ui, rect, (texture, uv), &time, chapter.as_deref());
             } else {
@@ -611,7 +617,7 @@ pub(super) fn preview(ui: &egui::Ui, shown: &Shown<'_>, seconds: f64, x: f32, ba
                     Align2::CENTER_CENTER,
                     &line,
                     text::caption(),
-                    color::TEXT,
+                    color::primary(),
                 );
             }
         });
@@ -641,8 +647,8 @@ fn preview_picture(
         pos2(rect.right() - 12.0, words_y),
         Align2::RIGHT_CENTER,
         time,
-        text::subheading(),
-        color::TEXT,
+        text::headline(),
+        color::primary(),
     );
     if let Some(chapter) = chapter {
         let room = time_rect.left() - rect.left() - 24.0;
@@ -653,7 +659,7 @@ fn preview_picture(
             Align2::LEFT_CENTER,
             &fitted,
             text::caption(),
-            color::TEXT_SECONDARY,
+            color::secondary(),
         );
     }
 }
@@ -689,7 +695,7 @@ pub(super) fn choose_at(
     (checked, disabled_from): (Option<usize>, Option<usize>),
     size: Size,
 ) -> (Option<usize>, egui::Response) {
-    let response = ui.add(IconButton::new(icon, label).plain().size(size));
+    let response = on_clear(|| ui.add(IconButton::plain(icon, label).size(size)));
     tip(ui, &response, label);
     let id = response.id;
     let items: Vec<Item<'_>> = rows

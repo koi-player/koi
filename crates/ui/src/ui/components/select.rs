@@ -70,7 +70,8 @@ impl<'a> Select<'a> {
 
     /// Room the leading icon takes before the words.
     fn lead(&self) -> f32 {
-        self.icon.map_or(0.0, |_| self.size.icon() + chip::GAP)
+        self.icon
+            .map_or(0.0, |_| self.size.worded_icon() + chip::GAP)
     }
 
     /// Names the options shortly on the button — "English Atmos" — while
@@ -92,7 +93,7 @@ impl<'a> Select<'a> {
         self.lead()
             + self.words_width(ui)
             + CHEVRON_GAP
-            + self.size.icon()
+            + self.size.worded_icon()
             + 2.0 * self.size.pad_x()
     }
 
@@ -115,8 +116,8 @@ impl Widget for Select<'_> {
         let font = text::control(self.size.text());
         let on_button = self.short.unwrap_or(self.options);
         let widest = self.words_width(ui);
-        let chevron = self.size.icon();
-        let height = self.size.height();
+        let chevron = self.size.worded_icon();
+        let height = self.size.worded_height();
         let width = self.width(ui);
 
         let (rect, mut response) = state::pressable(ui, Vec2::new(width, height));
@@ -160,14 +161,11 @@ impl Widget for Select<'_> {
 
         if ui.is_rect_visible(rect.expand(16.0)) {
             let body = if self.plain {
-                ui.painter().rect_filled(
-                    rect,
-                    rect.height() * 0.5,
-                    egui::Color32::from_white_alpha(chip::REST),
-                );
+                ui.painter()
+                    .rect_filled(rect, rect.height() * 0.5, color::wash(chip::REST));
                 super::button::plain_body(ui, rect, &ix)
             } else {
-                Liquid::new(Glass::Standard).paint(ui, id, rect, &ix)
+                Liquid::new(Glass::Regular).paint(ui, id, rect, &ix)
             };
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
@@ -177,7 +175,7 @@ impl Widget for Select<'_> {
             // (Gone by the time the list is a third of the way there, so
             // the two are never both half-seen.)
             let uncovered = 1.0 - popup::ramp(popup::shown(&ctx, id), 0.0, 0.3);
-            let ink = color::TEXT.gamma_multiply(ix.opacity() * uncovered);
+            let ink = color::primary().gamma_multiply(ix.opacity() * uncovered);
             let left = body.rect.left() + self.size.pad_x();
             if let Some(glyph) = self.icon {
                 // Stays while the list is open: the list covers the words,
@@ -189,7 +187,7 @@ impl Widget for Select<'_> {
                     egui::pos2(left + chevron * 0.5, body.rect.center().y),
                     &glyph.to_string(),
                     icon::font(chevron),
-                    color::TEXT_SECONDARY.gamma_multiply(ix.opacity()),
+                    color::secondary().gamma_multiply(ix.opacity()),
                 );
             }
             label::draw(
@@ -208,7 +206,7 @@ impl Widget for Select<'_> {
                 ),
                 &lucide::CHEVRONS_UP_DOWN.to_string(),
                 icon::font(chevron),
-                color::TEXT_SECONDARY.gamma_multiply(ix.opacity() * uncovered),
+                color::secondary().gamma_multiply(ix.opacity() * uncovered),
             );
         }
 

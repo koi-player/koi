@@ -9,8 +9,8 @@
 //! [`Surface`](super::Surface) to make a grouped form.
 
 use eframe::egui::{
-    self, Align, Align2, Color32, CursorIcon, Layout, Rect, Response, Role, Sense, UiBuilder, Vec2,
-    Widget, WidgetInfo,
+    self, Align, Align2, CursorIcon, Layout, Rect, Response, Role, Sense, UiBuilder, Vec2, Widget,
+    WidgetInfo,
 };
 
 use crate::ui::label;
@@ -73,16 +73,19 @@ impl<'a> ListRow<'a> {
         self
     }
 
+    /// Its height, grown with the text size by as much as its lines grew.
     fn height(&self) -> f32 {
+        let one = text::grow(list::ROW, text::size::BODY);
         if self.subtitle.is_some() {
-            list::ROW_TALL
+            text::grow(one + (list::ROW_TALL - list::ROW), text::size::CAPTION)
         } else {
-            list::ROW
+            one
         }
     }
 
-    /// Draws the row's own parts inside `rect`, and returns the room left
-    /// at its end for a trailing control.
+    /// Draws the row's fill, icon and trailing parts inside `rect`, and
+    /// returns the room left between the icon and the trailing parts — for
+    /// the words, and for a trailing control at its end.
     fn paint(&self, ui: &egui::Ui, rect: Rect, ix: &Interaction, pressable: bool) -> Rect {
         let opacity = ix.opacity();
         let painter = ui.painter();
@@ -94,7 +97,7 @@ impl<'a> ListRow<'a> {
         let fill = if self.selected {
             color::ACCENT.gamma_multiply(list::SELECTED * opacity)
         } else {
-            Color32::from_white_alpha(material::to_u8(glow * opacity))
+            color::wash(material::to_u8(glow * opacity))
         };
         painter.rect_filled(rect, list::RADIUS, fill);
         material::focus_ring(
@@ -108,62 +111,30 @@ impl<'a> ListRow<'a> {
 
         let mut left = rect.left() + list::PAD_X;
         if let Some(glyph) = self.icon {
+            let side = text::symbol(list::ICON);
             label::draw(
                 painter,
-                egui::pos2(left, rect.center().y),
-                Align2::LEFT_CENTER,
+                egui::pos2(left + side * 0.5, rect.center().y),
+                Align2::CENTER_CENTER,
                 &glyph.to_string(),
-                icon::font(list::ICON),
-                color::TEXT_SECONDARY.gamma_multiply(opacity),
+                icon::font(side),
+                color::secondary().gamma_multiply(opacity),
             );
-            left += list::ICON + list::GAP;
-        }
-        let ink = color::TEXT.gamma_multiply(opacity);
-        match self.subtitle {
-            Some(subtitle) => {
-                let title = text::line_height(text::body().size);
-                let second = text::line_height(text::caption().size);
-                let top = rect.center().y - f32::midpoint(title, second);
-                label::draw(
-                    painter,
-                    egui::pos2(left, top + title * 0.5),
-                    Align2::LEFT_CENTER,
-                    self.title,
-                    text::body(),
-                    ink,
-                );
-                label::draw(
-                    painter,
-                    egui::pos2(left, top + title + second * 0.5),
-                    Align2::LEFT_CENTER,
-                    subtitle,
-                    text::caption(),
-                    color::PANEL_SECONDARY.gamma_multiply(opacity),
-                );
-            }
-            None => {
-                label::draw(
-                    painter,
-                    egui::pos2(left, rect.center().y),
-                    Align2::LEFT_CENTER,
-                    self.title,
-                    text::body(),
-                    ink,
-                );
-            }
+            left += side + list::GAP;
         }
 
         let mut right = rect.right() - list::PAD_X;
         if self.chevron {
+            let side = text::symbol(list::CHEVRON);
             label::draw(
                 painter,
-                egui::pos2(right, rect.center().y),
-                Align2::RIGHT_CENTER,
+                egui::pos2(right - side * 0.5, rect.center().y),
+                Align2::CENTER_CENTER,
                 &lucide::CHEVRON_RIGHT.to_string(),
-                icon::font(list::CHEVRON),
-                color::TEXT_TERTIARY.gamma_multiply(opacity),
+                icon::font(side),
+                color::tertiary().gamma_multiply(opacity),
             );
-            right -= list::CHEVRON + list::GAP * 0.5;
+            right -= side + list::GAP * 0.5;
         }
         if let Some(value) = self.value {
             let drawn = label::draw(
@@ -172,7 +143,7 @@ impl<'a> ListRow<'a> {
                 Align2::RIGHT_CENTER,
                 value,
                 text::body(),
-                color::TEXT_SECONDARY.gamma_multiply(opacity),
+                color::secondary().gamma_multiply(opacity),
             );
             right = drawn.left() - list::GAP;
         }
@@ -180,6 +151,51 @@ impl<'a> ListRow<'a> {
             egui::pos2(left, rect.top()),
             egui::pos2(right, rect.bottom()),
         )
+    }
+
+    /// Draws the title (and the line under it) from the left of `room` to
+    /// `end`, each cut short with "…" if it does not fit: at a large text
+    /// size the words would otherwise run under a control.
+    fn words(&self, ui: &egui::Ui, room: Rect, end: f32, opacity: f32) {
+        let width = (end - room.left()).max(0.0);
+        let painter = ui.painter();
+        let (title_font, caption_font) = (text::body(), text::caption());
+        let title = label::fit(ui, self.title, &title_font, width);
+        let ink = color::primary().gamma_multiply(opacity);
+        match self.subtitle {
+            Some(subtitle) => {
+                let first = text::line_height(title_font.size);
+                let second = text::line_height(caption_font.size);
+                let top = room.center().y - f32::midpoint(first, second);
+                label::draw(
+                    painter,
+                    egui::pos2(room.left(), top + first * 0.5),
+                    Align2::LEFT_CENTER,
+                    &title,
+                    title_font,
+                    ink,
+                );
+                let subtitle = label::fit(ui, subtitle, &caption_font, width);
+                label::draw(
+                    painter,
+                    egui::pos2(room.left(), top + first + second * 0.5),
+                    Align2::LEFT_CENTER,
+                    &subtitle,
+                    caption_font,
+                    color::secondary().gamma_multiply(opacity),
+                );
+            }
+            None => {
+                label::draw(
+                    painter,
+                    egui::pos2(room.left(), room.center().y),
+                    Align2::LEFT_CENTER,
+                    &title,
+                    title_font,
+                    ink,
+                );
+            }
+        }
     }
 
     /// Adds the row with a control of the caller's at its end — a toggle,
@@ -201,6 +217,14 @@ impl<'a> ListRow<'a> {
                     .layout(Layout::right_to_left(Align::Center)),
             );
             add(&mut trailing);
+            // The words take what the control left.
+            let used = trailing.min_rect();
+            let end = if used.width() > 0.0 {
+                used.left() - list::GAP
+            } else {
+                room.right()
+            };
+            self.words(ui, room, end, ix.opacity());
         }
         response
     }
@@ -215,7 +239,8 @@ impl Widget for ListRow<'_> {
             .widget_info(|| WidgetInfo::selected(Role::Button, enabled, self.selected, self.title));
         let ix = Interaction::track_pressable(ui, response.id, rect, &response);
         if ui.is_rect_visible(rect) {
-            let _ = self.paint(ui, rect, &ix, true);
+            let room = self.paint(ui, rect, &ix, true);
+            self.words(ui, room, room.right(), ix.opacity());
         }
         state::cursor(ui, response, CursorIcon::PointingHand)
     }

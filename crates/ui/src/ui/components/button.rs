@@ -23,7 +23,9 @@ pub enum Kind {
     Plain,
 }
 
-/// A button. `ui.add(Button::new("Play").icon(icon::lucide::PLAY))`.
+/// A button, made as one of its kinds:
+/// `ui.add(Button::prominent("Play").icon(icon::lucide::PLAY))`. Each kind
+/// comes at the size it is mostly used at; `size` is for the exceptions.
 #[must_use = "a Button does nothing until it is added to a Ui"]
 pub struct Button<'a> {
     label: &'a str,
@@ -34,24 +36,50 @@ pub struct Button<'a> {
 }
 
 impl<'a> Button<'a> {
-    pub fn new(label: &'a str) -> Self {
+    fn made(label: &'a str, kind: Kind, size: Size) -> Self {
         Self {
             label,
             icon: None,
-            kind: Kind::default(),
-            size: Size::default(),
+            kind,
+            size,
             min_width: 0.0,
+        }
+    }
+
+    /// Glass, medium: a button over artwork or video, or one of a few.
+    pub fn glass(label: &'a str) -> Self {
+        Self::made(label, Kind::Glass, Size::Medium)
+    }
+
+    /// Solid and bright, large: the one main action of a view (Play).
+    pub fn prominent(label: &'a str) -> Self {
+        Self::made(label, Kind::Prominent, Size::Large)
+    }
+
+    /// Accent-tinted glass, medium: a main action that stays glass.
+    pub fn tinted(label: &'a str) -> Self {
+        Self::made(label, Kind::Tinted, Size::Medium)
+    }
+
+    /// No body until hovered, small: a quiet action in a row or a list.
+    pub fn plain(label: &'a str) -> Self {
+        Self::made(label, Kind::Plain, Size::Small)
+    }
+
+    /// A button of `kind`, for a caller that is handed the kind (a dialog's
+    /// row of answers).
+    pub fn of(label: &'a str, kind: Kind) -> Self {
+        match kind {
+            Kind::Glass => Self::glass(label),
+            Kind::Prominent => Self::prominent(label),
+            Kind::Tinted => Self::tinted(label),
+            Kind::Plain => Self::plain(label),
         }
     }
 
     /// A leading icon (a Lucide glyph).
     pub fn icon(mut self, icon: char) -> Self {
         self.icon = Some(icon);
-        self
-    }
-
-    pub fn kind(mut self, kind: Kind) -> Self {
-        self.kind = kind;
         self
     }
 
@@ -74,9 +102,11 @@ impl Widget for Button<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
         let font = text::control(self.size.text());
         let label_size = label::measure(ui, self.label, font.clone());
-        let icon_width = self.icon.map_or(0.0, |_| self.size.icon() + ICON_GAP);
+        let icon_width = self
+            .icon
+            .map_or(0.0, |_| self.size.worded_icon() + ICON_GAP);
         let content_width = label_size.x + icon_width;
-        let height = self.size.height();
+        let height = self.size.worded_height();
         let width = (content_width + 2.0 * self.size.pad_x())
             .max(self.min_width)
             .max(height);
@@ -89,19 +119,19 @@ impl Widget for Button<'_> {
 
         if ui.is_rect_visible(rect.expand(16.0)) {
             let body = match self.kind {
-                Kind::Glass => Liquid::new(Glass::Standard).paint(ui, id, rect, &ix),
-                Kind::Tinted => Liquid::new(Glass::Standard)
+                Kind::Glass => Liquid::new(Glass::Regular).paint(ui, id, rect, &ix),
+                Kind::Tinted => Liquid::new(Glass::Regular)
                     .tint(color::ACCENT)
                     .paint(ui, id, rect, &ix),
-                Kind::Prominent => material::solid(ui, rect, CAPSULE, color::PROMINENT, &ix),
+                Kind::Prominent => material::solid(ui, rect, CAPSULE, color::prominent(), &ix),
                 Kind::Plain => plain_body(ui, rect, &ix),
             };
             let painter = ui.painter();
             material::focus_ring(painter, body, ix.focus);
 
             let ink = match self.kind {
-                Kind::Prominent => color::TEXT_ON_PROMINENT,
-                _ => color::TEXT,
+                Kind::Prominent => color::on_prominent(),
+                _ => color::primary(),
             }
             .gamma_multiply(ix.opacity());
             let centre = body.rect.center();
@@ -112,7 +142,7 @@ impl Widget for Button<'_> {
                     egui::pos2(x, centre.y),
                     Align2::LEFT_CENTER,
                     &glyph.to_string(),
-                    icon::font(self.size.icon()),
+                    icon::font(self.size.worded_icon()),
                     ink,
                 );
                 x += icon_width;
@@ -153,7 +183,7 @@ pub(super) fn plain_body(ui: &egui::Ui, rect: egui::Rect, ix: &Interaction) -> B
         ui.painter().rect_filled(
             body.rect,
             body.radius,
-            egui::Color32::from_white_alpha(material::to_u8(strength)),
+            color::wash(material::to_u8(strength)),
         );
     }
     body

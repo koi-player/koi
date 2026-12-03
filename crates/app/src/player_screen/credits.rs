@@ -19,7 +19,7 @@ use eframe::egui::{
 use super::{Act, Extras, Now};
 use crate::images::{ImageKey, ImageStore};
 use crate::media::MediaCard;
-use crate::ui::components::{Button, ButtonKind, PosterCard};
+use crate::ui::components::{Button, PosterCard};
 use crate::ui::label;
 use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::{Size, color, credits as tokens, space, text};
@@ -142,9 +142,8 @@ pub(super) fn reopen(
     );
     child.set_opacity(presence.opacity * presence.progress.clamp(0.0, 1.0));
     let response = child.add(
-        Button::new(WHATS_NEXT)
+        Button::glass(WHATS_NEXT)
             .icon(lucide::LAYOUT_GRID)
-            .kind(ButtonKind::Glass)
             .size(Size::Large),
     );
     if wanted && response.clicked() {
@@ -349,23 +348,35 @@ fn words(ui: &mut egui::Ui, area: Rect, above: &str, title: &str, facts: &str, s
             .layout(Layout::top_down(Align::Min)),
     );
     words.spacing_mut().item_spacing.y = space::XS;
-    label::show(&mut words, above, text::caption(), color::PANEL_SECONDARY);
-    label::show(&mut words, title, text::title(), color::TEXT);
+    label::show(
+        &mut words,
+        above,
+        text::caption(),
+        color::on_picture::SECONDARY,
+    );
+    label::show(&mut words, title, text::title(), color::on_picture::PRIMARY);
     if !facts.is_empty() {
-        label::show(&mut words, facts, text::body(), color::PANEL_SECONDARY);
+        label::show(
+            &mut words,
+            facts,
+            text::body(),
+            color::on_picture::SECONDARY,
+        );
     }
     if !story.is_empty() {
         words.add_space(space::XS);
         let mut job = egui::text::LayoutJob::simple(
             story.to_owned(),
             text::body(),
-            color::TEXT,
+            color::on_picture::PRIMARY,
             area.width().min(tokens::OVERVIEW_WIDTH),
         );
         job.wrap.max_rows = tokens::STORY_LINES;
         let galley = words.fonts_mut(|fonts| fonts.layout_job(job));
         let (at, _) = words.allocate_exact_size(galley.size(), Sense::hover());
-        words.painter().galley(at.min, galley, color::TEXT);
+        words
+            .painter()
+            .galley(at.min, galley, color::on_picture::PRIMARY);
     }
 }
 
@@ -392,15 +403,11 @@ fn featured(ui: &mut egui::Ui, area: Rect, item_id: &str, pick: &MediaCard, acts
         &pick.overview,
     );
     buttons(ui, area, item_id, acts, |ui, acts| {
-        if ui
-            .add(
-                Button::new(PLAY_PICK)
-                    .icon(lucide::PLAY)
-                    .kind(ButtonKind::Prominent)
-                    .size(Size::Large),
-            )
-            .clicked()
-        {
+        // The view is a dark picture in both modes, so its buttons are the
+        // dark mode's.
+        let play =
+            super::parts::on_clear(|| ui.add(Button::prominent(PLAY_PICK).icon(lucide::PLAY)));
+        if play.clicked() {
             acts.push(Act::Play(pick.item_id.clone(), pick.title.clone()));
         }
     });
@@ -466,12 +473,8 @@ fn next_up(
             )]
             |left| format!("Play in {}", left.ceil() as u32),
         );
-        let response = ui.add(
-            Button::new(&words)
-                .icon(lucide::PLAY)
-                .kind(ButtonKind::Prominent)
-                .size(Size::Large),
-        );
+        let response =
+            super::parts::on_clear(|| ui.add(Button::prominent(&words).icon(lucide::PLAY)));
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, PLAY_NEXT));
         // The countdown fills the button from the left.
         if let Some(left) = left {
@@ -494,8 +497,7 @@ fn next_up(
         if left.is_some()
             && ui
                 .add(
-                    crate::ui::components::IconButton::new(lucide::X, super::skip::CANCEL)
-                        .glass(crate::ui::material::Glass::Standard)
+                    crate::ui::components::IconButton::clear(lucide::X, super::skip::CANCEL)
                         .size(Size::Large),
                 )
                 .clicked()
@@ -550,13 +552,13 @@ fn episodes_row(
         pos2(rect.left() + tokens::MARGIN, top),
         Align2::LEFT_TOP,
         &heading,
-        text::subheading(),
-        color::TEXT,
+        text::headline(),
+        color::on_picture::PRIMARY,
     );
     let area = Rect::from_min_max(
         pos2(
             rect.left() + tokens::MARGIN,
-            top + text::line_height(text::subheading().size) + space::S,
+            top + text::line_height(text::headline().size) + space::S,
         ),
         pos2(
             rect.right() - tokens::MARGIN,
@@ -590,7 +592,7 @@ fn episodes_row(
                         .wide()
                         .picture(picture)
                         .width(width);
-                    if stills.add(card).clicked() {
+                    if super::parts::on_clear(|| stills.add(card)).clicked() {
                         acts.push(Act::Episode(n));
                     }
                 }
@@ -617,14 +619,14 @@ fn buttons(
     );
     buttons.spacing_mut().item_spacing.x = space::S;
     add(&mut buttons, acts);
-    if buttons
-        .add(
-            Button::new(WATCH_CREDITS)
+    let watch = super::parts::on_clear(|| {
+        buttons.add(
+            Button::glass(WATCH_CREDITS)
                 .icon(lucide::MAXIMIZE_2)
                 .size(Size::Large),
         )
-        .clicked()
-    {
+    });
+    if watch.clicked() {
         dismiss(ui.ctx(), item_id);
     }
 }
@@ -648,10 +650,10 @@ fn row(
         pos2(rect.left() + tokens::MARGIN, top),
         Align2::LEFT_TOP,
         "More like this",
-        text::subheading(),
-        color::TEXT,
+        text::headline(),
+        color::on_picture::PRIMARY,
     );
-    let posters_top = top + text::line_height(text::subheading().size) + space::S;
+    let posters_top = top + text::line_height(text::headline().size) + space::S;
     // Every pick, in a row that scrolls sideways when there are more than
     // fit (the row stopped at six).
     let area = Rect::from_min_max(
@@ -689,7 +691,7 @@ fn row(
                         .subtitle(&pick.subtitle)
                         .picture(picture)
                         .width(width);
-                    if posters.add(card).clicked() {
+                    if super::parts::on_clear(|| posters.add(card)).clicked() {
                         acts.push(Act::Play(pick.item_id.clone(), pick.title.clone()));
                     }
                 }

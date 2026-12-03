@@ -4,7 +4,7 @@
 
 use eframe::egui::{self, Color32, Id, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2};
 
-use crate::ui::components::{Button, ButtonKind, Slider, Surface};
+use crate::ui::components::{Button, Slider, Surface};
 use crate::ui::label;
 use crate::ui::layout;
 use crate::ui::material::Glass;
@@ -69,22 +69,17 @@ impl Lab {
         for (index, preset) in Preset::ALL.into_iter().enumerate() {
             ui.add_space(space::M);
             layout::row(ui, space::M, |ui| {
-                label::show(ui, preset.name(), text::subheading(), color::TEXT);
-                label::show(
-                    ui,
-                    preset.parameters(),
-                    text::caption(),
-                    color::TEXT_SECONDARY,
-                );
-                label::show(ui, preset.source(), text::caption(), color::TEXT_TERTIARY);
+                label::show(ui, preset.name(), text::headline(), color::primary());
+                label::show(ui, preset.parameters(), text::caption(), color::secondary());
+                label::show(ui, preset.source(), text::caption(), color::tertiary());
             });
-            label::show(ui, preset.purpose(), text::caption(), color::TEXT_SECONDARY);
+            label::show(ui, preset.purpose(), text::caption(), color::secondary());
             ui.add_space(space::XS);
             layout::row_tall(ui, PLOT.y, space::L, |ui| {
                 let target = &mut self.targets[index];
                 let caption = if *target { "Reverse" } else { "Play" };
                 if ui
-                    .add(Button::new(caption).size(Size::Small).min_width(84.0))
+                    .add(Button::glass(caption).size(Size::Small).min_width(84.0))
                     .clicked()
                 {
                     *target = !*target;
@@ -102,7 +97,7 @@ impl Lab {
                         ui,
                         format!("t = {:.2} s  →  {:.3}", self.scrub[index], scrubbed),
                         text::caption(),
-                        color::TEXT_SECONDARY,
+                        color::secondary(),
                     );
                 });
             });
@@ -110,7 +105,7 @@ impl Lab {
                 ui,
                 under_policy(preset, policy),
                 text::caption(),
-                color::TEXT_TERTIARY,
+                color::tertiary(),
             );
         }
     }
@@ -125,11 +120,7 @@ impl Lab {
                 "Open the card"
             };
             if ui
-                .add(
-                    Button::new(caption)
-                        .kind(ButtonKind::Prominent)
-                        .size(Size::Small),
-                )
+                .add(Button::prominent(caption).size(Size::Small))
                 .clicked()
             {
                 self.card_open = !self.card_open;
@@ -139,14 +130,14 @@ impl Lab {
             } else {
                 "Show the glass"
             };
-            if ui.add(Button::new(caption).size(Size::Small)).clicked() {
+            if ui.add(Button::glass(caption).size(Size::Small)).clicked() {
                 self.glass_open = !self.glass_open;
             }
             label::show(
                 ui,
                 "Click again while it is moving: it turns round without a jump.",
                 text::caption(),
-                color::TEXT_SECONDARY,
+                color::secondary(),
             );
         });
         ui.add_space(space::S);
@@ -187,15 +178,15 @@ impl Lab {
         );
         if glass.visible {
             let rect = Rect::from_min_size(stage.min + vec2(330.0, 40.0), vec2(300.0, 150.0));
-            Surface::new(Glass::Frosted)
+            Surface::new(Glass::Regular)
                 .presence(glass.progress, glass.opacity)
                 .show(ui, "gallery-glass-panel", rect, |ui| {
-                    label::show(ui, "Regular glass", text::subheading(), color::TEXT);
+                    label::show(ui, "Regular glass", text::headline(), color::primary());
                     label::show(
                         ui,
                         "Appears by its lensing coming up. Reduced: a plain cross-fade. Off: it is simply there.",
                         text::caption(),
-                        color::TEXT_SECONDARY,
+                        color::secondary(),
                     );
                 });
         }
@@ -209,11 +200,11 @@ fn paint_track(ui: &mut egui::Ui, value: f32, ghost: f32) {
     let (left, right) = (rect.left() + BALL + 12.0, rect.right() - BALL - 12.0);
     let y = rect.center().y;
     let at = |v: f32| pos2(left + (right - left) * v, y);
-    painter.line_segment([at(0.0), at(1.0)], Stroke::new(2.0, color::TRACK));
-    painter.circle_stroke(at(0.0), 3.0, Stroke::new(1.0, color::TEXT_TERTIARY));
-    painter.circle_stroke(at(1.0), 3.0, Stroke::new(1.0, color::TEXT_TERTIARY));
-    painter.circle_stroke(at(ghost), BALL, Stroke::new(1.0, color::TEXT_TERTIARY));
-    painter.circle_filled(at(value), BALL, color::TEXT);
+    painter.line_segment([at(0.0), at(1.0)], Stroke::new(2.0, color::track()));
+    painter.circle_stroke(at(0.0), 3.0, Stroke::new(1.0, color::tertiary()));
+    painter.circle_stroke(at(1.0), 3.0, Stroke::new(1.0, color::tertiary()));
+    painter.circle_stroke(at(ghost), BALL, Stroke::new(1.0, color::tertiary()));
+    painter.circle_filled(at(value), BALL, color::primary());
 }
 
 /// The preset's curve from 0 to 1 over [`PLOT_SECONDS`], with a marker at
@@ -232,7 +223,7 @@ fn paint_plot(ui: &mut egui::Ui, timing: Timing, scrub: f32) {
     };
     painter.line_segment(
         [at(0.0, 1.0), at(PLOT_SECONDS, 1.0)],
-        Stroke::new(1.0, color::SEPARATOR),
+        Stroke::new(1.0, color::separator()),
     );
     let points: Vec<Pos2> = (0..=SAMPLES)
         .map(|i| {
@@ -240,7 +231,7 @@ fn paint_plot(ui: &mut egui::Ui, timing: Timing, scrub: f32) {
             at(t, timing.sample(0.0, 0.0, 1.0, t).0)
         })
         .collect();
-    painter.line(points, Stroke::new(1.5, color::TEXT));
+    painter.line(points, Stroke::new(1.5, color::primary()));
     let marker = at(scrub, timing.sample(0.0, 0.0, 1.0, scrub).0);
     painter.circle_filled(marker, 3.5, color::ACCENT);
 }

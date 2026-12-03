@@ -9,7 +9,7 @@
 //! or Enter; Tab and the arrow keys move between rows.
 
 use eframe::egui::{
-    self, Align, Align2, Color32, CursorIcon, Layout, Rect, Role, UiBuilder, Vec2, WidgetInfo,
+    self, Align, Align2, CursorIcon, Layout, Rect, Role, UiBuilder, Vec2, WidgetInfo,
 };
 
 use crate::ui::label;
@@ -55,7 +55,7 @@ impl<'a> Sidebar<'a> {
     /// changed on this frame.
     pub fn show(self, ui: &mut egui::Ui, rect: Rect) -> bool {
         let id = ui.scope_id().with(("sidebar", self.label));
-        let _ = Liquid::new(Glass::Panel)
+        let _ = Liquid::new(Glass::Regular)
             .radius(radius::PANEL)
             .shadow(sidebar::SHADOW)
             .paint(ui, id, rect, &Interaction::rest());
@@ -95,8 +95,10 @@ pub(super) fn header(ui: &mut egui::Ui, words: &str, spaced: bool) {
     if spaced {
         ui.add_space(sidebar::GROUP_GAP);
     }
+    let font = text::section();
+    let height = sidebar::HEADER.max(text::line_height(font.size));
     let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), sidebar::HEADER),
+        Vec2::new(ui.available_width(), height),
         egui::Sense::hover(),
     );
     label::draw(
@@ -104,14 +106,17 @@ pub(super) fn header(ui: &mut egui::Ui, words: &str, spaced: bool) {
         egui::pos2(rect.left() + sidebar::PAD_X, rect.center().y),
         Align2::LEFT_CENTER,
         words,
-        text::caption(),
-        color::TEXT_TERTIARY,
+        font,
+        color::secondary(),
     );
 }
 
 /// One place. Returns whether it was pressed.
 pub(super) fn row(ui: &mut egui::Ui, glyph: char, words: &str, current: bool) -> bool {
-    let size = Vec2::new(ui.available_width(), sidebar::ROW);
+    let size = Vec2::new(
+        ui.available_width(),
+        text::grow(sidebar::ROW, sidebar::TEXT),
+    );
     let (rect, response) = state::pressable(ui, size);
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, current, words));
@@ -127,7 +132,7 @@ pub(super) fn row(ui: &mut egui::Ui, glyph: char, words: &str, current: bool) ->
         painter.rect_filled(
             rect,
             sidebar::ROW_RADIUS,
-            Color32::from_white_alpha(material::to_u8(lift * opacity)),
+            color::wash(material::to_u8(lift * opacity)),
         );
         material::focus_ring(
             painter,
@@ -138,22 +143,26 @@ pub(super) fn row(ui: &mut egui::Ui, glyph: char, words: &str, current: bool) ->
             ix.focus,
         );
         let (icon_ink, ink) = if current {
-            (color::TEXT, color::TEXT)
+            (color::primary(), color::primary())
         } else {
-            (color::TEXT_SECONDARY, color::TEXT)
+            (color::secondary(), color::primary())
         };
+        let glyph_size = text::symbol(sidebar::ICON);
         label::draw(
             painter,
-            egui::pos2(rect.left() + sidebar::PAD_X, rect.center().y),
-            Align2::LEFT_CENTER,
+            egui::pos2(
+                rect.left() + sidebar::PAD_X + glyph_size * 0.5,
+                rect.center().y,
+            ),
+            Align2::CENTER_CENTER,
             &glyph.to_string(),
-            icon::font(sidebar::ICON),
+            icon::font(glyph_size),
             icon_ink.gamma_multiply(opacity),
         );
         label::draw(
             painter,
             egui::pos2(
-                rect.left() + sidebar::PAD_X + sidebar::ICON + sidebar::ICON_GAP,
+                rect.left() + sidebar::PAD_X + glyph_size + sidebar::ICON_GAP,
                 rect.center().y,
             ),
             Align2::LEFT_CENTER,

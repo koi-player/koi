@@ -8,7 +8,7 @@
 use eframe::egui::{self, Align2, Rect, Sense, UiBuilder, Vec2, pos2};
 
 use crate::shell::refine::{Options, Order, Refine, Seen, flow};
-use crate::ui::components::{Button, ButtonKind, Chip, Popover, Select};
+use crate::ui::components::{Button, Chip, Popover, Select};
 use crate::ui::label;
 use crate::ui::tokens::{Size, color, popover, search_page as tokens, space, text};
 use crate::widgets::icon::lucide;
@@ -261,7 +261,7 @@ pub(super) fn show(
 
     // Sort by.
     bar.add_space(space::M);
-    label::show(&mut bar, SORT, text::caption(), color::TEXT_SECONDARY);
+    label::show(&mut bar, SORT, text::caption(), color::secondary());
     let mut chosen = ORDERS
         .iter()
         .position(|(order, _)| *order == refine.order)
@@ -274,16 +274,7 @@ pub(super) fn show(
         refine.order = ORDERS.get(chosen).map_or(Order::Name, |(order, _)| *order);
         changed = true;
     }
-    if count > 0
-        && bar
-            .add(
-                Button::new(CLEAR_ALL)
-                    .icon(lucide::X)
-                    .kind(ButtonKind::Plain)
-                    .size(Size::Small),
-            )
-            .clicked()
-    {
+    if count > 0 && bar.add(Button::plain(CLEAR_ALL).icon(lucide::X)).clicked() {
         let order = refine.order;
         *refine = Refine {
             order,
@@ -312,7 +303,7 @@ fn applied_row(ui: &mut egui::Ui, row: Rect, refine: &mut Refine) -> bool {
             Align2::LEFT_CENTER,
             "No filters applied",
             text::caption(),
-            color::TEXT_TERTIARY,
+            color::tertiary(),
         );
         return false;
     }
@@ -352,7 +343,7 @@ fn applied_row(ui: &mut egui::Ui, row: Rect, refine: &mut Refine) -> bool {
             Align2::LEFT_CENTER,
             &format!("+{} more", picks.len() - shown),
             text::caption(),
-            color::TEXT_SECONDARY,
+            color::secondary(),
         );
     }
     changed
@@ -446,7 +437,7 @@ fn panel(
                         Align2::LEFT_TOP,
                         title,
                         text::caption(),
-                        color::TEXT_SECONDARY,
+                        color::secondary(),
                     );
                     for (n, (place, words)) in places.iter().zip(labels).enumerate() {
                         let rect = place.translate(origin.to_vec2() + Vec2::new(0.0, *chips_top));

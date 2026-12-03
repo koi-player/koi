@@ -565,7 +565,7 @@ impl Shell {
             Vec2::new(Self::controls_width(), tab_bar::HEIGHT),
         );
         let light = ui.scope_id().with("shell-toolbar-light");
-        let _ = Liquid::new(Glass::Bar).radius(CAPSULE).paint(
+        let _ = Liquid::new(Glass::Regular).radius(CAPSULE).paint(
             ui,
             ui.scope_id().with("shell-toolbar"),
             bar,
@@ -808,10 +808,12 @@ fn together_button(
             .max_rect(rect),
     );
     let response = child.add(
-        crate::ui::components::IconButton::new(crate::widgets::icon::lucide::USERS, TOGETHER_LABEL)
-            .size(TOOLBAR_BUTTON)
-            .plain()
-            .selected(group.group.is_some()),
+        crate::ui::components::IconButton::plain(
+            crate::widgets::icon::lucide::USERS,
+            TOGETHER_LABEL,
+        )
+        .size(TOOLBAR_BUTTON)
+        .selected(group.group.is_some()),
     );
     crate::together_ui::popover(&child, &response, on_toolbar(response.rect), group)
 }
@@ -899,11 +901,7 @@ fn history_buttons(
     );
     buttons.spacing_mut().item_spacing.x = space::S;
     let mut moved = None;
-    let button = |glyph, label| {
-        IconButton::new(glyph, label)
-            .size(tab_bar::CONTROLS)
-            .glass(crate::ui::material::Glass::Bar)
-    };
+    let button = |glyph, label| IconButton::glass(glyph, label).size(tab_bar::CONTROLS);
     if buttons
         .add_enabled(back, button(icon::lucide::CHEVRON_LEFT, BACK_LABEL))
         .clicked()
@@ -932,7 +930,7 @@ pub(crate) fn placeholder(ui: &mut egui::Ui, glyph: char, title: &str, line: &st
         Align2::CENTER_CENTER,
         &glyph.to_string(),
         icon::font(40.0),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
     label::draw(
         painter,
@@ -940,7 +938,7 @@ pub(crate) fn placeholder(ui: &mut egui::Ui, glyph: char, title: &str, line: &st
         Align2::CENTER_CENTER,
         title,
         text::title(),
-        color::TEXT,
+        color::primary(),
     );
     label::draw(
         painter,
@@ -948,7 +946,7 @@ pub(crate) fn placeholder(ui: &mut egui::Ui, glyph: char, title: &str, line: &st
         Align2::CENTER_CENTER,
         line,
         text::body(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
 }
 

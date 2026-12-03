@@ -46,7 +46,7 @@ pub(super) fn begin(ui: &mut egui::Ui) {
 pub(super) fn row(ui: &mut egui::Ui, name: &str, add: impl FnOnce(&mut egui::Ui)) {
     // The ink for words on a panel: the plain secondary grey is too dim over
     // glass.
-    row_with(ui, name, NAME_W, color::PANEL_SECONDARY, add);
+    row_with(ui, name, NAME_W, color::secondary(), add);
 }
 
 /// A row whose name takes `name_w` and is drawn in `ink` (a card with
@@ -65,7 +65,7 @@ pub(super) fn row_with(
 /// A [`row`] whose name explains itself on hover: for an option whose
 /// name alone doesn't say what it does.
 pub(super) fn row_hint(ui: &mut egui::Ui, name: &str, hint: &str, add: impl FnOnce(&mut egui::Ui)) {
-    row_inner(ui, name, NAME_W, color::PANEL_SECONDARY, Some(hint), add);
+    row_inner(ui, name, NAME_W, color::secondary(), Some(hint), add);
 }
 
 fn row_inner(

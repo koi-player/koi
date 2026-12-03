@@ -113,7 +113,7 @@ impl<'a> Item<'a> {
 
     pub(super) fn height(&self) -> f32 {
         match self {
-            Self::Row(_) => menu::ROW,
+            Self::Row(_) => menu::row(),
             Self::Separator => menu::SEPARATOR,
         }
     }

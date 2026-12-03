@@ -55,8 +55,8 @@ struct Row {
 impl Row {
     fn new(name: &'static str, value: Option<String>) -> Self {
         let (value, ink) = match value {
-            Some(value) => (value, color::TEXT),
-            None => (UNKNOWN.to_owned(), color::PANEL_SECONDARY),
+            Some(value) => (value, color::primary()),
+            None => (UNKNOWN.to_owned(), color::secondary()),
         };
         Self {
             name,
@@ -127,7 +127,7 @@ pub(in crate::player_screen) fn info_hud(ui: &mut egui::Ui, rect: Rect, shown: &
         .map(|picked| lay_out(ui, &picked, column_w))
         .collect();
 
-    let heading_h = text::line_height(text::badge().size);
+    let heading_h = text::line_height(text::section().size);
     let line_h = text::line_height(text::body().size);
     let body_h = columns
         .iter()
@@ -154,8 +154,8 @@ pub(in crate::player_screen) fn info_hud(ui: &mut egui::Ui, rect: Rect, shown: &
         pos2(place.left() + pad, place.top() + pad + header_h * 0.5),
         Align2::LEFT_CENTER,
         "Playback info",
-        text::subheading(),
-        color::TEXT.gamma_multiply(opacity),
+        text::headline(),
+        color::primary().gamma_multiply(opacity),
     );
     let close = Rect::from_min_size(
         pos2(place.right() - pad - header_h, place.top() + pad),
@@ -164,7 +164,7 @@ pub(in crate::player_screen) fn info_hud(ui: &mut egui::Ui, rect: Rect, shown: &
     // In a ui of its own, to fade with the panel.
     let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(close));
     corner.set_opacity(opacity);
-    let button = corner.add(IconButton::new(lucide::X, "Close playback info").plain());
+    let button = corner.add(IconButton::plain(lucide::X, "Close playback info"));
     if button.clicked() {
         ctx.data_mut(|d| d.insert_temp(open_id(), false));
     }
@@ -180,7 +180,7 @@ pub(in crate::player_screen) fn info_hud(ui: &mut egui::Ui, rect: Rect, shown: &
 /// One laid-out column, its top left at `at`, faded to `opacity`.
 fn draw_column(ui: &egui::Ui, column: &Column<'_>, at: egui::Pos2, opacity: f32) {
     let painter = ui.painter();
-    let heading_h = text::line_height(text::badge().size);
+    let heading_h = text::line_height(text::section().size);
     let line_h = text::line_height(text::body().size);
     let mut y = at.y;
     for (n, (title, rows)) in column.groups.iter().enumerate() {
@@ -191,9 +191,9 @@ fn draw_column(ui: &egui::Ui, column: &Column<'_>, at: egui::Pos2, opacity: f32)
             painter,
             pos2(at.x, y),
             Align2::LEFT_TOP,
-            &title.to_uppercase(),
-            text::badge(),
-            color::PANEL_SECONDARY.gamma_multiply(opacity),
+            title,
+            text::section(),
+            color::secondary().gamma_multiply(opacity),
         );
         y += heading_h + space::XS;
         for laid in rows {
@@ -204,7 +204,7 @@ fn draw_column(ui: &egui::Ui, column: &Column<'_>, at: egui::Pos2, opacity: f32)
                 Align2::LEFT_TOP,
                 laid.row.name,
                 text::body(),
-                color::PANEL_SECONDARY.gamma_multiply(opacity),
+                color::secondary().gamma_multiply(opacity),
             );
             // Laid out without a colour and coloured here, so the words
             // fade with the glass rather than after it.

@@ -142,16 +142,15 @@ enum GlassError {
     FailedBefore,
 }
 
-const GLASS_FRAG: &str = r"
-#version 140
-in vec2 v_uv;
-out vec4 fragColor;
-
+/// What the glass's vertex and fragment shaders share: the parameters and
+/// the functions that read the picture. The vertex shader works out the
+/// adaptive dim (`adapt`) once per corner instead of once per pixel.
+const GLASS_COMMON: &str = r"
 uniform sampler2D u_tex;
 // Every number the shader needs arrives in one array, uploaded in one call
 // per panel. The layout is `shader_params` on the Rust side; the names
 // below are how the rest of the shader reads it.
-uniform vec4 u_p[13];
+uniform vec4 u_p[14];
 #define u_panelSize         (u_p[0].xy)
 #define u_panelCenter       (u_p[0].zw)
 #define u_shapeHalfSize     (u_p[1].xy)
@@ -197,6 +196,13 @@ uniform vec4 u_p[13];
 // the curve (2 is a circle). u_cornerRadius stays the corner's roundness.
 #define u_cornerExtent      (u_p[12].y)
 #define u_cornerPower       (u_p[12].z)
+// The adaptive dim (features/0032): the grey what shows through is held
+// at, and the most it may be dimmed to get there (0: not adaptive).
+#define u_heldAt            (u_p[13].x)
+#define u_mostDim           (u_p[13].y)
+// Light mode's face: lifted toward white until it is at least u_heldAt,
+// at most this much (0: not lifted). Used in place of the dim.
+#define u_mostLift          (u_p[13].z)
 
 // Brightness of an sRGB colour (Rec. 709).
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -334,6 +340,62 @@ vec3 seenThrough(vec2 px) {
     return sum / 16.0;
 }
 
+// How much what is seen through this piece of glass is dimmed (x) or, in
+// light mode, lifted toward white (y). One answer for the whole piece, so
+// the vertex shader works it out and hands it on unchanged (`flat`): five
+// reads a corner instead of five a pixel.
+//
+// Dimmed as much as the picture under it needs: until it is no brighter
+// than u_heldAt — none over a dark picture, as much as needed over a bright
+// one (Apple's own advice for glass over bright content is a 35% dimming
+// layer; its glass adapts). How bright it is comes from five reads across
+// the shape, through the same face adjustment and tint; the brightest
+// decides, because words may sit over any part of it, and an average let a
+// few bright things on a dark ground through undimmed. The reads are two
+// levels finer than the bleed's (an eighth of the size, not a
+// thirty-second), so a bright line of words or a thin bright shape still
+// counts. The light on the glass is not darkened: a dimmed pane still
+// shines.
+//
+// Light mode turns it round (u_mostLift): what shows through is lifted
+// toward white until it is at least u_heldAt, and the darkest read decides,
+// because the words on it are dark.
+vec2 adapt() {
+    float dim = 0.0;
+    float lift = 0.0;
+    if (u_mostDim > 0.0 || u_mostLift > 0.0) {
+        vec2 origin = u_panelCenter + u_shapeOffset;
+        vec2 h = u_shapeHalfSize * 0.5;
+        float lod = max(u_ambientLod - 2.0, 0.0);
+        float brightest = 0.0;
+        float darkest = 1.0;
+        for (int i = 0; i < 5; i++) {
+            vec2 at = i == 0 ? vec2(0.0)
+                : vec2((i == 1 || i == 3) ? h.x : -h.x, i < 3 ? h.y : -h.y);
+            vec3 under = faceColorMatrix(readAt(origin + at, lod),
+                u_faceWhite, u_faceBlack, u_faceSat, u_maxLuma);
+            float grey = dot(mix(under, u_tint.rgb, u_tint.a), LUMA);
+            brightest = max(brightest, grey);
+            darkest = min(darkest, grey);
+        }
+        if (u_mostLift > 0.0) {
+            lift = clamp((u_heldAt - darkest) / max(1.0 - darkest, 1e-3), 0.0, u_mostLift);
+        } else {
+            dim = clamp(1.0 - u_heldAt / max(brightest, 1e-3), 0.0, u_mostDim);
+        }
+    }
+    return vec2(dim, lift);
+}
+";
+
+const GLASS_FRAG_HEAD: &str = r"
+#version 140
+in vec2 v_uv;
+flat in vec2 v_adapt;
+out vec4 fragColor;
+";
+
+const GLASS_FRAG_MAIN: &str = r"
 void main() {
     // Where the shape's centre is in what was captured: normally the middle
     // of it, but a panel that hangs off the edge of the window is captured
@@ -431,11 +493,12 @@ void main() {
     float light = u_flood + pool + rim;
     spec *= 1.0 + 6.0 * pool + 3.0 * u_rimGlow * nearPointer;
 
-    // What is seen through the glass is darkened where the glass is the
-    // app's chrome, so that its words read over anything (Apple's own
-    // advice for glass over bright content is a 35% dimming layer). The
-    // light on the glass is not darkened: a dimmed pane still shines.
-    vec3 seen = mix(refracted, u_tint.rgb, u_tint.a) * (1.0 - u_dim);
+    // The adaptive dim or light mode's lift (`adapt`, worked out once for
+    // the whole piece in the vertex shader), never less than the panel's
+    // own fixed dim.
+    float dim = max(u_dim, v_adapt.x);
+    float lift = v_adapt.y;
+    vec3 seen = mix(mix(refracted, u_tint.rgb, u_tint.a) * (1.0 - dim), vec3(1.0), lift);
 
     // The clamp keeps blown-out highlights from clipping to flat white.
     vec3 glassColor = min(seen + spec + bleed + vec3(light), vec3(u_clampHighlight));
@@ -464,6 +527,24 @@ in vec2 a_uv;
 out vec2 v_uv;
 void main() {
     v_uv = a_uv;
+    gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+";
+
+/// The glass's own vertex shader: [`GLASS_VERT`], plus the adaptive dim
+/// worked out per corner (`adapt` in [`GLASS_COMMON`]).
+const GLASS_PANEL_VERT_HEAD: &str = r"
+#version 140
+in vec2 a_pos;
+in vec2 a_uv;
+out vec2 v_uv;
+flat out vec2 v_adapt;
+";
+
+const GLASS_PANEL_VERT_MAIN: &str = r"
+void main() {
+    v_uv = a_uv;
+    v_adapt = adapt();
     gl_Position = vec4(a_pos, 0.0, 1.0);
 }
 ";
@@ -527,8 +608,10 @@ fn ensure_shared(gl: &glow::Context) -> Result<(), GlassError> {
     // On every error path, what was already made is deleted again.
     let built = unsafe {
         (|| {
-            let vs = gl::compile_shader(gl, glow::VERTEX_SHADER, GLASS_VERT, "vertex")?;
-            let fs = match gl::compile_shader(gl, glow::FRAGMENT_SHADER, GLASS_FRAG, "fragment") {
+            let vert = [GLASS_PANEL_VERT_HEAD, GLASS_COMMON, GLASS_PANEL_VERT_MAIN].concat();
+            let frag = [GLASS_FRAG_HEAD, GLASS_COMMON, GLASS_FRAG_MAIN].concat();
+            let vs = gl::compile_shader(gl, glow::VERTEX_SHADER, &vert, "vertex")?;
+            let fs = match gl::compile_shader(gl, glow::FRAGMENT_SHADER, &frag, "fragment") {
                 Ok(fs) => fs,
                 Err(err) => {
                     gl.delete_shader(vs);
@@ -665,9 +748,17 @@ pub struct GlassStyle {
     /// Strength of the hairline of light along the very edge (`0.0` =
     /// none).
     pub rim_line: f32,
-    /// How much what is seen through the glass is darkened (`0.0` = not at
-    /// all): the app's chrome, so that its words read over anything.
+    /// How much what is seen through the glass is darkened at least (`0.0`
+    /// = no more than the adaptive dim).
     pub dim: f32,
+    /// The adaptive dim: the grey (of 1) what shows through is held at, and
+    /// the most it may be dimmed to get there (`0.0`: not adaptive).
+    pub held_at: f32,
+    pub most_dim: f32,
+    /// Light mode's face, in place of the dim: what shows through is
+    /// lifted toward white until it is at least `held_at`, by at most this
+    /// much (`0.0`: not lifted).
+    pub most_lift: f32,
 }
 
 /// The interaction fields of a style that nobody is touching.
@@ -715,6 +806,9 @@ pub fn regular_style() -> GlassStyle {
         shadow_blur: 0.0,
         rim_line: 0.0,
         dim: 0.0,
+        held_at: 0.0,
+        most_dim: 0.0,
+        most_lift: 0.0,
     }
 }
 
@@ -754,6 +848,9 @@ pub fn clear_style() -> GlassStyle {
         shadow_blur: 0.0,
         rim_line: 0.0,
         dim: 0.0,
+        held_at: 0.0,
+        most_dim: 0.0,
+        most_lift: 0.0,
     }
 }
 
@@ -802,6 +899,9 @@ pub fn style_from_intensity(t: f32) -> GlassStyle {
         shadow_blur: 0.0,
         rim_line: 0.0,
         dim: 0.0,
+        held_at: 0.0,
+        most_dim: 0.0,
+        most_lift: 0.0,
     }
 }
 
@@ -896,7 +996,10 @@ impl Reads {
         } else {
             0
         };
-        let levels = if bleed_amount > 0.0 {
+        // The bleed, the adaptive dim and light mode's lift read the coarse
+        // levels; without them made, the lift read whatever an earlier
+        // frame left there.
+        let levels = if bleed_amount > 0.0 || style.most_dim > 0.0 || style.most_lift > 0.0 {
             for_blur.max(AMBIENT)
         } else {
             for_blur
@@ -919,7 +1022,7 @@ impl Reads {
 
 /// Every number the shader needs for one panel, in the order its `u_p`
 /// array is read (see the `#define`s at the top of the fragment shader):
-/// thirteen groups of four. Lengths are converted from points to pixels
+/// fourteen groups of four. Lengths are converted from points to pixels
 /// here.
 #[must_use]
 fn shader_params(
@@ -930,7 +1033,7 @@ fn shader_params(
     ppp: f32,
     bleed_amount: f32,
     framing: Framing,
-) -> [f32; 52] {
+) -> [f32; 56] {
     let bevel = (shape.radius * style.bevel_scale.clamp(0.05, 1.0) * ppp).max(1.0);
     let (extent, power) = super::shapes::corner(
         shape.radius,
@@ -1003,6 +1106,11 @@ fn shader_params(
         ppp,
         extent * ppp,
         power,
+        0.0,
+        // 13: the adaptive dim, or light mode's lift (one spare)
+        style.held_at.clamp(0.0, 1.0),
+        style.most_dim.clamp(0.0, 1.0),
+        style.most_lift.clamp(0.0, 1.0),
         0.0,
     ]
 }

@@ -13,7 +13,7 @@ use eframe::egui::{
 };
 
 use super::{Busy, Command, Quick, Setup, Step};
-use crate::ui::components::{Button, ButtonKind, Progress, StepDots, TextField};
+use crate::ui::components::{Button, Progress, StepDots, TextField};
 use crate::ui::label;
 use crate::ui::material::{CAPSULE, Glass, Liquid};
 use crate::ui::motion::{self, Policy, Preset};
@@ -56,6 +56,12 @@ fn dots_place(column_x: f32, top: f32) -> Rect {
 /// Draws the setup screen over the whole of `ui`, and returns the work the
 /// user's input asks for this frame.
 pub(crate) fn show(ui: &mut egui::Ui, setup: &mut Setup) -> Option<Command> {
+    // The wall is dark in both modes, so the glass and the fields on it are
+    // drawn as dark mode: light glass would carry white words.
+    color::drawn_as(color::Appearance::Dark, || draw(ui, setup))
+}
+
+fn draw(ui: &mut egui::Ui, setup: &mut Setup) -> Option<Command> {
     let ctx = ui.ctx().clone();
     let screen = ui.max_rect();
     let id = ui.scope_id().with("setup");
@@ -192,7 +198,7 @@ fn insecure_step(ui: &mut egui::Ui, setup: &mut Setup, id: Id) -> Option<Command
     ui.add_space(space::S);
     if ui
         .add(
-            Button::new(CONTINUE_ANYWAY_LABEL)
+            Button::glass(CONTINUE_ANYWAY_LABEL)
                 .size(Size::Large)
                 .min_width(tokens::COLUMN),
         )
@@ -255,7 +261,7 @@ fn sign_in_step(ui: &mut egui::Ui, setup: &mut Setup, id: Id) -> Option<Command>
         if quick_connect
             && ui
                 .add(
-                    Button::new(QUICK_CONNECT_LABEL)
+                    Button::glass(QUICK_CONNECT_LABEL)
                         .icon(lucide::SMARTPHONE)
                         .size(Size::Large)
                         .min_width(tokens::COLUMN),
@@ -332,7 +338,7 @@ fn quick_connect_step(ui: &mut egui::Ui, setup: &mut Setup, id: Id) -> Option<Co
 /// or two of explanation.
 fn header(ui: &mut egui::Ui, id: Id, glyph: char, title: &str, explanation: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(tokens::BADGE), egui::Sense::hover());
-    let body = Liquid::new(Glass::Standard).radius(CAPSULE).paint(
+    let body = Liquid::new(Glass::Regular).radius(CAPSULE).paint(
         ui,
         id.with("badge"),
         rect,
@@ -344,15 +350,19 @@ fn header(ui: &mut egui::Ui, id: Id, glyph: char, title: &str, explanation: &str
         Align2::CENTER_CENTER,
         &glyph.to_string(),
         icon::font(tokens::BADGE_ICON),
-        color::TEXT,
+        color::on_picture::PRIMARY,
     );
     ui.add_space(space::M);
-    ui.label(RichText::new(title).font(text::title()).color(color::TEXT));
+    ui.label(
+        RichText::new(title)
+            .font(text::title())
+            .color(color::on_picture::PRIMARY),
+    );
     ui.add(
         egui::Label::new(
             RichText::new(explanation)
                 .font(text::body())
-                .color(color::TEXT_SECONDARY),
+                .color(color::on_picture::SECONDARY),
         )
         .wrap(),
     );
@@ -361,22 +371,19 @@ fn header(ui: &mut egui::Ui, id: Id, glyph: char, title: &str, explanation: &str
 
 /// The one main action of a step: solid, the column's width.
 fn primary(label: &str) -> Button<'_> {
-    Button::new(label)
-        .kind(ButtonKind::Prominent)
-        .size(Size::Large)
-        .min_width(tokens::COLUMN)
+    Button::prominent(label).min_width(tokens::COLUMN)
 }
 
 /// A way out or back: no body until hovered.
 fn quiet(label: &str) -> Button<'_> {
-    Button::new(label).kind(ButtonKind::Plain)
+    Button::plain(label).size(Size::Medium)
 }
 
 fn caption(ui: &mut egui::Ui, words: &str) {
     ui.label(
         RichText::new(words)
             .font(text::caption())
-            .color(color::TEXT_TERTIARY),
+            .color(color::on_picture::TERTIARY),
     );
 }
 
@@ -499,7 +506,7 @@ fn waiting(ui: &mut egui::Ui, rect: Rect, id: Id, words: &str) {
         Align2::LEFT_CENTER,
         words,
         font,
-        color::TEXT_SECONDARY.gamma_multiply(shown),
+        color::on_picture::SECONDARY.gamma_multiply(shown),
     );
 }
 
@@ -507,20 +514,17 @@ fn waiting(ui: &mut egui::Ui, rect: Rect, id: Id, words: &str) {
 /// it is a stand-in, not a code to type.
 fn code(ui: &mut egui::Ui, digits: &str, current: bool) {
     let ink = if current {
-        color::TEXT
+        color::on_picture::PRIMARY
     } else {
-        color::TEXT_TERTIARY
+        color::on_picture::TERTIARY
     };
-    let font = egui::FontId::new(
-        tokens::CODE_TEXT,
-        egui::FontFamily::Name(crate::ui::tokens::family::SEMIBOLD.into()),
-    );
+    let font = text::display();
     let split = digits
         .char_indices()
         .nth(3)
         .map_or(digits.len(), |(at, _)| at);
     let (first, second) = digits.split_at(split);
-    let height = text::line_height(tokens::CODE_TEXT);
+    let height = text::line_height(font.size);
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(tokens::COLUMN, height), egui::Sense::hover());
     response.widget_info(|| {

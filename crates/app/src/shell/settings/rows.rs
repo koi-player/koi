@@ -7,11 +7,11 @@ use eframe::egui::{self, Align2, Sense, Vec2};
 
 use crate::segments::SkipMode;
 use crate::ui::components::{
-    Button, ButtonKind, ListRow, OptionCard, Segmented, Select, Slider, Toggle, slider,
+    Button, ListRow, OptionCard, Segmented, Select, Slider, Toggle, slider,
 };
 use crate::ui::label;
 use crate::ui::material;
-use crate::ui::tokens::{color, list, settings as tokens, text};
+use crate::ui::tokens::{Size, color, list, settings as tokens, text};
 use crate::widgets::icon::lucide;
 
 use super::{GLASS, SKIP};
@@ -87,7 +87,7 @@ pub(super) fn button(ui: &mut egui::Ui, name: &str, line: &str, glyph: char, wor
         .subtitle(line)
         .icon(glyph)
         .show_with(ui, |ui| {
-            pressed = ui.add(Button::new(words).kind(ButtonKind::Plain)).clicked();
+            pressed = ui.add(Button::plain(words).size(Size::Medium)).clicked();
         });
     pressed
 }
@@ -225,11 +225,10 @@ fn stop_words(ui: &mut egui::Ui, track: egui::Rect, amount: f32) {
     for (at, word) in STOPS.iter().enumerate() {
         #[allow(clippy::cast_precision_loss, reason = "five stops")]
         let x = left + (right - left) * at as f32 / last;
-        // Light enough to read on glass over a film (the setup's card).
         let ink = if at == nearest {
-            color::TEXT
+            color::primary()
         } else {
-            color::PANEL_SECONDARY.gamma_multiply(0.8)
+            color::secondary()
         };
         // The ends' words stay inside the slider's width.
         let anchor = match at {

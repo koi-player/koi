@@ -9,9 +9,10 @@ use super::Shown;
 use crate::about::{self, Person, Scene};
 use crate::home::hero;
 use crate::tracks::{self, Choice, Streams};
-use crate::ui::components::{Badge, Button, ButtonKind, IconButton, Select};
+use crate::ui::components::{Badge, Button, IconButton, Select};
 use crate::ui::label;
 use crate::ui::marks::{self, Mark};
+use crate::ui::tokens::color::on_picture;
 use crate::ui::tokens::{Size, color, home as tokens, space, text};
 use crate::widgets::icon::lucide;
 use crate::widgets::shapes;
@@ -47,7 +48,7 @@ pub(super) fn facts(ui: &mut egui::Ui, shown: &Shown<'_>) {
             rating(ui, mark, &format!("{score:.0}%"));
         }
         if let Some(year) = card.year {
-            words(ui, &year.to_string(), &text::body(), color::TEXT);
+            words(ui, &year.to_string(), &text::body(), on_picture::PRIMARY);
         }
         let is_series = shown.about.is_some_and(|about| about.series);
         let length = match shown.about.and_then(|about| about.seasons) {
@@ -61,7 +62,7 @@ pub(super) fn facts(ui: &mut egui::Ui, shown: &Shown<'_>) {
                 .map(crate::media::format_runtime),
         };
         if let Some(length) = length {
-            words(ui, &length, &text::body(), color::TEXT);
+            words(ui, &length, &text::body(), on_picture::PRIMARY);
         }
         // A continuing series: when its next episode airs.
         if let Some(airing) = shown.series.and_then(crate::series::Series::next_airing)
@@ -72,16 +73,19 @@ pub(super) fn facts(ui: &mut egui::Ui, shown: &Shown<'_>) {
                 ui,
                 &format!("{} airs {when}", airing.code()),
                 &text::body(),
-                color::TEXT,
+                on_picture::PRIMARY,
             );
         }
         let badges = badge_words(ui.ctx(), shown);
         if !badges.is_empty() {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = space::XS + 2.0;
-                for badge in &badges {
-                    ui.add(Badge::new(badge));
-                }
+                // On the card's picture: drawn as dark mode in either.
+                color::drawn_as(color::Appearance::Dark, || {
+                    for badge in &badges {
+                        ui.add(Badge::new(badge));
+                    }
+                });
             });
         }
     });
@@ -104,7 +108,7 @@ fn rating(ui: &mut egui::Ui, mark: Mark, score: &str) {
     let font = text::body();
     let ctx = ui.ctx().clone();
     let Some((texture, size)) = marks::texture(&ctx, mark, tokens::RATING_MARK) else {
-        words(ui, score, &font, color::TEXT);
+        words(ui, score, &font, on_picture::PRIMARY);
         return;
     };
     let gap = space::XS + 2.0;
@@ -129,7 +133,7 @@ fn rating(ui: &mut egui::Ui, mark: Mark, score: &str) {
         Align2::LEFT_CENTER,
         score,
         font,
-        color::TEXT,
+        on_picture::PRIMARY,
     );
 }
 
@@ -158,8 +162,13 @@ pub(super) fn paragraph(ui: &mut egui::Ui, words: &str, font: FontId, ink: Color
 // ---- playing -------------------------------------------------------------
 
 /// Play or Resume — with Start over and the time left when it has been
-/// started — and the tracks. Returns whether it is to play.
+/// started — and the tracks. Returns whether it is to play. They sit on the
+/// card's picture, so they are drawn as dark mode in either.
 pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
+    color::drawn_as(color::Appearance::Dark, || play_row_on_picture(ui, shown))
+}
+
+fn play_row_on_picture(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
     let card = shown.card;
     let is_series = shown.about.is_some_and(|about| about.series);
     // A series plays its next episode: "Play S1 E1", "Resume S2 E5".
@@ -201,20 +210,14 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
         // A series' Play waits for its episodes.
         let ready = !is_series || next.is_some();
         if ui
-            .add_enabled(
-                ready,
-                Button::new(&name)
-                    .icon(lucide::PLAY)
-                    .kind(ButtonKind::Prominent)
-                    .size(Size::Large),
-            )
+            .add_enabled(ready, Button::prominent(&name).icon(lucide::PLAY))
             .clicked()
         {
             go(ui, resume);
             play = true;
         }
         if started {
-            let again = ui.add(IconButton::new(lucide::ROTATE_CCW, START_OVER).size(Size::Large));
+            let again = ui.add(IconButton::glass(lucide::ROTATE_CCW, START_OVER).size(Size::Large));
             crate::ui::components::Tooltip::new(START_OVER).show(ui, &again);
             if again.clicked() {
                 go(ui, Some(0.0));
@@ -242,7 +245,7 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
                 ui,
                 &format!("{left} left"),
                 &text::body(),
-                color::TEXT_SECONDARY,
+                on_picture::SECONDARY,
             );
         }
         if let Some(streams) = shown.streams {
@@ -259,7 +262,7 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
             .and_then(|about| about.history(&crate::tasks::today_utc()))
     {
         ui.add_space(space::S);
-        words(ui, &history, &text::caption(), color::TEXT_SECONDARY);
+        words(ui, &history, &text::caption(), on_picture::SECONDARY);
     }
     // Where the welcome tour points (features/0023).
     crate::welcome::spot(ui.ctx(), crate::welcome::Spot::FilmPlay, row.response.rect);
@@ -379,14 +382,14 @@ pub(super) fn heading(ui: &mut egui::Ui, words_: &str, after: bool) {
     if after {
         ui.add_space(tokens::CARD_SECTION);
     }
-    words(ui, words_, &text::heading(), color::TEXT);
+    words(ui, words_, &text::heading(), on_picture::PRIMARY);
     ui.add_space(tokens::CARD_HEADING);
 }
 
 /// The tagline and the whole synopsis.
 pub(super) fn synopsis(ui: &mut egui::Ui, shown: &Shown<'_>) {
     if let Some(tagline) = shown.about.and_then(|about| about.tagline.as_deref()) {
-        paragraph(ui, tagline, text::subheading(), color::TEXT);
+        paragraph(ui, tagline, text::headline(), on_picture::PRIMARY);
         ui.add_space(space::S);
     }
     if !shown.card.overview.is_empty() {
@@ -394,7 +397,7 @@ pub(super) fn synopsis(ui: &mut egui::Ui, shown: &Shown<'_>) {
             ui,
             &shown.card.overview,
             text::body(),
-            color::TEXT_SECONDARY,
+            on_picture::SECONDARY,
         );
     }
 }
@@ -420,9 +423,9 @@ pub(super) fn details(ui: &mut egui::Ui, shown: &Shown<'_>) {
                 Align2::LEFT_CENTER,
                 label_,
                 text::body(),
-                color::TEXT_SECONDARY,
+                on_picture::SECONDARY,
             );
-            paragraph(ui, &value, text::body(), color::TEXT);
+            paragraph(ui, &value, text::body(), on_picture::PRIMARY);
         });
         ui.add_space(space::XS);
     }
@@ -470,8 +473,8 @@ pub(super) fn cast_row(ui: &mut egui::Ui, shown: &Shown<'_>) {
 
 /// A face in a circle, the name and the part under it.
 fn face(ui: &mut egui::Ui, person: &Person, shown: &Shown<'_>) {
-    let name_font = text::poster_title();
-    let role_font = text::poster_subtitle();
+    let name_font = text::callout_medium();
+    let role_font = text::caption();
     let tall = tokens::FACE
         + space::S
         + text::line_height(name_font.size)
@@ -502,7 +505,7 @@ fn face(ui: &mut egui::Ui, person: &Person, shown: &Shown<'_>) {
             Color32::WHITE,
         );
     } else {
-        painter.circle_filled(circle.center(), tokens::FACE * 0.5, color::TRACK);
+        painter.circle_filled(circle.center(), tokens::FACE * 0.5, on_picture::TRACK);
         let initial: String = person.name.chars().take(1).collect();
         label::draw(
             painter,
@@ -510,7 +513,7 @@ fn face(ui: &mut egui::Ui, person: &Person, shown: &Shown<'_>) {
             Align2::CENTER_CENTER,
             &initial,
             text::heading(),
-            color::TEXT_SECONDARY,
+            on_picture::SECONDARY,
         );
     }
     let lift = crate::ui::tokens::poster::HOVER * hover;
@@ -538,7 +541,7 @@ fn face(ui: &mut egui::Ui, person: &Person, shown: &Shown<'_>) {
         response.hovered(),
         &person.name,
         name_line,
-        color::TEXT,
+        on_picture::PRIMARY,
     );
     let role_line = text::line_height(role_font.size);
     label::draw(
@@ -547,7 +550,7 @@ fn face(ui: &mut egui::Ui, person: &Person, shown: &Shown<'_>) {
         Align2::CENTER_CENTER,
         &fit(ui, &person.role, &role_font, tokens::FACE_ROOM),
         role_font,
-        color::TEXT_SECONDARY,
+        on_picture::SECONDARY,
     );
 }
 
@@ -579,8 +582,8 @@ pub(super) fn scenes_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
 /// Pressing it plays from there.
 fn scene_card(ui: &mut egui::Ui, scene: &Scene, width: f32, shown: &Shown<'_>) -> bool {
     let item_id = &shown.card.item_id;
-    let font = text::poster_title();
-    let small = text::poster_subtitle();
+    let font = text::callout_medium();
+    let small = text::caption();
     let still_h = width * 9.0 / 16.0;
     let tall = still_h + space::S + text::line_height(font.size) + text::line_height(small.size);
     let (place, response) = ui.allocate_exact_size(Vec2::new(width, tall), Sense::click());
@@ -602,13 +605,13 @@ fn scene_card(ui: &mut egui::Ui, scene: &Scene, width: f32, shown: &Shown<'_>) -
             picture.aspect_ratio(),
             Color32::WHITE,
         ),
-        None => shapes::fill_continuous_rect(painter, still, radius, color::TRACK),
+        None => shapes::fill_continuous_rect(painter, still, radius, on_picture::TRACK),
     }
     let clip = painter.with_clip_rect(place);
     let mut y = still.bottom() + space::S;
     for (words, font, ink) in [
-        (name, font, color::TEXT),
-        (scene.at(), small, color::TEXT_SECONDARY),
+        (name, font, on_picture::PRIMARY),
+        (scene.at(), small, on_picture::SECONDARY),
     ] {
         let line = text::line_height(font.size);
         label::draw(
@@ -749,7 +752,7 @@ pub(super) fn episodes(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing.x = space::M;
-            words(ui, "Episodes", &text::heading(), color::TEXT);
+            words(ui, "Episodes", &text::heading(), on_picture::PRIMARY);
             if series.seasons.len() > 1 {
                 let names: Vec<&str> = series.seasons.iter().map(|s| s.name.as_str()).collect();
                 ui.add(Select::new(&mut season, &names, SEASON));
@@ -805,7 +808,8 @@ fn episode_still(
             bar.min,
             Vec2::new(bar.width() * episode.progress.clamp(0.0, 1.0), bar.height()),
         );
-        painter.rect_filled(done, 1.5, color::TEXT);
+        // Over the still, a picture: white in either mode.
+        painter.rect_filled(done, 1.5, on_picture::PRIMARY);
     }
 }
 
@@ -816,14 +820,14 @@ fn episode_words(
     episode: &crate::series::Episode,
     current: bool,
     overview_rows: Option<usize>,
-    secondary: Color32,
+    (primary, secondary): (Color32, Color32),
 ) {
     ui.spacing_mut().item_spacing.y = space::XS;
     let name = match episode.number {
         Some(n) => format!("{n}. {}", episode.name),
         None => episode.name.clone(),
     };
-    paragraph(ui, &name, text::subheading(), color::TEXT);
+    paragraph(ui, &name, text::headline(), primary);
     let mut facts = Vec::new();
     if current {
         facts.push(NOW_PLAYING.to_owned());
@@ -917,11 +921,26 @@ pub(crate) fn episode_entry(
     };
     let still = Vec2::new(still_w, still_w * 9.0 / 16.0);
     let overview_rows = compact.then_some(tokens::EPISODE_LINES_COMPACT);
-    // On the player's glass, over the film: white let through, not greys.
-    let (secondary, empty) = if compact {
-        (color::ON_GLASS_SECONDARY, color::ON_GLASS_TRACK)
+    // On the player's glass, over the film, an empty picture is a faint
+    // lift rather than the page's track.
+    // The card is dark in both modes, so its rows keep white words; the
+    // player's glass turns light in light mode, and its words follow.
+    let ink = if compact {
+        (color::primary(), color::secondary())
     } else {
-        (color::TEXT_SECONDARY, color::TRACK)
+        (on_picture::PRIMARY, on_picture::SECONDARY)
+    };
+    let empty = if compact {
+        color::on_glass_track()
+    } else {
+        on_picture::TRACK
+    };
+    let highlight = |alpha: u8| {
+        if compact {
+            color::wash(alpha)
+        } else {
+            Color32::from_white_alpha(alpha)
+        }
     };
     let behind = ui.painter().add(egui::Shape::Noop);
     let mut still_at = Rect::NOTHING;
@@ -937,7 +956,7 @@ pub(crate) fn episode_entry(
         episode_still(ui.painter(), place, images, episode, empty);
         ui.vertical(|ui| {
             ui.set_width((width - still.x - space::L).max(0.0));
-            episode_words(ui, episode, current, overview_rows, secondary);
+            episode_words(ui, episode, current, overview_rows, ink);
         });
     });
     let bottom = ui.min_rect().bottom().max(top.y + still.y);
@@ -948,7 +967,7 @@ pub(crate) fn episode_entry(
             egui::epaint::RectShape::filled(
                 row.expand2(tokens::EPISODE_LIT),
                 egui::CornerRadius::same(12),
-                Color32::from_white_alpha(alpha),
+                highlight(alpha),
             ),
         );
     };

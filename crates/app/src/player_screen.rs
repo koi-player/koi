@@ -544,7 +544,7 @@ fn delay_readout(ui: &egui::Ui, rect: Rect) {
             egui::Align2::CENTER_TOP,
             "These subtitles are burned into the picture and can't be moved",
             crate::ui::tokens::text::title(),
-            crate::ui::tokens::color::TEXT,
+            crate::ui::tokens::color::on_picture::PRIMARY,
         );
         return;
     }
@@ -567,7 +567,7 @@ fn delay_readout(ui: &egui::Ui, rect: Rect) {
         egui::Align2::CENTER_TOP,
         &format!("Subtitles {}", parts::delay_words(delay)),
         crate::ui::tokens::text::title(),
-        crate::ui::tokens::color::TEXT,
+        crate::ui::tokens::color::on_picture::PRIMARY,
     );
 }
 

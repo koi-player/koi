@@ -224,7 +224,7 @@ impl Widget for Slider<'_> {
             let rail = Rect::from_center_size(rect.center(), Vec2::new(rect.width(), RAIL));
             let at_x = left + (right - left) * shown;
             let painter = ui.painter();
-            painter.rect_filled(rail, RAIL * 0.5, color::TRACK.gamma_multiply(opacity));
+            painter.rect_filled(rail, RAIL * 0.5, color::track().gamma_multiply(opacity));
             let filled = Rect::from_min_max(rail.min, egui::pos2(at_x, rail.max.y));
             painter.rect_filled(filled, RAIL * 0.5, color::ACCENT.gamma_multiply(opacity));
             for tick in 0..self.ticks {
@@ -232,8 +232,7 @@ impl Widget for Slider<'_> {
                 painter.circle_filled(
                     egui::pos2(left + (right - left) * at, rail.bottom() + TICK_DROP),
                     TICK_RADIUS,
-                    // Seen on glass over a picture too (the setup's card).
-                    color::TEXT_SECONDARY.gamma_multiply(opacity),
+                    color::secondary().gamma_multiply(opacity),
                 );
             }
 
@@ -249,7 +248,7 @@ impl Widget for Slider<'_> {
                 thumb,
                 material::CAPSULE,
                 lifted,
-                color::TEXT,
+                color::KNOB,
                 &thumb_ix,
             );
             let body = material::knob_lens(

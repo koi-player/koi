@@ -9,7 +9,7 @@ use eframe::egui::{
 };
 
 use super::{BACK, DONE, DOTS, NEXT, SKIP};
-use crate::ui::components::{Button, ButtonKind, StepDots, step_dots};
+use crate::ui::components::{Button, StepDots, step_dots};
 use crate::ui::label;
 use crate::ui::motion::{self, Preset};
 use crate::ui::popup;
@@ -190,7 +190,7 @@ pub(super) fn card(
         egui::Label::new(
             egui::RichText::new(card.words)
                 .font(text::body())
-                .color(color::PANEL_SECONDARY),
+                .color(color::secondary()),
         )
         .wrap(),
     );
@@ -261,7 +261,7 @@ fn title_row(ui: &mut egui::Ui, card: &Card<'_>) {
         Align2::LEFT_CENTER,
         card.title,
         font,
-        color::TEXT,
+        color::primary(),
     );
 }
 
@@ -285,19 +285,13 @@ fn footer(ui: &mut egui::Ui, card: &Card<'_>) -> Asked {
             .layout(Layout::right_to_left(Align::Center)),
     );
     buttons.spacing_mut().item_spacing.x = space::XS;
-    let next = Button::new(if last { DONE } else { NEXT })
-        .kind(ButtonKind::Prominent)
-        .size(Size::Small);
+    let next = Button::prominent(if last { DONE } else { NEXT }).size(Size::Small);
     asked.next = buttons.add(next).clicked();
     if card.index > 0 {
-        asked.back = buttons
-            .add(Button::new(BACK).kind(ButtonKind::Plain).size(Size::Small))
-            .clicked();
+        asked.back = buttons.add(Button::plain(BACK)).clicked();
     }
     if !last {
-        asked.skip = buttons
-            .add(Button::new(SKIP).kind(ButtonKind::Plain).size(Size::Small))
-            .clicked();
+        asked.skip = buttons.add(Button::plain(SKIP)).clicked();
     }
     asked
 }

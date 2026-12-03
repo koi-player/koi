@@ -151,10 +151,10 @@ pub fn section<R>(
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     ui.add_space(space::XL);
-    label::show(ui, heading, text::heading(), color::TEXT);
+    label::show(ui, heading, text::heading(), color::primary());
     if let Some(note) = note {
         ui.add_space(space::XS);
-        label::show(ui, note, text::caption(), color::TEXT_SECONDARY);
+        label::show(ui, note, text::caption(), color::secondary());
     }
     ui.add_space(space::M);
     stack(ui, space::M, add)

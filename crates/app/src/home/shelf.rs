@@ -8,7 +8,7 @@ use eframe::egui::{self, Align2, Rect, Sense, UiBuilder, Vec2, pos2};
 use super::{Action, art_key, poster_key};
 use crate::images::ImageStore;
 use crate::media::MediaCard;
-use crate::ui::components::{Button, ButtonKind, ContextMenu, IconButton, MenuItem, PosterCard};
+use crate::ui::components::{Button, ContextMenu, IconButton, MenuItem, PosterCard};
 use crate::ui::label;
 use crate::ui::material::{Glass, Liquid};
 use crate::ui::motion::{self, Preset};
@@ -175,8 +175,8 @@ pub(crate) fn grid_card(
 /// How tall a card's two lines are, under its picture.
 fn text_height() -> f32 {
     crate::ui::tokens::poster::GAP
-        + text::line_height(crate::ui::tokens::poster::TITLE)
-        + text::line_height(crate::ui::tokens::poster::SUBTITLE)
+        + text::line_height(text::callout_medium().size)
+        + text::line_height(text::caption().size)
 }
 
 /// The row's heading, and "See all" at its end for a library. Returns
@@ -192,7 +192,7 @@ fn heading(ui: &mut egui::Ui, row: &Row<'_>) -> Option<Action> {
         Align2::LEFT_CENTER,
         row.heading,
         text::heading(),
-        color::TEXT,
+        color::primary(),
     );
     let library = row.library?;
     let mut end = ui.new_child(
@@ -201,14 +201,9 @@ fn heading(ui: &mut egui::Ui, row: &Row<'_>) -> Option<Action> {
             .max_rect(rect)
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
-    end.add(
-        Button::new(SEE_ALL)
-            .icon(lucide::CHEVRON_RIGHT)
-            .kind(ButtonKind::Plain)
-            .size(Size::Small),
-    )
-    .clicked()
-    .then(|| Action::Library(library.to_owned()))
+    end.add(Button::plain(SEE_ALL).icon(lucide::CHEVRON_RIGHT))
+        .clicked()
+        .then(|| Action::Library(library.to_owned()))
 }
 
 /// What was pressed on a card, with its picture's rect.
@@ -229,6 +224,23 @@ pub(crate) const INFO: &str = "Details";
 /// shows a play button over its picture to say so, and an info button at
 /// its top right for its details.
 fn card_ui(
+    ui: &mut egui::Ui,
+    row: &Row<'_>,
+    card: &MediaCard,
+    width: f32,
+    images: &ImageStore,
+) -> Option<Picked> {
+    // Each card in a scope of its own, named by its item: a hovered card
+    // adds a child for its info button, and a child moves the row's count
+    // of automatic ids on, so every card after it took its neighbour's id —
+    // and that neighbour's state, such as a picture still fading in.
+    ui.push_id((row.id, &card.item_id), |ui| {
+        card_in_scope(ui, row, card, width, images)
+    })
+    .inner
+}
+
+fn card_in_scope(
     ui: &mut egui::Ui,
     row: &Row<'_>,
     card: &MediaCard,
@@ -319,11 +331,7 @@ fn card_ui(
             );
             info.set_opacity(over);
             if info
-                .add(
-                    IconButton::new(lucide::INFO, INFO)
-                        .size(Size::Small)
-                        .glass(Glass::Bar),
-                )
+                .add(IconButton::clear(lucide::INFO, INFO).size(Size::Small))
                 .clicked()
             {
                 picked = Some(Picked::Info(art));
@@ -335,12 +343,15 @@ fn card_ui(
 
 /// The round play mark over a wide card's picture, `seen` of the way in.
 pub(super) fn play_badge(ui: &mut egui::Ui, id: egui::Id, centre: egui::Pos2, seen: f32) {
-    let radius = tokens::PLAY_BADGE * 0.5 * (0.85 + 0.15 * seen);
-    // The app's standard glass, so it follows the glass setting (clear to
-    // frosted) as every other control does.
+    // One size throughout: it appears by its lensing coming up as it fades
+    // in, not by growing. Grown, its rim slid over the picture and the
+    // triangle, placed by the radius, hopped between pixels: it wobbled.
+    let radius = tokens::PLAY_BADGE * 0.5;
+    // Clear glass: a symbol over a picture.
     let place = Rect::from_center_size(centre, Vec2::splat(radius * 2.0));
-    let _ = Liquid::new(Glass::Standard)
+    let _ = Liquid::new(Glass::Clear)
         .radius(radius)
+        .appear(seen)
         .opacity(seen)
         .paint(ui, id, place, &Interaction::rest());
     label::draw(
@@ -350,7 +361,7 @@ pub(super) fn play_badge(ui: &mut egui::Ui, id: egui::Id, centre: egui::Pos2, se
         Align2::CENTER_CENTER,
         &lucide::PLAY.to_string(),
         crate::widgets::icon::font(tokens::PLAY_BADGE * 0.42),
-        crate::ui::tokens::color::TEXT.gamma_multiply(seen),
+        crate::ui::tokens::color::on_picture::PRIMARY.gamma_multiply(seen),
     );
 }
 
@@ -366,5 +377,5 @@ pub(super) fn arrow(ui: &mut egui::Ui, centre: egui::Pos2, glyph: char, label: &
             .id_salt(("home-arrow", label, centre.x.to_bits(), centre.y.to_bits()))
             .max_rect(place),
     );
-    over.add(IconButton::new(glyph, label)).clicked()
+    over.add(IconButton::glass(glyph, label)).clicked()
 }

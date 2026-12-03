@@ -33,7 +33,7 @@ impl<'a> Badge<'a> {
 
 impl Widget for Badge<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
-        let font = text::badge();
+        let font = text::micro();
         let label_size = label::measure(ui, self.label, font.clone());
         let size = Vec2::new(
             (label_size.x + 2.0 * badge::PAD_X).max(badge::HEIGHT),
@@ -44,7 +44,10 @@ impl Widget for Badge<'_> {
         response.widget_info(|| WidgetInfo::labeled(Role::Label, enabled, self.label));
         if ui.is_rect_visible(rect) {
             let opacity = if enabled { 1.0 } else { badge::DISABLED };
-            let fill = self.fill.unwrap_or(badge::FILL).gamma_multiply(opacity);
+            let fill = self
+                .fill
+                .unwrap_or_else(|| color::wash(badge::FILL))
+                .gamma_multiply(opacity);
             let painter = ui.painter();
             painter.rect_filled(rect, radius::CHIP, fill);
             label::draw(
@@ -53,7 +56,7 @@ impl Widget for Badge<'_> {
                 Align2::CENTER_CENTER,
                 self.label,
                 font,
-                color::TEXT.gamma_multiply(opacity),
+                color::primary().gamma_multiply(opacity),
             );
         }
         response

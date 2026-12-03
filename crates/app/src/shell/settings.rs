@@ -42,6 +42,8 @@ pub(crate) const ITEM_VIEW: &str = "Open items in";
 pub(crate) const GLASS: &str = "Glass";
 pub(crate) const MOTION: &str = "Motion";
 pub(crate) const POSTER_SIZE: &str = "Poster size";
+pub(crate) const TEXT_SIZE: &str = "Text size";
+pub(crate) const APPEARANCE: &str = "Dark or light";
 pub(crate) const CLEAR: &str = "Clear";
 pub(crate) const NAV_LIBRARIES: &str = "Libraries in the top bar";
 pub(crate) const SKIP: &str = "Intros and credits";
@@ -332,7 +334,7 @@ pub(crate) fn show(ui: &mut egui::Ui, section: Section, seen: &Seen<'_>) -> Show
 fn group(ui: &mut egui::Ui, heading: Option<&str>, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(tokens::GROUP_GAP);
     if let Some(heading) = heading {
-        let font = text::caption();
+        let font = text::section();
         let (rect, _) = ui.allocate_exact_size(
             Vec2::new(ui.available_width(), text::line_height(font.size)),
             Sense::hover(),
@@ -343,7 +345,7 @@ fn group(ui: &mut egui::Ui, heading: Option<&str>, add: impl FnOnce(&mut egui::U
             Align2::LEFT_CENTER,
             heading,
             font,
-            color::TEXT_SECONDARY,
+            color::secondary(),
         );
         ui.add_space(tokens::HEADING_GAP);
     }
@@ -353,11 +355,8 @@ fn group(ui: &mut egui::Ui, heading: Option<&str>, add: impl FnOnce(&mut egui::U
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
     // A quiet flat fill, not glass (glass under every
     // group was too much).
-    ui.painter().rect_filled(
-        rect,
-        radius::PANEL,
-        egui::Color32::from_white_alpha(tokens::GROUP_FILL),
-    );
+    ui.painter()
+        .rect_filled(rect, radius::PANEL, color::group());
     let mut inside = ui.new_child(
         UiBuilder::new()
             .id_salt(id)
@@ -380,7 +379,7 @@ fn separator(ui: &mut egui::Ui) {
     ui.painter().hline(
         (rect.left() + inset)..=(rect.right() - list::PAD_X),
         rect.center().y,
-        egui::Stroke::new(1.0, color::SEPARATOR),
+        egui::Stroke::new(1.0, color::separator()),
     );
 }
 
@@ -393,7 +392,7 @@ fn note(ui: &mut egui::Ui, words: &str) {
             egui::Label::new(
                 egui::RichText::new(words)
                     .font(text::caption())
-                    .color(color::TEXT_TERTIARY),
+                    .color(color::tertiary()),
             )
             .wrap(),
         );

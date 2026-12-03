@@ -31,7 +31,6 @@ use crate::images::{ImageKey, ImageStore};
 use crate::media::MediaCard;
 use crate::tracks::Streams;
 use crate::ui::components::IconButton;
-use crate::ui::material::Glass;
 use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::{Size, color, home as tokens};
 use crate::widgets::icon::lucide;
@@ -550,7 +549,7 @@ fn art(ui: &egui::Ui, zoom: &Zoom, rect: Rect, radius: f32, t: f32, images: &Ima
                 rect.width() / rect.height().max(1.0),
                 Color32::WHITE,
             ),
-            None => shapes::fill_continuous_rect(painter, rect, radius, color::TRACK),
+            None => shapes::fill_continuous_rect(painter, rect, radius, color::on_picture::TRACK),
         },
     }
     if !zoom.from_backdrop
@@ -696,10 +695,7 @@ fn content(ui: &mut egui::Ui, shown: &Shown<'_>) -> Option<Pressed> {
                 .max_rect(place),
         );
         corner.set_opacity(shown.reveal);
-        if corner
-            .add(IconButton::new(glyph, name).glass(Glass::Bar))
-            .clicked()
-        {
+        if corner.add(IconButton::clear(glyph, name)).clicked() {
             pressed = Some(what);
         }
     }

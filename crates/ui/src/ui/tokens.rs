@@ -12,35 +12,244 @@ use eframe::egui::{Color32, FontFamily, FontId};
 pub mod color {
     use super::Color32;
 
-    /// Primary text and icons.
-    pub const TEXT: Color32 = Color32::WHITE;
-    /// Secondary text (subtitles, metadata).
-    pub const TEXT_SECONDARY: Color32 = Color32::from_gray(178);
-    /// Secondary text on a panel's glass (a card, a popover): lighter than
-    /// [`TEXT_SECONDARY`], which reads too dim over light glass.
-    pub const PANEL_SECONDARY: Color32 = Color32::from_gray(214);
-    /// Tertiary text (hints, captions, disabled labels).
-    pub const TEXT_TERTIARY: Color32 = Color32::from_gray(120);
-    /// Secondary text on glass over a picture: white let through, not a
-    /// grey — it takes on the colour behind the glass instead of turning
-    /// muddy on it (Apple's vibrant labels).
-    pub const ON_GLASS_SECONDARY: Color32 = Color32::from_rgba_premultiplied(196, 196, 196, 196);
-    /// A track or an empty picture on glass over a picture.
-    pub const ON_GLASS_TRACK: Color32 = Color32::from_rgba_premultiplied(56, 56, 56, 56);
-    /// Text on a prominent (solid white) control.
-    pub const TEXT_ON_PROMINENT: Color32 = Color32::from_rgb(18, 18, 20);
+    /// Text colours: one colour at three strengths, the same on every
+    /// surface (features/0032) — [`primary`], [`secondary`] (70 %) and
+    /// [`tertiary`] (45 %; only what can be missed). Never a grey: text let
+    /// through stays lighter (in light mode, darker) than whatever it sits
+    /// on — the page, glass — so one colour reads on all of them (Apple's
+    /// vibrant labels). White in dark mode, black in light mode.
+    ///
+    /// Words on a picture (the hero, the player's title and time, the
+    /// symbols on Clear glass over a film) use [`on_picture`] instead: what
+    /// they sit on is the picture, which is the same in both modes.
+    #[must_use]
+    pub fn primary() -> Color32 {
+        match appearance() {
+            Appearance::Dark => Color32::WHITE,
+            Appearance::Light => Color32::BLACK,
+        }
+    }
 
-    /// The window behind everything.
-    pub const PAGE: Color32 = Color32::from_rgb(14, 14, 16);
-    /// A solid prominent control.
-    pub const PROMINENT: Color32 = Color32::from_rgb(244, 244, 246);
-    /// The flat stand-in for glass: fill and rim.
-    pub const FLAT_FILL: Color32 = Color32::from_rgba_premultiplied(22, 22, 22, 22);
-    pub const FLAT_RIM: Color32 = Color32::from_rgba_premultiplied(56, 56, 56, 56);
+    #[must_use]
+    pub fn secondary() -> Color32 {
+        match appearance() {
+            Appearance::Dark => on_picture::SECONDARY,
+            Appearance::Light => Color32::from_black_alpha(179),
+        }
+    }
+
+    #[must_use]
+    pub fn tertiary() -> Color32 {
+        match appearance() {
+            Appearance::Dark => on_picture::TERTIARY,
+            Appearance::Light => Color32::from_black_alpha(115),
+        }
+    }
+
+    /// Text and symbols on a picture: white at the same three strengths,
+    /// in either mode.
+    pub mod on_picture {
+        use super::Color32;
+
+        pub const PRIMARY: Color32 = Color32::WHITE;
+        pub const SECONDARY: Color32 = Color32::from_rgba_premultiplied(179, 179, 179, 179);
+        pub const TERTIARY: Color32 = Color32::from_rgba_premultiplied(115, 115, 115, 115);
+        /// A track on a picture (the player's bar, its volume).
+        pub const TRACK: Color32 = Color32::from_rgba_premultiplied(44, 44, 44, 44);
+        /// A track or an empty picture on Clear glass over a picture.
+        pub const ON_GLASS_TRACK: Color32 = Color32::from_rgba_premultiplied(56, 56, 56, 56);
+    }
+
+    /// A knob (a toggle's, a slider's), and a mark on a coloured disc or
+    /// box (a tick, the watched check): white in both modes, as Apple's
+    /// are.
+    pub const KNOB: Color32 = Color32::WHITE;
+
+    /// Dark or light mode.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+    pub enum Appearance {
+        #[default]
+        Dark,
+        Light,
+    }
+
+    /// The appearance in force where drawing is now (it differs from the
+    /// app's inside [`drawn_as`]), and the app's own. Held here, as the text
+    /// size is, because a colour is asked for where there is no context to
+    /// hand.
+    static LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static APP_LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    fn set_in_force(appearance: Appearance) {
+        LIGHT.store(
+            appearance == Appearance::Light,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+
+    /// Sets the app's appearance (dark by default; light or Windows' mode
+    /// is a setting, `crates/app/src/appearance.rs`). The caller repaints.
+    pub fn set_appearance(appearance: Appearance) {
+        APP_LIGHT.store(
+            appearance == Appearance::Light,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        set_in_force(appearance);
+    }
+
+    #[must_use]
+    pub fn appearance() -> Appearance {
+        if LIGHT.load(std::sync::atomic::Ordering::Relaxed) {
+            Appearance::Light
+        } else {
+            Appearance::Dark
+        }
+    }
+
+    /// Runs `draw` as if the app were in `appearance`, then puts the app's
+    /// own back (even if `draw` panics). Apple's `overrideUserInterfaceStyle`
+    /// for one part of a screen: a control on Clear glass over a film, or a
+    /// row of posters on the dark credits, keeps its white ink in light mode
+    /// without every component taking an "on a picture" option. A popup a
+    /// wrapped control opens is Regular glass and follows the app: menus,
+    /// popovers and tooltips draw inside [`as_the_app`]. The switch is one
+    /// for the whole process, so only the UI thread may draw with it (tests
+    /// that draw in parallel leave the appearance at its default).
+    pub fn drawn_as<R>(appearance: Appearance, draw: impl FnOnce() -> R) -> R {
+        struct Restore(Appearance);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                set_in_force(self.0);
+            }
+        }
+        let _restore = Restore(self::appearance());
+        set_in_force(appearance);
+        draw()
+    }
+
+    /// Runs `draw` in the app's own appearance, whatever part of the screen
+    /// it is called from: for a popup, which floats above everything and so
+    /// follows the app even when the control that opened it sits on a
+    /// picture and is drawn as dark mode.
+    pub fn as_the_app<R>(draw: impl FnOnce() -> R) -> R {
+        let app = if APP_LIGHT.load(std::sync::atomic::Ordering::Relaxed) {
+            Appearance::Light
+        } else {
+            Appearance::Dark
+        };
+        drawn_as(app, draw)
+    }
+
+    fn dark() -> bool {
+        appearance() == Appearance::Dark
+    }
+
+    /// A quiet wash in the text's colour: a hover, a pressed row, a resting
+    /// fill. White at `alpha` (of 255) in dark mode; black at half that in
+    /// light mode, because black on white shows about twice as strongly
+    /// (Apple's light fills are about half its dark ones).
+    #[must_use]
+    pub fn wash(alpha: u8) -> Color32 {
+        if dark() {
+            Color32::from_white_alpha(alpha)
+        } else {
+            Color32::from_black_alpha(alpha.div_ceil(2))
+        }
+    }
+
+    /// The text's colour at exactly `alpha`: white in dark mode, black in
+    /// light. For the lines and tracks below, set per mode by eye.
+    fn ink(alpha: u8) -> Color32 {
+        if dark() {
+            Color32::from_white_alpha(alpha)
+        } else {
+            Color32::from_black_alpha(alpha)
+        }
+    }
+
+    /// The window behind everything. Light mode's is Apple's grouped
+    /// background (#F2F2F7), so a group of rows reads on it in white. The
+    /// window is cleared to it (`App::clear_color`).
+    #[must_use]
+    pub fn page() -> Color32 {
+        if dark() {
+            Color32::from_rgb(12, 12, 12)
+        } else {
+            Color32::from_rgb(242, 242, 247)
+        }
+    }
+
+    /// A group of rows on the page (Settings): a faint lift in dark mode,
+    /// white in light mode, as Apple's grouped lists are.
+    #[must_use]
+    pub fn group() -> Color32 {
+        if dark() {
+            Color32::from_white_alpha(10)
+        } else {
+            Color32::WHITE
+        }
+    }
+
+    /// A solid prominent control: near-white in dark mode, near-black in
+    /// light, and the words on it.
+    #[must_use]
+    pub fn prominent() -> Color32 {
+        if dark() {
+            Color32::from_rgb(244, 244, 246)
+        } else {
+            Color32::from_rgb(28, 28, 30)
+        }
+    }
+
+    #[must_use]
+    pub fn on_prominent() -> Color32 {
+        if dark() {
+            Color32::from_rgb(18, 18, 20)
+        } else {
+            Color32::WHITE
+        }
+    }
+
+    /// The flat stand-in for glass: its fill, as a wash of this much, and
+    /// its rim. Light mode's is white.
+    #[must_use]
+    pub fn flat_fill(alpha: f32) -> Color32 {
+        if dark() {
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "kept between 0 and 255"
+            )]
+            let byte = (22.0 + alpha).round().clamp(0.0, 255.0) as u8;
+            Color32::from_white_alpha(byte)
+        } else {
+            Color32::WHITE.gamma_multiply(((200.0 + alpha) / 255.0).min(1.0))
+        }
+    }
+
+    #[must_use]
+    pub fn flat_rim() -> Color32 {
+        ink(if dark() { 56 } else { 28 })
+    }
+
     /// A quiet hairline between things.
-    pub const SEPARATOR: Color32 = Color32::from_rgba_premultiplied(28, 28, 28, 28);
-    /// A control's track when it is not glass (slider rail, toggle off).
-    pub const TRACK: Color32 = Color32::from_rgba_premultiplied(44, 44, 44, 44);
+    #[must_use]
+    pub fn separator() -> Color32 {
+        ink(if dark() { 28 } else { 36 })
+    }
+
+    /// A control's track when it is not glass (slider rail, toggle off), an
+    /// empty picture's place.
+    #[must_use]
+    pub fn track() -> Color32 {
+        ink(if dark() { 44 } else { 30 })
+    }
+
+    /// A track on Regular glass.
+    #[must_use]
+    pub fn on_glass_track() -> Color32 {
+        ink(if dark() { 56 } else { 36 })
+    }
 
     /// Accent, "on" and destructive. Ours, in the neighbourhood of Apple's
     /// dark-mode system blue, green and red (not re-verified).
@@ -90,7 +299,8 @@ pub enum Size {
 }
 
 impl Size {
-    /// The control's height.
+    /// The control's height: an icon-only control's always, and one with
+    /// words at the default text size.
     #[must_use]
     pub fn height(self) -> f32 {
         match self {
@@ -98,6 +308,13 @@ impl Size {
             Self::Medium => 36.0,
             Self::Large => 44.0,
         }
+    }
+
+    /// The height of a control with words on it (a button, a select, a
+    /// field), grown with the text size so its words keep their room.
+    #[must_use]
+    pub fn worded_height(self) -> f32 {
+        text::grow(self.height(), self.text())
     }
 
     /// Padding left and right of a label.
@@ -110,17 +327,24 @@ impl Size {
         }
     }
 
-    /// Label text size.
+    /// Label text size: Callout, Body or Large on the scale.
     #[must_use]
     pub fn text(self) -> f32 {
         match self {
-            Self::Small => 13.0,
-            Self::Medium => 14.5,
-            Self::Large => 16.0,
+            Self::Small => text::size::CALLOUT,
+            Self::Medium => text::size::BODY,
+            Self::Large => text::size::LARGE,
         }
     }
 
-    /// Icon glyph size.
+    /// The size of an icon beside the control's words (a button's icon, a
+    /// select's chevrons), grown with the text size.
+    #[must_use]
+    pub fn worded_icon(self) -> f32 {
+        text::symbol(self.icon())
+    }
+
+    /// Icon glyph size: an icon-only control's always.
     #[must_use]
     pub fn icon(self) -> f32 {
         match self {
@@ -143,18 +367,75 @@ pub mod family {
     pub const CONTROL: &str = "ui-control";
 }
 
-/// Text styles. Sizes are ours; the weights follow Apple's habit of building
-/// hierarchy from weight rather than a second typeface. The face is Inter
-/// (features/0008 Appendix C), in four weights.
+/// Text styles: eleven roles on one scale (features/0032, docs/19). Every
+/// piece of text is one of these roles; a size that is not on the scale is
+/// a bug (a test in `crates/app` looks for them). The weights follow Apple's
+/// habit of building hierarchy from weight rather than a second typeface.
+/// The face is Inter (features/0008 Appendix C), in four weights.
 pub mod text {
     use super::{FontFamily, FontId, family};
     use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    /// The scale: the only sizes text is set at, in points. Each role below
+    /// takes one; a component that sizes its words (a poster's title, the
+    /// tab bar's) names one of these too.
+    ///
+    /// Body stays 14.5, not Apple's 13: Inter at 13 reads smaller than SF
+    /// at 13, and Koi is read from across a room.
+    pub mod size {
+        pub const DISPLAY: f32 = 44.0;
+        pub const TITLE: f32 = 28.0;
+        pub const HEADING: f32 = 19.0;
+        /// A large control's words.
+        pub const LARGE: f32 = 16.0;
+        pub const BODY: f32 = 14.5;
+        pub const CALLOUT: f32 = 13.0;
+        pub const CAPTION: f32 = 12.0;
+        pub const MICRO: f32 = 11.0;
+
+        /// Every step, smallest first.
+        pub const ALL: [f32; 8] = [
+            MICRO, CAPTION, CALLOUT, BODY, LARGE, HEADING, TITLE, DISPLAY,
+        ];
+    }
+
+    /// The text size setting: how much larger (or smaller) than the scale
+    /// all text is drawn, as a factor. Held here rather than in egui's
+    /// memory because a role is asked for where there is no context to
+    /// hand; it is one number, set from Settings and read every frame.
+    static SCALE: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
+
+    /// The text size steps, after Apple's Dynamic Type: its body text runs
+    /// 15, 17 (the default), 19, 21 and 23 points on iOS, and these are
+    /// those steps as factors of the default.
+    pub const STEPS: [(f32, &str); 5] = [
+        (0.88, "Smaller"),
+        (1.0, "Default"),
+        (1.12, "Larger"),
+        (1.24, "Even larger"),
+        (1.35, "Largest"),
+    ];
+
+    /// Sets the text size factor (one of [`STEPS`]; anything else is kept
+    /// between the smallest and the largest). The caller repaints.
+    pub fn set_scale(scale: f32) {
+        let (least, most) = (STEPS[0].0, STEPS[STEPS.len() - 1].0);
+        SCALE.store(scale.clamp(least, most).to_bits(), Ordering::Relaxed);
+    }
+
+    /// The text size factor in use.
+    #[must_use]
+    pub fn scale() -> f32 {
+        f32::from_bits(SCALE.load(Ordering::Relaxed))
+    }
 
     fn font(size: f32, family: &str) -> FontId {
         // A text style is asked for by every label on every frame, and a
         // family's name is a shared string: made once here and handed out,
         // not allocated again each time.
         static NAMES: OnceLock<[(&str, FontFamily); 5]> = OnceLock::new();
+        let size = scaled(size);
         let names = NAMES.get_or_init(|| {
             [
                 family::REGULAR,
@@ -182,81 +463,136 @@ pub mod text {
         (size * 1.3).round()
     }
 
-    /// A row label next to a control: medium weight, the size of body text.
-    #[must_use]
-    pub fn label() -> FontId {
-        font(14.5, family::MEDIUM)
+    /// A step of the scale as it is drawn at the text size in use: rounded
+    /// to half a point, so a few sizes are rasterised, not one for every
+    /// factor.
+    fn scaled(size: f32) -> f32 {
+        (size * scale() * 2.0).round() / 2.0
     }
 
-    /// A page title.
+    /// An icon's size when it sits beside words (a tab, a menu row, a
+    /// button's icon), grown with the text size as SF Symbols grow with
+    /// the text they sit beside. An icon alone (an icon button, a symbol
+    /// over video) keeps its size.
+    #[must_use]
+    pub fn symbol(size: f32) -> f32 {
+        scaled(size)
+    }
+
+    /// A height that holds a line of `size` text (a row, a control), grown
+    /// with the text size: `height` at the default, taller by as much as
+    /// the line grew. Its padding stays as it is, as Dynamic Type's rows
+    /// do. Chrome (the tab bar, the toolbar) keeps its height, as Apple's
+    /// bars do.
+    #[must_use]
+    pub fn grow(height: f32, size: f32) -> f32 {
+        height + (line_height(scaled(size)) - line_height(size)).max(0.0)
+    }
+
+    /// Display: Home's featured title without a logo; the Quick Connect
+    /// code.
+    #[must_use]
+    pub fn display() -> FontId {
+        font(size::DISPLAY, family::BOLD)
+    }
+
+    /// Title: a page's title; the detail card's and the player's title.
     #[must_use]
     pub fn title() -> FontId {
-        font(28.0, family::BOLD)
+        font(size::TITLE, family::BOLD)
     }
 
-    /// A featured item's name on Home, when it has no logo.
-    pub fn display() -> FontId {
-        font(super::home::TITLE, family::BOLD)
-    }
-
-    /// A section heading.
+    /// Heading: a section or shelf; a dialog's title.
     #[must_use]
     pub fn heading() -> FontId {
-        font(19.0, family::SEMIBOLD)
+        font(size::HEADING, family::SEMIBOLD)
     }
 
-    /// A sub-heading or an emphasised row label.
+    /// Headline: an emphasised row or card name, a tagline.
     #[must_use]
-    pub fn subheading() -> FontId {
-        font(14.5, family::SEMIBOLD)
+    pub fn headline() -> FontId {
+        font(size::BODY, family::SEMIBOLD)
     }
 
-    /// Running text.
+    /// Label: a row's label beside its control.
+    #[must_use]
+    pub fn label() -> FontId {
+        font(size::BODY, family::MEDIUM)
+    }
+
+    /// Body: running text, list rows, menu items.
     #[must_use]
     pub fn body() -> FontId {
-        font(14.5, family::REGULAR)
+        font(size::BODY, family::REGULAR)
     }
 
-    /// Small supporting text.
-    #[must_use]
-    pub fn caption() -> FontId {
-        font(12.0, family::REGULAR)
-    }
-
-    /// A poster card's title, and the line under it.
-    pub fn poster_title() -> FontId {
-        font(super::poster::TITLE, family::MEDIUM)
-    }
-
-    pub fn poster_subtitle() -> FontId {
-        font(super::poster::SUBTITLE, family::REGULAR)
-    }
-
-    /// A control's label at `size` points.
+    /// Control: the words on a button, a segmented control or a select, at
+    /// the control's size (`Size::text`: Callout, Body or Large).
     #[must_use]
     pub fn control(size: f32) -> FontId {
         font(size, family::CONTROL)
     }
 
-    /// A badge's few characters.
-    #[must_use]
-    pub fn badge() -> FontId {
-        font(11.5, family::SEMIBOLD)
-    }
-
-    /// Text the user types.
+    /// Text the user types, at the field's size.
     #[must_use]
     pub fn input(size: f32) -> FontId {
         font(size, family::REGULAR)
+    }
+
+    /// Callout: the sidebar's and tab bar's words; smaller running text.
+    #[must_use]
+    pub fn callout() -> FontId {
+        font(size::CALLOUT, family::REGULAR)
+    }
+
+    /// Callout in Medium: a poster's or an episode's title.
+    #[must_use]
+    pub fn callout_medium() -> FontId {
+        font(size::CALLOUT, family::MEDIUM)
+    }
+
+    /// Caption: second lines, metadata, tooltips, notes.
+    #[must_use]
+    pub fn caption() -> FontId {
+        font(size::CAPTION, family::REGULAR)
+    }
+
+    /// Section: the label over a group of rows, in secondary text colour,
+    /// sentence case.
+    #[must_use]
+    pub fn section() -> FontId {
+        font(size::CAPTION, family::SEMIBOLD)
+    }
+
+    /// Micro: a badge; the word under a segmented control's icon.
+    #[must_use]
+    pub fn micro() -> FontId {
+        font(size::MICRO, family::SEMIBOLD)
+    }
+
+    /// A font of one of the UI's families at a step of the scale — for the
+    /// few places that pick a weight a role does not have (the gallery).
+    /// `at` must be one of [`size::ALL`].
+    #[must_use]
+    pub fn at(at: f32, family: &str) -> FontId {
+        debug_assert!(size::ALL.contains(&at), "{at} is not on the scale");
+        font(at, family)
     }
 }
 
 /// A drop-down list — what a menu and a select open. Ours: Apple publishes
 /// no menu metrics for the 26 design.
 pub mod menu {
-    /// A row's height, and the room between the rows and the panel's edge.
+    /// A row's height at the default text size, and the room between the
+    /// rows and the panel's edge.
     pub const ROW: f32 = 30.0;
     pub const INSET: f32 = 6.0;
+
+    /// A row's height, grown with the text size.
+    #[must_use]
+    pub fn row() -> f32 {
+        super::text::grow(ROW, super::text::size::BODY)
+    }
     /// The height a separator takes, line and room around it.
     pub const SEPARATOR: f32 = 11.0;
     /// The least room between a row's words and its shortcut.
@@ -290,12 +626,6 @@ pub mod menu {
     /// The shadow under the list — deeper than a control's: Apple describes
     /// a menu as thicker glass that "casts deeper, richer shadows".
     pub const SHADOW: f32 = 0.55;
-    /// How much a floating panel darkens what is behind it while the glass
-    /// setting is at clear, so its text stays readable; none of it is left
-    /// by the time the setting reaches frosted. Kept light: the panel's own
-    /// frost ([`super::liquid::PANEL_FROST`]) does most of the work, and a
-    /// heavy darkening made panels look like flat dark boxes, not glass.
-    pub const CLEAR_DIM: f32 = 0.22;
 }
 
 /// A row of a list or a settings form. Ours.
@@ -329,7 +659,7 @@ pub mod sidebar {
     pub const PAD_X: f32 = 10.0;
     pub const ICON: f32 = 16.0;
     pub const ICON_GAP: f32 = 10.0;
-    pub const TEXT: f32 = 13.5;
+    pub const TEXT: f32 = super::text::size::CALLOUT;
     /// How white a row is: the current one, under the pointer, and the
     /// extra under a press (of 255).
     pub const CURRENT: f32 = 34.0;
@@ -357,7 +687,7 @@ pub mod tab_bar {
     pub const TAB_PAD_X: f32 = 12.0;
     pub const ICON: f32 = 16.0;
     pub const ICON_GAP: f32 = 7.0;
-    pub const TEXT: f32 = 13.5;
+    pub const TEXT: f32 = super::text::size::CALLOUT;
     pub const GAP: f32 = 2.0;
     /// How wide it is as a sidebar.
     pub const SIDEBAR_WIDTH: f32 = 240.0;
@@ -588,8 +918,8 @@ pub mod setup {
     /// this far beyond the column on each side.
     pub const DIM: f32 = 0.85;
     pub const DIM_REACH: f32 = 340.0;
-    /// The Quick Connect code: its size, and the room between its halves.
-    pub const CODE_TEXT: f32 = 46.0;
+    /// The room between the Quick Connect code's halves (its type is
+    /// Display).
     pub const CODE_GAP: f32 = 18.0;
     /// The round icon over each step's title: across, and its glyph.
     pub const BADGE: f32 = 56.0;
@@ -691,9 +1021,9 @@ pub mod toolbar {
     pub const GAP: f32 = 2.0;
     /// A nudge on a control (an update on offer, at the avatar): a dot
     /// this wide in radius, set this far in from the control's corner, in
-    /// a ring of the bar's dark so it stands off any picture.
+    /// a ring of the page's colour (`color::page()`) so it stands off any
+    /// picture.
     pub const NUDGE: f32 = 4.0;
-    pub const NUDGE_RING: super::Color32 = super::Color32::from_rgb(22, 24, 30);
 }
 
 /// A tooltip. Ours; the delay is in the range desktop systems use.
@@ -727,7 +1057,7 @@ pub mod home {
     /// big.
     pub const LOGO_WIDTH: f32 = 420.0;
     pub const LOGO_HEIGHT: f32 = 120.0;
-    pub const TITLE: f32 = 44.0;
+    pub const TITLE: f32 = super::text::size::DISPLAY;
     /// How dark the scrim over the backdrop gets, at the window's left edge.
     pub const SCRIM: f32 = 0.8;
     /// Where down the backdrop it starts fading out, as a part of its
@@ -965,8 +1295,6 @@ pub mod settings {
     /// and the gap under a group's heading.
     pub const GROUP_GAP: f32 = 22.0;
     pub const GROUP_PAD: f32 = 6.0;
-    /// A group's fill, of 255: a faint lift off the page.
-    pub const GROUP_FILL: u8 = 10;
     pub const HEADING_GAP: f32 = 6.0;
     /// Option cards in a group: the room round them, and between them.
     pub const CARDS_PAD: f32 = 10.0;
@@ -1097,8 +1425,8 @@ pub mod poster {
     /// The gap between the poster and the title, and the title's and the
     /// second line's sizes.
     pub const GAP: f32 = 6.0;
-    pub const TITLE: f32 = 13.0;
-    pub const SUBTITLE: f32 = 11.5;
+    pub const TITLE: f32 = super::text::size::CALLOUT;
+    pub const SUBTITLE: f32 = super::text::size::CAPTION;
     /// The icon shown while there is no picture.
     pub const ICON: f32 = 28.0;
     /// How much lighter it goes under the pointer and when pressed, of 255.
@@ -1134,7 +1462,7 @@ pub mod segmented {
     pub const STACK_MIN_WIDTH: f32 = 68.0;
     /// The icon, the word's size, and the gap between them.
     pub const STACK_ICON: f32 = 18.0;
-    pub const STACK_TEXT: f32 = 11.5;
+    pub const STACK_TEXT: f32 = super::text::size::MICRO;
     pub const STACK_GAP: f32 = 3.0;
     /// A plain control's track (on a panel or a bar), of 255: a faint
     /// fill, as Apple's own track is.
@@ -1193,12 +1521,10 @@ pub mod progress {
 
 /// Badges. Ours.
 pub mod badge {
-    use super::Color32;
-
     pub const HEIGHT: f32 = 20.0;
     pub const PAD_X: f32 = 7.0;
-    /// A quiet badge's fill.
-    pub const FILL: Color32 = Color32::from_rgba_premultiplied(40, 40, 40, 40);
+    /// A quiet badge's fill, as a wash (`color::wash`) of this much.
+    pub const FILL: u8 = 40;
     pub const DISABLED: f32 = 0.4;
 }
 
@@ -1217,30 +1543,37 @@ pub mod liquid {
     /// less than that is a press, and the pill stays where it is.
     pub const DRAG_START: f32 = 6.0;
 
-    /// **The floors** (`ui::material`'s one rule): the least frost each
-    /// kind of surface has, however clear the user's glass setting. The
-    /// setting moves a surface from its floor to fully frosted.
+    /// **The two glasses and the glass setting** (`ui::material`;
+    /// docs/19 §19.4). The setting is Apple's Clear ↔ Tinted
+    /// slider, matched to iPadOS 26 measured at each step:
     ///
-    /// A control's floor is clear: it is seen by its edge and the light on
-    /// it, and has nothing on it but its own label.
-    pub const CONTROL_FROST: f32 = 0.0;
-
-    /// The least frost a floating panel has — a list, a popover, a dialog —
-    /// however clear the glass setting: `0.0` would be the setting's own
-    /// clear, `1.0` fully frosted. A panel carries text over other text, and
-    /// frost is what keeps it readable while still looking like glass. (It
-    /// was `0.5` until 2026-11-27: at that, the page's own text could be
-    /// read through a menu, between its rows. Apple's menus are its
-    /// regular glass, which hides what is behind far more.)
-    pub const PANEL_FROST: f32 = 0.8;
-
-    /// The app's chrome — the tab bar, the search field and its results
-    /// (features/0013): words that have to read over any page, bright
-    /// artwork included. Frosted further than a panel, and darkened inside
-    /// its rim (of 255 parts black), because a clear bar and field were
-    /// hard to read.
-    pub const BAR_FROST: f32 = 0.8;
-    pub const BAR_DIM: f32 = 0.32;
+    /// - Regular glass (bars, menus, panels, controls; carries words) is
+    ///   frosted `REGULAR_FROST.0 + REGULAR_FROST.1 × setting`, and dimmed
+    ///   until what shows through it under its words is no brighter than a
+    ///   grey of `REGULAR_GREY.0 − REGULAR_GREY.1 × setting` (of 255):
+    ///   iPadOS holds 125 at Clear and 80 at Tinted.
+    /// - Clear glass (controls over video; symbols only) is frosted
+    ///   `CLEAR_FROST × setting` and held at `CLEAR_GREY`.
+    ///
+    /// The dim follows the picture: none over a dark one, as much as needed
+    /// over a bright one, never more than the `…_MOST_DIM`.
+    pub const REGULAR_FROST: (f32, f32) = (0.2, 0.8);
+    pub const REGULAR_GREY: (f32, f32) = (125.0, 45.0);
+    pub const REGULAR_MOST_DIM: f32 = 0.75;
+    pub const CLEAR_FROST: f32 = 0.5;
+    pub const CLEAR_GREY: f32 = 125.0;
+    /// Apple's own advice for clear glass over bright content is a 35 %
+    /// dimming layer; this lets it go further over a blown-out picture.
+    pub const CLEAR_MOST_DIM: f32 = 0.6;
+    /// Light mode turns Regular glass's dim round: what shows through is
+    /// lifted toward white until it is at least as light as a grey of
+    /// `REGULAR_LIGHT_GREY.0 + REGULAR_LIGHT_GREY.1 × setting` (of 255),
+    /// never more than `REGULAR_MOST_LIFT`. Dark words need a light ground
+    /// as much as white words need a dark one; the darkest part under the
+    /// glass decides. Clear glass stays dark in both modes: it carries
+    /// white symbols over a picture.
+    pub const REGULAR_LIGHT_GREY: (f32, f32) = (175.0, 39.0);
+    pub const REGULAR_MOST_LIFT: f32 = 0.75;
 
     /// Clear glass has no colour of its own, so it needs these to be seen
     /// at all on a dark page: a faint even lift, and a hairline of light

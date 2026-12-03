@@ -79,7 +79,7 @@ pub(crate) fn button(ui: &mut egui::Ui, id: &str, loaded: bool) {
     } else {
         (lucide::EYE, MARK_WATCHED)
     };
-    let response = ui.add(IconButton::new(glyph, name).size(Size::Large));
+    let response = ui.add(IconButton::glass(glyph, name).size(Size::Large));
     crate::ui::components::Tooltip::new(name).show(ui, &response);
     if response.clicked() {
         toggle(ui.ctx(), id, now);

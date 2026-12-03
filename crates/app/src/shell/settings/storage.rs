@@ -6,7 +6,7 @@ use eframe::egui::{self, Align2, Rect, Sense, Vec2};
 
 use super::{CLEAR, group, note, separator};
 use crate::storage::{Ask, Kind, Usage, format_size};
-use crate::ui::components::{Button, ButtonKind, IconButton, ListRow};
+use crate::ui::components::{Button, IconButton, ListRow};
 use crate::ui::label;
 use crate::ui::tokens::{Size, color, list, settings as tokens, text};
 use crate::widgets::icon::lucide;
@@ -41,18 +41,15 @@ pub(super) fn show(ui: &mut egui::Ui, usage: &Usage, shown: &mut super::Shown) {
                 .show_with(ui, |ui| {
                     if kind.clearable()
                         && bytes.is_some_and(|b| b > 0)
-                        && ui
-                            .add(Button::new(CLEAR).kind(ButtonKind::Plain).size(Size::Small))
-                            .clicked()
+                        && ui.add(Button::plain(CLEAR)).clicked()
                     {
                         shown.storage = Some(Ask::Clear(*kind));
                     }
                     if bytes.is_some_and(|b| b > 0)
                         && ui
                             .add(
-                                IconButton::new(lucide::FOLDER_OPEN, &open_name(*kind))
-                                    .size(Size::Small)
-                                    .plain(),
+                                IconButton::plain(lucide::FOLDER_OPEN, &open_name(*kind))
+                                    .size(Size::Small),
                             )
                             .clicked()
                     {
@@ -81,7 +78,7 @@ pub(super) fn show(ui: &mut egui::Ui, usage: &Usage, shown: &mut super::Shown) {
                 .icon(lucide::TRASH_2)
                 .show_with(ui, |ui| {
                     if ui
-                        .add(Button::new("Clear all").kind(ButtonKind::Plain))
+                        .add(Button::plain("Clear all").size(Size::Medium))
                         .clicked()
                     {
                         shown.storage = Some(Ask::ClearAll);
@@ -111,7 +108,7 @@ fn whole(ui: &mut egui::Ui, usage: &Usage, kinds: &[Kind]) {
             Align2::LEFT_BOTTOM,
             &format_size(total),
             title,
-            color::TEXT,
+            color::primary(),
         );
     } else {
         let line = text::line_height(title.size);
@@ -120,7 +117,7 @@ fn whole(ui: &mut egui::Ui, usage: &Usage, kinds: &[Kind]) {
             Vec2::new(tokens::STORAGE_SKELETON, line * 0.7),
         );
         ui.painter()
-            .rect_filled(number, number.height() * 0.5, color::SEPARATOR);
+            .rect_filled(number, number.height() * 0.5, color::separator());
     }
     let caption = if total.is_some() {
         "used on this computer"
@@ -133,14 +130,14 @@ fn whole(ui: &mut egui::Ui, usage: &Usage, kinds: &[Kind]) {
         Align2::RIGHT_BOTTOM,
         caption,
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
     let total = total.unwrap_or(0);
     ui.add_space(tokens::HEADING_GAP + pad * 0.5);
     let (bar, _) = ui.allocate_exact_size(Vec2::new(width, tokens::STORAGE_BAR), Sense::hover());
     let bar = bar.shrink2(Vec2::new(pad, 0.0));
     let painter = ui.painter();
-    painter.rect_filled(bar, tokens::STORAGE_BAR * 0.5, color::SEPARATOR);
+    painter.rect_filled(bar, tokens::STORAGE_BAR * 0.5, color::separator());
     // Each kind its share, at least a sliver so a small one is still seen.
     let mut x = bar.left();
     #[allow(clippy::cast_precision_loss, reason = "a share of a bar")]
@@ -167,7 +164,7 @@ fn whole(ui: &mut egui::Ui, usage: &Usage, kinds: &[Kind]) {
         let ink = if usage.total().is_some() {
             ink
         } else {
-            color::SEPARATOR
+            color::separator()
         };
         let dot = egui::pos2(
             x + tokens::STORAGE_DOT,
@@ -180,7 +177,7 @@ fn whole(ui: &mut egui::Ui, usage: &Usage, kinds: &[Kind]) {
             Align2::LEFT_CENTER,
             kind.name(),
             font.clone(),
-            color::TEXT_SECONDARY,
+            color::secondary(),
         );
         x = words.right() + tokens::STORAGE_KEY_GAP;
     }

@@ -3,10 +3,9 @@
 //! goes ([`presence`]), where it is put, and — in `list` and `item` — the
 //! list a [`Menu`] and a [`Select`] drop down.
 //!
-//! **The panel** is [`Glass::Panel`]: glass that follows the app's glass
-//! setting but is never perfectly clear, because it carries text and floats
-//! over other text. A darkening is added while the setting is near clear,
-//! and fades out as it nears frosted.
+//! **The panel** is [`Glass::Regular`]: it carries words and floats over
+//! other things, so it is never perfectly clear, and it dims what shows
+//! through it as much as the page under it needs.
 //!
 //! **Where it goes.** A panel belongs to the control that opened it (its
 //! *anchor*) and grows out of it — Apple: "buttons fluidly morph into menus
@@ -23,7 +22,7 @@ mod list;
 
 use eframe::egui::{self, Id, Rect, Vec2, pos2};
 
-use super::material::{self, Body, Glass, Liquid};
+use super::material::{Body, Glass, Liquid};
 use super::motion::{self, Preset};
 use super::state::Interaction;
 use super::tokens::{menu, popover};
@@ -43,17 +42,11 @@ pub fn panel(
     radius: f32,
     presence: motion::Presence,
 ) -> Body {
-    // A clear panel darkens what is behind it a little, so its text stays
-    // readable; none of that is left by the time the setting is frosted.
-    // The glass does it itself, under the light on it — nothing is laid
-    // over the panel, so nothing has to match its corners.
-    let clear = 1.0 - material::glassiness(ui.ctx());
-    Liquid::new(Glass::Panel)
+    Liquid::new(Glass::Regular)
         .radius(radius)
         .appear(presence.progress)
         .opacity(presence.opacity)
         .shadow(menu::SHADOW)
-        .dim(menu::CLEAR_DIM * clear)
         .paint(ui, id, rect, &Interaction::rest())
 }
 

@@ -70,6 +70,16 @@ const PLAY_OPTICAL: f32 = 0.17;
 /// height, or less if that would be wider than `rect`. It fades with `ui`'s
 /// opacity, its glass too.
 pub(crate) fn koi(ui: &mut egui::Ui, rect: Rect) {
+    koi_inked(ui, rect, Color32::WHITE);
+}
+
+/// The wordmark on the page rather than on a dark wall: its letters follow
+/// the mode, since white ones vanish on the light page.
+pub(crate) fn koi_on_page(ui: &mut egui::Ui, rect: Rect) {
+    koi_inked(ui, rect, crate::ui::tokens::color::primary());
+}
+
+fn koi_inked(ui: &mut egui::Ui, rect: Rect, ink: Color32) {
     let parts = parts(ui, rect);
     let apex = Pos2::new(
         parts.k.left() + parts.k.width() * LAMP_IN_K,
@@ -77,15 +87,16 @@ pub(crate) fn koi(ui: &mut egui::Ui, rect: Rect) {
     );
     beam(ui, apex, parts.screen, parts.k.height() * JOIN);
     let painter = ui.painter();
-    painter.galley(
+    // Overridden: the galleys are laid out in white, which `galley` keeps.
+    painter.galley_with_override_text_color(
         parts.k.min - parts.k_ink.to_vec2(),
         parts.letter_k,
-        Color32::WHITE,
+        ink,
     );
-    painter.galley(
+    painter.galley_with_override_text_color(
         parts.screen.min - parts.i_ink.to_vec2(),
         parts.letter_i,
-        Color32::WHITE,
+        ink,
     );
     lens(ui, parts.lens.center(), parts.lens.width(), true);
 }
@@ -486,7 +497,7 @@ mod tests {
         };
         let inter_bold = |size: f32| FontId {
             size,
-            ..crate::ui::tokens::text::subheading()
+            ..crate::ui::tokens::text::headline()
         };
         let hex = |c: Color32| format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b());
 

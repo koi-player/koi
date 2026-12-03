@@ -9,10 +9,10 @@ use eframe::egui::{self, Align2, Rect, Sense, UiBuilder, Vec2};
 use api::{BaseItemDto, ImageType};
 
 use crate::images::{ImageKey, ImageStore};
-use crate::ui::components::{Button, ButtonKind, ContextMenu, MediaRow, MenuItem, PosterCard};
+use crate::ui::components::{Button, ContextMenu, MediaRow, MenuItem, PosterCard};
 use crate::ui::label;
 use crate::ui::popup;
-use crate::ui::tokens::{Size, color, switcher as tokens, text};
+use crate::ui::tokens::{color, switcher as tokens, text};
 use crate::widgets::icon::lucide;
 
 /// Where a result's picture is in the image store — what the app fetches
@@ -412,17 +412,21 @@ pub(crate) enum Headings {
 }
 
 impl Headings {
+    /// Its room: the token's, or more when the text size is larger.
     pub(crate) fn height(self) -> f32 {
-        match self {
+        let room = match self {
             Self::Small => tokens::HEADING,
             Self::Large => crate::ui::tokens::search_page::HEADING,
-        }
+        };
+        room.max(text::line_height(self.font().size) + crate::ui::tokens::space::S)
     }
 
+    /// A group's label in the quick switcher (Section); a section of the
+    /// search page, like a shelf (Heading).
     fn font(self) -> egui::FontId {
         match self {
-            Self::Small => text::caption(),
-            Self::Large => text::subheading(),
+            Self::Small => text::section(),
+            Self::Large => text::heading(),
         }
     }
 }
@@ -561,8 +565,8 @@ fn heading(ui: &mut egui::Ui, words: &str, more: bool, size: Headings) -> bool {
         Sense::hover(),
     );
     let (font, colour) = match size {
-        Headings::Small => (size.font(), color::TEXT_SECONDARY),
-        Headings::Large => (size.font(), color::TEXT),
+        Headings::Small => (size.font(), color::secondary()),
+        Headings::Large => (size.font(), color::primary()),
     };
     label::draw(
         ui.painter(),
@@ -581,13 +585,8 @@ fn heading(ui: &mut egui::Ui, words: &str, more: bool, size: Headings) -> bool {
             .max_rect(rect)
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
     );
-    end.add(
-        Button::new(SHOW_ALL)
-            .icon(lucide::CHEVRON_RIGHT)
-            .kind(ButtonKind::Plain)
-            .size(Size::Small),
-    )
-    .clicked()
+    end.add(Button::plain(SHOW_ALL).icon(lucide::CHEVRON_RIGHT))
+        .clicked()
 }
 
 /// The lengths of `lines`, for moving the keyboard through them

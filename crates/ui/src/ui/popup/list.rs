@@ -251,7 +251,7 @@ impl Layout {
                 }
             }
         }
-        let column = Size::Small.icon() + menu::MARK_GAP;
+        let column = Size::Small.worded_icon() + menu::MARK_GAP;
         let mark = list.checked.map_or(0.0, |_| column);
         let icon = if any_icon { column } else { 0.0 };
         let shortcut = if keys > 0.0 {
@@ -274,7 +274,7 @@ impl Layout {
 
     /// How far down the list the middle of row `row` is.
     fn row_centre(&self, row: usize) -> f32 {
-        self.tops.get(row).copied().unwrap_or(menu::INSET) + menu::ROW * 0.5
+        self.tops.get(row).copied().unwrap_or(menu::INSET) + menu::row() * 0.5
     }
 }
 
@@ -309,7 +309,7 @@ fn rows(
             painter.hline(
                 area.left() + menu::PAD_X..=area.right() - menu::PAD_X,
                 area.center().y,
-                Stroke::new(1.0, color::SEPARATOR.gamma_multiply(2.0 * fade)),
+                Stroke::new(1.0, color::separator().gamma_multiply(2.0 * fade)),
             );
             continue;
         };
@@ -354,9 +354,9 @@ fn rows(
             painter.rect_filled(area, menu::HIGHLIGHT_RADIUS, fill.gamma_multiply(fade));
         }
         let ink = match (row.enabled, row.destructive) {
-            (false, _) => color::TEXT_TERTIARY,
+            (false, _) => color::tertiary(),
             (true, true) => color::DESTRUCTIVE,
-            (true, false) => color::TEXT,
+            (true, false) => color::primary(),
         }
         .gamma_multiply(fade);
         let x = marks(
@@ -379,9 +379,9 @@ fn rows(
         );
         if let Some(shortcut) = row.shortcut {
             let quiet = if highlighted {
-                color::TEXT_SECONDARY
+                color::secondary()
             } else {
-                color::TEXT_TERTIARY
+                color::tertiary()
             };
             label::draw(
                 &painter,
@@ -406,7 +406,7 @@ fn marks(
     symbol: Option<char>,
     ink: egui::Color32,
 ) -> f32 {
-    let glyph = Size::Small.icon();
+    let glyph = Size::Small.worded_icon();
     let mut x = area.left() + menu::PAD_X;
     if checked {
         label::draw(
@@ -454,7 +454,7 @@ fn scroll(
         && let Some(row) = now.highlight
     {
         let top = layout.tops.get(row).copied().unwrap_or_default();
-        let bottom = top + menu::ROW;
+        let bottom = top + menu::row();
         if top - menu::INSET < now.scroll {
             now.scroll = top - menu::INSET;
         } else if bottom + menu::INSET > now.scroll + layout.size.y {
@@ -469,7 +469,7 @@ fn scroll(
 fn scroll_bar(ui: &egui::Ui, rect: Rect, layout: &Layout, scrolled: f32, fade: f32) {
     let track = rect.shrink(menu::RADIUS * 0.6);
     let part = rect.height() / layout.full;
-    let tall = (track.height() * part).max(menu::ROW);
+    let tall = (track.height() * part).max(menu::row());
     let top = track.top() + (track.height() - tall) * scrolled;
     let bar = Rect::from_min_size(
         pos2(rect.right() - menu::BAR_INSET - menu::BAR, top),
@@ -478,7 +478,7 @@ fn scroll_bar(ui: &egui::Ui, rect: Rect, layout: &Layout, scrolled: f32, fade: f
     ui.painter().rect_filled(
         bar,
         menu::BAR * 0.5,
-        color::TEXT.gamma_multiply(menu::BAR_FILL * fade),
+        color::primary().gamma_multiply(menu::BAR_FILL * fade),
     );
 }
 
@@ -513,6 +513,12 @@ fn keys(ctx: &egui::Context, list: &List<'_>, now: &mut State) -> Option<usize> 
 /// this frame; the list has then been closed.
 pub fn show(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>) -> Option<usize> {
     show_as(ui, id, anchor, list, How::FromButton)
+}
+
+/// Every list draws in the app's appearance, even one opened from a control
+/// drawn as dark mode over a picture (`color::drawn_as`).
+fn show_as(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>, how: How) -> Option<usize> {
+    crate::ui::tokens::color::as_the_app(|| show_in_force(ui, id, anchor, list, how))
 }
 
 /// Like [`show`], for a list that opens at the pointer and not out of a
@@ -566,7 +572,7 @@ fn place_once(
     let gutter = lead.map_or(0.0, |lead| {
         let column = list
             .checked
-            .map_or(0.0, |_| Size::Small.icon() + menu::MARK_GAP);
+            .map_or(0.0, |_| Size::Small.worded_icon() + menu::MARK_GAP);
         (menu::INSET + menu::PAD_X + column - lead).max(0.0)
     });
     let layout = Layout::of(ui, list, font, anchor.width() + gutter);
@@ -630,7 +636,7 @@ impl How {
 }
 
 /// Shows the list of the anchor `id` at `anchor`, come to be there `how`.
-fn show_as(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>, how: How) -> Option<usize> {
+fn show_in_force(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>, how: How) -> Option<usize> {
     let ctx = ui.ctx().clone();
     let mut now = state(&ctx, id);
     let before = now;

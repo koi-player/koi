@@ -73,7 +73,7 @@ impl Widget for Radio<'_> {
                 ui.painter().circle_filled(
                     body.rect.center(),
                     choice::DOT * 0.5 * chosen.clamp(0.0, 1.15),
-                    color::TEXT.gamma_multiply(chosen.clamp(0.0, 1.0) * ix.opacity()),
+                    color::KNOB.gamma_multiply(chosen.clamp(0.0, 1.0) * ix.opacity()),
                 );
             }
             label::draw(
@@ -82,7 +82,7 @@ impl Widget for Radio<'_> {
                 Align2::LEFT_CENTER,
                 self.label,
                 font,
-                color::TEXT.gamma_multiply(ix.opacity()),
+                color::primary().gamma_multiply(ix.opacity()),
             );
         }
 

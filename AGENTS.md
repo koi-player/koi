@@ -14,7 +14,7 @@ Koi is a native Rust desktop Jellyfin client: egui for the UI, libmpv for video.
 | A new dependency | [03](docs/03-TECH-STACK.md), its dependency budget first |
 | The server API | [04](docs/04-JELLYFIN-API.md) |
 | Video | [05](docs/05-MPV-INTEGRATION.md) |
-| UI and styling | [15](docs/15-DESIGN-SYSTEM.md), including its glass rules, and the [`liquid-glass-ui` skill](.claude/skills/liquid-glass-ui/SKILL.md) |
+| UI and styling | [15](docs/15-DESIGN-SYSTEM.md), including its glass rules, [19](docs/19-TYPE-AND-GLASS.md) (text roles, text colours, which glass), and the [`liquid-glass-ui` skill](.claude/skills/liquid-glass-ui/SKILL.md) |
 | Tests, driving the app | [12](docs/12-TESTING.md), [14 §14.7](docs/14-DEV-ENVIRONMENT.md) |
 | Setup, building, worktrees | [14](docs/14-DEV-ENVIRONMENT.md) (`cargo run -p xtask -- setup`, then `cargo run -p koi`) |
 | The Koi Enhanced server plugin | its own repo, `../koi-enhanced-plugin`: `docs/SPEC.md` is the one place that describes it |

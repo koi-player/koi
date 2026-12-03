@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use eframe::egui::{self, Color32, FontId};
 
-use crate::ui::components::{Button, ButtonKind, Segmented, Toggle};
+use crate::ui::components::{Button, Segmented, Toggle};
 use crate::ui::fonts::{self, Typeface, Weight};
 use crate::ui::label;
 use crate::ui::layout;
@@ -108,7 +108,7 @@ impl Typography {
             ui,
             "Pick fonts here and every component and this whole page switch at once, so each can be judged in real use. Below, the candidates side by side in the sizes the app uses.",
             text::caption(),
-            color::TEXT_SECONDARY,
+            color::secondary(),
         );
         ui.add_space(space::S);
         self.switches(ui);
@@ -122,7 +122,7 @@ impl Typography {
                 ui,
                 "Tick the clock in the samples, to see whether digits hold their width",
                 text::caption(),
-                color::TEXT_SECONDARY,
+                color::secondary(),
             );
         });
         if self.typefaces.len() == 1 {
@@ -130,7 +130,7 @@ impl Typography {
                 ui,
                 "Only the bundled Inter was found. Put Family-Weight.ttf files in the app's cache folder under font-candidates/ to compare more.",
                 text::caption(),
-                color::TEXT_TERTIARY,
+                color::tertiary(),
             );
         }
 
@@ -170,7 +170,7 @@ impl Typography {
         let (ui_font, (control_font, control_weight)) = fonts::in_use(&ctx);
 
         layout::row(ui, space::M, |ui| {
-            label::show(ui, "All text", text::caption(), color::TEXT_TERTIARY);
+            label::show(ui, "All text", text::caption(), color::tertiary());
             let mut choice = index_of(&ui_font);
             if ui
                 .add(Segmented::new(&mut choice, &names, "UI font"))
@@ -181,7 +181,7 @@ impl Typography {
             }
         });
         layout::row(ui, space::M, |ui| {
-            label::show(ui, "Buttons", text::caption(), color::TEXT_TERTIARY);
+            label::show(ui, "Buttons", text::caption(), color::tertiary());
             let mut face = index_of(&control_font);
             let mut weight = control_weight.index();
             let face_changed = ui
@@ -200,13 +200,13 @@ impl Typography {
         layout::row(ui, space::M, |ui| {
             let mut rendering = fonts::rendering(&ctx);
             let before = rendering;
-            label::show(ui, "Glyphs", text::caption(), color::TEXT_TERTIARY);
+            label::show(ui, "Glyphs", text::caption(), color::tertiary());
             let _ = ui.add(Toggle::new(&mut rendering.hinting, "Hinting"));
             label::show(
                 ui,
                 "Hinting: stems snapped to whole pixels",
                 text::caption(),
-                color::TEXT_SECONDARY,
+                color::secondary(),
             );
             let _ = ui.add(Toggle::new(
                 &mut rendering.subpixel,
@@ -216,7 +216,7 @@ impl Typography {
                 ui,
                 "Quarter-pixel positions: more even spacing, softer and less even letters",
                 text::caption(),
-                color::TEXT_SECONDARY,
+                color::secondary(),
             );
             if rendering != before {
                 fonts::set_rendering(&ctx, rendering);
@@ -227,19 +227,10 @@ impl Typography {
     /// Real controls, so the button font is judged where it is used.
     fn controls_sample(&mut self, ui: &mut egui::Ui) {
         layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
-            let _ = ui.add(
-                Button::new("Play")
-                    .icon(lucide::PLAY)
-                    .kind(ButtonKind::Prominent)
-                    .size(Size::Large),
-            );
-            let _ = ui.add(Button::new("Add to list").icon(lucide::PLUS));
-            let _ = ui.add(Button::new("Connect").kind(ButtonKind::Tinted));
-            let _ = ui.add(
-                Button::new("Cancel")
-                    .kind(ButtonKind::Plain)
-                    .size(Size::Small),
-            );
+            let _ = ui.add(Button::prominent("Play").icon(lucide::PLAY));
+            let _ = ui.add(Button::glass("Add to list").icon(lucide::PLUS));
+            let _ = ui.add(Button::tinted("Connect"));
+            let _ = ui.add(Button::plain("Cancel"));
             let _ = ui.add(Segmented::new(
                 &mut self.sample_choice,
                 &["Overview", "Episodes", "Cast", "More like this"],
@@ -268,21 +259,16 @@ fn sample(ui: &mut egui::Ui, typeface: &Typeface, time_code: &str) {
             typeface,
             Weight::Semibold,
             16.0,
-            color::TEXT,
+            color::primary(),
             &typeface.name,
         );
-        label::show(
-            ui,
-            weights.join(" · "),
-            text::caption(),
-            color::TEXT_TERTIARY,
-        );
+        label::show(ui, weights.join(" · "), text::caption(), color::tertiary());
     });
     label::show(
         ui,
         note(&typeface.name),
         text::caption(),
-        color::TEXT_SECONDARY,
+        color::secondary(),
     );
     ui.add_space(space::XS);
 
@@ -291,7 +277,7 @@ fn sample(ui: &mut egui::Ui, typeface: &Typeface, time_code: &str) {
         typeface,
         Weight::Bold,
         40.0,
-        color::TEXT,
+        color::primary(),
         "To AV Ty LT — The Last Voyage",
     );
     line(
@@ -299,7 +285,7 @@ fn sample(ui: &mut egui::Ui, typeface: &Typeface, time_code: &str) {
         typeface,
         Weight::Semibold,
         19.0,
-        color::TEXT,
+        color::primary(),
         "Recently Added Movies",
     );
     layout::row(ui, space::XL, |ui| {
@@ -309,7 +295,7 @@ fn sample(ui: &mut egui::Ui, typeface: &Typeface, time_code: &str) {
                 typeface,
                 Weight::Semibold,
                 13.5,
-                color::TEXT,
+                color::primary(),
                 "Alien: Covenant",
             );
             line(
@@ -317,7 +303,7 @@ fn sample(ui: &mut egui::Ui, typeface: &Typeface, time_code: &str) {
                 typeface,
                 Weight::Regular,
                 11.5,
-                color::TEXT_SECONDARY,
+                color::secondary(),
                 "2017 · 2h 2m · Sci-Fi",
             );
         });
@@ -326,7 +312,7 @@ fn sample(ui: &mut egui::Ui, typeface: &Typeface, time_code: &str) {
             typeface,
             Weight::Regular,
             14.5,
-            color::TEXT,
+            color::primary(),
             &format!("2h 14m · 2024 · {time_code} · 1,111,111 · 0123456789"),
         );
     });
@@ -335,7 +321,7 @@ fn sample(ui: &mut egui::Ui, typeface: &Typeface, time_code: &str) {
         typeface,
         Weight::Regular,
         14.5,
-        color::TEXT_SECONDARY,
+        color::secondary(),
         "The crew of a colony ship, bound for a remote planet, discover an uncharted paradise with a threat beyond their imagination.",
     );
     // Button labels: the same words in each weight the typeface has, at the
@@ -345,11 +331,18 @@ fn sample(ui: &mut egui::Ui, typeface: &Typeface, time_code: &str) {
             continue;
         }
         layout::row(ui, space::XL, |ui| {
-            label::show(ui, name, text::caption(), color::TEXT_TERTIARY);
-            line(ui, typeface, weight, 16.0, color::TEXT, "Play");
-            line(ui, typeface, weight, 14.5, color::TEXT, "Add to list");
-            line(ui, typeface, weight, 13.0, color::TEXT, "Segmented control");
-            line(ui, typeface, weight, 13.0, color::TEXT, "Cancel");
+            label::show(ui, name, text::caption(), color::tertiary());
+            line(ui, typeface, weight, 16.0, color::primary(), "Play");
+            line(ui, typeface, weight, 14.5, color::primary(), "Add to list");
+            line(
+                ui,
+                typeface,
+                weight,
+                13.0,
+                color::primary(),
+                "Segmented control",
+            );
+            line(ui, typeface, weight, 13.0, color::primary(), "Cancel");
         });
     }
 }

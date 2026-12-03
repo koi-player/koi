@@ -188,9 +188,9 @@ impl<'a> Dialog<'a> {
                 content.set_clip_rect(clip);
                 content.set_opacity(fade);
                 content.spacing_mut().item_spacing.y = dialog::GAP;
-                label::show(&mut content, self.title, text::heading(), color::TEXT);
+                label::show(&mut content, self.title, text::heading(), color::primary());
                 if let Some(message) = self.message {
-                    label::show(&mut content, message, message_font, color::TEXT_SECONDARY);
+                    label::show(&mut content, message, message_font, color::secondary());
                 }
                 if heights.content > 0.0 {
                     content.allocate_ui(Vec2::new(inner_width, heights.content), add);
@@ -213,7 +213,8 @@ impl<'a> Dialog<'a> {
                     let count = self.buttons.len() as f32;
                     let each = (inner_width - dialog::GAP * (count - 1.0)) / count;
                     for (index, (words, kind)) in self.buttons.iter().enumerate() {
-                        let button = Button::new(words).kind(*kind).min_width(each);
+                        // One size for the row, whatever each one's kind.
+                        let button = Button::of(words, *kind).size(Size::Medium).min_width(each);
                         if buttons.add(button).clicked() {
                             pressed = Some(index);
                         }
@@ -245,7 +246,7 @@ mod tests {
         let mut behind = 0_u32;
         let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
             stage.frame(events, |ui| {
-                let page = ui.add(Button::new("On the page"));
+                let page = ui.add(Button::glass("On the page"));
                 if page.clicked() {
                     behind += 1;
                 }
@@ -263,7 +264,7 @@ mod tests {
         open = true;
         let mut show = |stage: &mut Stage, events: Vec<egui::Event>| {
             stage.frame(events, |ui| {
-                let page = ui.add(Button::new("On the page"));
+                let page = ui.add(Button::glass("On the page"));
                 if page.clicked() {
                     behind += 1;
                 }

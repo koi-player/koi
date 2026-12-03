@@ -8,7 +8,7 @@
 
 use eframe::egui::{self, Rect, Response, TextureId, Vec2};
 
-use crate::ui::components::{AvatarButton, Button, ButtonKind, IconButton, Popover, Tooltip};
+use crate::ui::components::{AvatarButton, Button, IconButton, Popover, Tooltip};
 use crate::ui::label;
 use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::{Size, color, space, text};
@@ -108,7 +108,7 @@ pub(crate) fn popover(
     }
     // The heading, then the members and Leave; or Start and a row per
     // group to join.
-    let heading_height = text::line_height(text::subheading().size);
+    let heading_height = text::line_height(text::headline().size);
     #[allow(clippy::cast_precision_loss, reason = "a handful of groups")]
     let body = match (&view.group, view.joinable.len()) {
         (Some(_), _) => AVATAR,
@@ -164,18 +164,14 @@ pub(crate) fn popover(
                     ui,
                     "No groups to join. Start one with +.",
                     text::caption(),
-                    color::TEXT_SECONDARY,
+                    color::secondary(),
                 );
             }
             for group in &view.joinable {
                 ui.horizontal(|ui| {
                     avatar_row(ui, &group.members, false);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let join = ui.add(
-                            Button::new("Join")
-                                .kind(ButtonKind::Plain)
-                                .size(Size::Small),
-                        );
+                        let join = ui.add(Button::plain("Join"));
                         Tooltip::new(&group.name).show(ui, &join);
                         if join.clicked() {
                             ask = Some(Ask::Join(group.id.clone()));
@@ -198,11 +194,7 @@ fn heading_button(ui: &mut egui::Ui, words: &str, icon: char, name: &str) -> boo
             ui.available_width() - Size::Medium.height(),
             Size::Medium.height(),
         );
-        let button = ui.add(
-            IconButton::new(icon, name)
-                .glass(crate::ui::material::Glass::Standard)
-                .size(Size::Medium),
-        );
+        let button = ui.add(IconButton::glass(icon, name));
         Tooltip::new(name).show(ui, &button);
         button.clicked()
     })
@@ -218,8 +210,8 @@ fn heading_in(ui: &mut egui::Ui, words: &str, width: f32, height: f32) {
         rect.left_center(),
         egui::Align2::LEFT_CENTER,
         words,
-        text::subheading(),
-        color::TEXT,
+        text::headline(),
+        color::primary(),
     );
 }
 
@@ -410,7 +402,7 @@ mod tests {
         let mut harness = crate::ui_test::harness([700.0, 420.0], (), move |ui, ()| {
             let rect = Rect::from_min_size(egui::pos2(600.0, 20.0), Vec2::splat(44.0));
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-            let anchor = child.add(IconButton::new(lucide::USERS, LABEL).selected(true));
+            let anchor = child.add(IconButton::glass(lucide::USERS, LABEL).selected(true));
             crate::ui::components::popover::set_open(ui.ctx(), anchor.id, true);
             let _ = popover(&child, &anchor, anchor.rect, &view);
             let mut column = crate::player_screen::column::Column::new(670.0, 390.0, 0.0);

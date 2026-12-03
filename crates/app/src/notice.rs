@@ -158,7 +158,7 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<&Notice>, below: f32) {
     let opacity = fallen.clamp(0.0, 1.0);
     // The bar's own glass: frosted and darkened so its
     // words read over anything, with the bar's shadow.
-    let _ = Liquid::new(Glass::Bar)
+    let _ = Liquid::new(Glass::Regular)
         .radius(if lines > 1 && height > DROP + 1.0 {
             CORNER
         } else {
@@ -180,7 +180,7 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<&Notice>, below: f32) {
         egui::pos2(icon_x, icon_y),
         &shown.icon.to_string(),
         icon::font(ICON),
-        color::TEXT.gamma_multiply(opacity),
+        color::primary().gamma_multiply(opacity),
     );
     if words > 0.01 {
         // Inside the capsule only: as it narrows away, its right edge cuts
@@ -193,7 +193,7 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<&Notice>, below: f32) {
         painter.galley(
             egui::pos2(capsule.left() + chrome - PAD, capsule.top() + room),
             galley,
-            color::TEXT.gamma_multiply(words * opacity),
+            color::primary().gamma_multiply(words * opacity),
         );
     }
 }

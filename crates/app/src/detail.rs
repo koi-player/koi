@@ -14,7 +14,7 @@ use api::{BaseItemDto, ImageType};
 
 use crate::images::{ImageKey, ImageStore};
 use crate::media::MediaCard;
-use crate::ui::components::{Button, ButtonKind, Progress};
+use crate::ui::components::{Button, Progress};
 use crate::ui::label;
 use crate::ui::layout;
 use crate::ui::motion::{self, Preset};
@@ -178,16 +178,16 @@ pub(crate) fn show(
             }
         }
         (Some(State::Failed), None) => {
-            label::show(&mut ui, title, text::title(), color::TEXT);
+            label::show(&mut ui, title, text::title(), color::primary());
             label::show(
                 &mut ui,
                 "Couldn't load this item.",
                 text::body(),
-                color::TEXT_SECONDARY,
+                color::secondary(),
             );
         }
         _ => {
-            label::show(&mut ui, title, text::title(), color::TEXT);
+            label::show(&mut ui, title, text::title(), color::primary());
             let _ = ui.add(Progress::spinner("Loading"));
         }
     }
@@ -214,20 +214,27 @@ fn column_for(ui: &mut egui::Ui, detail: &Detail, images: &ImageStore) -> Option
             Color32::WHITE,
         );
     } else {
-        label::show(ui, &card.title, text::title(), color::TEXT);
+        label::show(ui, &card.title, text::title(), color::on_picture::PRIMARY);
     }
-    label::show(ui, detail.facts(), text::caption(), color::TEXT_SECONDARY);
+    // The column sits on the backdrop and its dark scrim, a picture in both
+    // modes, so its words stay white.
+    label::show(
+        ui,
+        detail.facts(),
+        text::caption(),
+        color::on_picture::SECONDARY,
+    );
     if card.progress > 0.0 {
         let _ = ui.add(Progress::bar(card.progress, "Watched").width(240.0));
     }
     if crate::watched::history_stands(ui.ctx(), &card.item_id)
         && let Some(history) = detail.about.history(&crate::tasks::today_utc())
     {
-        label::show(ui, history, text::caption(), color::TEXT_SECONDARY);
+        label::show(ui, history, text::caption(), color::on_picture::SECONDARY);
     }
     if !card.overview.is_empty() {
         ui.add_space(space::XS);
-        label::show(ui, &card.overview, text::body(), color::TEXT);
+        label::show(ui, &card.overview, text::body(), color::on_picture::PRIMARY);
     }
     // Where the welcome tour points (features/0023): what the film is,
     // then its buttons.
@@ -239,50 +246,48 @@ fn column_for(ui: &mut egui::Ui, detail: &Detail, images: &ImageStore) -> Option
     let buttons_top = ui.cursor().top();
     let buttons_left = ui.cursor().left();
     let mut buttons_right = buttons_left;
-    layout::row_tall(ui, Size::Large.height(), space::M, |ui| {
-        if detail.playable {
-            let words = if card.progress > 0.0 {
-                RESUME_LABEL
-            } else {
-                PLAY_LABEL
-            };
-            if ui
-                .add(
-                    Button::new(words)
-                        .icon(lucide::PLAY)
-                        .kind(ButtonKind::Prominent)
-                        .size(Size::Large),
-                )
-                .clicked()
-            {
-                action = Some(Action::Play {
-                    id: card.item_id.clone(),
-                    title: card.title.clone(),
-                });
+    // The buttons sit on the backdrop: drawn as dark mode in either.
+    crate::ui::tokens::color::drawn_as(crate::ui::tokens::color::Appearance::Dark, || {
+        layout::row_tall(ui, Size::Large.worded_height(), space::M, |ui| {
+            if detail.playable {
+                let words = if card.progress > 0.0 {
+                    RESUME_LABEL
+                } else {
+                    PLAY_LABEL
+                };
+                if ui
+                    .add(Button::prominent(words).icon(lucide::PLAY))
+                    .clicked()
+                {
+                    action = Some(Action::Play {
+                        id: card.item_id.clone(),
+                        title: card.title.clone(),
+                    });
+                }
             }
-        }
-        if let Some(url) = card.trailer_urls.first()
-            && ui
-                .add(
-                    Button::new(TRAILER_LABEL)
-                        .icon(lucide::EXTERNAL_LINK)
-                        .size(Size::Large),
-                )
-                .clicked()
-        {
-            action = Some(Action::Trailer(url.clone()));
-        }
-        if detail.kind != "Item" {
-            crate::watched::button(ui, &card.item_id, card.played);
-        }
-        buttons_right = ui.min_rect().right();
+            if let Some(url) = card.trailer_urls.first()
+                && ui
+                    .add(
+                        Button::glass(TRAILER_LABEL)
+                            .icon(lucide::EXTERNAL_LINK)
+                            .size(Size::Large),
+                    )
+                    .clicked()
+            {
+                action = Some(Action::Trailer(url.clone()));
+            }
+            if detail.kind != "Item" {
+                crate::watched::button(ui, &card.item_id, card.played);
+            }
+            buttons_right = ui.min_rect().right();
+        });
     });
     crate::welcome::spot(
         ui.ctx(),
         crate::welcome::Spot::FilmPlay,
         Rect::from_min_max(
             pos2(buttons_left, buttons_top),
-            pos2(buttons_right, buttons_top + Size::Large.height()),
+            pos2(buttons_right, buttons_top + Size::Large.worded_height()),
         ),
     );
     action
@@ -295,6 +300,11 @@ fn backdrop(ui: &egui::Ui, detail: &Detail, images: &ImageStore) {
     let card = &detail.card;
     let window = ui.ctx().content_rect();
     let painter = ui.painter().with_clip_rect(window);
+    // The words over it are white, so under a picture still loading (or
+    // none) light mode's pale page must not show through.
+    if color::appearance() == color::Appearance::Light {
+        painter.rect_filled(window, 0.0, Color32::BLACK);
+    }
     let picture = card
         .backdrop_tag
         .as_ref()
