@@ -2228,18 +2228,9 @@ impl KoiApp {
         if mark == shell::Mark::Watched {
             // On every card of it at once, before the server answers. Its
             // page stays as it is (forgetting it would blank the tracks
-            // while it is fetched again).
+            // while it is fetched again). No message: the check on the
+            // cards says it.
             crate::watched::set(&self.egui_ctx, &id, on);
-            let words = if on {
-                "Marked as watched"
-            } else {
-                "Marked as unwatched"
-            };
-            self.message = Some((
-                words.to_owned(),
-                String::new(),
-                std::time::Instant::now() + std::time::Duration::from_secs(3),
-            ));
         } else {
             self.details.remove(&id);
         }

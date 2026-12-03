@@ -143,6 +143,24 @@ pub(crate) fn offer(
         .then_some(Offer::Next)
 }
 
+/// The segment beginning within `within` seconds after `position` that
+/// will be offered as a skip when it begins (not credits that become "Next
+/// episode"), with that offer.
+pub(crate) fn coming(
+    segments: &[Segment],
+    position: f64,
+    duration: f64,
+    next: bool,
+    within: f64,
+) -> Option<(Segment, Offer)> {
+    let segment = segments
+        .iter()
+        .copied()
+        .find(|s| position < s.start && s.start <= position + within)?;
+    let offer = offer(segments, segment.start, duration, next)?;
+    matches!(offer, Offer::Skip { .. }).then_some((segment, offer))
+}
+
 /// The longest a last chapter can be and still be the credits, in seconds.
 const CREDITS_CHAPTER_MOST: f64 = 600.0;
 
@@ -250,6 +268,15 @@ mod tests {
             Some("Skip credits"),
             "the last episode: nothing next"
         );
+
+        // What is coming, for Automatic's heads-up before a skip: the
+        // intro, but not credits that become "Next episode".
+        let soon = |position, next| coming(&segments, position, 1320.0, next, 5.0);
+        assert_eq!(soon(54.0, true), None, "too early");
+        assert_eq!(soon(56.0, true).map(|(s, _)| s.start), Some(60.0));
+        assert_eq!(soon(61.0, true), None, "already begun");
+        assert_eq!(soon(1246.0, true), None, "credits to the end: Next episode");
+        assert_eq!(soon(1246.0, false).map(|(s, _)| s.start), Some(1250.0));
     }
 
     /// The last chapter is the credits when it is named so and short, or
