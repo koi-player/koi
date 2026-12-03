@@ -202,6 +202,13 @@ impl ImageStore {
         }
     }
 
+    /// Whether `key` was asked for and could not be had (missing on the
+    /// server, a network error, bytes that do not decode): for a caller
+    /// with another picture to fall back on.
+    pub(crate) fn failed(&self, key: &ImageKey) -> bool {
+        matches!(self.lock().slots.get(key), Some(Slot::Failed))
+    }
+
     /// Up to `count` posters that are already loaded (`Primary` art,
     /// `max_width` wide, taller than wide), the same ones every frame (by
     /// id) — real art for Settings' poster-size example, fetching nothing.

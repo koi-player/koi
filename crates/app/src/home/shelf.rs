@@ -249,12 +249,22 @@ fn card_in_scope(
 ) -> Option<Picked> {
     let look = row.look;
     let zoomed = super::zoom::is_source(ui.ctx(), row.id, &card.item_id);
-    let (key, blur) = match (look, &card.wide) {
-        (Look::Wide, Some(art)) => (
-            art_key(&card.item_id, art, tokens::WIDE_PX),
-            art.blur.as_deref(),
-        ),
-        _ => (poster_key(&card.art_id), card.blur.as_deref()),
+    let wide = match (look, &card.wide) {
+        (Look::Wide, Some(art)) => Some((art_key(&card.item_id, art, tokens::WIDE_PX), art)),
+        _ => None,
+    };
+    let (key, blur) = match wide {
+        // A wide picture the server could not give: the poster instead,
+        // cut to the card as it is drawn, as Jellyfin's own client does.
+        Some((key, art)) if !images.failed(&key) => (key, art.blur.as_deref()),
+        Some(_) => {
+            let key = poster_key(&card.art_id);
+            if card.image_tag.is_some() {
+                ImageStore::want(ui.ctx(), [(key.clone(), card.image_tag.clone())]);
+            }
+            (key, card.blur.as_deref())
+        }
+        None => (poster_key(&card.art_id), card.blur.as_deref()),
     };
     let picture = images
         .texture(&key)
