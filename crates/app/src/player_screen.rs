@@ -698,36 +698,34 @@ fn visibility(ui: &egui::Ui, item_id: &str, keep: bool) -> f32 {
     ctx.animate_bool_with_time(egui::Id::unique("player-controls-seen"), showing, 0.25)
 }
 
-/// The keys: Space/K pause; Left/Right skip; Page Up/Down a chapter;
-/// Up/Down volume; M mute; F full screen; Escape leaves full screen.
-/// Each key is taken (consumed): a focused button or list must not act on
-/// it a second time. While one of the player's lists is open, its keys are
-/// its own.
+/// The keys, as Settings → Shortcuts has them (`crate::keys`); Escape
+/// always leaves full screen. Each key is taken (consumed): a focused
+/// button or list must not act on it a second time. While one of the
+/// player's lists is open, its keys are its own.
+#[allow(clippy::too_many_lines, reason = "one arm a command, in their order")]
 fn keys(ui: &egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
+    use crate::keys::Command;
     if parts::menu_open(ui.ctx()) {
         return;
     }
     let now = shown.now;
-    let pressed = |key: Key| {
-        ui.ctx()
-            .input_mut(|i| i.consume_key(egui::Modifiers::NONE, key))
-    };
-    if pressed(Key::Space) || pressed(Key::K) {
+    let pressed = |command: Command| crate::keys::pressed(ui.ctx(), command);
+    if pressed(Command::PlayPause) {
         acts.push(Act::Pause);
     }
-    if pressed(Key::ArrowLeft) || pressed(Key::J) {
+    if pressed(Command::SkipBack) {
         acts.push(Act::Seek {
             to: now.position - SKIP,
             exact: true,
         });
     }
-    if pressed(Key::ArrowRight) || pressed(Key::L) {
+    if pressed(Command::SkipForward) {
         acts.push(Act::Seek {
             to: (now.position + SKIP).min(now.duration),
             exact: true,
         });
     }
-    if pressed(Key::PageDown)
+    if pressed(Command::NextChapter)
         && let Some(next) = shown.scenes.iter().find(|s| s.start > now.position + 0.5)
     {
         acts.push(Act::Seek {
@@ -735,7 +733,7 @@ fn keys(ui: &egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
             exact: true,
         });
     }
-    if pressed(Key::PageUp) {
+    if pressed(Command::PreviousChapter) {
         // Back to this chapter's start, or — just after it began — the one before.
         let back = shown
             .scenes
@@ -747,15 +745,31 @@ fn keys(ui: &egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
             exact: true,
         });
     }
-    if pressed(Key::ArrowUp) {
+    if let Some(episode) = shown.next.filter(|_| pressed(Command::NextEpisode)) {
+        acts.push(Act::Episode(episode));
+    }
+    if pressed(Command::VolumeUp) {
         acts.push(Act::Volume(now.volume + VOLUME_STEP));
     }
-    if pressed(Key::ArrowDown) {
+    if pressed(Command::VolumeDown) {
         acts.push(Act::Volume(now.volume - VOLUME_STEP));
     }
-    // As in mpv: Z shows the subtitles earlier, X later.
-    for (key, step) in [(Key::Z, -parts::SUB_STEP), (Key::X, parts::SUB_STEP)] {
-        if !pressed(key) || shown.choice.subtitle == 0 {
+    // Through the subtitles and then Off.
+    if let Some(streams) = shown.streams
+        && !streams.subtitles.is_empty()
+        && pressed(Command::NextSubtitles)
+    {
+        let choice = shown.choice;
+        acts.push(Act::Tracks(crate::tracks::Choice {
+            subtitle: (choice.subtitle + 1) % (streams.subtitles.len() + 1),
+            ..choice
+        }));
+    }
+    for (command, step) in [
+        (Command::SubtitlesEarlier, -parts::SUB_STEP),
+        (Command::SubtitlesLater, parts::SUB_STEP),
+    ] {
+        if !pressed(command) || shown.choice.subtitle == 0 {
             continue;
         }
         if shown.sync_blocked().is_some() {
@@ -767,13 +781,17 @@ fn keys(ui: &egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
             acts.push(Act::SubDelay(Some(step)));
         }
     }
-    if pressed(Key::M) {
+    if pressed(Command::Mute) {
         acts.push(Act::Mute(!now.muted));
     }
-    if pressed(Key::F) {
+    if pressed(Command::Fullscreen) {
         acts.push(Act::Fullscreen(!shown.fullscreen));
     }
-    if pressed(Key::Escape) && shown.fullscreen {
+    if ui
+        .ctx()
+        .input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+        && shown.fullscreen
+    {
         acts.push(Act::Fullscreen(false));
     }
 }

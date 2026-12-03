@@ -72,6 +72,16 @@ The logo at the top of the card builds a part per step (`brand::koi_building`: t
   - a greyed button's reason now shows on hover (L-0050: `Tooltip` never fired on a disabled widget);
   - Downloads always listed ("Downloaded from your servers"). Clear all leaves downloads alone (`Kind::spare`), since they were chosen one by one;
   - adding an account on a known server no longer flashes the address step. The setup shows a loader while the given address is looked up (`Setup::looking_up_given`), with a test.
+- [x] Search (2026-12-03), as System Settings has it:
+  - a field at the top of the sections sidebar (`Sidebar::search`), or under the title of a narrow window's list;
+  - what is typed lists the matching sections and settings in place of the page, each with its section's icon and name (`settings/search.rs`, its index of every row's name plus other words someone might use);
+  - pressing a result opens its section and clears the field; its row there is scrolled to and lit in the accent for about a second (`list_row::flash`). Test `search::tests::a_search_finds_settings_by_any_of_their_words`.
+- [x] Search results always land on something (2026-12-03):
+  - a setting's row, a group by its heading, the profile picture, or a section's row in the sidebar lights for a moment;
+  - a server's settings open the current server's page;
+  - test `shell::tests::every_search_result_names_a_row_on_its_page` checks each result names something on its page.
+- [x] Shortcuts, its own section under Customization (features/0038).
+- [x] The Countdown stepper is the Mac's narrow capsule with an up arrow over a down arrow, not iOS's − | + (2026-12-03).
 - [x] Tests trimmed to the core (2026-12-03, AGENTS.md §4): the per-section screenshots (`settings_*` but `settings_page`) and the UI tests for the narrow list, the server pages and the profile's crop are gone. Settings keeps one key-flow test (`settings_switch_discord_off_and_show_the_tour_again`) plus `back_goes_through_the_settings_sections`; the pure tests (navigation, servers, languages, crop, devices) stay. The rounds above name tests and screenshots that no longer exist.
 - [ ] Discord invites: stored only until joining from Discord (features/0020) exists
 - [ ] Tried live (the setup's film needs the internet)
@@ -99,7 +109,7 @@ The logo at the top of the card builds a part per step (`brand::koi_building`: t
 - 2026-12-01 — Settings → Server shows the server's Jellyfin version (`GET /System/Info/Public`, asked once after signing in) and whether Koi supports it: 10.11 and 12 supported, older "Older than Koi supports", newer or unreadable "Unknown" (`settings::Jellyfin::support`).
 - 2026-12-01 — Streaming quality is in Settings too; the player's quality panel changes the same setting (`set_quality` keeps the shell's copy in step).
 - 2026-12-03 — The sections are no longer a segmented control under the app's bar. It made a second bar, which Apple's apps never stack under their toolbar, and a segmented control is for a few views of one thing (about five), not for eight places. Of the layouts drawn (a sidebar; a drill-in list; both, by width; the sections in the top bar), both by width was chosen: the sidebar when there is room, as macOS System Settings; the list when there isn't, as iPad Settings in a narrow window. The sections in the top bar would have crowded it and changed what the app's main navigation means on one page.
-- 2026-12-03 — The sidebar uses the design system's `Sidebar` as it is: its current row a soft white lift, icons plain. Coloured icon tiles (System Settings' look) and a search field over the sidebar were left for later.
+- 2026-12-03 — The sidebar uses the design system's `Sidebar` as it is: its current row a soft white lift, icons plain. Coloured icon tiles (System Settings' look) and a search field over the sidebar were left for later (both since built).
 - 2026-12-03 — Icon tiles after all, but in one colour (the accent) rather than System Settings' colour per section: one colour reads calmer, and it can become a choice later (`color::TILE`, `ON_TILE`).
 - 2026-12-03 — A row's line no longer changes with the choice. Lines that rewrote themselves on every click made the page jump and read as messy; the line says what the setting does, and anything a choice needs explained goes in a note under the group. Lines are short, start with a verb and use the same words for the same things ("Set the size of…", "Choose which…").
 - 2026-12-03 — Koi Enhanced is a section of its own under *Koi*, not part of Server: it is about the plugin and what it adds, not about the server's connection.

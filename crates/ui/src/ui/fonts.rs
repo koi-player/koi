@@ -29,6 +29,16 @@ use super::tokens::family;
 /// `widgets::icon` builds its `FontId`s from the same name.
 const ICONS: &str = "icons";
 
+/// The colour emoji font, behind every text family (features/0039).
+const EMOJI: &str = "Twemoji";
+
+/// The family that is Twemoji first: for a symbol the text font has too but
+/// that is marked to show as an emoji (❤️). `ui::label` lays those out in it.
+pub const EMOJI_FIRST: &str = "emoji-first";
+
+/// egui's monospace family (the dev overlays' readouts).
+const MONO: &str = "JetBrains Mono";
+
 /// The weights a typeface can supply.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weight {
@@ -203,15 +213,48 @@ impl Installed {
             .unwrap_or_else(|| (self.ui.clone(), CONTROL_WEIGHT))
     }
 
-    /// The complete font definitions for what is installed: egui's own
-    /// fonts untouched, plus ours under their own family names.
+    /// The complete font definitions for what is installed: ours under
+    /// their own family names, and in egui's own families. None of egui's
+    /// fonts are built in (eframe's `default_fonts` is off): the UI
+    /// typeface covers all Ubuntu Light did, and as fallbacks egui's fonts
+    /// drew flat symbols (❤, 🐧) before Twemoji had a turn (features/0039).
     fn definitions(&self) -> FontDefinitions {
-        let mut defs = FontDefinitions::default();
-        let fallbacks = defs
-            .families
-            .get(&FontFamily::Proportional)
-            .cloned()
-            .unwrap_or_default();
+        let mut defs = FontDefinitions::empty();
+        let file = |bytes: &'static [u8]| Arc::new(FontData::from_static(bytes));
+        // Emoji in colour: Twemoji, drawn by egui's colour-font support
+        // (epaint's `color_fonts`), behind every text font.
+        defs.font_data.insert(
+            EMOJI.to_owned(),
+            file(include_bytes!("../../assets/fonts/Twemoji.Mozilla.ttf")),
+        );
+        defs.font_data.insert(
+            MONO.to_owned(),
+            file(include_bytes!(
+                "../../assets/fonts/JetBrainsMono-Medium.ttf"
+            )),
+        );
+        let fallbacks = vec![EMOJI.to_owned()];
+        defs.families
+            .insert(FontFamily::Name(EMOJI_FIRST.into()), fallbacks.clone());
+        defs.families
+            .insert(FontFamily::Proportional, fallbacks.clone());
+        defs.families.insert(
+            FontFamily::Monospace,
+            vec![MONO.to_owned(), EMOJI.to_owned()],
+        );
+        // egui's own families: the UI typeface first, so text drawn with
+        // egui's defaults looks like the rest; and after JetBrains Mono,
+        // for what it lacks.
+        if let Some(face) = self.typeface(&self.ui)
+            && let Some(file) = face.nearest(Weight::Regular)
+            && let Some(data) = &face.weights[file.index()]
+        {
+            let name = face.file_name(file);
+            bind(&mut defs, &name, data, FontFamily::Proportional);
+            if let Some(mono) = defs.families.get_mut(&FontFamily::Monospace) {
+                mono.insert(1, name);
+            }
+        }
 
         bind(
             &mut defs,
@@ -244,7 +287,8 @@ impl Installed {
         }
 
         // A character the typeface does not have (an emoji, another script)
-        // comes from egui's own fonts rather than showing as a box. The
+        // comes from Twemoji or egui's own fonts rather than showing as a
+        // box (other scripts still do: features/0039). The
         // line's height still comes from the typeface: egui takes a
         // family's metrics from its first font.
         for family in text_families {
@@ -557,19 +601,18 @@ mod tests {
     }
 
     #[test]
-    fn text_falls_back_to_eguis_fonts_and_icon_fonts_never_do() {
+    fn text_falls_back_to_emoji_and_icon_fonts_never_do() {
         let ctx = egui::Context::default();
         install(&ctx);
         let defs = installed(&ctx).definitions();
         let text = fonts_of(&defs, family::REGULAR);
-        assert_eq!(text[0], "Inter-regular");
-        assert!(text.len() > 1, "then egui's own fonts: {text:?}");
+        // Emoji in colour straight after the text, and nothing of egui's.
+        assert_eq!(text, ["Inter-regular", EMOJI]);
         assert_eq!(fonts_of(&defs, ICONS), ["Lucide"]);
-        // egui's own families are left as they were.
-        let untouched = FontDefinitions::default();
+        // egui's own family is the same as ours.
         assert_eq!(
-            defs.families.get(&FontFamily::Proportional),
-            untouched.families.get(&FontFamily::Proportional)
+            defs.families.get(&FontFamily::Proportional).cloned(),
+            Some(text)
         );
     }
 }

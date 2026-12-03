@@ -5,8 +5,8 @@ use eframe::egui;
 
 use super::{Demo, note};
 use crate::ui::components::{
-    Badge, Button, Checkbox, Chip, CodeField, IconButton, Progress, Radio, SearchField, Segmented,
-    Slider, Stepper, Swatches, TextField, Toggle,
+    Badge, Button, Checkbox, Chip, CodeField, IconButton, KeyCombo, Progress, Radio, SearchField,
+    Segmented, Slider, Stepper, Swatches, TextField, Toggle,
 };
 use crate::ui::label;
 use crate::ui::layout;
@@ -217,6 +217,15 @@ pub(super) fn stepper_live(ui: &mut egui::Ui, demo: &mut Demo) {
             let mut off = 10;
             let _ = ui.add(Stepper::new(&mut off, 0..=30, 5, "Disabled").suffix(" s"));
         });
+    });
+}
+
+pub(super) fn key_combo_live(ui: &mut egui::Ui, _demo: &mut Demo) {
+    layout::row_tall(ui, Size::Large.height(), space::XL, |ui| {
+        let _ = ui.add(KeyCombo::new(&["Ctrl", "Shift", "F"], "Search page"));
+        let _ = ui.add(KeyCombo::new(&["Space"], "Play or pause"));
+        let _ = ui.add(KeyCombo::new(&["M"], "Mute").clash(true));
+        let _ = ui.add(KeyCombo::new(&[], "Waiting").recording(true));
     });
 }
 

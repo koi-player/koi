@@ -35,6 +35,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0054 — Uploading a profile picture moved everything under the header up
+- **Date:** 2026-12-03 · **Type:** bug · **Severity:** low (the page jumped for as long as the upload took)
+- **What happened:** While a new picture was sent, the devices, password and the rest of Settings → Profile moved up under the header, and came back once it was done.
+- **Root cause:** the spinner over the picture was placed with `ui.put`. `put` lays its widget out in a scope and then moves the `ui`'s cursor to just under it. The header had already taken its full height, so the cursor went back up to the middle of the picture, and every row after it was laid out from there.
+- **Fix:** the spinner goes in a `ui.new_child` over the picture, as the bin beside it already did; a child leaves the parent's cursor alone. **Applied retroactively?** checked: the other `put`s fill a row already taken (setup, Quick Connect), are the last thing in their `ui` (setup's dots, the tour's dots, the player's loader), or are themselves the allocation (code field, chips laid out by hand).
+- **Guard against recurrence:** the comment at the spinner. To draw a widget over space already taken, use `new_child`, not `put`.
+- **Refs:** [features/0036](../features/0036-profile.md).
+
 ### L-0053 — A new profile picture flashed the initial and shifted the page before it showed
 - **Date:** 2026-12-03 · **Type:** bug · **Severity:** low (a moment of the wrong face after every upload)
 - **What happened:** After a picture was sent, the avatar showed the initial ("M"), the page moved, then the new picture came.

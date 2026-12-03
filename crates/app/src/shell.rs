@@ -789,29 +789,29 @@ impl Shell {
         self.group = group;
     }
 
-    /// Back on Alt+Left or the mouse's back button, and on Escape (with
-    /// nothing being typed into) from a page opened on a tab's; forward on
-    /// Alt+Right or the mouse's forward button — when nothing else wants
-    /// those keys.
+    /// Back and forward on their shortcuts (Settings → Shortcuts; Alt+Left
+    /// and Alt+Right unless changed) or the mouse's buttons, and back on
+    /// Escape (with nothing being typed into or a shortcut being set) from
+    /// a page opened on a tab's — when nothing else wants those keys.
     fn history_keys(&mut self, ui: &egui::Ui, menu_open: bool) {
+        use crate::keys::{Command, pressed};
         if self.quiet || menu_open || self.switcher.is_open() {
             return;
         }
+        let ctx = ui.ctx();
         // A detail card open over the page takes its own Escape; the
-        // mouse's buttons and Alt+arrows still step through the history,
-        // which has the card in it.
-        let card = crate::home::zoom::showing(ui.ctx());
-        let typing = ui.ctx().memory(|m| m.focused().is_some());
+        // mouse's buttons and the shortcuts still step through the
+        // history, which has the card in it.
+        let card = crate::home::zoom::showing(ctx);
+        let typing = ctx.memory(|m| m.focused().is_some()) || crate::keys::capturing(ctx);
         let on_a_page = !self.stack.is_empty() && !card;
-        let (back, forward) = ui.input_mut(|i| {
-            (
+        let back = pressed(ctx, Command::Back)
+            || ui.input_mut(|i| {
                 i.pointer.button_pressed(PointerButton::Extra1)
-                    || i.consume_key(Modifiers::ALT, Key::ArrowLeft)
-                    || (on_a_page && !typing && i.consume_key(Modifiers::NONE, Key::Escape)),
-                i.pointer.button_pressed(PointerButton::Extra2)
-                    || i.consume_key(Modifiers::ALT, Key::ArrowRight),
-            )
-        });
+                    || (on_a_page && !typing && i.consume_key(Modifiers::NONE, Key::Escape))
+            });
+        let forward = pressed(ctx, Command::Forward)
+            || ui.input(|i| i.pointer.button_pressed(PointerButton::Extra2));
         if back {
             self.back();
         } else if forward {
@@ -840,11 +840,8 @@ impl Shell {
         // or not.
         let top = area.top() + 2.0 * tab_bar::MARGIN + tab_bar::HEIGHT;
 
-        // Ctrl+Shift+F: the search page. Before the switcher looks for
-        // Ctrl+F, which would match it too.
-        if !self.quiet
-            && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::F))
-        {
+        // The search page's shortcut (Ctrl+Shift+F unless changed).
+        if !self.quiet && crate::keys::pressed(ui.ctx(), crate::keys::Command::SearchPage) {
             self.switcher.close();
             self.open_search(None);
         }

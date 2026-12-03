@@ -18,9 +18,9 @@ use crate::widgets::icon::lucide;
 
 use controls::{
     LIBRARIES, LIBRARY_ICONS, avatar_button_live, badge_live, button_live, checkbox_live,
-    chip_live, code_field_live, glass_loader_live, icon_button_live, media_row_live,
-    poster_card_live, progress_live, radio_live, search_live, segmented_live, slider_live,
-    step_dots_live, stepper_live, swatches_live, text_field_live, toggle_live,
+    chip_live, code_field_live, glass_loader_live, icon_button_live, key_combo_live,
+    media_row_live, poster_card_live, progress_live, radio_live, search_live, segmented_live,
+    slider_live, step_dots_live, stepper_live, swatches_live, text_field_live, toggle_live,
 };
 use panels::{
     ACTIONS, AUDIO, SORT, context_menu_live, dialog_live, list_row_live, menu_live, popover_live,
@@ -69,6 +69,8 @@ pub(super) struct Demo {
     adding: bool,
     library: usize,
     place: usize,
+    /// What is typed in the sidebar's own search field.
+    place_query: String,
     tab_place: usize,
     tab_open: bool,
     /// `KOI_GALLERY_SIDEBAR=cycle`: the tab bar opens and closes on
@@ -114,6 +116,7 @@ impl Default for Demo {
             adding: false,
             library: 0,
             place: 1,
+            place_query: String::new(),
             tab_place: 1,
             tab_open: std::env::var("KOI_GALLERY_SIDEBAR").is_ok_and(|v| v != "held"),
             tab_cycle: std::env::var("KOI_GALLERY_SIDEBAR").is_ok_and(|v| v == "cycle"),
@@ -336,9 +339,17 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "stepper",
         title: "Stepper",
-        note: "A number nudged by a fixed step between a least and a most: Apple's stepper, a glass capsule split into − and +, the value beside it. At either end that half greys. With focus on a half, the arrow keys step.",
+        note: "A number nudged by a fixed step between a least and a most: Apple's stepper, a narrow glass capsule split into an up and a down arrow, the value beside it. At either end that half greys. With focus on a half, the arrow keys step.",
         motion: "none (a half lights under the pointer and when pressed)",
         live: stepper_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "key_combo",
+        title: "Key combo",
+        note: "A keyboard shortcut as key caps, one a key held, as System Settings shows one. Pressing it is the caller's to answer: Settings → Shortcuts then waits for keys, ringed in the accent. Red when another command has the same shortcut.",
+        motion: "none (a wash under the pointer)",
+        live: key_combo_live,
         variants: &[],
     },
     Specimen {

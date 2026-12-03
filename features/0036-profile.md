@@ -79,6 +79,7 @@ The person using Koi is the first thing in Settings, with their picture, as Syst
 - 2026-12-03 — A crop step after all (reversing "no crop step"): a wide photo cropped to fit put the wrong part in the circle, with no say in it. A square dialog over the picture, the circle drawn on it, drag and scale, kept in the picture's bounds; one slider and the scroll wheel, nothing more.
 - 2026-12-03 — What is sent is the square, at most 512 px, as a PNG, not the file chosen: the crop has to be applied before sending, and it keeps the upload small. A PNG keeps a transparent picture's background.
 - 2026-12-03 — The picture just sent shows at once, from the square itself. Loading it back from the server dropped the old picture first, so the initial flashed and the page shifted before the new one came (docs/13 L-0053).
+- 2026-12-03 — The shift was a second bug: the spinner shown over the picture while it is sent was placed with `ui.put`, which pulled everything under the header up for as long as the upload took. It is drawn in a child of its own now (docs/13 L-0054).
 
 ## Verification
 

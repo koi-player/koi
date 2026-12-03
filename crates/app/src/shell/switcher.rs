@@ -219,17 +219,13 @@ impl Switcher {
         }
     }
 
-    /// Opens it on Ctrl+F, or on `/` when no field has the keyboard.
+    /// Opens it on its shortcut (Ctrl+F, or `/` when no field has the
+    /// keyboard, unless changed).
     fn keys_to_open(&mut self, ui: &egui::Ui) {
         if self.open {
             return;
         }
-        let typing = ui.ctx().memory(|m| m.focused().is_some());
-        let asked = ui.input_mut(|i| {
-            i.consume_key(Modifiers::COMMAND, Key::F)
-                || (!typing && i.consume_key(Modifiers::NONE, Key::Slash))
-        });
-        if asked {
+        if crate::keys::pressed(ui.ctx(), crate::keys::Command::QuickSearch) {
             self.open();
         }
     }

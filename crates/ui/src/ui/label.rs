@@ -1,15 +1,82 @@
 //! Drawing and measuring text for components.
 
-use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, Vec2};
+use std::sync::Arc;
 
+use eframe::egui::{
+    self, Align2, Color32, FontFamily, FontId, Galley, Painter, Pos2, Rect, Vec2,
+    text::{LayoutJob, TextFormat},
+};
+
+use super::fonts::EMOJI_FIRST;
 use super::tokens::text;
+
+/// Emoji presentation: after a symbol, "show this as an emoji" (❤️).
+const EMOJI_MARK: char = '\u{FE0F}';
+/// What joins one emoji to the next in a sequence (❤️‍🔥), and a keycap (1️⃣).
+const JOINER: char = '\u{200D}';
+const KEYCAP: char = '\u{20E3}';
+
+/// `text` in `font`, on one line unless `wrap` is given, with each symbol
+/// marked as an emoji (❤️) taken from Twemoji. egui picks a font a
+/// character at a time and the text font has a flat ❤ of its own, so the
+/// mark alone would be ignored (features/0039). Laid out without a colour:
+/// see [`draw`].
+#[must_use]
+pub fn job(text: &str, font: FontId, wrap: Option<f32>) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    if let Some(width) = wrap {
+        job.wrap.max_width = width;
+    }
+    // The role's font, Twemoji first.
+    let mut emoji = font.clone();
+    emoji.family = FontFamily::Name(EMOJI_FIRST.into());
+    let emoji = TextFormat::simple(emoji, Color32::PLACEHOLDER);
+    let plain = TextFormat::simple(font, Color32::PLACEHOLDER);
+    let mut rest = text;
+    while let Some((start, end)) = marked(rest) {
+        job.append(&rest[..start], 0.0, plain.clone());
+        job.append(&rest[start..end], 0.0, emoji.clone());
+        rest = &rest[end..];
+    }
+    job.append(rest, 0.0, plain);
+    job
+}
+
+/// The first marked emoji in `text` (a symbol with [`EMOJI_MARK`] after it,
+/// and whatever it joins), as a byte range.
+fn marked(text: &str) -> Option<(usize, usize)> {
+    let mut chars = text.char_indices().peekable();
+    while let Some((start, _)) = chars.next() {
+        if chars.peek().is_none_or(|(_, next)| *next != EMOJI_MARK) {
+            continue;
+        }
+        let mut end = text.len();
+        let mut joined = false;
+        for (at, c) in chars.by_ref() {
+            match c {
+                EMOJI_MARK | KEYCAP => {}
+                JOINER => joined = true,
+                _ if joined => joined = false,
+                _ => {
+                    end = at;
+                    break;
+                }
+            }
+        }
+        return Some((start, end));
+    }
+    None
+}
+
+/// `text` laid out on one line in `font`, emoji and all ([`job`]).
+fn galley(painter: &Painter, text: &str, font: FontId) -> Arc<Galley> {
+    painter.layout_job(job(text, font, None))
+}
 
 /// The size `text` takes on one line in `font`.
 #[must_use]
 pub fn measure(ui: &egui::Ui, text: &str, font: FontId) -> Vec2 {
-    ui.painter()
-        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
-        .size()
+    galley(ui.painter(), text, font).size()
 }
 
 /// `text` as it fits on one line `width` wide in `font`: whole, or cut short
@@ -51,7 +118,7 @@ pub fn draw(
     // fading — a new colour every frame — would otherwise be laid out
     // again on each frame of the fade. This way measuring it and drawing it
     // in any colour all find the same one.
-    let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
+    let galley = galley(painter, text, font);
     let rect = anchor.anchor_size(pos, galley.size());
     painter.galley(rect.min, galley, color);
     rect
@@ -61,7 +128,7 @@ pub fn draw(
 /// not its line box: a capital centred by its line box sits low, by the
 /// room the line keeps for descenders ("g", "y") it doesn't have.
 pub fn draw_centred_ink(painter: &Painter, centre: Pos2, text: &str, font: FontId, color: Color32) {
-    let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
+    let galley = galley(painter, text, font);
     let ink = if galley.mesh_bounds.is_positive() {
         galley.mesh_bounds.center()
     } else {
@@ -84,7 +151,7 @@ pub fn draw_centred_caps(
     font: FontId,
     color: Color32,
 ) {
-    let galley = painter.layout_no_wrap(text.to_owned(), font.clone(), Color32::PLACEHOLDER);
+    let galley = galley(painter, text, font.clone());
     let capital = painter.layout_no_wrap("H".to_owned(), font, Color32::PLACEHOLDER);
     let across = if galley.mesh_bounds.is_positive() {
         galley.mesh_bounds.center().x
@@ -107,11 +174,28 @@ pub fn show(
     font: FontId,
     color: Color32,
 ) -> egui::Response {
-    let line_height = text::line_height(font.size);
-    ui.add(egui::Label::new(
-        egui::RichText::new(text)
-            .font(font)
-            .color(color)
-            .line_height(Some(line_height)),
-    ))
+    let line_height = Some(text::line_height(font.size));
+    let text = text.into();
+    let mut job = job(&text, font, Some(ui.available_width()));
+    for section in &mut job.sections {
+        section.format.color = color;
+        section.format.line_height = line_height;
+    }
+    ui.add(egui::Label::new(job))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::marked;
+
+    /// A marked symbol is found with whatever it joins; an unmarked one,
+    /// and an emoji with no mark, are left to the fonts' order.
+    #[test]
+    fn a_marked_emoji_is_found_whole() {
+        assert_eq!(marked("I ❤️ it"), Some((2, 8)));
+        // ❤️‍🔥: heart, mark, joiner, fire.
+        assert_eq!(marked("❤️‍🔥!"), Some((0, 13)));
+        assert_eq!(marked("1️⃣"), Some((0, 7)));
+        assert_eq!(marked("I ❤ it 😀"), None);
+    }
 }

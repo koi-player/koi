@@ -6,6 +6,11 @@
 //!   macOS it checks for the system's libmpv and a C compiler. Whatever is
 //!   missing, it says how to install. CI runs it too, so the libmpv pin lives
 //!   here only.
+//! - `licenses` — lists every crate that ships inside Koi (what `koi` uses,
+//!   not dev or build tools) with its version, licence and repository, into
+//!   `crates/app/assets/third-party.tsv` (Settings → About →
+//!   Acknowledgements) and `packaging/windows/THIRD-PARTY-NOTICES.txt`. Run
+//!   it after changing dependencies.
 //!
 //! A Rust program rather than a script, so it runs the same everywhere
 //! (ADR-0007: no scripts).
@@ -36,9 +41,24 @@ const IMPORT_LIB: &str = "libmpv.dll.a";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) != Some("setup") {
-        eprintln!("usage: cargo run -p xtask -- setup [--arch x86_64|aarch64]");
-        return ExitCode::FAILURE;
+    match args.first().map(String::as_str) {
+        Some("setup") => {}
+        Some("licenses") => {
+            return match licenses() {
+                Ok(count) => {
+                    println!("✓ {count} crates listed");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("! licenses: {error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        _ => {
+            eprintln!("usage: cargo run -p xtask -- setup [--arch x86_64|aarch64] | licenses");
+            return ExitCode::FAILURE;
+        }
     }
     let arch = args
         .iter()
@@ -165,6 +185,112 @@ fn libmpv_windows(arch: &str) -> bool {
             false
         }
     }
+}
+
+/// Where the notices' list of crates starts; everything after it is
+/// written by [`licenses`].
+const CRATES_HEADING: &str = "Rust crates";
+
+/// Lists the crates that ship in Koi: `koi`'s normal dependencies, followed
+/// down the resolved graph (every platform's), without the workspace's own.
+/// Returns how many.
+fn licenses() -> Result<usize, String> {
+    use serde_json::Value;
+    use std::collections::{BTreeSet, HashMap, HashSet};
+
+    let root = repo_root();
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let out = Command::new(cargo)
+        .args(["metadata", "--format-version", "1", "--locked"])
+        .current_dir(&root)
+        .output()
+        .map_err(|error| format!("can't run cargo metadata ({error})"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+    }
+    let meta: Value = serde_json::from_slice(&out.stdout)
+        .map_err(|error| format!("can't read cargo metadata ({error})"))?;
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let packages: HashMap<String, &Value> = meta["packages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|package| (text(&package["id"]), package))
+        .collect();
+    let workspace: HashSet<String> = meta["workspace_members"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(text)
+        .collect();
+    let nodes: HashMap<String, &Value> = meta["resolve"]["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|node| (text(&node["id"]), node))
+        .collect();
+    let koi = workspace
+        .iter()
+        .find(|id| packages.get(*id).is_some_and(|p| p["name"] == "koi"))
+        .ok_or("no koi package in the workspace")?;
+
+    let mut seen = HashSet::from([koi.clone()]);
+    let mut queue = vec![koi.clone()];
+    while let Some(id) = queue.pop() {
+        let deps = nodes.get(&id).and_then(|node| node["deps"].as_array());
+        for dep in deps.into_iter().flatten() {
+            // Normal dependencies only: a dev or build one doesn't ship.
+            let normal = dep["dep_kinds"]
+                .as_array()
+                .is_some_and(|kinds| kinds.iter().any(|kind| kind["kind"].is_null()));
+            let pkg = text(&dep["pkg"]);
+            if normal && seen.insert(pkg.clone()) {
+                queue.push(pkg);
+            }
+        }
+    }
+
+    let rows: BTreeSet<(String, String, String, String)> = seen
+        .iter()
+        .filter(|id| !workspace.contains(*id))
+        .filter_map(|id| packages.get(id))
+        .map(|p| {
+            let license = match p["license"].as_str() {
+                Some(license) => license.to_owned(),
+                None => "see its licence file".to_owned(),
+            };
+            let link = p["repository"]
+                .as_str()
+                .or_else(|| p["homepage"].as_str())
+                .unwrap_or_default()
+                .to_owned();
+            (text(&p["name"]), text(&p["version"]), license, link)
+        })
+        .collect();
+
+    let tsv: String = rows
+        .iter()
+        .map(|(name, version, license, link)| format!("{name}\t{version}\t{license}\t{link}\n"))
+        .collect();
+    let tsv_path = root.join("crates/app/assets/third-party.tsv");
+    fs::write(&tsv_path, tsv)
+        .map_err(|error| format!("can't write {} ({error})", tsv_path.display()))?;
+
+    let notices_path = root.join("packaging/windows/THIRD-PARTY-NOTICES.txt");
+    let notices = fs::read_to_string(&notices_path)
+        .map_err(|error| format!("can't read {} ({error})", notices_path.display()))?;
+    let head = notices
+        .find(CRATES_HEADING)
+        .map_or(notices.as_str(), |at| &notices[..at]);
+    let mut list = format!(
+        "{head}{CRATES_HEADING}\n  Koi is built from these open-source Rust crates, each under its own\n  licence (written by `cargo run -p xtask -- licenses`).\n\n"
+    );
+    for (name, version, license, link) in &rows {
+        list.push_str(&format!("  {name} {version} - {license} - {link}\n"));
+    }
+    fs::write(&notices_path, list)
+        .map_err(|error| format!("can't write {} ({error})", notices_path.display()))?;
+    Ok(rows.len())
 }
 
 /// The repository: `xtask/` is one folder down from it.

@@ -12,7 +12,7 @@
 //! always play. "Next episode" counts down before it goes on, its fill
 //! draining with the count.
 
-use eframe::egui::{self, Align, Key, Layout, Rect, UiBuilder, pos2};
+use eframe::egui::{self, Align, Layout, Rect, UiBuilder, pos2};
 
 use super::{Act, Extras, Shown};
 use api::SegmentKind;
@@ -111,10 +111,11 @@ pub(super) fn show(
     };
     let progress = presence.progress.clamp(0.0, 1.0);
 
-    // S presses it, unless one of the player's lists has the keys.
+    // Its shortcut (S unless changed) presses it, unless one of the
+    // player's lists has the keys.
     let key = wanted
         && !super::parts::menu_open(&ctx)
-        && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::S));
+        && crate::keys::pressed(&ctx, crate::keys::Command::SkipIntro);
 
     // Its place in the column over the picture (`column.rs`); none left,
     // not shown. It rises the last few points as it arrives.

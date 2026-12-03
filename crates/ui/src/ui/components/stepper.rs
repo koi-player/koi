@@ -1,8 +1,8 @@
 //! Stepper: a number nudged up or down by a fixed step, between a least
-//! and a most — Apple's stepper, as in iOS 26: a glass capsule split into
-//! − and +, the value beside it.
+//! and a most — Apple's stepper as the Mac draws it: a narrow glass
+//! capsule, an up arrow over a down arrow, the value beside it.
 //!
-//! At either end its button greys, as Apple's does. With keyboard focus on
+//! At either end its arrow greys, as Apple's does. With keyboard focus on
 //! either half, the arrow keys step too.
 
 use std::ops::RangeInclusive;
@@ -66,7 +66,7 @@ impl Widget for Stepper<'_> {
             })
             .fold(0.0_f32, f32::max);
         let height = Size::Small.height();
-        let capsule_width = 2.0 * stepper::HALF;
+        let capsule_width = stepper::WIDTH;
         let size = Vec2::new(widest + stepper::GAP + capsule_width, height);
         let (rect, mut response) = ui.allocate_exact_size(size, Sense::hover());
         let value = (*self.value).clamp(least, most);
@@ -80,7 +80,7 @@ impl Widget for Stepper<'_> {
             pos2(rect.right() - capsule_width, rect.top()),
             Vec2::new(capsule_width, height),
         );
-        let (minus_rect, plus_rect) = capsule.split_left_right_at_x(capsule.center().x);
+        let (plus_rect, minus_rect) = capsule.split_top_bottom_at_y(capsule.center().y);
         let can_down = ui.is_enabled() && value > least;
         let can_up = ui.is_enabled() && value < most;
         let id = response.id;
@@ -128,8 +128,8 @@ impl Widget for Stepper<'_> {
                 id.with("glass"),
                 capsule,
                 [
-                    (minus_rect, &minus, can_down, lucide::MINUS),
-                    (plus_rect, &plus, can_up, lucide::PLUS),
+                    (plus_rect, &plus, can_up, lucide::CHEVRON_UP),
+                    (minus_rect, &minus, can_down, lucide::CHEVRON_DOWN),
                 ],
                 focused,
             );
@@ -152,7 +152,7 @@ impl Widget for Stepper<'_> {
 type Half<'r> = (Rect, &'r Response, bool, char);
 
 /// The capsule: its glass, the half under the pointer (or pressed) lit a
-/// little, the divider, the − and +, and the focus ring.
+/// little, the divider across it, the two arrows, and the focus ring.
 fn capsule_paint(
     ui: &mut egui::Ui,
     id: egui::Id,
@@ -182,11 +182,11 @@ fn capsule_paint(
             );
         }
     }
-    painter.vline(
-        capsule.center().x,
+    painter.hline(
         capsule
-            .shrink2(Vec2::new(0.0, stepper::DIVIDER_INSET))
-            .y_range(),
+            .shrink2(Vec2::new(stepper::DIVIDER_INSET, 0.0))
+            .x_range(),
+        capsule.center().y,
         egui::Stroke::new(1.0, color::separator()),
     );
     for (half, _, can, glyph) in halves {
@@ -223,8 +223,9 @@ mod tests {
             ui.add(Stepper::new(&mut value, 0..=30, 5, "Countdown"))
                 .rect
         });
-        let plus = pos2(rect.right() - stepper::HALF * 0.5, rect.center().y);
-        let minus = pos2(rect.right() - stepper::HALF * 1.5, rect.center().y);
+        let x = rect.right() - stepper::WIDTH * 0.5;
+        let plus = pos2(x, rect.top() + rect.height() * 0.25);
+        let minus = pos2(x, rect.bottom() - rect.height() * 0.25);
         let press = |stage: &mut Stage, value: &mut u32, at| {
             for events in [
                 vec![moved(at)],

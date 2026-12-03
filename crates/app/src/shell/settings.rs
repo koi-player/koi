@@ -22,14 +22,17 @@
 //! (`crate::first_setup`) draws the very same ones: a choice made there is
 //! the setting here.
 
+pub(crate) mod acknowledgements;
 mod navigation;
 mod playback;
 mod preview;
 pub(crate) mod profile;
 mod reorder;
 mod rows;
+pub(crate) mod search;
 mod sections;
 pub(crate) mod servers;
+mod shortcuts;
 mod storage;
 mod subtitles;
 mod updates;
@@ -109,6 +112,8 @@ pub(crate) enum Section {
     Browsing,
     Appearance,
     Discord,
+    /// The keyboard shortcuts, each changeable (features/0038).
+    Shortcuts,
     /// Every server Koi has an account on, each with a page of what
     /// belongs to it alone ([`servers`]).
     Servers,
@@ -123,7 +128,7 @@ pub(crate) enum Section {
 }
 
 impl Section {
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Profile,
         Self::Servers,
         Self::Playback,
@@ -131,6 +136,7 @@ impl Section {
         Self::Browsing,
         Self::Appearance,
         Self::Discord,
+        Self::Shortcuts,
         Self::Enhanced,
         Self::Storage,
         Self::Updates,
@@ -146,6 +152,7 @@ impl Section {
             Self::Browsing => "Browsing",
             Self::Appearance => "Appearance",
             Self::Discord => "Discord",
+            Self::Shortcuts => "Shortcuts",
             Self::Servers => "Servers",
             Self::Enhanced => "Koi Enhanced",
             Self::Storage => "Storage",
@@ -163,6 +170,7 @@ impl Section {
             Self::Browsing => lucide::LAYOUT_GRID,
             Self::Appearance => lucide::PALETTE,
             Self::Discord => lucide::GAMEPAD_2,
+            Self::Shortcuts => lucide::KEYBOARD,
             Self::Servers => lucide::SERVER,
             Self::Enhanced => lucide::PLUG,
             Self::Storage => lucide::HARD_DRIVE,
@@ -355,6 +363,9 @@ pub(crate) fn show(
     let page = ui.max_rect();
     let mut changed = seen.prefs;
     let narrow = narrow(page.width());
+    // What is typed in the search field, kept from frame to frame.
+    let search_id = egui::Id::unique("settings-search");
+    let mut query: String = ui.data(|d| d.get_temp(search_id)).unwrap_or_default();
 
     // Wide: the sidebar down the left, the section beside it (the list has
     // no place there: the sidebar is the list). Narrow: the whole page.
@@ -374,8 +385,10 @@ pub(crate) fn show(
             deeper: server.is_some(),
             plain: seen.beside_sidebar,
         };
-        if let Some(chosen) = navigation::sidebar(ui, &place, current, seen) {
+        if let Some(chosen) = navigation::sidebar(ui, &place, current, seen, &mut query) {
             shown.section = Some(chosen);
+            // A section chosen from the sidebar leaves the search.
+            query.clear();
         }
         let content = Rect::from_min_max(
             egui::pos2(side.right() + tokens::SIDEBAR_GAP, page.top()),
@@ -404,10 +417,20 @@ pub(crate) fn show(
                     ui.add_space(tokens::ENTER_RISE * (1.0 - entering));
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let Some(section) = section else {
-                        navigation::list(ui, seen, &mut shown);
+                        navigation::list(ui, seen, &mut shown, &mut query);
                         ui.add_space(tokens::BOTTOM);
                         return;
                     };
+                    // Wide, the sidebar's field: what it finds takes the
+                    // page's place until one is chosen or it is cleared.
+                    if !narrow && !query.trim().is_empty() {
+                        navigation::title(ui, "Search");
+                        if search::results(ui, &query, &seen.server.address, &mut shown) {
+                            query.clear();
+                        }
+                        ui.add_space(tokens::BOTTOM);
+                        return;
+                    }
                     // A server's page has its own way back, to Servers.
                     if let (Section::Servers, Some(address)) = (section, server) {
                         servers::page(ui, address, seen, &mut shown);
@@ -430,6 +453,7 @@ pub(crate) fn show(
                         Section::Discord => {
                             sections::discord(ui, &mut changed.discord, seen, &mut shown);
                         }
+                        Section::Shortcuts => shortcuts::show(ui, &mut changed.keys),
                         Section::Servers => servers::list(ui, seen, &mut shown),
                         Section::Enhanced => sections::enhanced(ui, seen.enhanced),
                         Section::Storage => storage::show(ui, seen.storage, &mut shown),
@@ -443,6 +467,7 @@ pub(crate) fn show(
                 });
             });
         });
+    ui.data_mut(|d| d.insert_temp(search_id, query));
     if changed != seen.prefs {
         shown.prefs = Some(changed);
     }
@@ -457,10 +482,11 @@ fn group(ui: &mut egui::Ui, heading: Option<&str>, add: impl FnOnce(&mut egui::U
     ui.add_space(tokens::GROUP_GAP);
     if let Some(heading) = heading {
         let font = text::section();
-        let (rect, _) = ui.allocate_exact_size(
+        let (rect, response) = ui.allocate_exact_size(
             Vec2::new(ui.available_width(), text::line_height(font.size)),
             Sense::hover(),
         );
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, heading));
         label::draw(
             ui.painter(),
             egui::pos2(rect.left() + list::PAD_X, rect.center().y),
@@ -479,6 +505,10 @@ fn group(ui: &mut egui::Ui, heading: Option<&str>, add: impl FnOnce(&mut egui::U
     // group was too much).
     ui.painter()
         .rect_filled(rect, radius::PANEL, color::group());
+    // A search for its heading lights the whole group.
+    if let Some(heading) = heading {
+        crate::ui::components::list_row::flashed(ui, heading, rect, radius::PANEL);
+    }
     let mut inside = ui.new_child(
         UiBuilder::new()
             .id_salt(id)

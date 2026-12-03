@@ -372,8 +372,10 @@ pub(super) fn tab_bar_live(ui: &mut egui::Ui, demo: &mut Demo) {
 }
 
 pub(super) fn sidebar_live(ui: &mut egui::Ui, demo: &mut Demo) {
-    let (stage, _) = ui.allocate_exact_size(egui::vec2(220.0, 300.0), egui::Sense::hover());
-    let _ = Sidebar::new(&mut demo.place, &PLACES, "Library").show(ui, stage);
+    let (stage, _) = ui.allocate_exact_size(egui::vec2(220.0, 340.0), egui::Sense::hover());
+    let _ = Sidebar::new(&mut demo.place, &PLACES, "Library")
+        .search(&mut demo.place_query, "Search")
+        .show(ui, stage);
 }
 
 pub(super) fn toolbar_live(ui: &mut egui::Ui, demo: &mut Demo) {

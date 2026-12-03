@@ -45,7 +45,7 @@ Five crates: `api`, `koi-ui` (`crates/ui`), `koi-player` (`crates/player`), `koi
 
 | Concern | Crate | Version | Used by | Why |
 | --- | --- | --- | --- | --- |
-| GUI + window | `eframe` (+ `egui`) | 0.37.0 | ui, player, app | The app *is* an egui app; eframe gives the window and the glow GL context. Features: `glow`, `default_fonts`, `clipboard`. |
+| GUI + window | `eframe` (+ `egui`) | 0.37.0 | ui, player, app | The app *is* an egui app; eframe gives the window and the glow GL context. Features: `glow`, `clipboard`. Not `default_fonts`: Koi brings its own fonts, and egui's drew flat symbols before Twemoji's colour ones (features/0039). |
 | Raw GL | `egui_glow`, `glow` | 0.37.0 / 0.17.0 | ui, player, app | GL calls inside egui's own render pass (paint callbacks): the glass shader and the video surface. `glow` is pinned to egui_glow's own version — a mismatch gives two incompatible `glow::Context` types. |
 | Video | `libmpv2` (+ `libmpv2-sys`) | 7.0.1 (4.0.1) | player (also listed by app) | The video engine; `render` feature. Needs the native libmpv (`vendor/mpv/` for development, bundled by the installer). |
 | OS calls (Windows) | `windows-sys` | 0.61.2 | ui, player, app | Loading GL functions for mpv, the system's animation, contrast and transparency settings (motion and glass follow them), the monitor for full screen, the local time of day (the player's "Ends at"). |
@@ -140,6 +140,8 @@ Full policy in [doc 06 §6.1](06-RUST-GUIDELINES.md):
 | native-tls | — | OpenSSL / Schannel / Security framework | Avoided |
 | `tokio-tungstenite` (`ring`) | `tungstenite`, `rustls-native-certs`, `sha1`, `data-encoding`, `rand`, `futures-util`; `tokio-rustls` was already in through reqwest | None (no aws-lc, no OpenSSL — checked with `cargo tree -i`) | **In use** since features/0010 |
 | `image` (jpeg, png, webp) | pure-Rust decoders | None | **In use** |
+| `epaint`'s `color_fonts` | Nothing new: `vello_cpu`'s `png` and `text` features, on crates already built | None | **In use** since features/0039: Twemoji in colour |
+| `egui-twemoji`, `twemoji-assets` | `egui_extras` + an SVG renderer; or about 3.5 MB of PNGs | None | Rejected: a colour font does the same with no widget changes (features/0039) |
 | `keyring` 4.2 (`v1`) | `keyring-core` + one store crate per OS | None | **In use** |
 | `rfd` 0.18 (`xdg-portal`) | On Windows nothing new (`windows-sys`, `raw-window-handle`, `log` were in); on Linux `ashpd` over D-Bus | None (no GTK) | **In use** since features/0036 |
 | `egui_kittest` + `snapshot` (dev-only) | `kittest`, `accesskit_consumer`, `dify` (+ `rayon`, `colored`, `getopts`), `open`, `tempfile` | None | **In use** — the whole cost of headless UI tests |

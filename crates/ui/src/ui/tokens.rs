@@ -665,6 +665,13 @@ pub mod list {
     pub const HOVER: f32 = 14.0;
     pub const PRESS: f32 = 12.0;
     pub const SELECTED: f32 = 0.3;
+    /// A row pointed out (`list_row::flash`): how much accent, how long it
+    /// holds and then fades (seconds), and how long it waits to be drawn
+    /// before it is let go.
+    pub const FLASH: f32 = 0.35;
+    pub const FLASH_HOLD: f64 = 0.8;
+    pub const FLASH_FADE: f64 = 0.5;
+    pub const FLASH_WAIT: f64 = 1.0;
 }
 
 /// A sidebar. Ours.
@@ -677,6 +684,8 @@ pub mod sidebar {
     pub const ROW: f32 = 34.0;
     pub const HEADER: f32 = 24.0;
     pub const GROUP_GAP: f32 = 12.0;
+    /// Under its search field, before the first row.
+    pub const SEARCH_GAP: f32 = 8.0;
     pub const ROW_RADIUS: f32 = 9.0;
     pub const PAD_X: f32 = 10.0;
     pub const ICON: f32 = 16.0;
@@ -1221,6 +1230,23 @@ pub mod chip {
     pub const REST: u8 = 44;
 }
 
+/// A shortcut's key caps (`ui::components::KeyCombo`). Ours.
+pub mod key_combo {
+    /// A cap's height, and its least width (a single key is square).
+    pub const CAP: f32 = 24.0;
+    pub const PAD: f32 = 7.0;
+    pub const GAP: f32 = 4.0;
+    pub const RADIUS: f32 = 6.0;
+    /// Its outline, and how far its lower edge shows below it.
+    pub const EDGE: f32 = 1.0;
+    pub const DEPTH: f32 = 1.5;
+    /// Its face and its lower edge, of 255.
+    pub const FILL: u8 = 22;
+    pub const SHADE: u8 = 40;
+    /// How far the hover wash reaches past the caps.
+    pub const HOVER_PAD: f32 = 3.0;
+}
+
 /// A popover. Ours.
 pub mod popover {
     /// Room between the panel's edge and its content.
@@ -1590,15 +1616,15 @@ pub mod swatch {
     pub const RING_GAP: f32 = 2.0;
 }
 
-/// The stepper (`ui::components::Stepper`): Apple's − | + capsule. Its
-/// halves, the gap to the value beside it, the symbols' size, how far the
-/// divider stops short of the edges, and how a half lights under the
-/// pointer and pressed (of 255).
+/// The stepper (`ui::components::Stepper`): the Mac's narrow capsule, an
+/// up arrow over a down arrow. Its width, the gap to the value beside it,
+/// the arrows' size, how far the divider stops short of the edges, and how
+/// a half lights under the pointer and pressed (of 255).
 pub mod stepper {
-    pub const HALF: f32 = 44.0;
-    pub const GAP: f32 = 10.0;
-    pub const SYMBOL: f32 = 15.0;
-    pub const DIVIDER_INSET: f32 = 7.0;
+    pub const WIDTH: f32 = 22.0;
+    pub const GAP: f32 = 8.0;
+    pub const SYMBOL: f32 = 12.0;
+    pub const DIVIDER_INSET: f32 = 5.0;
     pub const HOVER: f32 = 18.0;
     pub const PRESS: f32 = 34.0;
 }

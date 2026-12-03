@@ -6,9 +6,9 @@
 use eframe::egui::{self, Align2, Rect, Sense, TextureId, Vec2};
 
 use super::{ALL_SETTINGS, NAV, Section, Seen, Shown, group, separator};
-use crate::ui::components::{Button, Sidebar, SidebarEntry};
+use crate::ui::components::{Button, SearchField, Sidebar, SidebarEntry};
 use crate::ui::label;
-use crate::ui::tokens::{color, list, settings as tokens, text};
+use crate::ui::tokens::{Size, color, list, settings as tokens, text};
 use crate::widgets::icon::lucide;
 
 /// The sections in their groups, in [`Section::ALL`]'s order. The profile
@@ -24,7 +24,7 @@ const GROUPS: [(Option<&str>, &[Section]); 5] = [
     ),
     (
         Some("Customization"),
-        &[Section::Appearance, Section::Discord],
+        &[Section::Appearance, Section::Discord, Section::Shortcuts],
     ),
     (
         Some("Koi"),
@@ -56,6 +56,7 @@ pub(super) fn sidebar(
     place: &Place,
     current: Section,
     seen: &Seen<'_>,
+    query: &mut String,
 ) -> Option<Section> {
     let me = me(seen);
     let entries: Vec<SidebarEntry<'_>> = GROUPS
@@ -83,6 +84,7 @@ pub(super) fn sidebar(
         .tiles(true)
         .again(place.deeper)
         .plain(place.plain)
+        .search(query, super::search::HINT)
         .show(ui, place.rect)
         .then(|| Section::ALL.get(at).copied())
         .flatten()
@@ -110,10 +112,22 @@ pub(super) fn me<'a>(seen: &'a Seen<'_>) -> (&'a str, &'a str, Option<(TextureId
 /// The line under the person's name, as System Settings' "Apple Account".
 const PROFILE_LINE: &str = "Profile and password";
 
-/// The list of the sections, under the page's title: a narrow window's
-/// Settings.
-pub(super) fn list(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
+/// The list of the sections, under the page's title and a search field: a
+/// narrow window's Settings. With something typed, what it finds instead.
+pub(super) fn list(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown, query: &mut String) {
     title(ui, "Settings");
+    ui.add_space(tokens::GROUP_GAP);
+    let _ = ui.add(
+        SearchField::new(query, super::search::HINT)
+            .size(Size::Small)
+            .width(ui.available_width()),
+    );
+    if !query.trim().is_empty() {
+        if super::search::results(ui, query, &seen.server.address, shown) {
+            query.clear();
+        }
+        return;
+    }
     for (heading, sections) in GROUPS {
         group(ui, heading, |ui| {
             for (index, section) in sections.iter().enumerate() {

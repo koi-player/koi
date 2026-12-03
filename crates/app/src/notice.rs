@@ -75,14 +75,9 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<&Notice>, below: f32) {
     // capsule may be.
     let chrome = PAD + ICON + 10.0 + PAD;
     let wrap = (MAX_WIDTH.min(screen.width() - 2.0 * SIDE) - chrome).max(80.0);
-    let galley = ctx.fonts_mut(|f| {
-        f.layout(
-            shown.words.clone(),
-            font.clone(),
-            egui::Color32::PLACEHOLDER,
-            wrap,
-        )
-    });
+    // Through `label::job`, so a server message's ❤️ is in colour.
+    let galley =
+        ctx.fonts_mut(|f| f.layout_job(label::job(&shown.words, font.clone(), Some(wrap))));
     let full = (chrome + galley.size().x).max(DROP);
     let line = text::line_height(font.size);
     // One line sits in the drop's height; more make it taller.

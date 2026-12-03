@@ -17,6 +17,8 @@ reqwest = { workspace = true, features = ["blocking"] }
 rustls.workspace = true
 # Checking the download against its pinned SHA-256 (already built for rustls).
 ring.workspace = true
+# Reading `cargo metadata` for the `licenses` task (already built for the app).
+serde_json.workspace = true
 # Unpacking the libmpv archive (a .7z): pure Rust, a development tool only —
 # nothing of it ships in Koi.
 sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["compress", "util"] }

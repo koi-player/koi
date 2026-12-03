@@ -46,6 +46,7 @@ mod external;
 mod first_setup;
 mod home;
 mod images;
+mod keys;
 mod languages;
 mod library;
 mod media;

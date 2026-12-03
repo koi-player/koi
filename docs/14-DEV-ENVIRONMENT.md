@@ -20,6 +20,7 @@ It gets and checks the rest for this machine, and says how to install whatever i
 
 After that, `cargo run -p koi` builds and starts Koi. CI runs the same command, so a developer and the release builds use the same libmpv. Linux and macOS are checked in CI but not shipped yet (they compile there with the system's libmpv; packaging is [doc 05 §5.7](05-MPV-INTEGRATION.md)).
 
+- **After changing dependencies**, run `cargo run -p xtask -- licenses`. It rewrites the list of crates shipped inside Koi, with their licences, in `crates/app/assets/third-party.tsv` (Settings → About → Acknowledgements) and `packaging/windows/THIRD-PARTY-NOTICES.txt` (features/0039).
 - **The toolchain** is pinned to an exact release in `rust-toolchain.toml` (currently **1.100.0**, with `clippy` and `rustfmt`); `rustup` installs it on the first build. It is moved on purpose, fixing what the new lints find in the same change ([doc 06 §6.1](06-RUST-GUIDELINES.md)).
 - **A Jellyfin server** to develop against: the one in use is **v12**; 10.11 is kept working where it is cheap. Most UI work needs none: the preview data (`KOI_DEV_PREVIEW_SHELL=1`, or a scenario with `data = "preview"`) stands in for it.
 - **Where libmpv is found** — `crates/player/build.rs`: on Windows `KOI_MPV_DIR`, else `vendor/mpv/<arch>/` (or `vendor/mpv/` for x86_64), else the main checkout's from a worktree; on Linux/macOS `pkg-config`. The app's build (`crates/app/build.rs`) copies the DLL next to the program on Windows, and cargo finds it for tests — nothing goes on `PATH`.

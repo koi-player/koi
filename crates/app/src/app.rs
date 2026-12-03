@@ -279,6 +279,7 @@ impl KoiApp {
         crate::ui::material::system::refresh(!config.glass_ignores_system);
         crate::ui::material::set_glassiness(&cc.egui_ctx, glassiness(config.glass_intensity));
         crate::tracks::set_preference(&cc.egui_ctx, config.prefs().subtitle_preference());
+        crate::keys::install(&cc.egui_ctx, config.prefs().keys);
         // A scenario starts without the splash unless `KOI_SPLASH` asks
         // for it: it would cover the first seconds of every screenshot and
         // measurement.
@@ -1884,6 +1885,7 @@ impl KoiApp {
             crate::player::set_sub_style(prefs.subtitle_look.player());
         }
         crate::tracks::set_preference(&self.egui_ctx, prefs.subtitle_preference());
+        crate::keys::install(&self.egui_ctx, prefs.keys);
         if prefs.quality != before.quality {
             // As the player's quality panel does: kept, and what plays
             // now plays on at it.

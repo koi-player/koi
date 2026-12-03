@@ -401,6 +401,39 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     assert_eq!(harness.state().asked, Some(Action::Tour));
 }
 
+/// Every setting the search finds is on its section's page under that
+/// name: a result that leads nowhere lights nothing when it is chosen.
+#[test]
+fn every_search_result_names_a_row_on_its_page() {
+    let mut harness = shell(WINDOW);
+    harness.state_mut().shell.set_accounts(saved_accounts());
+    // Measured, with something to clear.
+    harness
+        .state_mut()
+        .shell
+        .set_storage(&crate::storage::Usage::Known(vec![(
+            crate::storage::Kind::Pictures,
+            1_000_000,
+        )]));
+    harness.step();
+    let missing: Vec<_> = settings::search::every()
+        .filter(|(name, section)| {
+            // Servers' settings are on the server's own page.
+            if *section == settings::Section::Servers {
+                harness
+                    .state_mut()
+                    .shell
+                    .settings_route(Route::Server(HOME.to_owned()));
+                harness.run_steps(10);
+            } else {
+                go_to(&mut harness, *section);
+            }
+            harness.query_all_by_label(name).next().is_none()
+        })
+        .collect();
+    assert!(missing.is_empty(), "not on their pages: {missing:?}");
+}
+
 /// Shows the settings at `section`, as its row in the sidebar does.
 fn go_to(harness: &mut egui_kittest::Harness<'_, State>, section: settings::Section) {
     harness.state_mut().shell.open_settings(section);

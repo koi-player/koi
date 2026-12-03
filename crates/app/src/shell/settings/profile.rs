@@ -312,6 +312,8 @@ fn header(ui: &mut egui::Ui, seen: &Seen<'_>, known: Option<&Known>, shown: &mut
 
     let painter = ui.painter();
     face(painter, disc, name, picture, 1.0);
+    // Found by a search: the picture lights up.
+    crate::ui::components::list_row::flashed(ui, CHANGE_PICTURE, disc, side * 0.5);
     painter.circle_filled(
         disc.center(),
         side * 0.5,
@@ -365,8 +367,7 @@ fn header(ui: &mut egui::Ui, seen: &Seen<'_>, known: Option<&Known>, shown: &mut
     }
 
     if busy {
-        let at = Rect::from_center_size(disc.center(), Vec2::splat(tokens::PROFILE_SPINNER));
-        let _ = ui.put(at, Progress::spinner("Updating the picture"));
+        spinner(ui, disc);
     }
 
     // The bin, on the picture's lower edge; only with a picture to remove.
@@ -387,6 +388,17 @@ fn header(ui: &mut egui::Ui, seen: &Seen<'_>, known: Option<&Known>, shown: &mut
             shown.profile = Some(Ask::RemovePicture);
         }
     }
+}
+
+/// The spinner over the picture while it is sent. In a child of its own:
+/// `ui.put` would move the page's cursor back up to the spinner, and
+/// everything under the header with it (L-0054).
+fn spinner(ui: &mut egui::Ui, disc: Rect) {
+    let at = Rect::from_center_size(disc.center(), Vec2::splat(tokens::PROFILE_SPINNER));
+    let mut on = ui.new_child(UiBuilder::new().max_rect(at).layout(
+        egui::Layout::centered_and_justified(egui::Direction::TopDown),
+    ));
+    let _ = on.add(Progress::spinner("Updating the picture"));
 }
 
 /// The password dialog: the current one and the new one twice. Change

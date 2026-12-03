@@ -15,8 +15,10 @@ use eframe::egui::{
 use crate::ui::label;
 use crate::ui::material::{self, Body, Glass, Liquid};
 use crate::ui::state::{self, Interaction};
-use crate::ui::tokens::{color, radius, sidebar, text};
+use crate::ui::tokens::{Size, color, radius, sidebar, text};
 use crate::widgets::icon;
+
+use super::SearchField;
 
 /// One line of a sidebar: a heading over a group, or a place to go.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,6 +53,7 @@ pub struct Sidebar<'a> {
     tiles: bool,
     again: bool,
     plain: bool,
+    search: Option<(&'a mut String, &'a str)>,
 }
 
 impl<'a> Sidebar<'a> {
@@ -62,7 +65,16 @@ impl<'a> Sidebar<'a> {
             tiles: false,
             again: false,
             plain: false,
+            search: None,
         }
+    }
+
+    /// A search field over the rows, as System Settings has: what is
+    /// typed goes into `query`; what it finds is the caller's to show.
+    /// `hint` is shown while it is empty and names it.
+    pub fn search(mut self, query: &'a mut String, hint: &'a str) -> Self {
+        self.search = Some((query, hint));
+        self
     }
 
     /// No glass of its own: the rows only, as the middle column of a split
@@ -117,6 +129,15 @@ impl<'a> Sidebar<'a> {
                 .layout(Layout::top_down(Align::Min)),
         );
         child.spacing_mut().item_spacing.y = sidebar::GAP;
+        // The field stays put while the rows scroll under it.
+        if let Some((query, hint)) = self.search {
+            let _ = child.add(
+                SearchField::new(query, hint)
+                    .size(Size::Small)
+                    .width(child.available_width()),
+            );
+            child.add_space(sidebar::SEARCH_GAP);
+        }
         egui::ScrollArea::vertical()
             .id_salt(id)
             .auto_shrink([false, false])
@@ -187,6 +208,8 @@ pub(super) fn row(ui: &mut egui::Ui, glyph: char, words: &str, current: bool, ti
     let enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, current, words));
     let ix = Interaction::track_pressable(ui, response.id, rect, &response);
+    // A place pointed out (a section found by a search) lights up.
+    super::list_row::flashed(ui, words, rect, sidebar::ROW_RADIUS);
     if ui.is_rect_visible(rect) {
         let opacity = ix.opacity();
         let lift = if current {

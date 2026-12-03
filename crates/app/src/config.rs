@@ -487,6 +487,8 @@ pub(crate) struct Prefs {
     pub(crate) text_size: crate::text_size::TextSize,
     /// Dark, light or Windows' mode (features/0033).
     pub(crate) appearance: crate::appearance::Mode,
+    /// The keyboard shortcuts (features/0038).
+    pub(crate) keys: crate::keys::Keymap,
 }
 
 /// The Discord choices Settings shows (features/0020, 0023).
@@ -646,6 +648,10 @@ pub(crate) struct Config {
     /// Other choices that belong to one server (by its address), such as
     /// whether Discord shows its posters.
     pub servers: std::collections::BTreeMap<String, ServerPrefs>,
+    /// Keyboard shortcuts that differ from their defaults, by command
+    /// (features/0038): `mute = ["M", "Ctrl+M"]`.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub keys: std::collections::BTreeMap<String, Vec<String>>,
 
     // --- legacy single-account fields (pre-multi-account) ---
     // Read once for migration into `accounts`, then dropped; never re-serialized.
@@ -807,6 +813,7 @@ impl Config {
             poster_size: self.poster_size,
             text_size: self.text_size,
             appearance: self.appearance,
+            keys: crate::keys::Keymap::from_config(&self.keys),
         }
     }
 
@@ -839,6 +846,7 @@ impl Config {
         self.poster_size = prefs.poster_size;
         self.text_size = prefs.text_size;
         self.appearance = prefs.appearance;
+        self.keys = prefs.keys.to_config();
         self.glass_intensity = f32::from(prefs.glass.min(100)) / 100.0;
     }
 

@@ -61,7 +61,9 @@ anyhow = "1.0.105"                 # ergonomic top-level errors, `app` only
 # `x11` and `wayland` give winit a window system on Linux; without either it
 # stops with "platform not supported". They compile to nothing on Windows
 # and macOS.
-eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "clipboard", "x11", "wayland"] }
+# No `default_fonts`: Koi brings its own (`koi-ui`'s `ui::fonts`), and egui's
+# drew flat symbols before Twemoji's colour ones (features/0039).
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "clipboard", "x11", "wayland"] }
 # Raw access to eframe's glow (OpenGL) context from inside egui's own render
 # pass, via `egui::PaintCallback` — what the Liquid Glass material
 # (`koi-ui`'s `widgets::glass`, ADR-0005, ADR-0010) uses to capture already-drawn
@@ -70,6 +72,10 @@ eframe = { version = "0.37.0", default-features = false, features = ["glow", "de
 # produces two incompatible `glow::Context` types at the API boundary.
 egui_glow = "0.37.0"
 glow = "0.17.0"
+# Named only to switch on `color_fonts`: egui then draws colour glyphs
+# (the Twemoji font's emoji, features/0039) instead of one-colour outlines.
+# epaint was already in through eframe; the feature adds no new crates.
+epaint = { version = "0.37.0", default-features = false, features = ["color_fonts"] }
 
 # Diagnostics: structured logging + a log file.
 tracing = "0.1.44"
@@ -97,7 +103,6 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 # Profile): IFileDialog on Windows, NSOpenPanel on macOS, the desktop portal
 # on Linux (no GTK).
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
-
 # Video playback (M2 MVP, pulled forward — see
 # features/0005). Rust binding to libmpv (the actively-maintained successor to
 # the abandoned libmpv-rs); `render` enables the OpenGL render-API path, the

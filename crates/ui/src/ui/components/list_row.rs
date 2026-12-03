@@ -274,6 +274,7 @@ impl<'a> ListRow<'a> {
             enabled,
             ..Interaction::rest()
         };
+        flashed(ui, self.title, rect, list::RADIUS);
         if ui.is_rect_visible(rect) {
             let room = self.paint(ui, rect, &ix, false);
             let mut trailing = ui.new_child(
@@ -303,12 +304,80 @@ impl Widget for ListRow<'_> {
         response
             .widget_info(|| WidgetInfo::selected(Role::Button, enabled, self.selected, self.title));
         let ix = Interaction::track_pressable(ui, response.id, rect, &response);
+        flashed(ui, self.title, rect, list::RADIUS);
         if ui.is_rect_visible(rect) {
             let room = self.paint(ui, rect, &ix, true);
             self.words(ui, room, room.right(), ix.opacity());
         }
         state::cursor(ui, response, CursorIcon::PointingHand)
     }
+}
+
+/// Points out the row titled `title`, as System Settings does with a
+/// search result: the next time it is drawn it is scrolled into view and
+/// lit in the accent, which holds a moment and fades. One not drawn soon
+/// after is let go.
+pub fn flash(ctx: &egui::Context, title: &str) {
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            flash_id(),
+            Flash {
+                title: title.to_owned(),
+                asked: now,
+                shown: None,
+            },
+        )
+    });
+}
+
+/// A row to point out: its title, when it was asked for, and when it was
+/// first drawn.
+#[derive(Clone)]
+struct Flash {
+    title: String,
+    asked: f64,
+    shown: Option<f64>,
+}
+
+fn flash_id() -> egui::Id {
+    egui::Id::unique("list-row-flash")
+}
+
+/// Lights whatever is named `title` at `rect` (corners of `radius`) if it
+/// is the one [`flash`] pointed out: the first time it is drawn it is
+/// scrolled to, then the accent holds and fades. Drawn under what is drawn
+/// after it. Rows do this themselves; anything else that can be pointed
+/// out (a sidebar's row, a group, a picture) calls it.
+pub fn flashed(ui: &egui::Ui, title: &str, rect: Rect, radius: f32) {
+    let Some(mut flash) = ui.data(|d| d.get_temp::<Flash>(flash_id())) else {
+        return;
+    };
+    let now = ui.input(|i| i.time);
+    if flash.title != title {
+        if flash.shown.is_none() && now - flash.asked > list::FLASH_WAIT {
+            ui.data_mut(|d| d.remove::<Flash>(flash_id()));
+        }
+        return;
+    }
+    let shown = *flash.shown.get_or_insert_with(|| {
+        ui.scroll_to_rect(rect, Some(Align::Center));
+        now
+    });
+    let lit = 1.0 - ((now - shown - list::FLASH_HOLD) / list::FLASH_FADE).clamp(0.0, 1.0);
+    if lit <= 0.0 {
+        ui.data_mut(|d| d.remove::<Flash>(flash_id()));
+        return;
+    }
+    ui.data_mut(|d| d.insert_temp(flash_id(), flash));
+    ui.ctx().request_repaint();
+    #[allow(clippy::cast_possible_truncation, reason = "a fraction")]
+    let lit = lit as f32;
+    ui.painter().rect_filled(
+        rect,
+        radius,
+        color::ACCENT.gamma_multiply(list::FLASH * lit),
+    );
 }
 
 /// An icon tile's measurements: a list row's or a sidebar's.
