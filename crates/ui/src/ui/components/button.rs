@@ -33,6 +33,8 @@ pub struct Button<'a> {
     /// alone don't tell it from its neighbours; the label otherwise.
     name: Option<&'a str>,
     icon: Option<char>,
+    /// A slash across the icon: the action it stands for, not done.
+    struck: bool,
     kind: Kind,
     size: Size,
     min_width: f32,
@@ -44,6 +46,7 @@ impl<'a> Button<'a> {
             label,
             name: None,
             icon: None,
+            struck: false,
             kind,
             size,
             min_width: 0.0,
@@ -84,6 +87,13 @@ impl<'a> Button<'a> {
     /// A leading icon (a Lucide glyph).
     pub fn icon(mut self, icon: char) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// The icon with a slash across it, as Lucide's "-off" icons have —
+    /// for an icon that has no "-off" of its own ("don't skip").
+    pub fn struck(mut self) -> Self {
+        self.struck = true;
         self
     }
 
@@ -158,6 +168,19 @@ impl Widget for Button<'_> {
                     icon::font(self.size.worded_icon()),
                     ink,
                 );
+                if self.struck {
+                    // Corner to corner, a little inside the glyph's box, as
+                    // thick as Lucide's own strokes (2 of 24).
+                    let side = self.size.worded_icon();
+                    let inset = side * 0.1;
+                    painter.line_segment(
+                        [
+                            egui::pos2(x + inset, centre.y - side * 0.5 + inset),
+                            egui::pos2(x + side - inset, centre.y + side * 0.5 - inset),
+                        ],
+                        egui::Stroke::new(side / 12.0, ink),
+                    );
+                }
                 x += icon_width;
             }
             if self.icon.is_none() {
