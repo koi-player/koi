@@ -15,7 +15,7 @@ use eframe::egui::{
 use crate::ui::label;
 use crate::ui::material::{self, Body, Glass, Liquid};
 use crate::ui::state::{self, Interaction};
-use crate::ui::tokens::{color, radius, sidebar, text};
+use crate::ui::tokens::{color, family, radius, sidebar, text};
 use crate::widgets::icon;
 
 /// One line of a sidebar: a heading over a group, or a place to go.
@@ -167,7 +167,13 @@ pub(super) fn row(ui: &mut egui::Ui, glyph: char, words: &str, current: bool) ->
             ),
             Align2::LEFT_CENTER,
             words,
-            text::control(sidebar::TEXT),
+            // The current row in semibold, as macOS 27's sidebars mark
+            // their selection (WWDC26 289).
+            if current {
+                text::at(sidebar::TEXT, family::SEMIBOLD)
+            } else {
+                text::control(sidebar::TEXT)
+            },
             ink.gamma_multiply(opacity),
         );
     }

@@ -85,11 +85,11 @@ fn film() -> detail::State {
     detail::State::Ready(Box::new(detail::Detail::from_item(&item)))
 }
 
-/// The bar shows what fits, with "More" for the rest; More opens the
-/// sidebar, which lists every library, and a row there is the page.
+/// The bar shows at most five places, with search at its end; the sidebar
+/// button opens the sidebar, which lists every library, and a row there is
+/// the page.
 #[test]
 fn the_menu_is_the_users_libraries_and_a_row_opens_one() {
-    // Narrow enough that not every library fits on the bar.
     let mut harness = shell([860.0, 640.0]);
     ui_test::settle(&mut harness, 0.5);
     harness.get_by_role_and_label(Role::Button, switcher::LABEL);
@@ -97,10 +97,10 @@ fn the_menu_is_the_users_libraries_and_a_row_opens_one() {
     ui_test::snapshot(&mut harness, "shell_home");
 
     harness
-        .get_by_role_and_label(Role::Button, crate::ui::components::tab_bar::MORE_LABEL)
+        .get_by_role_and_label(Role::Button, "Show sidebar")
         .click();
     ui_test::settle(&mut harness, 1.0);
-    assert!(harness.state().shell.sidebar, "More opens the sidebar");
+    assert!(harness.state().shell.sidebar, "the sidebar opens");
     for library in preview_libraries() {
         harness.get_by_role_and_label(Role::Button, &library.name);
     }

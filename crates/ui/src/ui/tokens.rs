@@ -691,7 +691,22 @@ pub mod tab_bar {
     pub const GAP: f32 = 2.0;
     /// How wide it is as a sidebar.
     pub const SIDEBAR_WIDTH: f32 = 240.0;
+    /// Every piece of glass on the bar's line casts this shadow: Apple's
+    /// glass casts one under every piece (WWDC25 219), not only the bar.
     pub const SHADOW: f32 = 0.35;
+    /// The most places on the bar; the rest are in the sidebar. Apple:
+    /// "aim for a default list of five or fewer", and no overflow tab (HIG
+    /// Tab bars).
+    pub const MOST_TABS: usize = 5;
+    /// The gap between the bar and the action's round glass beside it
+    /// (`TabBar::action`): close enough to read as the bar's, apart enough
+    /// to be its own piece. Chosen.
+    pub const ACTION_GAP: f32 = 8.0;
+    /// How strong the bars' symbols and words are while the window is not
+    /// in front. Apple dims them "to reinforce which window is active"
+    /// (WWDC26 269) without saying how much; this is the secondary ink's
+    /// step, chosen.
+    pub const INACTIVE: f32 = 0.6;
 }
 
 /// The splash screen. Ours.

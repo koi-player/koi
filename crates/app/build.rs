@@ -10,6 +10,9 @@ const DLL: &str = "libmpv-2.dll";
 
 fn main() {
     println!("cargo:rerun-if-env-changed=KOI_MPV_DIR");
+    // The development build's name, shown in its tag (`dev_tag.rs`): a new
+    // name rebuilds the app.
+    println!("cargo:rerun-if-env-changed=KOI_BUILD_NAME");
     // Which cargo profile this is ("debug", "perf", "release"), for the dev
     // tools to state next to any number they report (docs/14 §14.7). Cargo
     // tells build scripts only "debug" or "release"; the real name is the

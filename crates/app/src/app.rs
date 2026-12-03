@@ -2780,6 +2780,8 @@ impl eframe::App for KoiApp {
             self.group_step(crate::together::machine::Input::Back);
         }
         self.show_splash(ui.ctx());
+        // Over the splash too: which build this is, from the first frame.
+        crate::dev_tag::show(ui.ctx());
         #[cfg(debug_assertions)]
         self.dev_tools(ui.ctx());
 

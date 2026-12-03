@@ -58,7 +58,7 @@ If you think one is wrong, write an [ADR](docs/decisions/). Never just deviate.
 - **Keep your own docs current.** The feature file you work on (checklist, decision log, **Resume here**), its line in `features/STATUS.md`, and any `docs/` page your change makes wrong, all in the same change. Update only your own feature's file and line. Stale docs are a bug.
 - **Several sessions may share the checkout.** Touch only the files your task needs. Never revert, commit or reformat changes you didn't make.
 - **While iterating, `cargo check` is enough.** Run the full checks only before a merge (§6).
-- **After a finished change, start the build for the user:** `cargo run --release -p koi` in the background. If `koi.exe` is locked, a Koi is still running. Ask the user to close it, and don't kill it yourself.
+- **After a finished change, start the build for the user, named after your work:** `$env:KOI_BUILD_NAME = "Toolbar redesign"; cargo run --release -p koi` in the background. The name shows in the window's corner as "Development build: Toolbar redesign · <version>" (`crates/app/src/dev_tag.rs`), so builds from different sessions can be told apart. A few words, what the change is, not the branch. Official builds never show it. If `koi.exe` is locked, a Koi is still running. Ask the user to close it, and don't kill it yourself.
 - **Commit only when asked**, with the repo's own git identity (already configured). Never put a personal name, account, email or domain in the repo.
 
 ## 6. Done

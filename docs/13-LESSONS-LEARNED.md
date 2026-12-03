@@ -35,6 +35,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0048 — A worktree behind main built against main's `koi-ui` from the shared build folder
+- **Date:** 2026-12-03 · **Type:** bug (environment) · **Severity:** med (about 300 false compile errors; an hour lost to a build that was never broken)
+- **What happened:** In a worktree still on the commit before main's type-and-glass change, `cargo test -p koi` failed with `color::TEXT` and `Glass::Standard` missing, though both were in that worktree's own `crates/ui`. The `koi-ui` it linked came from another checkout's build in the shared `build-dir` (`target/shared-build`, docs/14).
+- **Root cause:** Every worktree shares one `build-dir`. Cargo's intermediate artifacts for the workspace's own crates can be reused across checkouts that are on different commits, so a crate built from one checkout's source stood in for another's. Exactly when cargo reuses them was not pinned down.
+- **Fix:** That worktree built into a folder of its own: `CARGO_BUILD_BUILD_DIR` and `CARGO_TARGET_DIR` set to its own `target/`. **Applied retroactively?** no — the shared folder still saves disk for worktrees on the same commit.
+- **Guard against recurrence:** docs/14's disk-use note says to do the same when the errors name items that the worktree's own source has.
+- **Refs:** [features/0034](../features/0034-tab-bar-and-toolbars.md), [docs/14](14-DEV-ENVIRONMENT.md).
+
 ### L-0047 — Ten text sizes and six text colours grew one patch at a time
 - **Date:** 2026-12-03 · **Type:** design debt · **Severity:** med (text looked uneven; white on menus over bright pictures reached only about 3.5:1)
 - **What happened:** Text was sized at ten values, some half a point apart (11.5 next to 12, 13.5 next to 13, 46 next to 44), with four styles of group label. Text colours were opaque greys, and two more (`PANEL_SECONDARY`, `ON_GLASS_SECONDARY`) were added only to patch them on glass. Five kinds of glass kept a frost floor of 0.8 under panels, so the glass setting barely changed a menu, and a fixed dim faded out as it rose.

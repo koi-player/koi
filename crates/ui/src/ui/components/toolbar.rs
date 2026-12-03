@@ -92,6 +92,15 @@ impl GlassGroup {
         }
     }
 
+    /// Forgets how group `id` was last touched: for glass that goes away
+    /// and comes back. What its controls felt is kept until the group is
+    /// next drawn, so glass that turned into something else (search's
+    /// button, into its field) would come back with the press that sent it
+    /// away, swollen and lit for a frame.
+    pub fn forget(ctx: &egui::Context, id: Id) {
+        ctx.data_mut(|d| d.remove_temp::<Touch>(id.with("touch")));
+    }
+
     /// Closes the group: what its controls felt is kept for its glass.
     pub fn end(self, ui: &egui::Ui) {
         let ctx = ui.ctx();

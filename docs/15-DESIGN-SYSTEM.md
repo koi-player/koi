@@ -265,6 +265,37 @@ a group of your own, open it with `GlassGroup::begin` before adding the plain
 controls, close it with `end`, and paint the glass with
 `GlassGroup::glass_interaction`.
 
+**Tab bars and toolbars** (features/0034, from the HIG's Tab bars, Toolbars
+and Search fields pages and WWDC25 219 and 310):
+
+- **The tab bar holds places, at most five** (`tab_bar::MOST_TABS`), never
+  an overflow button: the sidebar lists them all, and the button at the
+  bar's start opens it. An action goes on a toolbar, not as a tab.
+- **One action beside the bar, only for search.** `TabBar::action` keeps
+  room for a round piece of Regular glass `tab_bar::ACTION_GAP` after the
+  bar, the two centred together; open as a sidebar, the action sits in the
+  sidebar's trailing top corner. `tab_bar::action_rect` says where the glass
+  and its button go, and the caller draws both: the glass with
+  `tab_bar::SHADOW`, lit by its plain white button as one `GlassGroup`.
+  Whatever the button turns into (the search field) is that same glass, with
+  the same id, shadow and icon size, growing and landing back: one piece of
+  glass at rest, pressed and in flight, never two.
+- **A tab stays marked on the pages opened from it** (an item's page): the
+  bar says which section you are in. Only a page that belongs to no place
+  (Settings, the search page) passes `away`.
+- **Buttons on the bars' line go in groups, each on one piece of Regular
+  glass, plain on it and lit as one `GlassGroup`:** navigation (back,
+  forward) at the leading edge, the tab bar in the middle, actions (Watch
+  together, the account) at the trailing edge. Three groups at most, and no
+  glass button alone on the line.
+- **Every piece of glass on the line casts the same shadow**
+  (`tab_bar::SHADOW`) and is as tall as the bar (`tab_bar::HEIGHT`), its
+  buttons `Size::Medium`.
+- **The line dims while the window is not in front:** draw what is on it
+  at `tab_bar::window_dim`, as the tab bar does.
+- **No title on the line.** The tab says where you are; the page has its own
+  large title.
+
 ## 15.9 The dev gallery
 
 `crates/app/src/dev_gallery.rs` and `dev_gallery/` (dev builds only).

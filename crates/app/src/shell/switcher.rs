@@ -43,6 +43,7 @@ use super::results::{
     nth,
 };
 use crate::images::ImageStore;
+use crate::ui::components::toolbar::GlassGroup;
 use crate::ui::components::{Button, IconButton, Progress, SearchField, text_field};
 use crate::ui::grid_keys::{Step, moved};
 use crate::ui::label;
@@ -50,7 +51,7 @@ use crate::ui::material::{self, Glass, Liquid};
 use crate::ui::motion::{self, Preset};
 use crate::ui::popup;
 use crate::ui::state::Interaction;
-use crate::ui::tokens::{Size, color, menu, switcher as tokens, text};
+use crate::ui::tokens::{Size, color, menu, switcher as tokens, tab_bar, text};
 use crate::widgets::icon::{self, lucide};
 
 /// The search button's name, and the field's hint.
@@ -121,6 +122,28 @@ pub(crate) struct Switcher {
     /// again. Without it the button and the flying glass took turns while
     /// the wobble swung through zero (a flash).
     landed: bool,
+}
+
+/// Where the switcher's button goes: the plain button at `button`, on its
+/// own round glass `glass` (none, sized zero, where it sits on other glass,
+/// as in the sidebar), its magnifier `fade` seen.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Place {
+    pub(crate) button: Rect,
+    pub(crate) glass: Rect,
+    pub(crate) fade: f32,
+}
+
+impl Place {
+    /// The shape the capsule leaves from and lands on: the glass, or the
+    /// button where it has none.
+    fn shape(&self) -> Rect {
+        if self.glass.width() > 1.0 {
+            self.glass
+        } else {
+            self.button
+        }
+    }
 }
 
 /// What showing the switcher gives back.
@@ -232,14 +255,16 @@ impl Switcher {
         })
     }
 
-    /// Draws the button, its right edge at `right` (the middle of its right
-    /// side) — or, while open, the field it grows into and the results
-    /// under it.
-    pub(crate) fn show(&mut self, ui: &mut egui::Ui, right: Pos2, images: &ImageStore) -> Shown {
+    /// Draws the button on its glass at `place` — or, while open, the field
+    /// that glass grows into and the results under it. It is one piece of
+    /// glass all the way: the same glass (one id, one shadow, one icon
+    /// size) at rest, pressed and in flight, so nothing hands over from one
+    /// piece to another.
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui, place: Place, images: &ImageStore) -> Shown {
         self.keys_to_open(ui);
         let ctx = ui.ctx().clone();
         let id = ui.scope_id().with("shell-switcher");
-        let button = super::toolbar_button(right);
+        let glass = place.shape();
         // One quick spring each way, with a short bounce at each end: the
         // field swells past its size and settles; back, the button swells
         // as it lands and settles.
@@ -252,7 +277,7 @@ impl Switcher {
         // Liquid glass in flight: it stretches with its speed, and when it
         // lands swings the other way and settles — the slider knob's wobble.
         let flight = motion::current(&ctx, id.with("grown")).map_or(0.0, |(_, speed)| speed);
-        let distance = (button.center() - field_place(&ctx, button).center()).length();
+        let distance = (glass.center() - field_place(&ctx, glass).center()).length();
         let wobble = motion::animate(
             &ctx,
             id.with("wobble"),
@@ -267,12 +292,34 @@ impl Switcher {
         if !self.open && grown.abs() < 0.01 && still {
             self.landed = true;
         }
+        let light = id.with("light");
+        if !self.landed {
+            // The press that sent the button away is not how it comes back.
+            GlassGroup::forget(&ctx, light);
+        }
         if self.landed {
+            // Its own glass, lit by the button as one piece: a press or a
+            // drag on the button swells and lights the glass, not a smaller
+            // shape inside it.
+            if place.glass.width() > 1.0 {
+                let _ = Liquid::new(Glass::Regular)
+                    .radius(place.glass.height() * 0.5)
+                    .shadow(tab_bar::SHADOW)
+                    .paint(
+                        ui,
+                        id.with("travel"),
+                        place.glass,
+                        &GlassGroup::glass_interaction(&ctx, light, place.glass),
+                    );
+            }
             // The shell decides what a press opens (the user's setting); a
             // right-click opens the other.
-            let mut child = ui.new_child(UiBuilder::new().id_salt(id).max_rect(button));
+            let mut child = ui.new_child(UiBuilder::new().id_salt(id).max_rect(place.button));
+            child.multiply_opacity(place.fade);
+            let group = GlassGroup::begin(&child, light);
             let response =
                 child.add(IconButton::plain(lucide::SEARCH, LABEL).size(super::TOOLBAR_BUTTON));
+            group.end(&child);
             let pressed = if response.secondary_clicked() {
                 Some(Press::Other)
             } else if response.clicked() {
@@ -285,7 +332,7 @@ impl Switcher {
                 ..Shown::default()
             };
         }
-        self.overlay(&ctx, id, button, (grown, wobble), images)
+        self.overlay(&ctx, id, glass, (grown, wobble), images)
     }
 
     fn overlay(
@@ -606,13 +653,20 @@ fn travel(
     // taller as it swings back on landing.
     let rect = morphed(button, field, grown)
         .scale_from_center2(Vec2::new(1.0 + stretch, 1.0 - 0.5 * stretch));
+    // The same glass as at rest (`show`): its id, its shadow, its icon size.
     let _ = Liquid::new(Glass::Regular)
         .radius(rect.height() * 0.5)
         .opacity(opacity)
+        .shadow(tab_bar::SHADOW * opacity)
         .paint(ui, id.with("travel"), rect, &Interaction::rest());
     let t = grown.clamp(0.0, 1.0);
+    // The magnifier goes from exactly what the button shows to exactly what
+    // the field shows — size, place and ink — so neither end jumps when the
+    // real one takes over. `IconButton` draws its symbol two points over its
+    // size's icon; the field draws a worded icon, secondary, from its
+    // leading padding.
     let at_field = egui::pos2(
-        field.left() + Size::Large.pad_x() + Size::Large.icon() * 0.5,
+        field.left() + Size::Large.pad_x() + Size::Large.worded_icon() * 0.5,
         field.center().y,
     );
     label::draw(
@@ -621,10 +675,12 @@ fn travel(
         Align2::CENTER_CENTER,
         &lucide::SEARCH.to_string(),
         icon::font(lerp(
-            crate::ui::tokens::tab_bar::CONTROLS.icon() + 2.0..=Size::Large.icon(),
+            super::TOOLBAR_BUTTON.icon() + 2.0..=Size::Large.worded_icon(),
             t,
         )),
-        color::primary().gamma_multiply(opacity),
+        color::primary()
+            .lerp_to_gamma(color::secondary(), t)
+            .gamma_multiply(opacity),
     );
 }
 

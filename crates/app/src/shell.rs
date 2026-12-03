@@ -28,6 +28,7 @@ use eframe::egui::{self, Align2, Key, Modifiers, PointerButton, UiBuilder, Vec2,
 
 use crate::config::{Prefs, SearchButton};
 use crate::splash::avatar::Avatar;
+use crate::ui::components::tab_bar as bar;
 use crate::ui::components::toolbar::GlassGroup;
 use crate::ui::components::{IconButton, TabBar};
 use crate::ui::label;
@@ -541,20 +542,15 @@ impl Shell {
     }
 
     /// The toolbar at the top right, as the player's pills are: one piece
-    /// of glass with watch together, search and the account plain on it,
-    /// lit as one group. What each of them asked.
+    /// of glass with watch together and the account plain on it, lit as
+    /// one group. What each of them asked.
     fn toolbar(
         &mut self,
         ui: &mut egui::Ui,
         area: egui::Rect,
         user_name: &str,
         picture: Option<(egui::TextureId, Vec2)>,
-        images: &crate::images::ImageStore,
-    ) -> (
-        account::Shown,
-        Option<crate::together_ui::Ask>,
-        switcher::Shown,
-    ) {
+    ) -> (account::Shown, Option<crate::together_ui::Ask>) {
         let ctx = ui.ctx().clone();
         let line = area.top() + tab_bar::MARGIN + tab_bar::HEIGHT * 0.5;
         let bar = egui::Rect::from_min_size(
@@ -565,32 +561,57 @@ impl Shell {
             Vec2::new(Self::controls_width(), tab_bar::HEIGHT),
         );
         let light = ui.scope_id().with("shell-toolbar-light");
-        let _ = Liquid::new(Glass::Regular).radius(CAPSULE).paint(
-            ui,
-            ui.scope_id().with("shell-toolbar"),
-            bar,
-            &GlassGroup::glass_interaction(&ctx, light, bar),
-        );
-        let group = GlassGroup::begin(ui, light);
+        let _ = Liquid::new(Glass::Regular)
+            .radius(CAPSULE)
+            .shadow(tab_bar::SHADOW)
+            .paint(
+                ui,
+                ui.scope_id().with("shell-toolbar"),
+                bar,
+                &GlassGroup::glass_interaction(&ctx, light, bar),
+            );
+        let mut on = ui.new_child(UiBuilder::new().id_salt("shell-toolbar-on").max_rect(bar));
+        on.multiply_opacity(bar::window_dim(&ctx));
+        let group = GlassGroup::begin(&on, light);
         let step = TOOLBAR_BUTTON.height() + toolbar::GAP;
         let right = pos2(bar.right() - toolbar::PAD, line);
-        let account = account::show(ui, right, user_name, picture, self.update.nudge());
-        let search_right = right - Vec2::new(step, 0.0);
-        let together_right = search_right - Vec2::new(step, 0.0);
-        tour_spots(&ctx, bar, [together_right, search_right, right]);
-        let together = together_button(ui, together_right, &self.group);
-        let found = self.switcher.show(ui, search_right, images);
-        group.end(ui);
-        (account, together, found)
+        let account = account::show(&mut on, right, user_name, picture, self.update.nudge());
+        let together_right = right - Vec2::new(step, 0.0);
+        tour_spots(&ctx, bar, [together_right, right]);
+        let together = together_button(&mut on, together_right, &self.group);
+        group.end(&on);
+        (account, together)
     }
 
-    /// How much room the controls at the top right take: Watch together,
-    /// the search button and the avatar. The bar keeps that clear at both
-    /// ends.
-    /// How wide the toolbar at the top right is: watch together, search
-    /// and the account, plain on one piece of glass.
+    /// The search button, plain and white on its own round glass just after
+    /// the tab bar (or in the sidebar's trailing top corner), where the bar
+    /// kept room for it (features/0034). The switcher draws the glass too,
+    /// so it is the one piece that grows into the field. What it asked.
+    fn search_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        images: &crate::images::ImageStore,
+    ) -> switcher::Shown {
+        let ctx = ui.ctx().clone();
+        let Some(action) = bar::action_rect(&ctx, MENU_LABEL) else {
+            return switcher::Shown::default();
+        };
+        crate::welcome::spot(&ctx, crate::welcome::Spot::Search, action.glass);
+        // The glass is the bar's kind and is not dimmed; the magnifier on it
+        // fades while it moves to the sidebar and dims with the window.
+        let place = switcher::Place {
+            button: action.button,
+            glass: action.glass,
+            fade: action.shown * bar::window_dim(&ctx),
+        };
+        self.switcher.show(ui, place, images)
+    }
+
+    /// How wide the toolbar at the top right is: watch together and the
+    /// account, plain on one piece of glass. The bar keeps that clear at
+    /// both ends.
     fn controls_width() -> f32 {
-        3.0 * TOOLBAR_BUTTON.height() + 2.0 * toolbar::GAP + 2.0 * toolbar::PAD
+        2.0 * TOOLBAR_BUTTON.height() + toolbar::GAP + 2.0 * toolbar::PAD
     }
 
     /// Watch together as it is now, for the bar's button and its popover
@@ -694,7 +715,13 @@ impl Shell {
         let changed = TabBar::new(&mut self.place, &mut self.sidebar, &entries, MENU_LABEL)
             .reserve(Self::controls_width() + space::S)
             .reselected(&mut again)
-            .away(!self.stack.is_empty())
+            // Search's round glass, gone while the button is the search
+            // field or on its way there or back: that capsule is this
+            // glass, flying.
+            .action()
+            // Only a page that belongs to no place marks no tab; an item
+            // opened from a library keeps its library marked (features/0034).
+            .away(matches!(current, Page::Settings(_) | Page::Search))
             .show(ui, area, |ui| {
                 let mut free = ui.max_rect();
                 let corner = pos2(free.left(), area.top());
@@ -725,12 +752,14 @@ impl Shell {
             self.history.left(before);
             self.stack.clear();
         }
+        // Search, in the room the bar left at its end; then the controls at
+        // the top right, centred on the bar's line. Before a page's answer
+        // can end the frame early, or they blink out for that frame.
+        let found = self.search_button(ui, images);
+        let (account, together) = self.toolbar(ui, area, user_name, picture);
         if let Some(asked) = self.settings_answer(settings_shown) {
             return Some(asked);
         }
-
-        // The controls at the top right, centred on the bar's line.
-        let (account, together, found) = self.toolbar(ui, area, user_name, picture, images);
         self.history_keys(ui, account.open || page_had_keys);
         match moved {
             Some(Move::Back) => {
@@ -841,18 +870,16 @@ pub(crate) fn toolbar_button(right: egui::Pos2) -> egui::Rect {
 }
 
 /// Where the welcome tour points (features/0023): the library bar, and the
-/// toolbar's buttons — watch together, search, the account — whose right
-/// edges' middles are `rights`, each a little taller than the button so
-/// the ring sits on the toolbar's glass.
-fn tour_spots(ctx: &egui::Context, toolbar: egui::Rect, rights: [egui::Pos2; 3]) {
+/// toolbar's buttons — watch together, the account — whose right edges'
+/// middles are `rights`, each a little taller than the button so the ring
+/// sits on the toolbar's glass. Search is pointed at where it is drawn
+/// (`search_button`).
+fn tour_spots(ctx: &egui::Context, toolbar: egui::Rect, rights: [egui::Pos2; 2]) {
     use crate::welcome::{Spot, spot};
-    if let Some(bar) = crate::ui::components::tab_bar::last_rect(ctx, MENU_LABEL) {
+    if let Some(bar) = bar::last_rect(ctx, MENU_LABEL) {
         spot(ctx, Spot::Libraries, bar);
     }
-    for (right, which) in rights
-        .into_iter()
-        .zip([Spot::Together, Spot::Search, Spot::Account])
-    {
+    for (right, which) in rights.into_iter().zip([Spot::Together, Spot::Account]) {
         let button = toolbar_button(right);
         spot(
             ctx,
@@ -873,25 +900,42 @@ enum Move {
     Forward,
 }
 
-/// The back and forward buttons, side by side from `corner` (the top left
-/// of the area beside the sidebar), centred on the bar's line; each greyed
-/// when there is nowhere to go. Bar glass, as the search button.
+/// The back and forward buttons from `corner` (the top left of the area
+/// beside the sidebar), on the bar's line; each greyed when there is
+/// nowhere to go. One piece of glass with both plain on it, lit as one
+/// group, as the toolbar is: Apple groups a bar's buttons on shared glass,
+/// navigation in its own group at the leading edge (WWDC25 310; HIG
+/// Toolbars).
 fn history_buttons(
     ui: &mut egui::Ui,
     corner: egui::Pos2,
     back: bool,
     forward: bool,
 ) -> Option<Move> {
-    let side = tab_bar::CONTROLS.height();
-    let line = corner.y + tab_bar::MARGIN + tab_bar::HEIGHT * 0.5;
-    let row = egui::Rect::from_min_size(
-        pos2(corner.x + tab_bar::MARGIN, line - side * 0.5),
-        Vec2::new(2.0 * side + space::S, side),
+    let ctx = ui.ctx().clone();
+    let side = TOOLBAR_BUTTON.height();
+    let glass = egui::Rect::from_min_size(
+        pos2(corner.x + tab_bar::MARGIN, corner.y + tab_bar::MARGIN),
+        Vec2::new(
+            2.0 * side + toolbar::GAP + 2.0 * toolbar::PAD,
+            tab_bar::HEIGHT,
+        ),
     );
+    let light = ui.scope_id().with("shell-history-light");
+    let _ = Liquid::new(Glass::Regular)
+        .radius(CAPSULE)
+        .shadow(tab_bar::SHADOW)
+        .paint(
+            ui,
+            ui.scope_id().with("shell-history-glass"),
+            glass,
+            &GlassGroup::glass_interaction(&ctx, light, glass),
+        );
+    let row = glass.shrink2(Vec2::new(toolbar::PAD, (tab_bar::HEIGHT - side) * 0.5));
     crate::welcome::spot(
-        ui.ctx(),
+        &ctx,
         crate::welcome::Spot::Back,
-        egui::Rect::from_min_size(row.min, Vec2::splat(side)),
+        egui::Rect::from_min_size(glass.min, Vec2::new(side + toolbar::PAD, tab_bar::HEIGHT)),
     );
     let mut buttons = ui.new_child(
         UiBuilder::new()
@@ -899,9 +943,11 @@ fn history_buttons(
             .max_rect(row)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    buttons.spacing_mut().item_spacing.x = space::S;
+    buttons.spacing_mut().item_spacing.x = toolbar::GAP;
+    buttons.multiply_opacity(bar::window_dim(&ctx));
+    let group = GlassGroup::begin(&buttons, light);
     let mut moved = None;
-    let button = |glyph, label| IconButton::glass(glyph, label).size(tab_bar::CONTROLS);
+    let button = |glyph, label| IconButton::plain(glyph, label).size(TOOLBAR_BUTTON);
     if buttons
         .add_enabled(back, button(icon::lucide::CHEVRON_LEFT, BACK_LABEL))
         .clicked()
@@ -914,6 +960,7 @@ fn history_buttons(
     {
         moved = Some(Move::Forward);
     }
+    group.end(&buttons);
     moved
 }
 
