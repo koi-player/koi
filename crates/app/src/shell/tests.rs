@@ -68,7 +68,8 @@ fn page_name(harness: &egui_kittest::Harness<'_, State>) -> String {
         Page::Library(library) => library.name.clone(),
         Page::Item { title, .. } => title.to_owned(),
         Page::Search => "Search".to_owned(),
-        Page::Settings(section) => format!("Settings: {}", section.name()),
+        Page::Settings(Some(section)) => format!("Settings: {}", section.name()),
+        Page::Settings(None) => "Settings".to_owned(),
     }
 }
 
@@ -268,50 +269,82 @@ fn the_detail_page_plays_opens_the_trailer_and_goes_back() {
     assert_eq!(page_name(&harness), nav::HOME);
 }
 
-/// Settings' place among the account menu's choices: after Accounts…
-/// and a dev build's New window (features/0021).
-const SETTINGS_ROW: usize = 2;
+/// Three saved accounts: two on the server in this window, one on another
+/// server without https.
+fn saved_accounts() -> Vec<account::Saved> {
+    let saved = |id: &str, user: &str, server: &str, name: &str, used: &str| account::Saved {
+        id: id.to_owned(),
+        user: user.to_owned(),
+        server: server.to_owned(),
+        server_name: name.to_owned(),
+        used: used.to_owned(),
+        current: id == "a",
+        picture: None,
+    };
+    vec![
+        saved("a", "alex", HOME, "Home server", "In this window"),
+        saved("b", "Sam", HOME, "Home server", "Used 5 min ago"),
+        saved("c", "alex", LIVING_ROOM, "Living room", "Used yesterday"),
+    ]
+}
+const HOME: &str = "https://jellyfin.example";
+const LIVING_ROOM: &str = "http://192.168.1.20:8096";
 
-/// Opens the account menu from the keyboard and chooses its `row`th row
-/// (counting only rows, not the separator).
-fn choose_from_account_menu(harness: &mut egui_kittest::Harness<'_, State>, row: usize) {
+/// Opens the account menu and chooses the row named `row`.
+fn choose_from_account_menu(harness: &mut egui_kittest::Harness<'_, State>, row: &str) {
     harness
         .get_by_role_and_label(Role::Button, account::LABEL)
-        .focus();
-    harness.step();
-    harness.key_press(Key::Space);
+        .click();
     ui_test::settle(harness, 0.5);
-    for _ in 0..=row {
-        harness.key_press(Key::ArrowDown);
-        harness.step();
-    }
-    harness.key_press(Key::Enter);
+    harness.get_by_role_and_label(Role::Button, row).click();
     harness.step();
     ui_test::settle(harness, 0.5);
 }
 
+/// The account menu's Switch account lists the other accounts beside it,
+/// and the menu leads to Settings, Servers, an update check and signing
+/// out (features/0021).
 #[test]
-fn the_account_menu_opens_settings_and_asks_to_sign_out_or_switch() {
+fn the_account_menu_switches_accounts_and_opens_settings() {
     let mut harness = shell(WINDOW);
+    harness.state_mut().shell.set_accounts(saved_accounts());
     harness.step();
 
-    // Accounts…, New window (a dev build's), Settings, Sign out.
-    choose_from_account_menu(&mut harness, SETTINGS_ROW);
-    assert_eq!(page_name(&harness), "Settings: Playback");
     harness
-        .get_by_role_and_label(Role::Button, BACK_LABEL)
+        .get_by_role_and_label(Role::Button, account::LABEL)
         .click();
+    ui_test::settle(&mut harness, 0.5);
+    assert_eq!(harness.state().asked, Some(Action::RefreshAccounts));
+    // The accounts come out beside the menu.
+    harness
+        .get_by_role_and_label(Role::Button, account::SWITCH)
+        .click();
+    ui_test::settle(&mut harness, 0.5);
+    ui_test::snapshot(&mut harness, "account_menu");
+    harness.get_by_role_and_label(Role::Button, "Sam").click();
     harness.step();
-    harness.step();
-    assert_eq!(page_name(&harness), nav::HOME);
+    assert_eq!(
+        harness.state().asked,
+        Some(Action::Account(account::Ask::Switch("b".to_owned())))
+    );
+    ui_test::settle(&mut harness, 0.5);
 
-    choose_from_account_menu(&mut harness, 0);
-    assert_eq!(harness.state().asked, Some(Action::Accounts));
+    choose_from_account_menu(&mut harness, account::SETTINGS);
+    assert_eq!(page_name(&harness), "Settings: Playback");
+    choose_from_account_menu(&mut harness, account::SERVERS);
+    assert_eq!(page_name(&harness), "Settings: Servers");
+    // The name and picture at the menu's top lead to the profile; Settings
+    // opens at Playback, not where the last visit ended.
+    choose_from_account_menu(&mut harness, account::PROFILE);
+    assert_eq!(page_name(&harness), "Settings: Profile");
+    choose_from_account_menu(&mut harness, account::SETTINGS);
+    assert_eq!(page_name(&harness), "Settings: Playback");
 
-    choose_from_account_menu(&mut harness, 1);
+    choose_from_account_menu(&mut harness, account::CHECK_UPDATES);
+    assert_eq!(harness.state().asked, Some(Action::CheckUpdates));
+    choose_from_account_menu(&mut harness, account::NEW_WINDOW);
     assert_eq!(harness.state().asked, Some(Action::NewWindow));
-
-    choose_from_account_menu(&mut harness, 3);
+    choose_from_account_menu(&mut harness, account::SIGN_OUT);
     assert_eq!(harness.state().asked, Some(Action::Leave(Leave::SignOut)));
 }
 
@@ -342,36 +375,16 @@ fn closing_hands_back_to_the_button_once() {
     );
 }
 
-/// Settings in sections (features/0023): Discord's switch, far down the
-/// page, turns presence off (its poster choice kept for later), and
-/// the welcome tour can be asked for again.
+/// Settings in sections (features/0023): Discord's switch turns presence
+/// off (its poster choice kept for later), and the welcome tour can be
+/// asked for again.
 #[test]
 fn settings_switch_discord_off_and_show_the_tour_again() {
     let mut harness = shell(WINDOW);
     harness.step();
-    choose_from_account_menu(&mut harness, SETTINGS_ROW);
+    choose_from_account_menu(&mut harness, account::SETTINGS);
     assert_eq!(page_name(&harness), "Settings: Playback");
     ui_test::snapshot(&mut harness, "settings_page");
-    // Appearance: the glass preview, the stepped slider, Motion.
-    go_to(&mut harness, settings::Section::Appearance);
-    ui_test::snapshot(&mut harness, "settings_appearance");
-    // Browsing: the poster example at Home's own size, two of its cards
-    // posters already loaded.
-    for (id, ink) in [("a", [200, 90, 60]), ("b", [40, 120, 160])] {
-        let image = egui::ColorImage::new(
-            [200, 300],
-            vec![egui::Color32::from_rgb(ink[0], ink[1], ink[2]); 200 * 300],
-        );
-        let key = crate::images::ImageKey::new(
-            id,
-            api::ImageType::Primary,
-            crate::ui::tokens::home::POSTER_PX,
-        );
-        let ctx = harness.ctx.clone();
-        harness.state().images.insert_ready(&ctx, key, image);
-    }
-    go_to(&mut harness, settings::Section::Browsing);
-    ui_test::snapshot(&mut harness, "settings_browsing");
     go_to(&mut harness, settings::Section::Discord);
 
     harness
@@ -381,61 +394,14 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     let Some(Action::Prefs(prefs)) = harness.state().asked.clone() else {
         panic!("no settings kept: {:?}", harness.state().asked);
     };
-    assert!(!prefs.discord.on && prefs.discord.posters && prefs.discord.shows);
-    // What the app does with it: the page shows it kept.
-    harness.state_mut().shell.set_prefs(prefs);
-    harness.run_steps(10);
-    ui_test::snapshot(&mut harness, "settings_discord_off");
-
-    // The server's section (Koi Enhanced: nothing answered yet), then About.
-    harness.state_mut().shell.set_server(&settings::Server {
-        name: "Home server".to_owned(),
-        address: "https://jellyfin.example".to_owned(),
-        user: "alex".to_owned(),
-        version: settings::Jellyfin::Said("10.11.11".to_owned()),
-    });
-    go_to(&mut harness, settings::Section::Server);
-    ui_test::snapshot(&mut harness, "settings_server");
-    // Storage while it measures: the skeleton of its bar.
-    go_to(&mut harness, settings::Section::Storage);
-    ui_test::snapshot(&mut harness, "settings_storage_measuring");
-    // Storage measured, and an update on offer: its row, its notes.
-    {
-        use crate::storage::{Kind, Usage};
-        let shell = &mut harness.state_mut().shell;
-        shell.set_storage(&Usage::Known(vec![
-            (Kind::Pictures, 180_000_000),
-            (Kind::Logs, 4_200_000),
-            (Kind::Downloads, 0),
-            (Kind::Settings, 9_000),
-        ]));
-        shell.set_update(crate::update::View {
-            status: crate::update::Status::Available,
-            found: Some(crate::update::Found {
-                version: "0.0.2".to_owned(),
-                published: "2026-12-01".to_owned(),
-                size: 31_000_000,
-                notes: crate::update::notes(
-                    "## What's new\n- Settings reworked\n- Back closes a card",
-                ),
-                ..Default::default()
-            }),
-            checked_minutes_ago: Some(3),
-            ..Default::default()
-        });
-    }
-    go_to(&mut harness, settings::Section::Storage);
-    ui_test::snapshot(&mut harness, "settings_storage");
-    go_to(&mut harness, settings::Section::Updates);
-    ui_test::snapshot(&mut harness, "settings_updates");
+    assert!(!prefs.discord.on && prefs.discord.shows);
     go_to(&mut harness, settings::Section::About);
-    ui_test::snapshot(&mut harness, "settings_about");
-    harness.get_by_role_and_label(Role::Button, "Show").click();
+    harness.get_by_role_and_label(Role::Button, "Start").click();
     harness.run_steps(5);
     assert_eq!(harness.state().asked, Some(Action::Tour));
 }
 
-/// Shows the settings at `section`, as its tab does.
+/// Shows the settings at `section`, as its row in the sidebar does.
 fn go_to(harness: &mut egui_kittest::Harness<'_, State>, section: settings::Section) {
     harness.state_mut().shell.open_settings(section);
     harness.run_steps(10);
@@ -447,7 +413,7 @@ fn go_to(harness: &mut egui_kittest::Harness<'_, State>, section: settings::Sect
 fn back_goes_through_the_settings_sections() {
     let mut harness = shell(WINDOW);
     harness.step();
-    choose_from_account_menu(&mut harness, SETTINGS_ROW);
+    choose_from_account_menu(&mut harness, account::SETTINGS);
     go_to(&mut harness, settings::Section::Storage);
     assert_eq!(page_name(&harness), "Settings: Storage");
     go_to(&mut harness, settings::Section::Updates);

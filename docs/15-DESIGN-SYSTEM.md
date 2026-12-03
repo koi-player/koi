@@ -79,7 +79,8 @@ publishes nothing and the value was tuned by eye in the gallery.
   fill, and fills that follow the mode: `wash(a)`, `page()`, `group()`,
   `prominent()` / `on_prominent()`, `flat_fill()` / `flat_rim()` (the flat
   stand-in for glass), `separator()`, `track()`, `on_glass_track()`; then
-  `ACCENT` / `POSITIVE` / `DESTRUCTIVE`, `FOCUS_RING`. Which to use where:
+  `ACCENT` / `POSITIVE` / `DESTRUCTIVE`, `CAUTION` / `ON_CAUTION` (the
+  orange of an Alpha badge), `FOCUS_RING`. Which to use where:
   [docs/19 §19.3 and §19.5](19-TYPE-AND-GLASS.md).
 - **`space`** — a 4-point scale (`XS` 4 … `XXL` 32) and `PAGE`, the margin
   around a page.
@@ -226,20 +227,23 @@ file's module doc says when to use it and when to use something else.
 
 | Component | What it is |
 | --- | --- |
-| `Button` | A label, optionally with an icon, that acts at once. Made by kind, each at its usual size: `Button::glass` (medium), `::prominent` (solid, large), `::tinted` (medium), `::plain` (on glass, small); `.size()` only for an exception |
+| `Button` | A label, optionally with an icon, that acts at once. Made by kind, each at its usual size: `Button::glass` (medium), `::prominent` (solid, large), `::tinted` (medium), `::plain` (on glass, small); `.size()` only for an exception. `.named()` names it apart from its words, for one of several alike (a Sign out in each row: "Sign out Living room TV") |
 | `IconButton` | A round button that is only an icon: `IconButton::glass`, `::clear` (over a picture or video), `::plain` (on glass) |
 | `AvatarButton` | A round glass button with a person's picture or initial; opens the account menu |
 | `Toolbar` | A capsule of glass holding a few controls that belong together (and `GlassGroup`, below) |
 | `TabBar` | The app's top-level places as a floating capsule that opens into a sidebar |
-| `Sidebar` | Top-level places down the side of the window, in headed groups |
+| `Sidebar` | Places down the side of the window, in headed groups: Settings' sections in a wide window (a narrow one lists them in `ListRow`s that lead into each). `tiles(true)` puts each icon on a rounded tile in `color::TILE`, as Settings does. `again(true)` lets a click on the current row count, for when it leads back from a page under it (a server's page in Settings). `plain(true)` draws no glass, only a hairline on its trailing edge. Use it for a split view's middle column beside the app's own sidebar, since two panes of glass side by side read as one muddle. `SidebarEntry::Person` is a taller row with a picture, a name and a line under it: the signed-in person, first, as System Settings puts the account. Following the HIG, icons are in the accent colour and the current row keeps the regular weight; its highlight marks it. Never a `Segmented` for places: it is for a few views of one thing |
 | `Surface` | A piece of glass that holds other things: a bar, a panel, a dialog's sheet |
 | `TextField` | One line of typed input on glass, with optional debounce |
 | `SearchField` | A capsule text field with a magnifying glass and a clear button |
 | `Toggle` | An on/off switch for a setting that takes effect at once |
+| `Stepper` | A number nudged by a fixed step between a least and a most: Apple's glass capsule split into − and +, the value beside it; an end's half greys; arrow keys step with focus |
+| `CodeField` | A short code of digits, one box a digit (Quick Connect): a hidden text field under the boxes, digits only, a paste fills them; the caller acts when every box is full |
+| `Swatches` | A choice of a few colours as discs, the chosen one ringed; each disc a named radio button ("Colour: Yellow") |
 | `Checkbox` | An on/off choice in a dense list or a form confirmed afterwards |
 | `Radio` | One of a few exclusive options, each needing its own line |
 | `OptionCard` | One of a few exclusive options as cards side by side, each with an icon and a line saying what it does (the first-run setup's steps); not glass. Settings uses rows with a plain `Segmented` instead, so every setting has the same shape |
-| `Segmented` | One of a few closely related options; the pill becomes a lens while held; `plain()` on glass or in a settings group |
+| `Segmented` | One of a few closely related options; the pill becomes a lens while held; `plain()` on glass or in a settings group. `badge(1, "Alpha")` puts a small orange capsule (`color::CAUTION`) astride the top edge of that one option: what is said about an option goes on the option, never in a grey line |
 | `Select` | One option from a drop-down list (audio track, sort order); `plain()` on glass or in a settings group |
 | `Menu` | A button that drops down three or more related actions |
 | `ContextMenu` | What a right-click offers, opening at the pointer |
@@ -249,10 +253,10 @@ file's module doc says when to use it and when to use something else.
 | `Progress` | A bar when the amount is known, a spinner when not, a sweeping line for a list that is loading |
 | `GlassLoader` | The splash's drop of liquid glass, at any size, for a wait |
 | `StepDots` | A row of dots saying how far along a flow is |
-| `Tooltip` | A few words naming a control the pointer rests on |
+| `Tooltip` | A few words naming a control the pointer rests on. It also shows on a greyed control, so use it there to say why it can't be used (L-0050) |
 | `Popover` | A small panel of controls that opens from its control |
-| `Dialog` | A centred panel that must be answered first; the page behind is dimmed |
-| `ListRow` | One line of a list or settings form: icon, title, second line, value or control |
+| `Dialog` | A centred panel that must be answered first; the page behind is dimmed. `ready(false)` greys the last button, the one that goes ahead, until a sheet has what it needs. `centred(true)` centres its words and content, for a dialog whose content is centred (a code's boxes). It is known by its title; `id_salt` gives one whose title changes while it is open ("Sign out 3 devices?") a fixed identity, so it doesn't arrive again. Content is `dialog::INNER` wide. Its glass is never clearer than `dialog::MIN_FROST` (0.25, `Liquid::min_frost`) whatever the glass setting: it sits over content, and clear glass made its words hard to read |
+| `ListRow` | One line of a list or settings form: icon, title, second line, value or control. `tile(true)` puts the icon on a rounded tile of one colour (`color::TILE`, the accent, white glyph); a tiled row's text starts at `list::tiled_inset()`. `avatar(name, picture)` puts a person's round picture (or initial) there instead, tile-sized, for accounts; `mark(fn)` draws another service's logo there, for linking it. In Settings a row's second line never depends on the setting's value: what changes goes on the control |
 | `MediaRow` | A landscape still with a title and a second line (episodes) |
 | `PosterCard` | A poster (or a square cover) with its title and a second line; shows the `BlurHash` while loading |
 

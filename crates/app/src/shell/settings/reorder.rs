@@ -5,7 +5,7 @@
 
 use eframe::egui::{self, Rect, Sense, Stroke, UiBuilder, Vec2, pos2};
 
-use crate::ui::components::{ListRow, Toggle};
+use crate::ui::components::Toggle;
 use crate::ui::label;
 use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::{Size, color, list, radius};
@@ -125,7 +125,7 @@ pub(super) fn show(ui: &mut egui::Ui, rows: &[Row<'_>]) -> Done {
     }
 
     // Hairlines between the slots.
-    let inset = list::PAD_X * 2.0 + list::ICON;
+    let inset = list::tiled_inset();
     for k in 1..rows.len() {
         #[allow(clippy::cast_precision_loss, reason = "a row number")]
         let y = area.top() + k as f32 * height;
@@ -183,7 +183,7 @@ pub(super) fn show(ui: &mut egui::Ui, rows: &[Row<'_>]) -> Done {
                 .max_rect(rect),
         );
         let mut on = row.on;
-        let _ = ListRow::new(row.name)
+        let _ = super::row(row.name)
             .icon(row.icon)
             .show_with(&mut child, |ui| {
                 // From the right: the grip, then the switch.

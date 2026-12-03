@@ -35,10 +35,10 @@ impl Kind {
 
     pub(crate) fn line(self) -> &'static str {
         match self {
-            Self::Pictures => "Posters and your profile picture, so they load at once",
-            Self::Logs => "Koi's log files. Add them to a bug report",
-            Self::Downloads => "Saved media. Not available yet",
-            Self::Settings => "Your settings and saved accounts",
+            Self::Pictures => "Posters and profile pictures",
+            Self::Logs => "Koi's log files",
+            Self::Downloads => "Downloaded from your servers",
+            Self::Settings => "Your settings and accounts",
         }
     }
 
@@ -55,6 +55,13 @@ impl Kind {
     /// Whether Settings can clear it.
     pub(crate) fn clearable(self) -> bool {
         self != Self::Settings
+    }
+
+    /// Whether Clear all takes it: only what Koi fetches or writes again by
+    /// itself. Downloads were chosen one by one and are cleared from their
+    /// own row.
+    pub(crate) fn spare(self) -> bool {
+        matches!(self, Self::Pictures | Self::Logs)
     }
 }
 

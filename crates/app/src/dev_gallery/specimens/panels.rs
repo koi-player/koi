@@ -341,7 +341,9 @@ pub(super) fn tab_bar_live(ui: &mut egui::Ui, demo: &mut Demo) {
     let place = NAVIGATION
         .iter()
         .filter_map(|entry| match entry {
-            SidebarEntry::Item { label, .. } => Some(*label),
+            SidebarEntry::Item { label, .. } | SidebarEntry::Person { name: label, .. } => {
+                Some(*label)
+            }
             SidebarEntry::Header(_) => None,
         })
         .nth(demo.tab_place)

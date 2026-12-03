@@ -355,17 +355,17 @@ impl KoiApp {
     /// The notice to show at the top (`notice.rs`): a message from the
     /// server first, then the group's.
     pub(super) fn current_notice(&self, ctx: &egui::Context) -> Option<crate::notice::Notice> {
-        if let Some((title, text, until)) = &self.message {
+        if let Some(message) = &self.message {
             let now = std::time::Instant::now();
-            if now < *until {
-                ctx.request_repaint_after(*until - now);
-                let words = if text.is_empty() {
-                    title.clone()
+            if now < message.until {
+                ctx.request_repaint_after(message.until - now);
+                let words = if message.text.is_empty() {
+                    message.title.clone()
                 } else {
-                    format!("{title} · {text}")
+                    format!("{} · {}", message.title, message.text)
                 };
                 return Some(crate::notice::Notice {
-                    icon: crate::widgets::icon::lucide::MESSAGE_SQUARE,
+                    icon: message.icon,
                     words,
                 });
             }

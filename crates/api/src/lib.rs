@@ -21,6 +21,7 @@ pub mod koi_enhanced;
 mod library;
 mod models;
 pub mod playstate;
+pub mod profile;
 pub mod releases;
 pub mod remote;
 mod server_url;

@@ -59,8 +59,16 @@ pub(crate) enum Mark {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Leave(Leave),
-    /// Open the accounts dialog (features/0021).
-    Accounts,
+    /// Switch to, sign out or add an account (features/0021).
+    Account(account::Ask),
+    /// Read the shared list of accounts again: another window may have
+    /// changed it.
+    RefreshAccounts,
+    /// A server's own choices changed: keep them (Settings → Servers).
+    ServerPrefs {
+        server: String,
+        prefs: crate::config::ServerPrefs,
+    },
     /// Something asked of watch together, from its popover
     /// (features/0010).
     Group(crate::together_ui::Ask),
@@ -74,12 +82,17 @@ pub(crate) enum Action {
     NavOrder(Vec<String>),
     /// Measure or clear what Koi keeps on the disk (Settings → Storage).
     Storage(crate::storage::Ask),
+    /// Change the user's picture or password (Settings → Profile,
+    /// features/0036).
+    Profile(settings::profile::Ask),
     /// The libraries left out of the top navigation changed: keep them.
     HiddenLibraries(Vec<String>),
     /// Show the welcome tour again (Settings → About, features/0023).
     Tour,
     /// Run the first-run setup again (Settings → About).
     Setup,
+    /// Show this version's What's new again (Settings → About).
+    WhatsNew,
     /// Look for an update now (Settings → Updates).
     CheckUpdates,
     /// Download and install the update that was found (Settings →
@@ -123,6 +136,10 @@ pub(crate) enum CardChange {
 
 /// The shell's state: where the user is, and what its controls are doing.
 #[derive(Debug, Default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent flags of the shell's state, not one state in disguise"
+)]
 pub(crate) struct Shell {
     /// The current place in the menu: 0 is Home, `n` is library `n - 1`.
     place: usize,
@@ -138,9 +155,26 @@ pub(crate) struct Shell {
     card_change: Option<CardChange>,
     /// The settings' section last shown: Settings opens there again.
     settings_section: settings::Section,
+    /// Last frame's page width: too narrow for the settings' sidebar,
+    /// Settings opens on the list of sections.
+    page_width: f32,
     /// Settings → Storage was just gone to: measure again, as files come
     /// and go while Koi runs.
     measure_storage: bool,
+    /// Settings → Profile was just gone to: ask the server again, as
+    /// devices sign in and out.
+    refresh_profile: bool,
+    /// What the server said about the person, for Settings → Profile.
+    profile: settings::profile::Facts,
+    /// A new profile picture is on its way to the server, or being taken
+    /// off it (Settings → Profile): its buttons wait.
+    picture_busy: bool,
+    /// Sign-outs of devices passed on to the app and not ended yet
+    /// (Settings → Profile): an answer that comes meanwhile may still list
+    /// the devices on their way out.
+    signing_out: u32,
+    /// A picture just chosen, shown to be cropped (Settings → Profile).
+    cropping: Avatar,
     /// The libraries the navigation lists (those not hidden).
     libraries: Vec<Library>,
     /// Every library of the server, and the ids the user hid from the
@@ -161,8 +195,12 @@ pub(crate) struct Shell {
     prefs: Prefs,
     /// What the updater knows now (Settings → Updates, the account menu).
     update: crate::update::View,
-    /// The server and the user signed in to it (Settings → Server).
+    /// The server and the user signed in to it (Settings → Servers).
     server: settings::Server,
+    /// Every saved account (the account menu, Settings → Servers).
+    accounts: Vec<account::Saved>,
+    /// Each server's own choices, by its address.
+    server_prefs: std::collections::BTreeMap<String, crate::config::ServerPrefs>,
     /// Koi Enhanced on this server (Settings → Koi Enhanced).
     enhanced: crate::enhanced::Enhanced,
     /// What Koi keeps on the disk (Settings → Storage).
@@ -229,6 +267,26 @@ impl Shell {
     }
 
     /// The signed-in user's picture, on its way.
+    /// Whether a profile picture is on its way (Settings → Profile): the
+    /// app says so while it picks, sends or removes one.
+    pub(crate) fn set_picture_busy(&mut self, busy: bool) {
+        self.picture_busy = busy;
+    }
+
+    /// The picture just chosen, for Settings → Profile's crop dialog; a
+    /// new one opens it again. It goes once the dialog has closed and faded
+    /// (`Shown::crop_gone`).
+    pub(crate) fn set_cropping(&mut self, picture: egui::TextureHandle) {
+        self.cropping = Avatar::from_texture(picture);
+    }
+
+    /// The signed-in user's picture, as the toolbar shows it: fetched from
+    /// the server when it isn't cached, so it is there even when the shared
+    /// cache (which the other accounts' pictures come from) is not.
+    pub(crate) fn picture(&self) -> Option<(egui::TextureId, Vec2)> {
+        self.avatar.picture()
+    }
+
     pub(crate) fn set_avatar(&mut self, avatar: Avatar) {
         self.avatar = avatar;
     }
@@ -244,17 +302,43 @@ impl Shell {
     /// What the settings page asked on this frame, if it was showing.
     fn settings_answer(&mut self, shown: Option<settings::Shown>) -> Option<Action> {
         let shown = shown?;
+        // The crop dialog has closed and faded: its picture goes.
+        if shown.crop_gone {
+            self.cropping = Avatar::default();
+        }
         if let Some(section) = shown.section {
             self.open_settings(section);
+        } else if shown.list {
+            self.settings_at(None);
+        } else if let Some(server) = shown.server {
+            self.settings_section = settings::Section::Servers;
+            self.settings_route(Route::Server(server));
         }
         if std::mem::take(&mut self.measure_storage) {
             return Some(Action::Storage(crate::storage::Ask::Measure));
         }
+        if std::mem::take(&mut self.refresh_profile) {
+            self.asking_profile();
+            return Some(Action::Profile(settings::profile::Ask::Refresh));
+        }
         if let Some(url) = shown.link {
             return Some(Action::OpenLink(url));
         }
-        if shown.accounts {
-            return Some(Action::Accounts);
+        if let Some(ask) = shown.account {
+            return Some(Action::Account(ask));
+        }
+        if let Some(ask) = shown.profile {
+            if ask == settings::profile::Ask::Refresh {
+                self.asking_profile();
+            }
+            if matches!(ask, settings::profile::Ask::SignOutDevices(_)) {
+                self.signing_out = self.signing_out.saturating_add(1);
+            }
+            return Some(Action::Profile(ask));
+        }
+        if let Some((server, prefs)) = shown.server_prefs {
+            self.server_prefs.insert(server.clone(), prefs.clone());
+            return Some(Action::ServerPrefs { server, prefs });
         }
         if let Some(ask) = shown.storage {
             return Some(Action::Storage(ask));
@@ -274,6 +358,7 @@ impl Shell {
         [
             (shown.tour, Action::Tour),
             (shown.setup, Action::Setup),
+            (shown.whats_new, Action::WhatsNew),
             (shown.check_updates, Action::CheckUpdates),
             (shown.install_update, Action::InstallUpdate),
             (shown.open_logs, Action::OpenLogs),
@@ -289,21 +374,45 @@ impl Shell {
         }
     }
 
-    /// The settings, at `section`. From another page it is a page on top;
-    /// from another section of the settings it takes that one's place —
-    /// a step in the history either way.
+    /// The settings, at `section`.
     pub(crate) fn open_settings(&mut self, section: settings::Section) {
-        self.settings_section = section;
-        self.measure_storage |= section == settings::Section::Storage;
-        match self.stack.last_mut() {
-            Some(Route::Settings(now)) if *now == section => {}
-            Some(Route::Settings(_)) => {
+        self.settings_at(Some(section));
+    }
+
+    /// The settings as the account menu opens them: a narrow window at the
+    /// list of sections (as iPad Settings opens), a wide one at Playback,
+    /// beside the sidebar. Always Playback, not the section last shown: the
+    /// profile and the servers have their own ways in from the menu, so
+    /// Settings opens at the app's own settings, the same place each time.
+    fn open_settings_home(&mut self) {
+        let at = (!settings::narrow(self.page_width)).then_some(settings::Section::Playback);
+        self.settings_at(at);
+    }
+
+    /// The settings at `at`, a section or the list. From another page it is
+    /// a page on top; from elsewhere in the settings it takes that one's
+    /// place — a step in the history either way.
+    fn settings_at(&mut self, at: Option<settings::Section>) {
+        if let Some(section) = at {
+            self.settings_section = section;
+            self.measure_storage |= section == settings::Section::Storage;
+            self.refresh_profile |= section == settings::Section::Profile;
+        }
+        self.settings_route(Route::Settings(at));
+    }
+
+    /// Goes to `route`, a place in the settings: in place of the settings'
+    /// page showing, or on top of another page.
+    fn settings_route(&mut self, route: Route) {
+        match self.stack.last() {
+            Some(now) if *now == route => {}
+            Some(Route::Settings(_) | Route::Server(_)) => {
                 self.history.left(self.here());
                 if let Some(top) = self.stack.last_mut() {
-                    *top = Route::Settings(section);
+                    *top = route;
                 }
             }
-            _ => self.open(Route::Settings(section)),
+            _ => self.open(route),
         }
     }
 
@@ -345,6 +454,35 @@ impl Shell {
         self.card_change.take()
     }
 
+    /// What the server said about the person (Settings → Profile).
+    pub(crate) fn set_profile(&mut self, mut facts: settings::profile::Facts) {
+        // Numbered, so the page knows a fresh answer from the one before
+        // even when it says the same: rows signed out come back if the
+        // server kept them.
+        if let settings::profile::Facts::Known(known) = &mut facts {
+            known.answer = match &self.profile {
+                settings::profile::Facts::Known(before) => before.answer.wrapping_add(1),
+                _ => 1,
+            };
+            known.signing_out = self.signing_out > 0;
+        }
+        self.profile = facts;
+    }
+
+    /// A sign-out of devices has ended, done or not: the next answer from
+    /// the server, once none is left going on, shows what came of it.
+    pub(crate) fn signed_out_devices(&mut self) {
+        self.signing_out = self.signing_out.saturating_sub(1);
+    }
+
+    /// The profile's facts are being asked for: the page asks once, not on
+    /// every frame until the answer comes. What is known stays shown.
+    fn asking_profile(&mut self) {
+        if self.profile == settings::profile::Facts::Unknown {
+            self.profile = settings::profile::Facts::Asking;
+        }
+    }
+
     /// What Koi keeps on the disk, as last measured.
     pub(crate) fn set_storage(&mut self, usage: &crate::storage::Usage) {
         if self.storage != *usage {
@@ -352,10 +490,27 @@ impl Shell {
         }
     }
 
-    /// The server and who is signed in to it, for Settings → Server.
+    /// The server and who is signed in to it, for Settings → Servers.
     pub(crate) fn set_server(&mut self, server: &settings::Server) {
         if self.server != *server {
             self.server = server.clone();
+        }
+    }
+
+    /// Every saved account, the one in this window first.
+    pub(crate) fn set_accounts(&mut self, accounts: Vec<account::Saved>) {
+        if self.accounts != accounts {
+            self.accounts = accounts;
+        }
+    }
+
+    /// Each server's own choices, by its address.
+    pub(crate) fn set_server_prefs(
+        &mut self,
+        prefs: &std::collections::BTreeMap<String, crate::config::ServerPrefs>,
+    ) {
+        if self.server_prefs != *prefs {
+            self.server_prefs.clone_from(prefs);
         }
     }
 
@@ -449,9 +604,14 @@ impl Shell {
         } else {
             0
         };
-        if let Some(Route::Settings(section)) = to.stack.last() {
-            self.settings_section = *section;
-            self.measure_storage |= *section == settings::Section::Storage;
+        match to.stack.last() {
+            Some(Route::Settings(Some(section))) => {
+                self.settings_section = *section;
+                self.measure_storage |= *section == settings::Section::Storage;
+                self.refresh_profile |= *section == settings::Section::Profile;
+            }
+            Some(Route::Server(_)) => self.settings_section = settings::Section::Servers,
+            _ => {}
         }
         self.stack = to.stack;
         if to.card != self.card {
@@ -575,7 +735,16 @@ impl Shell {
         let group = GlassGroup::begin(&on, light);
         let step = TOOLBAR_BUTTON.height() + toolbar::GAP;
         let right = pos2(bar.right() - toolbar::PAD, line);
-        let account = account::show(&mut on, right, user_name, picture, self.update.nudge());
+        let account = account::show(
+            &mut on,
+            right,
+            &account::Seen {
+                name: user_name,
+                picture,
+                accounts: &self.accounts,
+                update: &self.update,
+            },
+        );
         let together_right = right - Vec2::new(step, 0.0);
         tour_spots(&ctx, bar, [together_right, right]);
         let together = together_button(&mut on, together_right, &self.group);
@@ -698,6 +867,10 @@ impl Shell {
             Vec::new()
         };
         let search_page = &mut self.search_page;
+        let server_open = match self.stack.last() {
+            Some(Route::Server(address)) => Some(address.as_str()),
+            _ => None,
+        };
         let seen = settings::Seen {
             prefs: self.prefs,
             update: &self.update,
@@ -706,8 +879,16 @@ impl Shell {
             hidden: &self.hidden,
             storage: &self.storage,
             server: &self.server,
+            accounts: &self.accounts,
+            server_prefs: &self.server_prefs,
             images,
+            last: self.settings_section,
+            profile: &self.profile,
+            beside_sidebar: self.sidebar,
+            picture_busy: self.picture_busy,
+            cropping: self.cropping.picture(),
         };
+        let mut page_width = self.page_width;
         let mut page_shown = None;
         let mut settings_shown = None;
         let mut moved = None;
@@ -731,12 +912,14 @@ impl Shell {
                         .id_salt("shell-page")
                         .max_rect(free.shrink2(Vec2::new(space::L, 0.0))),
                 );
+                page_width = child.max_rect().width();
                 // The search and settings pages are the shell's own; every
                 // other page is the app's.
                 match current {
                     Page::Search => page_shown = Some(search_page.show(&mut child, images)),
                     Page::Settings(section) => {
-                        settings_shown = Some(settings::show(&mut child, section, &seen));
+                        settings_shown =
+                            Some(settings::show(&mut child, section, server_open, &seen));
                     }
                     _ => page(&mut child, current),
                 }
@@ -745,6 +928,7 @@ impl Shell {
                 // After the page, so a page's backdrop doesn't cover them.
                 moved = history_buttons(ui, corner, can_back, can_forward);
             });
+        self.page_width = page_width;
         // A tab chosen is a step in the history too — and so is the current
         // tab chosen again from a page shown over its own (an item's, the
         // settings): back to the tab's page.
@@ -798,21 +982,41 @@ impl Shell {
         if let Some(ask) = together {
             return Some(Action::Group(ask));
         }
-        self.account_action(account.choice?)
+        account
+            .choice
+            .and_then(|choice| self.account_action(choice))
     }
 
     /// What a choice from the account menu does.
     fn account_action(&mut self, choice: account::Choice) -> Option<Action> {
         match choice {
             account::Choice::Settings => {
-                self.open_settings(self.settings_section);
+                self.open_settings_home();
+                None
+            }
+            account::Choice::Profile => {
+                self.open_settings(settings::Section::Profile);
                 None
             }
             account::Choice::Update => {
                 self.open_settings(settings::Section::Updates);
                 None
             }
-            account::Choice::Accounts => Some(Action::Accounts),
+            account::Choice::Servers => {
+                // The server in this window's page: the accounts and the
+                // choices of the server being used are what is looked for.
+                match self.accounts.iter().find(|account| account.current) {
+                    Some(account) => {
+                        self.settings_section = settings::Section::Servers;
+                        self.settings_route(Route::Server(account.server.clone()));
+                    }
+                    None => self.open_settings(settings::Section::Servers),
+                }
+                None
+            }
+            account::Choice::Opened => Some(Action::RefreshAccounts),
+            account::Choice::Account(ask) => Some(Action::Account(ask)),
+            account::Choice::CheckUpdates => Some(Action::CheckUpdates),
             account::Choice::NewWindow => Some(Action::NewWindow),
             account::Choice::SignOut => Some(Action::Leave(Leave::SignOut)),
         }

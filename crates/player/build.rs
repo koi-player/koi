@@ -4,7 +4,8 @@
 //!
 //! - **Windows** — `vendor/mpv/<arch>/` (or `vendor/mpv/` for `x86_64`), put
 //!   there by `cargo xtask setup`; `KOI_MPV_DIR` overrides it. In a git
-//!   worktree, which has no `vendor/`, the main checkout's is used. The
+//!   worktree, which has no `vendor/`, the main checkout's is used (one
+//!   compiled script serves every worktree: docs/14 §14.8). The
 //!   folder is handed to the app's build script (`links = "koi-mpv"` →
 //!   `DEP_KOI_MPV_DIR`), which puts the DLL next to the program.
 //! - **Linux and macOS** — the system's libmpv (`apt install libmpv-dev`,
@@ -28,17 +29,34 @@ fn main() {
 }
 
 fn windows(arch: &str) {
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    // Read when the script runs, not baked in with `env!`: one compiled
+    // script serves every worktree (the shared build dir, docs/14 §14.8),
+    // and `env!` named the worktree that compiled it.
+    let Some(manifest_dir) = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from) else {
+        return;
+    };
     // crates/player -> the repository
     let Some(repo_root) = manifest_dir.ancestors().nth(2) else {
         return;
     };
-    // Look again when libmpv is put in place (`cargo xtask setup`) — a
-    // folder's time changes when a file is added to it.
+    // Look again when libmpv is put in place or updated (`cargo xtask
+    // setup`) — a folder's time changes when a file is added to it. Only
+    // folders that are there: a watched path that is missing counts as
+    // changed on every build, which in a worktree (no `vendor/`, it uses the
+    // main checkout's) rebuilt the player and the app every time.
     let vendor = repo_root.join("vendor").join("mpv");
-    println!("cargo:rerun-if-changed={}", vendor.display());
-    println!("cargo:rerun-if-changed={}", vendor.join(arch).display());
+    for folder in [vendor.join(arch), vendor.clone()] {
+        if folder.is_dir() {
+            println!("cargo:rerun-if-changed={}", folder.display());
+        }
+    }
     let Some(dir) = find_mpv_dir(repo_root, arch) else {
+        // Missing, so looked at again on every build until setup is run;
+        // nothing links before then anyway.
+        println!(
+            "cargo:rerun-if-changed={}",
+            vendor.join(arch).join(DLL).display()
+        );
         println!(
             "cargo:warning=libmpv for {arch} is not in vendor/mpv: run `cargo xtask setup` (docs/14). Linking will fail."
         );

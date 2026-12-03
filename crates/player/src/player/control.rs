@@ -80,6 +80,8 @@ pub(super) enum Command {
     SetSubPos(f64),
     /// How large the subtitles are (`sub-scale`: 1 is mpv's own size).
     SetSubScale(f64),
+    /// How plain-text subtitles look.
+    SetSubStyle(crate::player::SubStyle),
     /// How late the subtitles show, in seconds (`sub-delay`; negative:
     /// earlier), for a track that is out of step with the speech.
     SetSubDelay(f64),
@@ -113,6 +115,7 @@ impl Command {
             Self::SetSpeed(_) => "speed",
             Self::SetSubPos(_) => "sub-pos",
             Self::SetSubScale(_) => "sub-scale",
+            Self::SetSubStyle(_) => "sub-style",
             Self::SetSubDelay(_) => "sub-delay",
             Self::SetShape { .. } => "shape",
             Self::SetTracks { .. } => "tracks",
@@ -144,6 +147,7 @@ impl Command {
             | Self::SetSpeed(_)
             | Self::SetSubPos(_)
             | Self::SetSubScale(_)
+            | Self::SetSubStyle(_)
             | Self::SetSubDelay(_)
             | Self::SetShape { .. }
             | Self::Stop => None,
@@ -353,6 +357,7 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
             Command::SetSpeed(speed) => mpv.set_property("speed", speed),
             Command::SetSubPos(pos) => mpv.set_property("sub-pos", pos),
             Command::SetSubScale(scale) => mpv.set_property("sub-scale", scale),
+            Command::SetSubStyle(style) => set_sub_style(mpv, style),
             Command::SetSubDelay(delay) => mpv.set_property("sub-delay", delay),
             Command::SetShape { aspect, panscan } => mpv
                 .set_property("video-aspect-override", aspect)
@@ -409,6 +414,34 @@ fn load(
     // explicit Play.
     mpv.set_property("pause", true)?;
     mpv.set_property("mute", true)
+}
+
+/// Sets how plain-text subtitles look. mpv draws an outline in
+/// `sub-border-color`, and a shadow or a box in `sub-back-color` (mpv 0.38
+/// joined the shadow's colour into it).
+fn set_sub_style(mpv: &Mpv, style: super::SubStyle) -> libmpv2::Result<()> {
+    use super::SubEdge;
+    let hex = |[r, g, b]: [u8; 3]| format!("#{r:02X}{g:02X}{b:02X}");
+    let edge = hex(style.edge_color);
+    // The box lets a little of the picture through, as TV captions do.
+    let [r, g, b] = style.edge_color;
+    let boxed = format!("#99{r:02X}{g:02X}{b:02X}");
+    let (border, outline, back, shadow) = match style.edge {
+        SubEdge::None => ("outline-and-shadow", 0.0, "#00000000".to_owned(), 0.0),
+        SubEdge::Outline => ("outline-and-shadow", 3.0, "#00000000".to_owned(), 0.0),
+        SubEdge::Shadow => ("outline-and-shadow", 0.0, edge.clone(), 2.5),
+        // In a box, the border's size is the room around the words.
+        SubEdge::Box => ("background-box", 3.0, boxed, 0.0),
+    };
+    // `sub-border-style` is mpv 0.38's; an older libmpv draws the box
+    // from `sub-back-color` without it, so its refusal is not an error.
+    let _ = mpv.set_property("sub-border-style", border);
+    mpv.set_property("sub-color", hex(style.color))
+        .and_then(|()| mpv.set_property("sub-border-color", edge))
+        .and_then(|()| mpv.set_property("sub-border-size", outline))
+        .and_then(|()| mpv.set_property("sub-back-color", back))
+        .and_then(|()| mpv.set_property("sub-shadow-offset", shadow))
+        .and_then(|()| mpv.set_property("sub-bold", style.bold))
 }
 
 /// Switches the tracks of what is playing. A subtitle file is added and

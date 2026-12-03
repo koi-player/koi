@@ -94,6 +94,9 @@ pub struct UserDto {
     pub primary_image_tag: Option<String>,
     /// What the user may do (`Policy`); only the administrator flag is read.
     pub policy: Option<UserPolicy>,
+    /// When they last signed in, in Jellyfin's UTC form (see
+    /// [`crate::time::parse_utc`]).
+    pub last_login_date: Option<String>,
 }
 
 /// `UserPolicy` — the part of a user's policy Koi reads.
@@ -452,6 +455,10 @@ pub struct MediaSourceInfo {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 #[non_exhaustive]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Jellyfin's own flags on a stream"
+)]
 pub struct MediaStreamDto {
     /// `"Video"`, `"Audio"`, `"Subtitle"`, … (JSON key `Type`).
     #[serde(rename = "Type")]
@@ -470,6 +477,10 @@ pub struct MediaStreamDto {
     pub is_default: bool,
     #[serde(default)]
     pub is_forced: bool,
+    /// Subtitles for the deaf and hard of hearing (SDH): Jellyfin 10.9 and
+    /// later mark them; older servers say so only in the title.
+    #[serde(default)]
+    pub is_hearing_impaired: bool,
     /// A subtitle file beside the video rather than inside it.
     #[serde(default)]
     pub is_external: bool,

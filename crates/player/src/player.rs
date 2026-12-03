@@ -782,6 +782,35 @@ pub fn set_sub_scale(scale: f64) {
     with_control(|control| control.send(Command::SetSubScale(scale.clamp(0.5, 3.0))));
 }
 
+/// How plain-text subtitles (SRT, `WebVTT`) look. Styled (ASS) subtitles
+/// keep their own look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SubStyle {
+    /// The words' colour, `[r, g, b]`.
+    pub color: [u8; 3],
+    /// What sets them off the picture.
+    pub edge: SubEdge,
+    /// The outline's, shadow's or box's colour.
+    pub edge_color: [u8; 3],
+    pub bold: bool,
+}
+
+/// What sets subtitles off the picture, as TV captions name them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubEdge {
+    None,
+    Outline,
+    /// A shadow down and to the right.
+    Shadow,
+    /// A box behind the words, a little see-through.
+    Box,
+}
+
+/// Sets how plain-text subtitles look ([`SubStyle`]).
+pub fn set_sub_style(style: SubStyle) {
+    with_control(|control| control.send(Command::SetSubStyle(style)));
+}
+
 /// The subtitle delay last asked for (`sub-delay` in seconds, as `f64`
 /// bits; 0.0 is all zero bits), for the controls to show.
 static SUB_DELAY: AtomicU64 = AtomicU64::new(0);

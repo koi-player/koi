@@ -49,11 +49,11 @@ The biggest parts of `crates/app/src`, by what they do:
 | Area | Modules |
 | --- | --- |
 | Start-up and wiring | `main.rs`, `app.rs` (+ `app/`), `session.rs` (the UI ↔ runtime messages), `tasks.rs` (network work), `ui_thread.rs` (ADR-0006's guard) |
-| Signing in | `setup.rs` (+ `setup/`), `splash.rs` (+ `splash/`), `accounts.rs`, `accounts_dialog.rs`, `config.rs`, `secrets.rs`, `persist.rs` |
+| Signing in | `setup.rs` (+ `setup/`), `splash.rs` (+ `splash/`), `accounts.rs`, `account_pictures.rs`, `config.rs`, `secrets.rs`, `persist.rs` |
 | Browsing | `shell.rs` (+ `shell/`: tab bar, search, history), `home.rs` (+ `home/`), `detail.rs`, `series.rs`, `media.rs`, `images.rs`, `blurhash.rs` |
-| Watching | `player_screen.rs` (+ `player_screen/`), `tracks.rs`, `segments.rs`, `trickplay.rs`, `playstate.rs`, `about.rs` |
+| Watching | `player_screen.rs` (+ `player_screen/`), `tracks.rs`, `languages.rs` (ISO 639 names and codes), `segments.rs`, `trickplay.rs`, `playstate.rs`, `about.rs` |
 | Watch together | `server_events.rs` (the live connection), `together.rs` (+ `together/`: clock, machine, driver), `together_ui.rs`, `together_bar.rs`, `notice.rs` |
-| Elsewhere | `discord.rs` (+ `discord/`), `update.rs`, `external.rs`, `brand.rs` |
+| Elsewhere | `discord.rs` (+ `discord/`), `update.rs`, `whats_new.rs` (+ `whats_new/`: the notes and their examples), `external.rs`, `brand.rs` |
 | Dev builds only | `dev_scenario`, `dev_gallery`, `dev_perf`, `dev_menu`, `dev_net`, `ui_test` (the headless test harness) |
 
 ## 2.3 The threads

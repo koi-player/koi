@@ -52,7 +52,11 @@ impl<'a> Tooltip<'a> {
         let ctx = ui.ctx().clone();
         let id = response.id.with("tooltip");
         let now = ctx.input(|i| i.time);
-        let resting = response.hovered() && !ctx.input(|i| i.pointer.any_down());
+        // egui never counts a disabled widget as hovered, yet a greyed
+        // control is where a tooltip saying why matters most: under the
+        // pointer is enough for one.
+        let under = response.hovered() || (!response.enabled() && response.contains_pointer());
+        let resting = under && !ctx.input(|i| i.pointer.any_down());
 
         let mut since = ctx.data(|d| d.get_temp::<Resting>(id)).unwrap_or_default();
         let before = since.0;

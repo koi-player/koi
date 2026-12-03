@@ -205,7 +205,8 @@ impl<'a> TabBar<'a> {
     fn places(&self) -> impl Iterator<Item = (char, &'a str)> + '_ {
         self.entries.iter().filter_map(|entry| match *entry {
             SidebarEntry::Item { icon, label } => Some((icon, label)),
-            SidebarEntry::Header(_) => None,
+            // A tab bar's places are tabs: a person has no tab.
+            SidebarEntry::Header(_) | SidebarEntry::Person { .. } => None,
         })
     }
 
@@ -459,7 +460,7 @@ impl<'a> TabBar<'a> {
                         SidebarEntry::Header(words) => sidebar::header(ui, words, place > 0),
                         SidebarEntry::Item { icon, label } => {
                             let current = place == *self.selected;
-                            if sidebar::row(ui, icon, label, current && !self.away) {
+                            if sidebar::row(ui, icon, label, current && !self.away, false) {
                                 if current {
                                     again = true;
                                 } else {
@@ -469,6 +470,8 @@ impl<'a> TabBar<'a> {
                             }
                             place += 1;
                         }
+                        // Not a tab (see `places`).
+                        SidebarEntry::Person { .. } => {}
                     }
                 }
             });
@@ -827,7 +830,7 @@ mod tests {
                 SidebarEntry::Item { label, .. } => {
                     Some(tab_width(ui, label, &font) + tab_bar::GAP)
                 }
-                SidebarEntry::Header(_) => None,
+                SidebarEntry::Header(_) | SidebarEntry::Person { .. } => None,
             })
             .sum();
         shapes(area, 2.0 * tab_bar::PAD + Size::Medium.height() + tabs, 0.0).0

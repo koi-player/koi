@@ -24,6 +24,7 @@ use crate::tasks;
 use crate::ui::components::{ButtonKind, Dialog};
 
 mod group;
+pub(crate) mod profile;
 mod remote;
 mod stream;
 
@@ -79,6 +80,15 @@ fn start_motion(ctx: &egui::Context, configured: crate::ui::motion::Setting) {
         }
     });
     tracing::info!(?setting, policy = ?setting.resolve(), "motion policy");
+}
+
+/// A short message at the top: its symbol, its words (and a second part
+/// after them, from the server), and when it goes by itself.
+pub(crate) struct Message {
+    pub(crate) icon: char,
+    pub(crate) title: String,
+    pub(crate) text: String,
+    pub(crate) until: std::time::Instant,
 }
 
 /// The whole application state, owned by eframe.
@@ -147,6 +157,10 @@ pub(crate) struct KoiApp {
     /// The Quick Connect request being waited on, if any — aborted when the
     /// user leaves that step (features/0011).
     quick_connect: Option<tokio::task::JoinHandle<()>>,
+    /// The signed-in screen, set aside while another account is added: Back
+    /// returns to it as it was, and only a sign-in to the new account lets
+    /// it go (features/0021).
+    parked: Option<ConnectedView>,
     /// Debug-only frame profiler — per-frame history, late-frame detection,
     /// the on-screen readout and the JSON report (see `dev_perf`'s module
     /// doc). Shown on every screen.
@@ -174,13 +188,19 @@ pub(crate) struct KoiApp {
     presence: crate::discord::Presence,
     /// Koi's own updates from GitHub (`update`, features/0019).
     updater: crate::update::Updater,
-    /// The accounts dialog (features/0021).
-    accounts_dialog: crate::accounts_dialog::AccountsDialog,
+    /// Each saved account's picture (the account menu, Settings →
+    /// Servers; features/0021).
+    account_pictures: crate::account_pictures::Pictures,
+    /// A profile picture just chosen, while its square is picked
+    /// (Settings → Profile's crop dialog).
+    chosen_picture: Option<std::sync::Arc<image::RgbaImage>>,
     /// The welcome tour, the first time someone is signed in
     /// (features/0023).
     welcome: crate::welcome::Welcome,
     /// The setup after it (features/0023).
     first_setup: crate::first_setup::FirstSetup,
+    /// What's new in this version (features/0035).
+    whats_new: crate::whats_new::WhatsNew,
     /// The player on a sample film, for the tour's player steps.
     demo: crate::demo::Demo,
     /// Check now was pressed (the clock's seconds), and when its answer
@@ -228,9 +248,9 @@ pub(crate) struct KoiApp {
     /// reports it (`playstate.rs`).
     playstate: crate::playstate::Tracker,
     playstate_sender: crate::playstate::Sender,
-    /// A message from the server's dashboard, showing: its title, its
-    /// text, and when it goes by itself.
-    message: Option<(String, String, std::time::Instant)>,
+    /// A short message showing at the top (`notice.rs`): one of the app's
+    /// own ("Picture changed") or from the server's dashboard.
+    message: Option<Message>,
     /// The live connection to the server while signed in (features/0010).
     server_events: Option<crate::server_events::ServerEvents>,
     /// When to reload Home because the server said something changed;
@@ -354,6 +374,7 @@ impl KoiApp {
             volume_unsaved: false,
             waiting_to_play: None,
             quick_connect: None,
+            parked: None,
             #[cfg(debug_assertions)]
             perf,
             #[cfg(debug_assertions)]
@@ -368,9 +389,11 @@ impl KoiApp {
             presence,
             server_events: None,
             refresh_home_at: None,
-            accounts_dialog: crate::accounts_dialog::AccountsDialog::default(),
+            account_pictures: crate::account_pictures::Pictures::default(),
+            chosen_picture: None,
             welcome: crate::welcome::Welcome::default(),
             first_setup: crate::first_setup::FirstSetup::default(),
+            whats_new: crate::whats_new::WhatsNew::default(),
             demo: crate::demo::Demo::default(),
             update_notice: None,
             update_announced: None,
@@ -441,14 +464,17 @@ impl KoiApp {
             || (playing.title.clone(), String::new()),
             |card| (card.title.clone(), card.subtitle.clone()),
         );
-        // The poster (a series' for an episode), if Discord can fetch it:
-        // only from a server on the internet, so only over https.
+        // The poster (a series' for an episode), if this server's posters
+        // are chosen and Discord can fetch it: only from a server on the
+        // internet, so only over https.
+        let posters = self
+            .config
+            .active_server()
+            .is_some_and(|s| s.discord_posters);
         let poster = self
             .client
             .as_ref()
-            .filter(|client| {
-                self.config.discord.posters && client.base_url().starts_with("https://")
-            })
+            .filter(|client| posters && client.base_url().starts_with("https://"))
             .zip(card.filter(|card| card.image_tag.is_some()))
             .map(|(client, card)| {
                 client.public_image_url(
@@ -1053,9 +1079,13 @@ impl KoiApp {
             setup::Command::StopQuickConnect => self.stop_quick_connect(),
             setup::Command::Cancel => {
                 // Back from adding an account: the one the user was on is
-                // still the active one.
+                // still the active one, and still signed in — its screen
+                // comes back as it was.
                 self.stop_quick_connect();
-                self.restore_active();
+                match self.parked.take() {
+                    Some(view) => self.screen = Screen::Connected(view),
+                    None => self.restore_active(),
+                }
             }
         }
     }
@@ -1218,9 +1248,27 @@ impl KoiApp {
 
     /// Signs in to another account, keeping this one: the setup, whose Back
     /// returns here (features/0021).
-    fn add_account(&mut self) {
-        self.leave_session();
-        self.screen = Screen::Setup(Box::new(Setup::adding()));
+    /// The session stays as it is until the new account has signed in
+    /// (`on_connected`), so Back from the setup goes straight back to it,
+    /// not through a shell emptied and loaded again.
+    fn add_account(&mut self, server: Option<String>) {
+        let (setup, command) = match server {
+            Some(address) => Setup::adding_to(address),
+            None => (Setup::adding(), None),
+        };
+        match std::mem::replace(&mut self.screen, Screen::Setup(Box::new(setup))) {
+            Screen::Connected(mut view) => {
+                if view.playing.take().is_some() {
+                    crate::player::stop();
+                }
+                self.parked = Some(view);
+            }
+            // Not signed in: nothing to come back to.
+            _ => self.leave_session(),
+        }
+        if let Some(command) = command {
+            self.run_setup(command);
+        }
     }
 
     /// Opens another Koi window, signed in as the next saved account
@@ -1333,6 +1381,7 @@ impl KoiApp {
                 );
             }
             AppEvent::MarkFailed { id, mark, on } => self.on_mark_failed(&id, mark, on),
+            AppEvent::Profile(done) => self.on_profile(done),
             AppEvent::Accounts(accounts) => self.config.accounts = accounts,
             AppEvent::Groups(groups) => self.groups = groups,
             AppEvent::Sessions(sessions) => self.on_sessions(&sessions),
@@ -1439,7 +1488,12 @@ impl KoiApp {
                 let asked = std::time::Duration::from_millis(timeout_ms.unwrap_or(0));
                 let until = std::time::Instant::now()
                     + reading.max(asked).min(std::time::Duration::from_secs(20));
-                self.message = Some((title, text, until));
+                self.message = Some(Message {
+                    icon: crate::widgets::icon::lucide::MESSAGE_SQUARE,
+                    title,
+                    text,
+                    until,
+                });
             }
         }
     }
@@ -1525,6 +1579,10 @@ impl KoiApp {
         // Signed in from the setup screen, not a session restored at start:
         // the splash comes back over the setup's wall (features/0011).
         let from_setup = matches!(self.screen, Screen::Setup(_));
+        // Signed in to an added account: the one set aside goes now.
+        if self.parked.take().is_some() {
+            self.leave_session();
+        }
         // Upsert the account (made active), then persist metadata + token under it.
         // Best-effort, and off this thread (`persist`): a persistence failure is
         // logged but mustn't drop the session, and neither the disk nor the OS
@@ -1673,10 +1731,43 @@ impl KoiApp {
         };
         let playing = view.playing.is_some();
         self.ask_leave(ui);
-        self.accounts(ui);
         if !playing {
             self.welcome_tour(ui.ctx());
+            self.whats_new(ui.ctx());
             self.updater.show(ui);
+        }
+    }
+
+    /// What's new (features/0035): opened once for each set of notes, after
+    /// the welcome tour and the setup have been seen — someone new has just
+    /// had the tour, so it is marked seen with them.
+    fn whats_new(&mut self, ctx: &egui::Context) {
+        #[cfg(debug_assertions)]
+        let testing = self.scenario.is_some();
+        #[cfg(not(debug_assertions))]
+        let testing = false;
+        let latest = crate::whats_new::releases::latest().map(|release| release.id);
+        if let Some(id) = latest
+            && id != self.config.whats_new_seen
+            && self.config.welcome_seen
+            && self.config.setup_seen
+            && !testing
+            && !self.whats_new.is_open()
+            && !self.welcome.is_open()
+            && !self.first_setup.is_open()
+            && !self.asking
+            && !self.home_loading
+            && self.splash.done()
+        {
+            self.whats_new.open();
+        }
+        if self.whats_new.show(ctx)
+            && let Some(id) = latest
+            && id != self.config.whats_new_seen
+        {
+            id.clone_into(&mut self.config.whats_new_seen);
+            self.persist
+                .save_config(&self.config, &self.paths.config_file);
         }
     }
 
@@ -1693,7 +1784,6 @@ impl KoiApp {
             && !self.welcome.is_open()
             && !self.first_setup.is_open()
             && !self.asking
-            && !self.accounts_dialog.open
             && !self.home_loading
             && self.splash.done()
         {
@@ -1748,6 +1838,11 @@ impl KoiApp {
                         self.first_setup.open();
                     }
                     self.config.welcome_seen = true;
+                    // The tour is newer than any notes: someone new needs
+                    // no What's new.
+                    if let Some(release) = crate::whats_new::releases::latest() {
+                        release.id.clone_into(&mut self.config.whats_new_seen);
+                    }
                     self.persist
                         .save_config(&self.config, &self.paths.config_file);
                 }
@@ -1785,6 +1880,9 @@ impl KoiApp {
         if prefs.subtitle_size != before.subtitle_size {
             crate::player::set_sub_scale(prefs.subtitle_size.scale());
         }
+        if prefs.subtitle_look != before.subtitle_look {
+            crate::player::set_sub_style(prefs.subtitle_look.player());
+        }
         crate::tracks::set_preference(&self.egui_ctx, prefs.subtitle_preference());
         if prefs.quality != before.quality {
             // As the player's quality panel does: kept, and what plays
@@ -1812,9 +1910,9 @@ impl KoiApp {
         self.presence = start_presence(&self.config, &self.paths, &self.runtime, testing);
     }
 
-    /// Opens the accounts dialog, reading the shared list again: another
-    /// window may have added or signed out an account (features/0021).
-    fn open_accounts(&mut self) {
+    /// Reads the shared list of accounts again: another window may have
+    /// added or signed out an account (features/0021).
+    fn refresh_accounts(&self) {
         let path = self.paths.accounts_file.clone();
         let (tx, ctx) = (self.events_tx.clone(), self.egui_ctx.clone());
         self.runtime.spawn(async move {
@@ -1823,37 +1921,68 @@ impl KoiApp {
                 ctx.request_repaint();
             }
         });
-        self.accounts_dialog.open(
-            &self.runtime,
-            &self.paths.shared_cache_dir,
-            &self.config.accounts,
-            &self.egui_ctx,
-        );
     }
 
-    /// The accounts dialog, while open, and what was chosen in it.
-    fn accounts(&mut self, ui: &egui::Ui) {
-        let choice = self.accounts_dialog.show(
-            ui,
-            &self.config.accounts,
-            self.config.active.as_deref(),
-            crate::config::now(),
-        );
-        let Some(choice) = choice else {
-            return;
-        };
-        self.accounts_dialog.open = false;
-        match choice {
-            crate::accounts_dialog::Choice::Switch(id) => self.switch_account(&id),
-            crate::accounts_dialog::Choice::Add => self.add_account(),
-            crate::accounts_dialog::Choice::SignOut(id) => {
-                if self.config.active.as_deref() == Some(id.as_str()) {
-                    self.logout();
-                } else {
-                    self.sign_out_other(&id);
-                }
+    /// Switches to, signs out or adds an account, as the account menu or
+    /// Settings → Servers asked.
+    fn account_ask(&mut self, ask: shell::account::Ask) {
+        use shell::account::Ask;
+        match ask {
+            Ask::Switch(id) => self.switch_account(&id),
+            Ask::Add => self.add_account(None),
+            Ask::AddTo(server) => self.add_account(Some(server)),
+            // Asked first, in a dialog (`ask_leave`).
+            Ask::SignOut(id) => {
+                self.leaving = Some(Leave { account: Some(id) });
+                self.asking = true;
             }
         }
+    }
+
+    /// The saved accounts as the account menu and Settings → Servers show
+    /// them: the one in this window first, then the most recently used.
+    fn saved_accounts(&self) -> Vec<shell::account::Saved> {
+        let active = self.config.active.as_deref();
+        let now = crate::config::now();
+        let mut accounts: Vec<&crate::config::Account> = self.config.accounts.iter().collect();
+        accounts.sort_by_key(|account| {
+            (
+                Some(account.id.as_str()) != active,
+                std::cmp::Reverse(account.last_used.unwrap_or(0)),
+            )
+        });
+        accounts
+            .into_iter()
+            .map(|account| {
+                let current = Some(account.id.as_str()) == active;
+                shell::account::Saved {
+                    id: account.id.clone(),
+                    user: account.user_name.clone(),
+                    server: account.server_url.clone(),
+                    server_name: account
+                        .server_name
+                        .clone()
+                        .unwrap_or_else(|| crate::tasks::host_of(&account.server_url)),
+                    used: if current {
+                        "In this window".to_owned()
+                    } else {
+                        shell::account::last_used(now, account.last_used)
+                    },
+                    current,
+                    // This window's own account: the toolbar's picture.
+                    // The shared loader reads only the cache, and gives up
+                    // when it reads before the toolbar's fetch has saved
+                    // a new picture there (one changed on the web page).
+                    picture: if current {
+                        self.shell
+                            .picture()
+                            .or_else(|| self.account_pictures.get(&account.id))
+                    } else {
+                        self.account_pictures.get(&account.id)
+                    },
+                }
+            })
+            .collect()
     }
 
     /// Signs out an account this window isn't on: its token and its place
@@ -1875,61 +2004,58 @@ impl KoiApp {
         self.config.remove_account(id);
     }
 
+    /// Asks before signing an account out — the one in this window, or
+    /// another from its server's page — and signs it out on Sign out.
     fn ask_leave(&mut self, ui: &egui::Ui) {
-        let Some(leave) = self.leaving else {
+        let Some(leave) = self.leaving.clone() else {
             return;
         };
-        let name = self
+        let active = self.config.active.clone();
+        let id = leave.account.or(active.clone());
+        let account = self
             .config
-            .active_account()
-            .map_or_default(|account| account.user_name.clone());
-        let message = leave.message(&name);
+            .accounts
+            .iter()
+            .find(|account| Some(&account.id) == id.as_ref());
+        let who = account.map_or_else(
+            || "this account".to_owned(),
+            |account| {
+                let server = account
+                    .server_name
+                    .clone()
+                    .unwrap_or_else(|| crate::tasks::host_of(&account.server_url));
+                format!("{} on {server}", account.user_name)
+            },
+        );
+        let message = format!("Koi signs {who} out on this computer.");
         let buttons = [
             ("Cancel", ButtonKind::Plain),
-            (leave.verb(), ButtonKind::Tinted),
+            ("Sign out", ButtonKind::Tinted),
         ];
-        let answer = Dialog::new(leave.title())
+        let answer = Dialog::new("Sign out?")
             .message(&message)
             .buttons(&buttons)
             .show(ui, &mut self.asking);
-        if answer.is_some() {
+        if answer.is_some() || !self.asking {
             self.asking = false;
+            self.leaving = None;
         }
         if answer == Some(1) {
-            self.leaving = None;
-            self.logout();
+            match id {
+                Some(id) if id.as_str() != active.as_deref().unwrap_or_default() => {
+                    self.sign_out_other(&id);
+                }
+                _ => self.logout(),
+            }
         }
     }
 }
 
-/// Leaving the signed-in account, as the account menu asks (features/0012):
-/// signing out of it (features/0021: of this one only).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Leave(shell::Leave);
-
-impl Leave {
-    fn title(self) -> &'static str {
-        match self.0 {
-            shell::Leave::SignOut => "Sign out?",
-        }
-    }
-
-    fn verb(self) -> &'static str {
-        match self.0 {
-            shell::Leave::SignOut => "Sign out",
-        }
-    }
-
-    fn message(self, name: &str) -> String {
-        let who = if name.is_empty() {
-            "this account".to_owned()
-        } else {
-            name.to_owned()
-        };
-        match self.0 {
-            shell::Leave::SignOut => format!("You'll be signed out of {who} on this computer."),
-        }
-    }
+/// Signing an account out, once asked (features/0021): `None` is the one in
+/// this window; another is signed out without switching to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Leave {
+    account: Option<String>,
 }
 
 /// The film the welcome tour opens (features/0023): one part watched,
@@ -2047,8 +2173,7 @@ impl KoiApp {
             &mut self.library_pages,
         );
         let zoom = self.config.item_view == crate::config::ItemView::Card;
-        self.shell
-            .set_quiet(self.asking || self.accounts_dialog.open || self.welcome.is_open());
+        self.shell.set_quiet(self.asking || self.welcome.is_open());
 
         let asked = self
             .shell
@@ -2136,7 +2261,17 @@ impl KoiApp {
         match asked {
             Some(shell::Action::OpenCard { .. }) | None => action,
             Some(shell::Action::Leave(leave)) => UiAction::Leave(leave),
-            Some(shell::Action::Accounts) => UiAction::OpenAccounts,
+            Some(shell::Action::Account(ask)) => UiAction::Account(ask),
+            Some(shell::Action::RefreshAccounts) => {
+                self.refresh_accounts();
+                UiAction::None
+            }
+            Some(shell::Action::ServerPrefs { server, prefs }) => {
+                self.config.servers.insert(server, prefs);
+                self.persist
+                    .save_config(&self.config, &self.paths.config_file);
+                UiAction::None
+            }
             Some(shell::Action::Group(ask)) => UiAction::Group(ask),
             Some(shell::Action::NewWindow) => UiAction::NewWindow,
             Some(shell::Action::Search(request)) => UiAction::Search(request),
@@ -2145,6 +2280,10 @@ impl KoiApp {
             Some(shell::Action::Prefs(prefs)) => UiAction::Prefs(prefs),
             Some(shell::Action::Storage(ask)) => {
                 self.storage_ask(ask);
+                UiAction::None
+            }
+            Some(shell::Action::Profile(ask)) => {
+                self.profile_ask(ask);
                 UiAction::None
             }
             // Kept for the server signed in to: each has its own libraries.
@@ -2168,6 +2307,10 @@ impl KoiApp {
             }
             Some(shell::Action::Tour) => {
                 self.welcome.open();
+                UiAction::None
+            }
+            Some(shell::Action::WhatsNew) => {
+                self.whats_new.open();
                 UiAction::None
             }
             Some(shell::Action::Setup) => {
@@ -2230,16 +2373,15 @@ impl KoiApp {
             // page stays as it is (forgetting it would blank the tracks
             // while it is fetched again).
             crate::watched::set(&self.egui_ctx, &id, on);
-            let words = if on {
-                "Marked as watched"
+            let (icon, words) = if on {
+                (
+                    crate::widgets::icon::lucide::CIRCLE_CHECK,
+                    "Marked as watched",
+                )
             } else {
-                "Marked as unwatched"
+                (crate::widgets::icon::lucide::CIRCLE, "Marked as unwatched")
             };
-            self.message = Some((
-                words.to_owned(),
-                String::new(),
-                std::time::Instant::now() + std::time::Duration::from_secs(3),
-            ));
+            self.tell(icon, words, 3);
         } else {
             self.details.remove(&id);
         }
@@ -2285,7 +2427,10 @@ impl KoiApp {
         drop(self.runtime.spawn_blocking(move || {
             match ask {
                 Ask::Clear(kind) => dirs.clear(kind),
-                Ask::ClearAll => Kind::ALL.into_iter().for_each(|kind| dirs.clear(kind)),
+                Ask::ClearAll => Kind::ALL
+                    .into_iter()
+                    .filter(|kind| kind.spare())
+                    .for_each(|kind| dirs.clear(kind)),
                 Ask::Measure | Ask::Open(_) => {}
             }
             let _ = tx.send(AppEvent::Storage(dirs.measure()));
@@ -2374,11 +2519,19 @@ impl KoiApp {
         if mark == shell::Mark::Watched {
             crate::watched::revert(&self.egui_ctx, id, on);
         }
-        self.message = Some((
-            words.to_owned(),
-            String::new(),
-            std::time::Instant::now() + std::time::Duration::from_secs(5),
-        ));
+        self.tell(crate::widgets::icon::lucide::CIRCLE_ALERT, words, 5);
+    }
+
+    /// Shows `words` at the top for `seconds`, after `icon`: a check for
+    /// what worked, a warning for what didn't, the thing's own symbol
+    /// otherwise. One a time; a new one replaces it.
+    pub(super) fn tell(&mut self, icon: char, words: impl Into<String>, seconds: u64) {
+        self.message = Some(Message {
+            icon,
+            title: words.into(),
+            text: String::new(),
+            until: std::time::Instant::now() + std::time::Duration::from_secs(seconds),
+        });
     }
 
     /// The dev menu (F1), and saving what it remembers.
@@ -2712,11 +2865,11 @@ impl eframe::App for KoiApp {
             UiAction::OpenLink(url) => {
                 let _ = crate::external::open_in_browser(&self.runtime, &url);
             }
-            UiAction::Leave(leave) => {
-                self.leaving = Some(Leave(leave));
+            UiAction::Leave(shell::Leave::SignOut) => {
+                self.leaving = Some(Leave { account: None });
                 self.asking = true;
             }
-            UiAction::OpenAccounts => self.open_accounts(),
+            UiAction::Account(ask) => self.account_ask(ask),
             UiAction::Group(ask) => self.group_ask(ask),
             UiAction::NewWindow => self.new_window(),
             UiAction::Play(item_id, title) => self.play(item_id, title),
@@ -2744,6 +2897,14 @@ impl eframe::App for KoiApp {
         self.shell.set_update(update);
         self.shell.set_enhanced(&self.enhanced);
         self.shell.set_storage(&self.storage);
+        self.account_pictures.update(
+            &self.runtime,
+            &self.paths.shared_cache_dir,
+            &self.config.accounts,
+            &self.egui_ctx,
+        );
+        self.shell.set_accounts(self.saved_accounts());
+        self.shell.set_server_prefs(&self.config.servers);
         if let Some(account) = self.config.active_account() {
             self.shell.set_server(&shell::settings::Server {
                 name: account.server_name.clone().unwrap_or_default(),

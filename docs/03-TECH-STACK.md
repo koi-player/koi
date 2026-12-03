@@ -64,6 +64,7 @@ Five crates: `api`, `koi-ui` (`crates/ui`), `koi-player` (`crates/player`), `koi
 | Per-OS paths | `directories` | 6.0.0 | app | Config, cache and data folders. |
 | Device id | `uuid` | 1.29 | app | The persisted device id, one per window. |
 | Secrets | `keyring` | 4.2.0 | app | The OS keychain for access tokens (§3.4). |
+| File picker | `rfd` | 0.18.0 | app | The system's own Open dialog for a profile picture (features/0036): IFileDialog, NSOpenPanel, the desktop portal. Default features off, `xdg-portal`, so no GTK. |
 | Logging | `tracing`, `tracing-subscriber`, `tracing-appender` | 0.1 / 0.3 / 0.2 | all but perf (`tracing`); app (the rest) | Structured logs, written to a file in the cache folder by a background writer. |
 | Errors (libraries) | `thiserror` | 2.x | api, ui, player, app | Typed error enums. |
 | Errors (app) | `anyhow` | 1.x | app only | Top-level errors in the binary. |
@@ -126,7 +127,7 @@ Full policy in [doc 06 §6.1](06-RUST-GUIDELINES.md):
 
 ## 3.8 Dependency budget — what each major choice costs
 
-`Cargo.lock` holds 468 packages (dev-dependencies included).
+`Cargo.lock` holds 507 packages (dev-dependencies included).
 
 | Choice | Pulls | C/system deps? | Verdict |
 | --- | --- | --- | --- |
@@ -140,6 +141,7 @@ Full policy in [doc 06 §6.1](06-RUST-GUIDELINES.md):
 | `tokio-tungstenite` (`ring`) | `tungstenite`, `rustls-native-certs`, `sha1`, `data-encoding`, `rand`, `futures-util`; `tokio-rustls` was already in through reqwest | None (no aws-lc, no OpenSSL — checked with `cargo tree -i`) | **In use** since features/0010 |
 | `image` (jpeg, png, webp) | pure-Rust decoders | None | **In use** |
 | `keyring` 4.2 (`v1`) | `keyring-core` + one store crate per OS | None | **In use** |
+| `rfd` 0.18 (`xdg-portal`) | On Windows nothing new (`windows-sys`, `raw-window-handle`, `log` were in); on Linux `ashpd` over D-Bus | None (no GTK) | **In use** since features/0036 |
 | `egui_kittest` + `snapshot` (dev-only) | `kittest`, `accesskit_consumer`, `dify` (+ `rayon`, `colored`, `getopts`), `open`, `tempfile` | None | **In use** — the whole cost of headless UI tests |
 | `egui_kittest`'s `wgpu` renderer | `wgpu`, `wgpu-core`, `wgpu-hal`, `naga`, `windows`, `ash`, … (about 40 more) | None | Rejected — heavy, and cannot run our glow paint callbacks (no glass, no video in a screenshot). [ADR-0007](decisions/0007-headless-ui-tests.md) |
 | no runtime (`ureq` + threads) | — | None | Rejected — no clean cancellation; locks out the WebSocket |

@@ -13,7 +13,7 @@ use eframe::egui::{
 };
 
 use super::{Busy, Command, Quick, Setup, Step};
-use crate::ui::components::{Button, Progress, StepDots, TextField};
+use crate::ui::components::{Button, GlassLoader, Progress, StepDots, TextField};
 use crate::ui::label;
 use crate::ui::material::{CAPSULE, Glass, Liquid};
 use crate::ui::motion::{self, Policy, Preset};
@@ -114,6 +114,17 @@ fn draw(ui: &mut egui::Ui, setup: &mut Setup) -> Option<Command> {
     );
     child.set_opacity(entering);
     child.spacing_mut().item_spacing = Vec2::new(space::S, space::S);
+
+    // An address it was given, still being looked up: only a loader, in
+    // the middle of the column — the first step would flash past on the
+    // way to signing in. Cancel stays, in case the server is slow to
+    // answer.
+    if setup.looking_up_given() {
+        child.add_space(tokens::COLUMN_HEIGHT * 0.35);
+        let _ = child.add(GlassLoader::new("Looking up the server"));
+        let cancel = setup.cancellable() && child.add(Button::plain("Cancel")).clicked();
+        return cancel.then_some(Command::Cancel);
+    }
 
     let command = match setup.step() {
         Step::Server => server_step(&mut child, setup, id),

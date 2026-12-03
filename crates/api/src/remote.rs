@@ -190,6 +190,8 @@ pub struct SessionDto {
     pub user_id: Option<String>,
     pub user_name: Option<String>,
     pub supports_remote_control: bool,
+    /// When it was last used, in Jellyfin's UTC form.
+    pub last_activity_date: Option<String>,
     pub now_playing_item: Option<SessionItem>,
     pub play_state: Option<SessionPlayState>,
 }

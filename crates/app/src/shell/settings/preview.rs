@@ -211,8 +211,14 @@ pub(super) fn poster_example(
     }
 }
 
-/// How subtitles look at the size chosen: a line over a dark picture.
-pub(super) fn subtitle_example(ui: &mut egui::Ui, scale: f32) {
+/// How subtitles look at the size and in the look chosen: a line over a
+/// dark picture, drawn as the player draws it.
+pub(super) fn subtitle_example(ui: &mut egui::Ui, scale: f32, look: crate::config::SubtitleLook) {
+    use crate::config::SubtitleEdge;
+    let ink = |c: crate::config::SubtitleColour| {
+        let [r, g, b] = c.rgb();
+        egui::Color32::from_rgb(r, g, b)
+    };
     let (rect, response) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), tokens::SUBTITLE_EXAMPLE),
         Sense::hover(),
@@ -225,27 +231,58 @@ pub(super) fn subtitle_example(ui: &mut egui::Ui, scale: f32) {
     }
     let painter = ui.painter();
     painter.rect_filled(rect, tokens::PREVIEW_RADIUS, tokens::PREVIEW_NIGHT);
-    let font = egui::FontId::proportional(tokens::SUBTITLE_FONT * scale);
+    let size = tokens::SUBTITLE_FONT * scale;
+    // As mpv's bold: the interface's bold face.
+    let font = if look.bold {
+        egui::FontId::new(
+            size,
+            egui::FontFamily::Name(crate::ui::tokens::family::BOLD.into()),
+        )
+    } else {
+        egui::FontId::proportional(size)
+    };
     let at = pos2(rect.center().x, rect.bottom() - space::L);
-    // A soft outline, as subtitles have, then the words.
-    for offset in [
-        Vec2::new(1.0, 1.0),
-        Vec2::new(-1.0, 1.0),
-        Vec2::new(0.0, 2.0),
-    ] {
-        painter.text(
-            at + offset,
-            Align2::CENTER_BOTTOM,
-            "Subtitles look like this",
-            font.clone(),
-            egui::Color32::from_black_alpha(200),
-        );
+    let words = "Subtitles look like this";
+    let edge = ink(look.edge_colour);
+    // Words drawn again at each of `offsets` in the edge's colour, under
+    // the words themselves.
+    let under = |offsets: &[Vec2]| {
+        for offset in offsets {
+            painter.text(
+                at + *offset,
+                Align2::CENTER_BOTTOM,
+                words,
+                font.clone(),
+                edge,
+            );
+        }
+    };
+    match look.edge {
+        SubtitleEdge::None => {}
+        SubtitleEdge::Outline => {
+            let o = tokens::SUBTITLE_OUTLINE;
+            under(&[
+                Vec2::new(-o, 0.0),
+                Vec2::new(o, 0.0),
+                Vec2::new(0.0, -o),
+                Vec2::new(0.0, o),
+                Vec2::new(-o, -o),
+                Vec2::new(o, -o),
+                Vec2::new(-o, o),
+                Vec2::new(o, o),
+            ]);
+        }
+        SubtitleEdge::Shadow => under(&[Vec2::splat(tokens::SUBTITLE_SHADOW)]),
+        SubtitleEdge::Box => {
+            let galley = painter.layout_no_wrap(words.to_owned(), font.clone(), edge);
+            let size = galley.size();
+            let back = egui::Rect::from_center_size(
+                pos2(at.x, at.y - size.y * 0.5),
+                size + Vec2::new(space::S * 2.0, space::XS * 2.0),
+            );
+            // As see-through as the player's box (0x99 of 255).
+            painter.rect_filled(back, space::XS, edge.gamma_multiply(0.6));
+        }
     }
-    painter.text(
-        at,
-        Align2::CENTER_BOTTOM,
-        "Subtitles look like this",
-        font,
-        egui::Color32::WHITE,
-    );
+    painter.text(at, Align2::CENTER_BOTTOM, words, font, ink(look.colour));
 }

@@ -132,8 +132,9 @@ impl Glass {
         }
     }
 
-    fn style(self, ctx: &egui::Context) -> GlassStyle {
-        let mut style = glass::style_from_intensity(self.frost(ctx));
+    /// The glass's look now, frosted at least `min_frost`.
+    fn style(self, ctx: &egui::Context, min_frost: f32) -> GlassStyle {
+        let mut style = glass::style_from_intensity(self.frost(ctx).max(min_frost));
         let setting = glassiness(ctx);
         match self.lifted_to(setting) {
             Some((grey, most)) if color::appearance() == color::Appearance::Light => {
@@ -377,6 +378,7 @@ pub struct Liquid {
     shadow: f32,
     rim: Option<f32>,
     dim: f32,
+    min_frost: f32,
 }
 
 impl Liquid {
@@ -392,7 +394,16 @@ impl Liquid {
             shadow: 0.0,
             rim: None,
             dim: 0.0,
+            min_frost: 0.0,
         }
+    }
+
+    /// Frosts the glass at least this much (`0.0..=1.0`), whatever the
+    /// glass setting: for a panel over content whose words must read, such
+    /// as a dialog over a busy page.
+    pub fn min_frost(mut self, frost: f32) -> Self {
+        self.min_frost = frost;
+        self
     }
 
     /// Darkens what is seen through the glass by at least this much (`0.0`
@@ -462,7 +473,7 @@ impl Liquid {
         let mut style = if self.lens.is_some() {
             glass::style_from_intensity(0.0)
         } else {
-            self.glass.style(ctx)
+            self.glass.style(ctx, self.min_frost)
         };
         let press = ix.press.clamp(0.0, 1.2);
 
@@ -843,7 +854,7 @@ mod tests {
         }
         let ctx = egui::Context::default();
         set_glassiness(&ctx, 0.5);
-        let style = Glass::Regular.style(&ctx);
+        let style = Glass::Regular.style(&ctx, 0.0);
         let same = glass::style_from_intensity(Glass::Regular.frost_at(0.5));
         assert!(near(style.blur_lod, same.blur_lod));
         assert!(near(style.tint.3, same.tint.3));
@@ -894,7 +905,7 @@ mod tests {
             glassiness(&ctx).abs() < f32::EPSILON,
             "Clear is the default"
         );
-        assert!(Glass::Clear.style(&ctx).blur_lod.abs() < f32::EPSILON);
+        assert!(Glass::Clear.style(&ctx, 0.0).blur_lod.abs() < f32::EPSILON);
         set_glassiness(&ctx, 7.0);
         assert!((glassiness(&ctx) - 1.0).abs() < f32::EPSILON, "clamped");
     }

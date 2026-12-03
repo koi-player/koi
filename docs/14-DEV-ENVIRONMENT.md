@@ -316,7 +316,12 @@ build-dir = "C:/Users/Gebruiker/Projects/koi/target/shared-build"
 
 Cargo's `build-dir` holds *intermediate* artifacts — compiled dependencies, incremental data — separately from the *final* ones (the exe), which still go to each checkout's own `target/`. With every checkout pointing at the same build directory, the ~400 dependency crates are compiled once per profile for the whole machine, and a fresh worktree compiles only our own five crates. Measured when there were two of them (cargo 1.96, `dev` profile): a full build 2m50s; the first build in a new worktree 33s, compiling only `api` and `koi`; rebuilding in either checkout afterwards compiles nothing — they do not invalidate each other.
 
-**libmpv comes along too.** `vendor/mpv/` is gitignored, so worktrees have none. `crates/app/build.rs` finds the main checkout's through the worktree's `.git` file (or `KOI_MPV_DIR`), adds it to the link path, and copies `libmpv-2.dll` both next to the worktree's own exe and onto cargo's library path for `cargo run` and `koi`'s own tests.
+**libmpv comes along too.** `vendor/mpv/` is gitignored, so worktrees have none. `crates/player/build.rs` finds the main checkout's through the worktree's `.git` file (or `KOI_MPV_DIR`) and adds it to the link path; `crates/app/build.rs` copies `libmpv-2.dll` next to the worktree's own exe and onto cargo's library path for `cargo run` and `koi`'s own tests.
+
+**Build scripts in a shared build directory.** Cargo hashes our crates by their place in the workspace, so every worktree shares one compiled build script and one record of its last run ([L-0048](13-LESSONS-LEARNED.md)). So a build script here:
+- reads the checkout's path from `CARGO_MANIFEST_DIR` when it runs, never `env!("CARGO_MANIFEST_DIR")`, which names the worktree that compiled it;
+- watches (`rerun-if-changed`) what it puts in a worktree, such as the DLL next to the exe: cargo keeps a watched path inside the workspace relative to it, so each worktree checks its own;
+- never watches a path that may be missing: a missing path counts as changed on every build, and everything above it is rebuilt each time.
 
 **Running the tests in a worktree:** nothing to do. `crates/player/build.rs` finds the main checkout's libmpv and copies the DLL where cargo looks when it runs tests (it used to need `vendor/mpv` on `PATH`; no longer).
 

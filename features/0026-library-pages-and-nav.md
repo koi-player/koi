@@ -27,7 +27,7 @@ A library's page shows every poster in it, filtered as in Jellyfin's own client 
 ## Third round (2026-11-30)
 
 - Chips: words at full strength, a stronger fill when off (`tokens::chip::REST` 18 → 44); a filter group with more than 12 chips (tags, genres) shows what is on and the first few, with "Show all N".
-- The top bar's libraries can be reordered (up and down arrows in Settings → Server; `config.nav_order`).
+- The top bar's libraries can be reordered (up and down arrows in Settings → Server; `config.nav_order`). Since 2026-12-03 by dragging, on the server's page in Settings → Servers, kept per server.
 - Settings texts rewritten as short, direct lines; Storage rows have their own icons; the Koi Enhanced list says plainly whether the plugin is installed (and its version) before the features.
 
 ## Fourth round (2026-11-30)

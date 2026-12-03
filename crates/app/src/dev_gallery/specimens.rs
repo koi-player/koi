@@ -18,9 +18,9 @@ use crate::widgets::icon::lucide;
 
 use controls::{
     LIBRARIES, LIBRARY_ICONS, avatar_button_live, badge_live, button_live, checkbox_live,
-    chip_live, glass_loader_live, icon_button_live, media_row_live, poster_card_live,
-    progress_live, radio_live, search_live, segmented_live, slider_live, step_dots_live,
-    text_field_live, toggle_live,
+    chip_live, code_field_live, glass_loader_live, icon_button_live, media_row_live,
+    poster_card_live, progress_live, radio_live, search_live, segmented_live, slider_live,
+    step_dots_live, stepper_live, swatches_live, text_field_live, toggle_live,
 };
 use panels::{
     ACTIONS, AUDIO, SORT, context_menu_live, dialog_live, list_row_live, menu_live, popover_live,
@@ -77,6 +77,9 @@ pub(super) struct Demo {
     /// `KOI_GALLERY_SIDEBAR=held`: the tab bar is drawn as if it were
     /// being held, its pill lifted into a lens — for a screenshot.
     tab_held: bool,
+    countdown: u32,
+    code: String,
+    swatch: usize,
 }
 
 impl Default for Demo {
@@ -115,6 +118,9 @@ impl Default for Demo {
             tab_open: std::env::var("KOI_GALLERY_SIDEBAR").is_ok_and(|v| v != "held"),
             tab_cycle: std::env::var("KOI_GALLERY_SIDEBAR").is_ok_and(|v| v == "cycle"),
             tab_held: std::env::var("KOI_GALLERY_SIDEBAR").is_ok_and(|v| v == "held"),
+            countdown: 10,
+            code: "123".to_owned(),
+            swatch: 1,
         }
     }
 }
@@ -326,6 +332,30 @@ pub(super) const SPECIMENS: &[Specimen] = &[
                 let _ = ui.add(Toggle::new(&mut demo.subtitles, "Subtitles"));
             }),
         ],
+    },
+    Specimen {
+        name: "stepper",
+        title: "Stepper",
+        note: "A number nudged by a fixed step between a least and a most: Apple's stepper, a glass capsule split into − and +, the value beside it. At either end that half greys. With focus on a half, the arrow keys step.",
+        motion: "none (a half lights under the pointer and when pressed)",
+        live: stepper_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "code_field",
+        title: "Code field",
+        note: "A short code of digits, one box a digit, as a sign-in code is typed on Apple's devices: the next box has a ring and a caret, a paste fills them all, anything not a digit is left out. The caller acts once every box is full; there is nothing to press.",
+        motion: "the caret blinks",
+        live: code_field_live,
+        variants: &[],
+    },
+    Specimen {
+        name: "swatches",
+        title: "Swatches",
+        note: "A choice of a few colours, each a disc; the chosen one stands in a ring, as Apple's accent colours do. For when the colour itself is the choice. Each disc is a named radio button (\"Colour: Yellow\").",
+        motion: "none (a disc grows a little under the pointer)",
+        live: swatches_live,
+        variants: &[],
     },
     Specimen {
         name: "checkbox",

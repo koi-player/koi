@@ -86,6 +86,9 @@ pub(crate) enum AppEvent {
         mark: crate::shell::Mark,
         on: bool,
     },
+    /// How a change to the profile ended (Settings → Profile,
+    /// features/0036).
+    Profile(crate::app::profile::Done),
     /// The saved accounts as all windows share them, read again
     /// (features/0021).
     Accounts(Vec<crate::config::Account>),
@@ -169,8 +172,8 @@ pub(crate) enum UiAction {
     /// Sign out of this account — asked from the shell's account menu; the
     /// app confirms first.
     Leave(crate::shell::Leave),
-    /// Open the accounts dialog (features/0021).
-    OpenAccounts,
+    /// Switch to, sign out or add an account (features/0021).
+    Account(crate::shell::account::Ask),
     /// Something asked of watch together (features/0010).
     Group(crate::together_ui::Ask),
     /// Play in this window's player, whatever the group (it already plays

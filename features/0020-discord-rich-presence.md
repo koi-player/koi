@@ -68,13 +68,13 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 - [x] Config `[discord]` (`enabled`, `client_id`), env override; off in scenarios.
 - [x] Tests: frame encoding, activity JSON, change detection (6).
 - [x] Koi application registered (ID `1575144366723309588`, in `DISCORD_CLIENT_ID`). Icon asset `koi`: still to confirm it is uploaded.
-- [x] The poster as the picture (`[discord] posters`, on by default; only for an `https` server), the app icon as the small badge. `api::Client::public_image_url` builds the URL without the token.
+- [x] The poster as the picture (per server since 2026-12-03, `[servers."<address>"] discord_posters`, off by default; only for an `https` server), the app icon as the small badge. `api::Client::public_image_url` builds the URL without the token.
 - [x] Invite test switch (`KOI_DISCORD_INVITE_TEST=1`, `discord/invite_test.rs`): a dummy party and secret, subscribing to join, join-request and invite events, auto-accepting Ask to Join, logging all of it; launch protocol registered under `HKCU`. `KOI_DISCORD_PIPE=N` picks Discord's socket N (a second Discord on the same PC).
 - [x] Invite test, sending side: **works** as Playing with a public party (see "Invite test results").
 - [ ] Invite test, receiving side: a friend's Koi receiving `ACTIVITY_JOIN` with the secret (round trip).
 - [x] Decide: Playing whenever joinable (invites), or Watching without invites. **Decided 2026-11-29: Playing while in a watch-together group, Watching otherwise.**
 - [~] Verify live with Discord running: shown with its poster during the invite tests (2026-11-27); counting down, Paused, clearing on close and on quit not recorded.
-- [x] Settings → Discord (features/0023): on/off applied live, per kind (films, shows, music), while paused, poster, invites. Config `[discord]` keys `enabled`, `posters`, `invites`, `movies`, `shows`, `music`, `while_paused`.
+- [x] Settings → Discord (features/0023): on/off applied live, per kind (films, shows, music), while paused, poster, invites. Config `[discord]` keys `enabled`, `invites`, `movies`, `shows`, `music`, `while_paused`.
 - [ ] Joining, after 0010's groups exist (design above).
 
 ## Decision log
@@ -87,6 +87,7 @@ An earlier agent's write-up on this could not be found (not in the repo, the wor
 - 2026-11-27 — The join secret is **not** wired to anything yet: it will carry the native SyncPlay group (0010), not an item and position. Only the invite test exists, to find out whether invites work over IPC at all.
 - 2026-11-27 — The clock is sent as wall-clock start and end times, so Discord counts by itself; we send only on play, pause, or a jump.
 - 2026-12-02 — Koi's icon links to the repository (`small_url`, or `large_url` when the icon is the large image), so friends who see the presence can find out what Koi is. The poster links nowhere. Discord documents both fields as making the image a clickable link (1–256 characters; Social SDK `ActivityAssets`, checked 2026-12-02), and IPC libraries send them the same way. Not yet seen live; the docs don't say whether the user can click their own status, only that buttons show to others only.
+- 2026-12-03 — The poster is off by default and chosen per server (Settings → Discord, *On this server*, with a warning). Discord's proxied copy still carries the server's original address in its link, so the address is visible to anyone who looks; that is a choice per server, not a default. The old `[discord] posters` key is no longer read.
 
 ## Invite test
 

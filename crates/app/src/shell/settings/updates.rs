@@ -10,7 +10,7 @@ use super::rows::{choice, toggle};
 use super::{CHANNEL, CHECK, CHECK_ON_START, UPDATE_NOW, group, note, separator, words};
 use crate::config::Prefs;
 use crate::storage::format_size;
-use crate::ui::components::{Button, ListRow, Progress};
+use crate::ui::components::{Button, Progress};
 use crate::ui::tokens::{Size, color, list};
 use crate::update::{Installs, Status, View};
 use crate::widgets::icon::lucide;
@@ -27,7 +27,7 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, view: &View, shown: &mu
                 facts.push(format_size(found.size));
             }
             let title = format!("Koi {}", found.version);
-            let _ = ListRow::new(&title)
+            let _ = super::row(&title)
                 .subtitle(&facts.join(" · "))
                 .icon(lucide::CIRCLE_ARROW_DOWN)
                 .show_with(ui, |ui| match (view.installs, view.downloading) {
@@ -43,7 +43,7 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, view: &View, shown: &mu
                     (Installs::Never, None) => {}
                 });
             if let Some(of) = view.downloading {
-                let inset = list::PAD_X * 2.0 + list::ICON;
+                let inset = list::tiled_inset();
                 ui.horizontal(|ui| {
                     ui.add_space(inset);
                     let width = ui.available_width() - list::PAD_X;
@@ -58,32 +58,25 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, view: &View, shown: &mu
             if super::rows::button(
                 ui,
                 "Release notes",
-                "Read everything in this release on GitHub",
+                "Read them on GitHub",
                 lucide::EXTERNAL_LINK,
                 "Open",
             ) {
                 shown.link = Some(found.page.clone());
             }
         });
-        let after = match view.installs {
-            Installs::Itself => "Koi downloads and installs it, then starts again on its own.",
-            Installs::ByHand => {
-                "This Koi is portable: unpack the release's zip over its folder to update it."
-            }
-            Installs::Never => "This dev build shows what's out but never installs it.",
-        };
-        note(ui, after);
+        // A portable Koi can't replace itself: without this, "Get the zip"
+        // would leave the user with a download and no idea what to do next.
+        if matches!(view.installs, Installs::ByHand) {
+            note(ui, "This Koi is portable: unpack the zip over its folder.");
+        }
     }
-    group(ui, Some("How Koi updates"), |ui| {
+    group(ui, None, |ui| {
         let mut chosen = usize::from(prefs.updates == Channel::Beta);
-        let line = match prefs.updates {
-            Channel::Stable => "Get tested releases only",
-            Channel::Beta => "Get every night's build too: newest, may have bugs",
-        };
         if choice(
             ui,
             CHANNEL,
-            line,
+            "Tested releases, or nightly too",
             lucide::FLASK_CONICAL,
             &["Stable", "Beta"],
             &mut chosen,
@@ -98,15 +91,11 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, view: &View, shown: &mu
         let _ = toggle(
             ui,
             CHECK_ON_START,
-            "Look for a new version each time Koi starts",
+            "Check for updates when Koi starts",
             lucide::REFRESH_CW,
             &mut prefs.check_updates,
         );
     });
-    note(
-        ui,
-        "If you switch back to Stable, Koi waits for the next stable release. It never downgrades.",
-    );
 }
 
 /// This version, what the last check found and when, and Check now.
@@ -137,7 +126,7 @@ fn current(ui: &mut egui::Ui, channel: Channel, view: &View, shown: &mut super::
             (_, Some(n)) => Some(format!("checked {} hours ago", n / 60)),
         };
         let line = when.map_or_else(|| found.to_owned(), |when| format!("{found} · {when}"));
-        let _ = ListRow::new(&title)
+        let _ = super::row(&title)
             .subtitle(&line)
             .icon(icon)
             .show_with(ui, |ui| {

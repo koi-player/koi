@@ -142,11 +142,12 @@ impl KoiApp {
             if view.playing.as_ref().is_some_and(|p| p.item_id == item_id));
         let Some(transcode) = transcode.filter(|_| playing) else {
             if playing {
-                self.message = Some((
-                    "Couldn't transcode".to_owned(),
-                    "Playing the original instead".to_owned(),
-                    std::time::Instant::now() + std::time::Duration::from_secs(4),
-                ));
+                self.message = Some(super::Message {
+                    icon: crate::widgets::icon::lucide::CIRCLE_ALERT,
+                    title: "Couldn't transcode".to_owned(),
+                    text: "Playing the original instead".to_owned(),
+                    until: std::time::Instant::now() + std::time::Duration::from_secs(4),
+                });
                 // The same start, the file as it is.
                 if let Some(start) = start {
                     crate::about::play_from(&self.egui_ctx, item_id, start);
@@ -179,6 +180,7 @@ impl KoiApp {
         // An "ended" now may be the replaced stream's (`forget_playing`).
         crate::player_screen::forget_playing(&self.egui_ctx, item_id);
         crate::player::set_sub_scale(self.config.subtitle_size.scale());
+        crate::player::set_sub_style(self.config.subtitle_look().player());
         if std::mem::take(&mut self.hold_paused) {
             // A group's item: heard, but paused until the group starts.
             crate::player::unmute_paused();

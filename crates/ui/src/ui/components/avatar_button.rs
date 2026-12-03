@@ -77,6 +77,41 @@ fn initial(name: &str) -> String {
         .map_or_default(|first| first.to_uppercase().collect())
 }
 
+/// A person's face in the round `disc`, not a button: their picture, or the
+/// first letter of `name` on a faint round. What a list row and the account
+/// menu show for an account.
+pub fn face(
+    painter: &egui::Painter,
+    disc: Rect,
+    name: &str,
+    picture: Option<(TextureId, Vec2)>,
+    opacity: f32,
+) {
+    if let Some((texture, size)) = picture {
+        painter.add(
+            egui::epaint::RectShape::filled(
+                disc,
+                disc.width() * 0.5,
+                Color32::WHITE.gamma_multiply(opacity),
+            )
+            .with_texture(texture, crate::widgets::shapes::middle_square(size)),
+        );
+    } else {
+        painter.circle_filled(
+            disc.center(),
+            disc.width() * 0.5,
+            color::track().gamma_multiply(opacity),
+        );
+        label::draw_centred_ink(
+            painter,
+            disc.center(),
+            &initial(name),
+            text::control(disc.width() * 0.5),
+            color::primary().gamma_multiply(opacity),
+        );
+    }
+}
+
 impl Widget for AvatarButton<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
         let side = self.size.height();

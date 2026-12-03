@@ -479,7 +479,12 @@ fn next_up(
         // The countdown fills the button from the left.
         if let Some(left) = left {
             #[allow(clippy::cast_possible_truncation, reason = "a fraction")]
-            let done = (1.0 - left / length).clamp(0.0, 1.0) as f32;
+            // A countdown of none (0 s) is done at once: no 0 / 0.
+            let done = if length > 0.0 {
+                (1.0 - left / length).clamp(0.0, 1.0) as f32
+            } else {
+                1.0
+            };
             let fill = Rect::from_min_size(
                 response.rect.min,
                 Vec2::new(response.rect.width() * done, response.rect.height()),

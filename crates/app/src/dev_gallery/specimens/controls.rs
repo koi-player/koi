@@ -5,8 +5,8 @@ use eframe::egui;
 
 use super::{Demo, note};
 use crate::ui::components::{
-    Badge, Button, Checkbox, Chip, IconButton, Progress, Radio, SearchField, Segmented, Slider,
-    TextField, Toggle,
+    Badge, Button, Checkbox, Chip, CodeField, IconButton, Progress, Radio, SearchField, Segmented,
+    Slider, Stepper, Swatches, TextField, Toggle,
 };
 use crate::ui::label;
 use crate::ui::layout;
@@ -209,6 +209,41 @@ pub(super) const DIRECT: [&str; 3] = [
     "Always original quality",
     "Always convert to 1080p",
 ];
+
+pub(super) fn stepper_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    layout::row_tall(ui, Size::Large.height(), space::XL, |ui| {
+        let _ = ui.add(Stepper::new(&mut demo.countdown, 0..=30, 5, "Countdown").suffix(" s"));
+        state::enabled(ui, false, |ui| {
+            let mut off = 10;
+            let _ = ui.add(Stepper::new(&mut off, 0..=30, 5, "Disabled").suffix(" s"));
+        });
+    });
+}
+
+pub(super) fn code_field_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    let _ = ui.add(CodeField::new(&mut demo.code, 6, "Quick Connect code"));
+    label::show(
+        ui,
+        "Type or paste six digits; the boxes fill from the left.",
+        text::caption(),
+        color::secondary(),
+    );
+}
+
+pub(super) fn swatches_live(ui: &mut egui::Ui, demo: &mut Demo) {
+    const INKS: [egui::Color32; 4] = [
+        egui::Color32::WHITE,
+        egui::Color32::from_rgb(255, 227, 51),
+        egui::Color32::from_rgb(64, 224, 240),
+        egui::Color32::BLACK,
+    ];
+    let _ = ui.add(Swatches::new(
+        &mut demo.swatch,
+        &INKS,
+        &["White", "Yellow", "Cyan", "Black"],
+        "Colour",
+    ));
+}
 
 pub(super) fn checkbox_live(ui: &mut egui::Ui, demo: &mut Demo) {
     layout::stack(ui, space::S, |ui| {

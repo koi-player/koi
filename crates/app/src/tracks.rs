@@ -18,6 +18,7 @@ pub(crate) const OFF: &str = "Off";
 
 /// One track to choose.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::struct_excessive_bools, reason = "the stream's own flags")]
 pub(crate) struct Track {
     pub(crate) label: String,
     /// Short: the language, or the label.
@@ -38,6 +39,8 @@ pub(crate) struct Track {
     extra: bool,
     /// Subtitles for the foreign parts only.
     forced: bool,
+    /// Subtitles for the deaf and hard of hearing ([`is_sdh`]).
+    sdh: bool,
     /// The stream's codec, layout, rate and bit rate in words (playback
     /// info); empty for subtitles.
     pub(crate) technical: String,
@@ -358,8 +361,12 @@ pub(crate) enum Preference {
     #[default]
     Server,
     /// The first full (not forced) subtitles in this language of
-    /// `config::LANGUAGES`; the server's pick when there are none.
-    Language(usize),
+    /// `config::LANGUAGES` — with `sdh`, ones for the deaf and hard of
+    /// hearing before the others; the server's pick when there are none.
+    Language {
+        language: usize,
+        sdh: bool,
+    },
     Off,
 }
 
@@ -369,18 +376,27 @@ impl Streams {
         let subtitle = match preference {
             Preference::Server => self.default.subtitle,
             Preference::Off => 0,
-            Preference::Language(language) => {
+            Preference::Language { language, sdh } => {
                 let codes = crate::config::LANGUAGES
                     .get(language)
                     .map_or(&[][..], |(_, codes)| codes);
-                self.subtitles
-                    .iter()
-                    .position(|track| {
-                        !track.forced
-                            && track.language.as_deref().is_some_and(|code| {
-                                codes.contains(&code.to_ascii_lowercase().as_str())
-                            })
+                let in_language = |track: &&Track| {
+                    !track.forced
+                        && track
+                            .language
+                            .as_deref()
+                            .is_some_and(|code| codes.contains(&code.to_ascii_lowercase().as_str()))
+                };
+                let first = |want_sdh: Option<bool>| {
+                    self.subtitles.iter().position(|track| {
+                        in_language(&track) && want_sdh.is_none_or(|want| track.sdh == want)
                     })
+                };
+                // SDH first when asked for; otherwise plain ones first,
+                // as the descriptions of sounds are in the way of those who
+                // can hear them.
+                first(Some(sdh))
+                    .or_else(|| first(None))
                     .map_or(self.default.subtitle, |at| at + 1)
             }
         };
@@ -482,6 +498,23 @@ fn is_extra(s: &MediaStreamDto) -> bool {
         })
 }
 
+/// Subtitles for the deaf and hard of hearing: marked so by the server
+/// (10.9 and later), or named so in the file ("SDH", "Hearing impaired",
+/// "CC"), which is all an older server passes on.
+fn is_sdh(s: &MediaStreamDto) -> bool {
+    s.is_hearing_impaired
+        || [s.title.as_deref(), s.display_title.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|name| {
+                let lower = name.to_lowercase();
+                lower.contains("hearing")
+                    || lower
+                        .split(|c: char| !c.is_alphanumeric())
+                        .any(|word| matches!(word, "sdh" | "cc"))
+            })
+}
+
 fn tracks(streams: &[&MediaStreamDto]) -> Vec<Track> {
     let mut embedded = 0;
     streams
@@ -520,6 +553,7 @@ fn tracks(streams: &[&MediaStreamDto]) -> Vec<Track> {
                 flagged: s.is_default,
                 extra: is_extra(s),
                 forced: s.is_forced,
+                sdh: is_sdh(s),
                 technical: if s.kind.as_deref() == Some("Audio") {
                     technical::audio_line(s)
                 } else {
@@ -546,20 +580,7 @@ fn label(s: &MediaStreamDto) -> String {
 
 /// A few common ISO 639-2 codes in words.
 fn language(code: &str) -> Option<&'static str> {
-    Some(match code {
-        "eng" => "English",
-        "dut" | "nld" => "Dutch",
-        "jpn" => "Japanese",
-        "ger" | "deu" => "German",
-        "fre" | "fra" => "French",
-        "spa" => "Spanish",
-        "ita" => "Italian",
-        "kor" => "Korean",
-        "chi" | "zho" => "Chinese",
-        "por" => "Portuguese",
-        "rus" => "Russian",
-        _ => return None,
-    })
+    crate::languages::name(code)
 }
 
 fn sound(s: &MediaStreamDto) -> Option<String> {

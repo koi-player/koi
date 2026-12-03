@@ -35,6 +35,38 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0053 — A new profile picture flashed the initial and shifted the page before it showed
+- **Date:** 2026-12-03 · **Type:** bug · **Severity:** low (a moment of the wrong face after every upload)
+- **What happened:** After a picture was sent, the avatar showed the initial ("M"), the page moved, then the new picture came.
+- **Root cause:** `picture_changed` replaced the avatar with a fresh `Avatar::load` for the new tag. That drops the old texture at once, and the new one arrives only after a fetch from the server, which Koi had just sent the picture to.
+- **Fix:** what was sent is shown at once (`Avatar::from_texture` from the cropped square) and saved in the cache under the new tag (`avatar::save`). **Applied retroactively?** yes — the account menu, Settings and the accounts list all take that texture. Removing a picture still goes to the initial, which is right.
+- **Guard against recurrence:** the comment on `picture_changed`. Whatever replaces a picture on screen keeps the old one until the new one is there, or uses one already in hand.
+- **Refs:** [features/0036](../features/0036-profile.md).
+
+### L-0052 — Settings showed the initial while the toolbar showed the picture
+- **Date:** 2026-12-03 · **Type:** bug · **Severity:** low (Settings → Profile and the sidebar's person row had no picture; the toolbar and Jellyfin's web page did)
+- **What happened:** A picture set on Jellyfin's web page showed in the toolbar's avatar but not in Settings.
+- **Root cause:** two loaders of one picture. The toolbar's (`Shell::set_avatar`) reads the shared cache and, failing that, fetches from the server and saves it. The accounts' loader (`account_pictures`) reads only the cache, once per account, and keeps the answer. With a new tag it read before the toolbar's fetch had saved the file, found nothing, and never looked again.
+- **Fix:** the signed-in account's entry in the accounts list (`KoiApp::saved_accounts`) takes the toolbar's picture (`Shell::picture`), so Settings, Servers and Switch account show what the toolbar shows. **Applied retroactively?** yes — every reader of an account's picture goes through that list.
+- **Guard against recurrence:** the comment at `saved_accounts` says why. One picture of the signed-in person: anything new that shows it reads `Shell::picture` or the accounts list, never a loader of its own.
+- **Refs:** [features/0036](../features/0036-profile.md), [features/0021](../features/0021-accounts-and-windows.md).
+
+### L-0051 — A Settings row's line changed with its value, against the rule
+- **Date:** 2026-12-03 · **Type:** process · **Severity:** low (the Countdown row's line flipped to "It starts at once" at 0 s)
+- **What happened:** The countdown became a stepper, and its row's line was made to say what 0 means. The rule (features/0023, decision of 2026-12-03) is that every row's line stays the same whatever is chosen, so rows don't shift and the page reads evenly.
+- **Root cause:** the rule lives in a feature's decision log and a doc comment on `rows::titled`, not where a new row is written.
+- **Fix:** the line is fixed again ("Wait before it starts"); the new "Sign out unused devices" row keeps a fixed line too, with the count on its button. **Applied retroactively?** yes — the other rows were checked; the device rows' lines are each device's own facts, not a setting's value.
+- **Guard against recurrence:** none automated. The rule is now in docs/15's `ListRow` row: a setting's line never depends on its value; what changes goes on the control.
+- **Refs:** [features/0023](../features/0023-settings-and-welcome.md).
+
+### L-0050 — A greyed button's tooltip, saying why it was greyed, never showed
+- **Date:** 2026-12-03 · **Type:** bug · **Severity:** low (Settings → Storage's greyed buttons gave no reason on hover)
+- **What happened:** Storage greys its clear and folder buttons where they can't be used and gives the reason in a `Tooltip`. Hovering showed nothing.
+- **Root cause:** `Tooltip` waited for `Response::hovered()`, and egui's `hovered()` is always false for a disabled widget. A greyed control is exactly where a tooltip saying why is wanted.
+- **Fix:** `Tooltip` also counts a disabled widget with the pointer over it (`contains_pointer()`). **Applied retroactively?** yes — the fix is in the component, so every tooltip on a greyed control now shows.
+- **Guard against recurrence:** none automated: it needs a resting pointer and time to pass in a headless test. The rule is in docs/15's `Tooltip` row: it works on greyed controls, so use it there for the reason.
+- **Refs:** [features/0023](../features/0023-settings-and-welcome.md).
+
 ### L-0048 — A worktree behind main built against main's `koi-ui` from the shared build folder
 - **Date:** 2026-12-03 · **Type:** bug (environment) · **Severity:** med (about 300 false compile errors; an hour lost to a build that was never broken)
 - **What happened:** In a worktree still on the commit before main's type-and-glass change, `cargo test -p koi` failed with `color::TEXT` and `Glass::Standard` missing, though both were in that worktree's own `crates/ui`. The `koi-ui` it linked came from another checkout's build in the shared `build-dir` (`target/shared-build`, docs/14).
@@ -42,6 +74,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 - **Fix:** That worktree built into a folder of its own: `CARGO_BUILD_BUILD_DIR` and `CARGO_TARGET_DIR` set to its own `target/`. **Applied retroactively?** no — the shared folder still saves disk for worktrees on the same commit.
 - **Guard against recurrence:** docs/14's disk-use note says to do the same when the errors name items that the worktree's own source has.
 - **Refs:** [features/0034](../features/0034-tab-bar-and-toolbars.md), [docs/14](14-DEV-ENVIRONMENT.md).
+
+### L-0049 — A fresh worktree's `koi.exe` couldn't find libmpv: the DLL went into another worktree
+- **Date:** 2026-12-03 · **Type:** bug · **Severity:** med (`cargo run --release` in a new worktree died at once with STATUS_DLL_NOT_FOUND; every build in a worktree recompiled the player and the app)
+- **What happened:** In a worktree, `koi.exe` failed to start (0xc0000135). Its `target/release` had no `libmpv-2.dll`, while four other worktrees each had one. Every build in any worktree also rebuilt `koi-player` and `koi`, with cargo saying ``vendor\mpv`` (of another worktree) was missing.
+- **Root cause:** The build dir is shared by every worktree (docs/14 §14.8), and cargo hashes our crates by their place in the workspace, so all worktrees share one compiled build script and one record of its last run. Both build scripts read `env!("CARGO_MANIFEST_DIR")`, which is fixed when the script is compiled: they kept the worktree that compiled them, so the app's script copied the DLL into *that* worktree's `target/`. And nothing made the script run again for a worktree whose copy was missing. The player's script watched `vendor/mpv`, which a worktree never has, and a missing watched path counts as changed on every build.
+- **Fix:** Both scripts read `CARGO_MANIFEST_DIR` from the environment when they run. The app's script watches the DLL it copies next to the program (cargo keeps a watched path inside the workspace relative to it, so each worktree checks its own copy). The player's script watches only the `vendor` folders that exist, and the missing DLL only until setup has been run. **Applied retroactively?** yes — `crates/app/build.rs` and `crates/player/build.rs`, the only build scripts that use the checkout's own path.
+- **Guard against recurrence:** none automated: a build script runs outside the tests. The rule, in the scripts and in [docs/14 §14.8](14-DEV-ENVIRONMENT.md#148-worktrees-and-the-shared-build-directory): a build script never uses `env!` for a path of the checkout, and never watches a path that may be missing.
+- **Refs:** [docs/14 §14.8](14-DEV-ENVIRONMENT.md#148-worktrees-and-the-shared-build-directory).
 
 ### L-0047 — Ten text sizes and six text colours grew one patch at a time
 - **Date:** 2026-12-03 · **Type:** design debt · **Severity:** med (text looked uneven; white on menus over bright pictures reached only about 3.5:1)

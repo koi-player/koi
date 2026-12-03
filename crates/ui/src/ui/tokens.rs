@@ -256,8 +256,18 @@ pub mod color {
     pub const ACCENT: Color32 = Color32::from_rgb(10, 132, 255);
     pub const POSITIVE: Color32 = Color32::from_rgb(48, 209, 88);
     pub const DESTRUCTIVE: Color32 = Color32::from_rgb(255, 69, 58);
+    /// Not finished yet: a tag such as "Alpha" (Apple's orange), with dark
+    /// words on it, which read on orange where white does not.
+    pub const CAUTION: Color32 = Color32::from_rgb(255, 159, 10);
+    pub const ON_CAUTION: Color32 = Color32::from_rgb(28, 20, 0);
     /// The keyboard-focus ring.
     pub const FOCUS_RING: Color32 = Color32::from_rgb(120, 180, 255);
+    /// An icon tile (a settings row's, the settings' sidebar's): one colour
+    /// for every tile, so the page reads as one set rather than a box of
+    /// crayons, and so one setting can change it later. The symbol on it
+    /// is white in both modes, as on System Settings' tiles.
+    pub const TILE: Color32 = ACCENT;
+    pub const ON_TILE: Color32 = Color32::WHITE;
 }
 
 /// Spacing steps, in points. Ours: a 4-point scale.
@@ -638,6 +648,18 @@ pub mod list {
     pub const RADIUS: f32 = 10.0;
     pub const ICON: f32 = 18.0;
     pub const CHEVRON: f32 = 15.0;
+    /// An icon on a tile ([`super::color::TILE`]): the tile's side, its
+    /// corner, and the symbol on it.
+    pub const TILE: f32 = 28.0;
+    pub const TILE_RADIUS: f32 = 7.0;
+    pub const TILE_ICON: f32 = 16.0;
+
+    /// Where a row's words start when its icon is on a tile — for a line
+    /// between rows, or words under a row, to line up with them.
+    #[must_use]
+    pub fn tiled_inset() -> f32 {
+        PAD_X + super::text::symbol(TILE) + GAP
+    }
     /// How white the row goes under the pointer and under a press (of
     /// 255), and how much of the accent colour shows it is the current one.
     pub const HOVER: f32 = 14.0;
@@ -659,6 +681,14 @@ pub mod sidebar {
     pub const PAD_X: f32 = 10.0;
     pub const ICON: f32 = 16.0;
     pub const ICON_GAP: f32 = 10.0;
+    /// An icon on a tile: the tile's side and corner, the symbol on it.
+    pub const TILE: f32 = 24.0;
+    pub const TILE_RADIUS: f32 = 6.0;
+    pub const TILE_ICON: f32 = 14.0;
+    /// The person's row at the top (Settings' profile): its height and
+    /// their picture's side.
+    pub const PERSON_ROW: f32 = 54.0;
+    pub const PERSON_PICTURE: f32 = 38.0;
     pub const TEXT: f32 = super::text::size::CALLOUT;
     /// How white a row is: the current one, under the pointer, and the
     /// extra under a press (of 255).
@@ -1200,6 +1230,41 @@ pub mod popover {
     pub const MARGIN: f32 = 16.0;
 }
 
+/// The account menu: a menu of what concerns the user, its rows a
+/// [`menu`]'s, with the saved accounts in a menu of their own beside it.
+/// Ours.
+pub mod account_menu {
+    /// Its width and the accounts menu's, padding included.
+    pub const WIDTH: f32 = 240.0;
+    pub const SWITCH_WIDTH: f32 = 230.0;
+    /// Its content's height before it has been measured once.
+    pub const GUESS: f32 = 240.0;
+    /// Who is signed in, at its top: the row's height and the picture's.
+    pub const HEADER: f32 = 44.0;
+    pub const HEADER_AVATAR: f32 = 30.0;
+    /// An account's picture in a row of the accounts menu.
+    pub const AVATAR: f32 = 20.0;
+    /// Between the accounts menu and the menu it comes out of: close, as a
+    /// macOS submenu is, but not on it — glass never lies on glass.
+    pub const GAP: f32 = 4.0;
+}
+
+/// What's new: the card a new version opens with, a step per highlight.
+/// Ours.
+pub mod whats_new {
+    /// The card's width at most, the room inside it and its corner.
+    pub const WIDTH: f32 = 540.0;
+    pub const PAD: f32 = 22.0;
+    pub const RADIUS: f32 = 26.0;
+    /// The example at the top of each step: its height and corner.
+    pub const DEMO: f32 = 230.0;
+    pub const DEMO_RADIUS: f32 = 16.0;
+    /// How dark the app goes behind the card.
+    pub const SCRIM: f32 = 0.45;
+    /// The most highlights a version shows: more and none of them is read.
+    pub const MOST: usize = 5;
+}
+
 /// A dialog (alert or sheet). Ours.
 /// The quick switcher (features/0013): the search panel that the search
 /// button grows into. Ours.
@@ -1299,11 +1364,49 @@ pub mod settings {
     pub const GAP: f32 = 24.0;
     /// How wide a slider in a row is.
     pub const SLIDER: f32 = 180.0;
+    /// A server's card at the top of its page: the room round it, its
+    /// tile's side, the gap between its lines.
+    pub const CARD_PAD: f32 = 16.0;
+    pub const CARD_TILE: f32 = 56.0;
+    pub const CARD_LINE_GAP: f32 = 4.0;
+    /// The License page's status card, and its key field's width.
+    pub const LICENSE_PLACEHOLDER: f32 = 150.0;
+    pub const LICENSE_FIELD: f32 = 210.0;
+    /// Settings → Profile: the person's picture, and how dark it goes
+    /// under its buttons while pointed at.
+    pub const PROFILE_PICTURE: f32 = 88.0;
+    pub const PROFILE_SCRIM: f32 = 0.5;
+    /// The upload symbol over the picture while it is pointed at.
+    pub const PROFILE_UPLOAD: f32 = 26.0;
+    /// The spinner over the picture while a new one is sent.
+    pub const PROFILE_SPINNER: f32 = 26.0;
+    /// The crop dialog (a picture chosen for the profile): how dark it
+    /// goes outside the circle, how bright the circle's line is, and how
+    /// much a step of the scroll wheel scales it (exponent per point).
+    pub const CROP_DIM: f32 = 0.6;
+    pub const CROP_LINE: f32 = 0.6;
+    pub const CROP_SCROLL: f32 = 0.004;
+    /// A Quick Connect code: Jellyfin's are six digits.
+    pub const QUICK_CODE: usize = 6;
+    /// Devices listed before "Show more": the recent ones, as Apple's
+    /// device lists show a few before the rest.
+    pub const DEVICES_SHOWN: usize = 5;
+    /// How long a row of a list takes to grow open or close, in seconds:
+    /// the rest of the devices, or one signed out.
+    pub const LIST_REVEAL: f32 = 0.28;
     /// Room under the last section, so it scrolls clear of the window's
     /// bottom edge.
     pub const BOTTOM: f32 = 48.0;
-    /// The gap under the sections' tabs.
-    pub const TABS_GAP: f32 = 8.0;
+    /// The sections' sidebar: its width, and the gap between it and the
+    /// section beside it.
+    pub const SIDEBAR: f32 = 220.0;
+    pub const SIDEBAR_GAP: f32 = 24.0;
+    /// Below this width of the page the sidebar and a section no longer
+    /// fit side by side: Settings becomes a list of the sections that
+    /// leads into each, as iPad Settings does in a narrow window.
+    pub const NARROW: f32 = 760.0;
+    /// The gap under the way back to that list.
+    pub const BACK_GAP: f32 = 4.0;
     /// How far a section rises as it comes in.
     pub const ENTER_RISE: f32 = 12.0;
     /// A group of rows on glass: the gap between groups, the room inside,
@@ -1322,6 +1425,9 @@ pub mod settings {
     /// (The poster-size example uses Home's own poster size.)
     pub const SUBTITLE_EXAMPLE: f32 = 90.0;
     pub const SUBTITLE_FONT: f32 = 16.0;
+    /// How far its outline reaches, and its shadow falls.
+    pub const SUBTITLE_OUTLINE: f32 = 1.5;
+    pub const SUBTITLE_SHADOW: f32 = 2.0;
     pub const PREVIEW_NIGHT: Color32 = Color32::from_rgb(18, 22, 38);
     pub const PREVIEW_INKS: [Color32; 4] = [
         Color32::from_rgb(232, 116, 59),
@@ -1463,11 +1569,51 @@ pub mod dialog {
     pub const PAD: f32 = 24.0;
     pub const GAP: f32 = 10.0;
     pub const ABOVE_BUTTONS: f32 = 10.0;
+    /// The width inside the padding: the content's, and a sheet's fields'.
+    pub const INNER: f32 = WIDTH - 2.0 * PAD;
     /// How dark the page behind goes.
     pub const SCRIM: f32 = 0.45;
+    /// The least a dialog's glass is frosted, whatever the glass setting:
+    /// it sits over the page's content, and its words must read on it.
+    pub const MIN_FROST: f32 = 0.25;
     /// How big the panel is when it starts to arrive, as a part of its
     /// full size.
     pub const ARRIVE_SCALE: f32 = 0.94;
+}
+
+/// Swatches (`ui::components::Swatches`): each disc's side and the gap
+/// between them; the chosen one's ring, and the gap inside it.
+pub mod swatch {
+    pub const SIDE: f32 = 24.0;
+    pub const GAP: f32 = 8.0;
+    pub const RING: f32 = 2.0;
+    pub const RING_GAP: f32 = 2.0;
+}
+
+/// The stepper (`ui::components::Stepper`): Apple's − | + capsule. Its
+/// halves, the gap to the value beside it, the symbols' size, how far the
+/// divider stops short of the edges, and how a half lights under the
+/// pointer and pressed (of 255).
+pub mod stepper {
+    pub const HALF: f32 = 44.0;
+    pub const GAP: f32 = 10.0;
+    pub const SYMBOL: f32 = 15.0;
+    pub const DIVIDER_INSET: f32 = 7.0;
+    pub const HOVER: f32 = 18.0;
+    pub const PRESS: f32 = 34.0;
+}
+
+/// The code field (`ui::components::CodeField`): one box a digit. Each
+/// box's size and the gap between them, its fill (of 255), the ring on the
+/// box that is next, and how far the caret stops short of its edges.
+pub mod code_field {
+    use eframe::egui::Vec2;
+
+    pub const BOX: Vec2 = Vec2::new(44.0, 54.0);
+    pub const GAP: f32 = 8.0;
+    pub const FILL: u8 = 22;
+    pub const RING: f32 = 2.0;
+    pub const CARET_INSET: f32 = 15.0;
 }
 
 /// A segmented control whose options have an icon above their word. Ours,
@@ -1479,6 +1625,10 @@ pub mod segmented {
     pub const STACK_ICON: f32 = 18.0;
     pub const STACK_TEXT: f32 = super::text::size::MICRO;
     pub const STACK_GAP: f32 = 3.0;
+    /// A badge on one option ("Alpha"): its height and the room either
+    /// side of its word.
+    pub const BADGE_HEIGHT: f32 = 14.0;
+    pub const BADGE_PAD_X: f32 = 5.0;
     /// A plain control's track (on a panel or a bar), of 255: a faint
     /// fill, as Apple's own track is.
     pub const PLAIN_TRACK: u8 = 20;

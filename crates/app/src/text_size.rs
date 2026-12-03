@@ -36,11 +36,6 @@ impl TextSize {
     pub(crate) fn scale(self) -> f32 {
         self.step().0
     }
-
-    /// Its name, as Settings says it.
-    pub(crate) fn name(self) -> &'static str {
-        self.step().1
-    }
 }
 
 /// Makes `size` the one text is drawn at from the next frame on.

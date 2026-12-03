@@ -29,6 +29,8 @@ pub struct Popover {
     /// What the popover opens beside, when that is more than its control:
     /// the bar the control sits on.
     around: Option<Rect>,
+    /// Room between its edge and its content.
+    pad: f32,
 }
 
 fn open_id(anchor: Id) -> Id {
@@ -51,7 +53,18 @@ pub fn set_open(ctx: &egui::Context, anchor: Id, open: bool) {
 impl Popover {
     /// A popover `size` points big, padding included.
     pub fn new(size: Vec2) -> Self {
-        Self { size, around: None }
+        Self {
+            size,
+            around: None,
+            pad: popover::PAD,
+        }
+    }
+
+    /// Less room round the content than a popover of controls has: for
+    /// one of menu rows, which bring their own (`menu::INSET`).
+    pub fn pad(mut self, pad: f32) -> Self {
+        self.pad = pad;
+        self
     }
 
     /// Opens beside `around` rather than beside the control alone — the
@@ -124,7 +137,7 @@ impl Popover {
                     ui.set_clip_rect(body);
                     let mut content = ui.new_child(
                         UiBuilder::new()
-                            .max_rect(rect.shrink(popover::PAD))
+                            .max_rect(rect.shrink(self.pad))
                             .layout(Layout::top_down(egui::Align::Min)),
                     );
                     content.set_opacity(popup::fade_of(presence));

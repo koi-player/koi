@@ -1,6 +1,6 @@
 # Feature 0012 — App shell: library menu, search, account menu
 
-- **Status:** In progress — merged into `main` and used live every day. Changed since: search grows into the quick switcher and a search page ([features/0013](0013-detail-page-and-quick-switcher.md)); back and forward live in the bar; the account menu is now Accounts…, New window (dev builds), Settings, Sign out ([features/0021](0021-accounts-and-windows.md)); a Watch together button sits beside search ([features/0010](0010-watch-together.md)). **Library pages are still placeholders.**
+- **Status:** In progress — merged into `main` and used live every day. Changed since: search grows into the quick switcher and a search page ([features/0013](0013-detail-page-and-quick-switcher.md)); back and forward live in the bar; the account menu is a popover of the saved accounts, then Check for updates, Server settings, Settings, New window (dev builds), Sign out ([features/0021](0021-accounts-and-windows.md)); a Watch together button sits beside search ([features/0010](0010-watch-together.md)). **Library pages are still placeholders.**
 - **Milestone:** M1 (navigation — "basic in-app navigation/router", [docs/07](../docs/07-ROADMAP.md#m1--browse-read-only-with-artwork))
 - **Last worked by:** Claude, 2026-11-25; status brought up to date 2026-11-29
 - **Related docs:** [features/0008](0008-ui-foundation-and-motion.md) (components, rules), [docs/04](../docs/04-JELLYFIN-API.md) (`/UserViews`)

@@ -45,6 +45,14 @@ fn file_for(cache_dir: &Path, user_id: &str, tag: &str) -> PathBuf {
         .join(format!("{}-{}.img", clean(user_id), clean(tag)))
 }
 
+/// Keeps `bytes` as the cached avatar of `user_id` with `tag`, off the UI
+/// thread: a picture just sent, so the next start and the other windows
+/// find it without asking the server.
+pub(crate) fn save(runtime: &Handle, cache_dir: &Path, user_id: &str, tag: &str, bytes: Vec<u8>) {
+    let file = file_for(cache_dir, user_id, tag);
+    drop(runtime.spawn_blocking(move || write_cached(&file, &bytes)));
+}
+
 /// Throws the cached avatar away — on signing out.
 pub(crate) fn clear(runtime: &Handle, cache_dir: &Path) {
     let dir = cache_dir.join(FOLDER);
@@ -170,6 +178,15 @@ impl Avatar {
             .map(|texture| (texture.id(), texture.size_vec2()))
     }
 
+    /// A picture that is here already: one the user has just chosen, shown
+    /// at once rather than read back from the server.
+    pub(crate) fn from_texture(texture: TextureHandle) -> Self {
+        Self {
+            incoming: None,
+            texture: Some(texture),
+        }
+    }
+
     /// Whether the picture is on screen already.
     pub(crate) fn shown(&self) -> bool {
         self.texture.is_some()
@@ -221,8 +238,6 @@ impl Avatar {
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
         }
-        self.texture
-            .as_ref()
-            .map(|texture| (texture.id(), texture.size_vec2()))
+        self.picture()
     }
 }

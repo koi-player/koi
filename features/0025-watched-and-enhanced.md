@@ -11,7 +11,7 @@ Every card says when something is watched, one click marks it either way on any 
 
 ## Scope
 
-**In scope:** the watched check on poster and wide cards (Home shelves, search results, the quick switcher, episode stills) and the hero; "Mark as watched / unwatched" in every card's right-click menu and as a button on the detail card and page; `GET /KoiEnhanced/Info` and Settings → Enhanced.
+**In scope:** the watched check on poster and wide cards (Home shelves, search results, the quick switcher, episode stills) and the hero; "Mark as watched / unwatched" in every card's right-click menu and as a button on the detail card and page; `GET /KoiEnhanced/Info` and Settings → Koi Enhanced (its own section under *Koi* since 2026-12-03, features/0023).
 
 **Out of scope:** any Koi Enhanced feature itself (none exists in the plugin yet). Rows with a small picture (episodes and songs in search results) have no check yet.
 

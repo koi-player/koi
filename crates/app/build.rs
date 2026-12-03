@@ -34,7 +34,14 @@ fn main() {
         "cargo:rustc-env=KOI_PROFILE={}",
         profile.as_deref().unwrap_or("unknown")
     );
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    // Read when the script runs, not baked in with `env!` when it is
+    // compiled: the build dir is shared by every worktree (docs/14 §14.8)
+    // and cargo hashes our crates by their place in the workspace, so one
+    // compiled script serves them all — `env!` named the worktree that
+    // compiled it, and the DLL was copied into that worktree's `target/`.
+    let Some(manifest_dir) = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from) else {
+        return;
+    };
     if let Some(out_dir) = out_dir.as_deref() {
         exe_icon(&manifest_dir, out_dir);
     }
@@ -76,6 +83,12 @@ fn main() {
     if std::fs::create_dir_all(&exe_dir).is_ok() {
         copy_if_changed(&dll, &exe_dir.join(DLL));
     }
+    // Run again when that copy is missing. This script's last run is shared
+    // by every worktree, so without this it copied the DLL for whichever
+    // worktree built first and every other one's `koi.exe` died with
+    // STATUS_DLL_NOT_FOUND. Cargo keeps a watched path inside the workspace
+    // relative to it, so this looks at the worktree building now.
+    println!("cargo:rerun-if-changed={}", exe_dir.join(DLL).display());
 }
 
 /// Gives the Windows executable the logo as its own icon (what Explorer and

@@ -19,6 +19,19 @@ use super::{GLASS, SKIP};
 /// The glass slider's stops, clear to frosted.
 pub(crate) const STOPS: [&str; 5] = ["Clear", "Light", "Balanced", "Strong", "Frosted"];
 
+/// A row named `name` with its icon, and `line` under the name. Every row
+/// of Settings has one short line (a few words, never a paragraph): rows
+/// with and without one side by side looked unfinished. Empty only for the
+/// setup's rows, which sit under a step's own heading.
+fn titled<'a>(name: &'a str, line: &'a str, glyph: char) -> ListRow<'a> {
+    let row = super::row(name).icon(glyph);
+    if line.is_empty() {
+        row
+    } else {
+        row.subtitle(line)
+    }
+}
+
 /// A row with a switch. Whether it changed.
 pub(crate) fn toggle(
     ui: &mut egui::Ui,
@@ -28,13 +41,7 @@ pub(crate) fn toggle(
     on: &mut bool,
 ) -> bool {
     let mut changed = false;
-    let row = ListRow::new(name).icon(glyph);
-    let row = if line.is_empty() {
-        row
-    } else {
-        row.subtitle(line)
-    };
-    let _ = row.show_with(ui, |ui| {
+    let _ = titled(name, line, glyph).show_with(ui, |ui| {
         changed = ui.add(Toggle::new(on, name)).changed();
     });
     changed
@@ -50,14 +57,11 @@ pub(super) fn choice(
     chosen: &mut usize,
 ) -> bool {
     let mut changed = false;
-    let _ = ListRow::new(name)
-        .subtitle(line)
-        .icon(glyph)
-        .show_with(ui, |ui| {
-            changed = ui
-                .add(Segmented::new(chosen, choices, name).plain())
-                .changed();
-        });
+    let _ = titled(name, line, glyph).show_with(ui, |ui| {
+        changed = ui
+            .add(Segmented::new(chosen, choices, name).plain())
+            .changed();
+    });
     changed
 }
 
@@ -71,24 +75,18 @@ pub(super) fn select(
     chosen: &mut usize,
 ) -> bool {
     let mut changed = false;
-    let _ = ListRow::new(name)
-        .subtitle(line)
-        .icon(glyph)
-        .show_with(ui, |ui| {
-            changed = ui.add(Select::new(chosen, options, name).plain()).changed();
-        });
+    let _ = titled(name, line, glyph).show_with(ui, |ui| {
+        changed = ui.add(Select::new(chosen, options, name).plain()).changed();
+    });
     changed
 }
 
 /// A row with a button at its end. Whether it was pressed.
 pub(super) fn button(ui: &mut egui::Ui, name: &str, line: &str, glyph: char, words: &str) -> bool {
     let mut pressed = false;
-    let _ = ListRow::new(name)
-        .subtitle(line)
-        .icon(glyph)
-        .show_with(ui, |ui| {
-            pressed = ui.add(Button::plain(words).size(Size::Medium)).clicked();
-        });
+    let _ = titled(name, line, glyph).show_with(ui, |ui| {
+        pressed = ui.add(Button::plain(words).size(Size::Medium)).clicked();
+    });
     pressed
 }
 
@@ -128,7 +126,7 @@ pub(super) fn skip_row(ui: &mut egui::Ui, skip: &mut SkipMode) -> bool {
     let changed = choice(
         ui,
         SKIP,
-        "Choose what the player does",
+        "At intros, recaps and credits",
         lucide::CHEVRONS_RIGHT,
         &["Ask", "Skip", "Off"],
         &mut chosen,
@@ -144,7 +142,7 @@ pub(crate) fn discord_row(ui: &mut egui::Ui, on: &mut bool) -> bool {
     toggle(
         ui,
         super::DISCORD,
-        "Show what you watch on your Discord profile",
+        "Show what you watch on Discord",
         lucide::GAMEPAD_2,
         on,
     )
@@ -158,19 +156,15 @@ pub(crate) fn glass_row(ui: &mut egui::Ui) -> Option<u8> {
     let ctx = ui.ctx().clone();
     let mut amount = material::glassiness(&ctx);
     // With the system's transparency effects off the glass is frosted
-    // whatever this says (`ui::material::system`): say so.
-    let line = if material::system::transparency() {
-        "Set how clear or frosted the glass is"
-    } else {
-        "Windows transparency is off, so Koi keeps the glass frosted"
-    };
-    let _ = ListRow::new(GLASS)
-        .subtitle(line)
+    // whatever this says (`ui::material::system`): the page says so under
+    // the group. The stops' names under the slider say what it sets.
+    let _ = super::row(GLASS)
+        .subtitle("How clear the glass is")
         .icon(lucide::BLEND)
         .show_with(ui, |_| {});
     // The slider on a line of its own, under the words, as wide as the
     // row allows: room for its five stops' names.
-    let inset = list::PAD_X * 2.0 + list::ICON;
+    let inset = list::tiled_inset();
     let width = ui.available_width() - inset - list::PAD_X;
     let mut moved = false;
     let track = ui

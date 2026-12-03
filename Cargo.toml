@@ -93,6 +93,11 @@ keyring = { version = "4.2.0", default-features = false }
 # (ADR-0003).
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 
+# The system's own Open dialog, for choosing a profile picture (Settings →
+# Profile): IFileDialog on Windows, NSOpenPanel on macOS, the desktop portal
+# on Linux (no GTK).
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
+
 # Video playback (M2 MVP, pulled forward — see
 # features/0005). Rust binding to libmpv (the actively-maintained successor to
 # the abandoned libmpv-rs); `render` enables the OpenGL render-API path, the

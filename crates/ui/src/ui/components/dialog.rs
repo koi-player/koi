@@ -39,6 +39,10 @@ pub struct Dialog<'a> {
     title: &'a str,
     message: Option<&'a str>,
     buttons: &'a [(&'a str, Kind)],
+    ready: bool,
+    centred: bool,
+    /// What tells this dialog from others; the title when not given.
+    id_salt: Option<&'a str>,
 }
 
 /// How tall the parts of a dialog are, top to bottom.
@@ -67,6 +71,39 @@ impl Heights {
     }
 }
 
+/// The dimmed page behind the dialog, which takes every press that misses
+/// the panel so nothing behind can be used; then the panel's glass,
+/// frosted at least enough for its words to read over whatever page is
+/// behind.
+fn backdrop(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    (screen, panel): (Rect, Rect),
+    presence: motion::Presence,
+    glass: motion::Presence,
+) {
+    let _ = ui.interact(screen, id.with("scrim"), Sense::click());
+    ui.painter().rect_filled(
+        screen,
+        0.0,
+        Color32::from_black_alpha(material::to_u8(
+            255.0 * dialog::SCRIM * presence.opacity * presence.progress.clamp(0.0, 1.0),
+        )),
+    );
+    let _ = material::Liquid::new(material::Glass::Regular)
+        .radius(dialog::RADIUS)
+        .appear(glass.progress)
+        .opacity(glass.opacity)
+        .shadow(crate::ui::tokens::menu::SHADOW)
+        .min_frost(dialog::MIN_FROST)
+        .paint(
+            ui,
+            id.with("glass"),
+            panel,
+            &crate::ui::state::Interaction::rest(),
+        );
+}
+
 /// How tall `words` are in `font` when wrapped to `width`, in whole line
 /// boxes.
 fn wrapped_height(ui: &egui::Ui, words: &str, font: &egui::FontId, width: f32) -> f32 {
@@ -86,7 +123,33 @@ impl<'a> Dialog<'a> {
             title,
             message: None,
             buttons: &[],
+            ready: true,
+            centred: false,
+            id_salt: None,
         }
+    }
+
+    /// Known by `salt` rather than by its title: for a title that changes
+    /// while it is open ("Sign out 3 devices?"), which would otherwise make
+    /// it a new dialog, arriving again.
+    pub fn id_salt(mut self, salt: &'a str) -> Self {
+        self.id_salt = Some(salt);
+        self
+    }
+
+    /// The title, the message and the caller's content centred, as an
+    /// alert's are on Apple's devices: for a dialog whose content is itself
+    /// centred (a code's boxes), where words at the left looked off.
+    pub fn centred(mut self, centred: bool) -> Self {
+        self.centred = centred;
+        self
+    }
+
+    /// Whether the last button — the one that goes ahead — can be pressed:
+    /// a sheet's, until what it needs is filled in. Greyed until then.
+    pub fn ready(mut self, ready: bool) -> Self {
+        self.ready = ready;
+        self
     }
 
     /// A sentence or two under the title.
@@ -118,7 +181,7 @@ impl<'a> Dialog<'a> {
         add: impl FnOnce(&mut egui::Ui),
     ) -> Option<usize> {
         let ctx = ui.ctx().clone();
-        let id = egui::Id::unique(("koi.ui.dialog", self.title));
+        let id = egui::Id::unique(("koi.ui.dialog", self.id_salt.unwrap_or(self.title)));
         if *open && ctx.input(|i| i.key_pressed(Key::Escape)) {
             *open = false;
         }
@@ -128,7 +191,7 @@ impl<'a> Dialog<'a> {
         }
         let fade = popup::fade_of(presence);
         let screen = ctx.content_rect();
-        let inner_width = dialog::WIDTH - 2.0 * dialog::PAD;
+        let inner_width = dialog::INNER;
         let message_font = text::body();
         let heights = Heights {
             title: text::line_height(text::heading().size),
@@ -163,28 +226,17 @@ impl<'a> Dialog<'a> {
             .fixed_pos(screen.min)
             .interactable(*open)
             .show(&ctx, |ui| {
-                // The dimmed page: it takes every press that misses the
-                // panel, so nothing behind can be used.
-                let _ = ui.interact(screen, id.with("scrim"), Sense::click());
-                ui.painter().rect_filled(
-                    screen,
-                    0.0,
-                    Color32::from_black_alpha(material::to_u8(
-                        255.0
-                            * dialog::SCRIM
-                            * presence.opacity
-                            * presence.progress.clamp(0.0, 1.0),
-                    )),
-                );
-                let _ = popup::panel(ui, id.with("glass"), panel, dialog::RADIUS, glass);
+                backdrop(ui, id, (screen, panel), presence, glass);
 
                 let inner = full.shrink(dialog::PAD);
                 let clip = panel.intersect(ui.clip_rect());
-                let mut content = ui.new_child(
-                    UiBuilder::new()
-                        .max_rect(inner)
-                        .layout(Layout::top_down(Align::Min)),
-                );
+                let mut content = ui.new_child(UiBuilder::new().max_rect(inner).layout(
+                    Layout::top_down(if self.centred {
+                        Align::Center
+                    } else {
+                        Align::Min
+                    }),
+                ));
                 content.set_clip_rect(clip);
                 content.set_opacity(fade);
                 content.spacing_mut().item_spacing.y = dialog::GAP;
@@ -207,18 +259,7 @@ impl<'a> Dialog<'a> {
                     );
                     buttons.set_opacity(fade);
                     buttons.set_clip_rect(clip);
-                    buttons.spacing_mut().item_spacing.x = dialog::GAP;
-                    // Side by side, sharing the width equally.
-                    #[allow(clippy::cast_precision_loss, reason = "one to three buttons")]
-                    let count = self.buttons.len() as f32;
-                    let each = (inner_width - dialog::GAP * (count - 1.0)) / count;
-                    for (index, (words, kind)) in self.buttons.iter().enumerate() {
-                        // One size for the row, whatever each one's kind.
-                        let button = Button::of(words, *kind).size(Size::Medium).min_width(each);
-                        if buttons.add(button).clicked() {
-                            pressed = Some(index);
-                        }
-                    }
+                    pressed = self.button_row(&mut buttons, inner_width);
                 }
             });
         if *open {
@@ -229,6 +270,25 @@ impl<'a> Dialog<'a> {
             *open = false;
         }
         pressed.filter(|_| presence.visible)
+    }
+
+    /// The buttons, side by side across `width`, sharing it equally; the
+    /// last one greyed unless [`ready`](Self::ready). The one pressed.
+    fn button_row(&self, ui: &mut egui::Ui, width: f32) -> Option<usize> {
+        ui.spacing_mut().item_spacing.x = dialog::GAP;
+        #[allow(clippy::cast_precision_loss, reason = "one to three buttons")]
+        let count = self.buttons.len() as f32;
+        let each = (width - dialog::GAP * (count - 1.0)) / count;
+        let mut pressed = None;
+        for (index, (words, kind)) in self.buttons.iter().enumerate() {
+            // One size for the row, whatever each one's kind.
+            let button = Button::of(words, *kind).size(Size::Medium).min_width(each);
+            let can = self.ready || index + 1 < self.buttons.len();
+            if ui.add_enabled(can, button).clicked() {
+                pressed = Some(index);
+            }
+        }
+        pressed
     }
 }
 

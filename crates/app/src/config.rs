@@ -293,22 +293,137 @@ impl SubtitleSize {
 }
 
 /// The languages Settings offers for subtitles: a name, and the codes a
-/// file may mark a track with (ISO 639-2, both forms, and 639-1).
-pub(crate) const LANGUAGES: [(&str, &[&str]); 10] = [
-    ("English", &["eng", "en"]),
-    ("Dutch", &["dut", "nld", "nl"]),
-    ("German", &["ger", "deu", "de"]),
-    ("French", &["fre", "fra", "fr"]),
-    ("Spanish", &["spa", "es"]),
-    ("Italian", &["ita", "it"]),
-    ("Portuguese", &["por", "pt"]),
-    ("Swedish", &["swe", "sv"]),
-    ("Japanese", &["jpn", "ja"]),
-    ("Korean", &["kor", "ko"]),
-];
+/// file may mark a track with (ISO 639-2, both forms, and 639-1) — every
+/// language Jellyfin names ([`crate::languages`]).
+pub(crate) const LANGUAGES: &[(&str, &[&str])] = crate::languages::ALL;
 
-/// The countdown lengths Settings → Playback offers, in seconds.
-pub(crate) const AUTOPLAY_SECONDS: [u32; 5] = [5, 10, 15, 20, 30];
+/// A colour for subtitles that are plain text (SRT, `WebVTT`; styled ASS
+/// keeps its own): for the words, and for what sets them off the picture.
+/// The eight colours TV captions offer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum SubtitleColour {
+    #[default]
+    White,
+    Yellow,
+    Green,
+    Cyan,
+    Blue,
+    Magenta,
+    Red,
+    Black,
+}
+
+impl SubtitleColour {
+    pub(crate) const ALL: [Self; 8] = [
+        Self::White,
+        Self::Yellow,
+        Self::Green,
+        Self::Cyan,
+        Self::Blue,
+        Self::Magenta,
+        Self::Red,
+        Self::Black,
+    ];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::White => "White",
+            Self::Yellow => "Yellow",
+            Self::Green => "Green",
+            Self::Cyan => "Cyan",
+            Self::Blue => "Blue",
+            Self::Magenta => "Magenta",
+            Self::Red => "Red",
+            Self::Black => "Black",
+        }
+    }
+
+    /// `[r, g, b]`: a little softer than the pure colours, which glare on a
+    /// dark picture.
+    pub(crate) fn rgb(self) -> [u8; 3] {
+        match self {
+            Self::White => [255, 255, 255],
+            Self::Yellow => [255, 227, 51],
+            Self::Green => [64, 220, 96],
+            Self::Cyan => [64, 224, 240],
+            Self::Blue => [72, 128, 255],
+            Self::Magenta => [240, 80, 220],
+            Self::Red => [255, 72, 64],
+            Self::Black => [0, 0, 0],
+        }
+    }
+}
+
+/// What sets plain-text subtitles off the picture ("edge", as TV captions
+/// call it). `outline` and `box` are the names kept before there were
+/// four.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum SubtitleEdge {
+    None,
+    #[default]
+    Outline,
+    Shadow,
+    Box,
+}
+
+impl SubtitleEdge {
+    pub(crate) const ALL: [Self; 4] = [Self::None, Self::Outline, Self::Shadow, Self::Box];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::Outline => "Outline",
+            Self::Shadow => "Shadow",
+            Self::Box => "Box",
+        }
+    }
+}
+
+/// How plain-text subtitles look, together: what the player is given.
+/// The default is white words with a black outline, as most players have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SubtitleLook {
+    pub(crate) colour: SubtitleColour,
+    pub(crate) edge: SubtitleEdge,
+    pub(crate) edge_colour: SubtitleColour,
+    pub(crate) bold: bool,
+}
+
+impl Default for SubtitleLook {
+    fn default() -> Self {
+        Self {
+            colour: SubtitleColour::White,
+            edge: SubtitleEdge::Outline,
+            edge_colour: SubtitleColour::Black,
+            bold: false,
+        }
+    }
+}
+
+impl SubtitleLook {
+    /// The player's style for it.
+    pub(crate) fn player(self) -> crate::player::SubStyle {
+        use crate::player::SubEdge;
+        crate::player::SubStyle {
+            color: self.colour.rgb(),
+            edge: match self.edge {
+                SubtitleEdge::None => SubEdge::None,
+                SubtitleEdge::Outline => SubEdge::Outline,
+                SubtitleEdge::Shadow => SubEdge::Shadow,
+                SubtitleEdge::Box => SubEdge::Box,
+            },
+            edge_color: self.edge_colour.rgb(),
+            bold: self.bold,
+        }
+    }
+}
+
+/// The countdown Settings → Playback offers, in seconds: from none (the
+/// next episode starts at once) to half a minute, in steps of five.
+pub(crate) const AUTOPLAY_MAX: u32 = 30;
+pub(crate) const AUTOPLAY_STEP: u32 = 5;
 /// The countdown when none was chosen.
 pub(crate) const AUTOPLAY_DEFAULT: u32 = 10;
 
@@ -317,7 +432,10 @@ impl Prefs {
     pub(crate) fn subtitle_preference(&self) -> crate::tracks::Preference {
         match self.subtitles {
             SubtitleMode::Server => crate::tracks::Preference::Server,
-            SubtitleMode::Language => crate::tracks::Preference::Language(self.subtitle_language),
+            SubtitleMode::Language => crate::tracks::Preference::Language {
+                language: self.subtitle_language,
+                sdh: self.subtitle_sdh,
+            },
             SubtitleMode::Off => crate::tracks::Preference::Off,
         }
     }
@@ -346,7 +464,7 @@ pub(crate) struct Prefs {
     pub(crate) motion: crate::ui::motion::Setting,
     /// The next episode starts by itself after a countdown.
     pub(crate) autoplay_next: bool,
-    /// How many seconds that countdown is ([`AUTOPLAY_SECONDS`]).
+    /// How many seconds that countdown is, 0 to [`AUTOPLAY_MAX`].
     pub(crate) autoplay_seconds: u32,
     /// What to watch next over the credits (features/0024).
     pub(crate) credits_view: bool,
@@ -359,6 +477,10 @@ pub(crate) struct Prefs {
     pub(crate) subtitles: SubtitleMode,
     pub(crate) subtitle_language: usize,
     pub(crate) subtitle_size: SubtitleSize,
+    /// In that language, closed captions (SDH) before plain subtitles.
+    pub(crate) subtitle_sdh: bool,
+    /// How plain-text subtitles look.
+    pub(crate) subtitle_look: SubtitleLook,
     /// How big the cover art is, everywhere (features/0026).
     pub(crate) poster_size: crate::poster_size::PosterSize,
     /// How large text is, everywhere (features/0032).
@@ -371,10 +493,9 @@ pub(crate) struct Prefs {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
 pub(crate) struct DiscordPrefs {
-    /// The integration at all.
+    /// The integration at all. (Whether it shows posters is each
+    /// server's own choice: [`ServerPrefs`].)
     pub(crate) on: bool,
-    /// The item's poster rather than Koi's icon.
-    pub(crate) posters: bool,
     /// Friends may ask to join a watch-together group from Discord.
     pub(crate) invites: bool,
     /// Shown for films, for episodes, and for music.
@@ -397,6 +518,7 @@ impl Default for DiscordPrefs {
 /// TOML stays valid (values must precede tables within a table).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
 pub(crate) struct Config {
     /// Stable device id (a UUID), generated once on first run.
     pub device_id: String,
@@ -443,9 +565,15 @@ pub(crate) struct Config {
     /// The next episode starts by itself, after a countdown, at the end of
     /// one (features/0023).
     pub autoplay_next: On,
-    /// How long that countdown is, in seconds; `0` (not set) is
-    /// [`AUTOPLAY_DEFAULT`].
-    pub autoplay_seconds: u32,
+    /// How long that countdown is, in seconds, [`AUTOPLAY_MAX`] at most;
+    /// `0` starts the next one at once. Not set: what `autoplay_seconds`
+    /// held, else [`AUTOPLAY_DEFAULT`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub autoplay_countdown: Option<u32>,
+    /// The countdown as it was kept before it could be `0`, when `0`
+    /// meant not set. Read, never written again.
+    #[serde(skip_serializing)]
+    autoplay_seconds: u32,
     /// The picture quality: `"original"`, `"auto"` (the default) or a
     /// resolution and tier, `"1080p-medium"` (features/0009).
     pub quality: crate::quality::Quality,
@@ -470,6 +598,18 @@ pub(crate) struct Config {
     pub subtitle_language: String,
     /// How large subtitles are: small, normal, large, larger.
     pub subtitle_size: SubtitleSize,
+    /// Closed captions (SDH: subtitles that describe sounds too) first, in
+    /// that language.
+    pub subtitle_sdh: bool,
+    /// Plain-text subtitles' colour (`"white"`, `"yellow"`, …), what sets
+    /// them off (`"none"`, `"outline"`, `"shadow"`, `"box"`; the name kept
+    /// from when it was only the background), in which colour (black when
+    /// not set), and whether they are bold.
+    pub subtitle_colour: SubtitleColour,
+    pub subtitle_background: SubtitleEdge,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle_edge_colour: Option<SubtitleColour>,
+    pub subtitle_bold: bool,
     /// How big the cover art is: `"small"`, `"medium"` (the default),
     /// `"large"` or `"extra-large"`.
     pub poster_size: crate::poster_size::PosterSize,
@@ -491,6 +631,10 @@ pub(crate) struct Config {
     /// The welcome tour has been shown — finished or skipped — so it isn't
     /// shown again at the next start (features/0023).
     pub welcome_seen: bool,
+    /// The id of the What's new notes last shown, so each set shows once
+    /// (`whats_new::releases`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub whats_new_seen: String,
     /// The player's volume, 0–100, as last set; `None` (full) until then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume: Option<f64>,
@@ -499,6 +643,9 @@ pub(crate) struct Config {
     /// The top bar's libraries, per server (by its address): each server
     /// has libraries of its own. Settings → Browsing.
     pub libraries: std::collections::BTreeMap<String, ServerLibraries>,
+    /// Other choices that belong to one server (by its address), such as
+    /// whether Discord shows its posters.
+    pub servers: std::collections::BTreeMap<String, ServerPrefs>,
 
     // --- legacy single-account fields (pre-multi-account) ---
     // Read once for migration into `accounts`, then dropped; never re-serialized.
@@ -521,6 +668,17 @@ pub(crate) struct ServerLibraries {
     pub(crate) order: Vec<String>,
 }
 
+/// One server's other choices.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct ServerPrefs {
+    /// Discord shows the item's poster rather than Koi's icon. Discord
+    /// loads it from the server itself, so the server's address goes to
+    /// Discord and shows in the poster's link: off until chosen, for each
+    /// server on its own.
+    pub(crate) discord_posters: bool,
+}
+
 /// Discord Rich Presence: "Watching *Dune*" on the user's Discord profile
 /// while the player is open (features/0020).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -534,10 +692,6 @@ pub(crate) struct Discord {
     /// `KOI_DISCORD_CLIENT_ID` overrides it for one run.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub client_id: String,
-    /// Show the item's poster rather than the app icon. Discord fetches it
-    /// from the server itself, so the server's address goes to Discord; and
-    /// only a server reachable over `https` from the internet can be fetched.
-    pub posters: bool,
     /// Friends may ask to join a watch-together group from Discord.
     pub invites: bool,
     /// Shown for films, episodes and music.
@@ -553,7 +707,6 @@ impl Default for Discord {
         Self {
             enabled: true,
             client_id: String::new(),
-            posters: true,
             invites: true,
             movies: true,
             shows: true,
@@ -568,7 +721,6 @@ impl Discord {
     pub(crate) fn prefs(&self) -> DiscordPrefs {
         DiscordPrefs {
             on: self.enabled,
-            posters: self.posters,
             invites: self.invites,
             movies: self.movies,
             shows: self.shows,
@@ -579,7 +731,6 @@ impl Discord {
 
     fn set_prefs(&mut self, prefs: DiscordPrefs) {
         self.enabled = prefs.on;
-        self.posters = prefs.posters;
         self.invites = prefs.invites;
         self.movies = prefs.movies;
         self.shows = prefs.shows;
@@ -610,9 +761,23 @@ impl Discord {
 impl Config {
     /// The next episode's countdown, in seconds.
     pub(crate) fn autoplay_secs(&self) -> u32 {
-        match self.autoplay_seconds {
-            0 => AUTOPLAY_DEFAULT,
-            seconds => seconds.clamp(3, 60),
+        let seconds = self
+            .autoplay_countdown
+            .unwrap_or(match self.autoplay_seconds {
+                0 => AUTOPLAY_DEFAULT,
+                seconds => seconds,
+            });
+        // On the stepper's steps, as it shows them.
+        (seconds.min(AUTOPLAY_MAX) + AUTOPLAY_STEP / 2) / AUTOPLAY_STEP * AUTOPLAY_STEP
+    }
+
+    /// How plain-text subtitles look.
+    pub(crate) fn subtitle_look(&self) -> SubtitleLook {
+        SubtitleLook {
+            colour: self.subtitle_colour,
+            edge: self.subtitle_background,
+            edge_colour: self.subtitle_edge_colour.unwrap_or(SubtitleColour::Black),
+            bold: self.subtitle_bold,
         }
     }
 
@@ -634,11 +799,11 @@ impl Config {
             show_ends_at: self.show_ends_at.0,
             show_rating: self.show_rating.0,
             subtitles: self.subtitles,
-            subtitle_language: LANGUAGES
-                .iter()
-                .position(|(_, codes)| codes.contains(&self.subtitle_language.as_str()))
-                .unwrap_or(0),
+            subtitle_language: crate::languages::position(&self.subtitle_language)
+                .unwrap_or_else(crate::languages::english),
             subtitle_size: self.subtitle_size,
+            subtitle_sdh: self.subtitle_sdh,
+            subtitle_look: self.subtitle_look(),
             poster_size: self.poster_size,
             text_size: self.text_size,
             appearance: self.appearance,
@@ -655,7 +820,7 @@ impl Config {
         self.discord.set_prefs(prefs.discord);
         self.motion = prefs.motion;
         self.autoplay_next = On(prefs.autoplay_next);
-        self.autoplay_seconds = prefs.autoplay_seconds;
+        self.autoplay_countdown = Some(prefs.autoplay_seconds);
         self.credits_view = On(prefs.credits_view);
         self.show_ends_at = On(prefs.show_ends_at);
         self.show_rating = On(prefs.show_rating);
@@ -665,6 +830,12 @@ impl Config {
             .map_or("eng", |(_, codes)| codes[0])
             .clone_into(&mut self.subtitle_language);
         self.subtitle_size = prefs.subtitle_size;
+        self.subtitle_sdh = prefs.subtitle_sdh;
+        let look = prefs.subtitle_look;
+        self.subtitle_colour = look.colour;
+        self.subtitle_background = look.edge;
+        self.subtitle_edge_colour = Some(look.edge_colour);
+        self.subtitle_bold = look.bold;
         self.poster_size = prefs.poster_size;
         self.text_size = prefs.text_size;
         self.appearance = prefs.appearance;
@@ -733,7 +904,6 @@ impl Config {
         Ok(())
     }
 
-    /// The active account, if one is selected.
     /// The top bar's libraries for the server at `server_url`. The first
     /// time, the lists from before they were per server move into an entry
     /// for every saved server: library ids are the server's own, so on
@@ -766,9 +936,15 @@ impl Config {
         change(self.libraries.entry(server_url.to_owned()).or_default());
     }
 
+    /// The active account, if one is selected.
     pub(crate) fn active_account(&self) -> Option<&Account> {
         let id = self.active.as_ref()?;
         self.accounts.iter().find(|account| &account.id == id)
+    }
+
+    /// The active account's server's own choices, if it has any yet.
+    pub(crate) fn active_server(&self) -> Option<&ServerPrefs> {
+        self.servers.get(&self.active_account()?.server_url)
     }
 
     /// Insert or update the account for `(server_url, user_id)` and make it
@@ -921,6 +1097,23 @@ mod tests {
         assert!(!text.contains("hidden_libraries"), "{text}");
         let parsed: Config = toml::from_str(&text).unwrap();
         assert_eq!(parsed.libraries, config.libraries);
+    }
+
+    /// The countdown kept before 0 meant "at once": 0 there was "not set",
+    /// so it reads as the default, and a length chosen then is kept.
+    #[test]
+    fn an_old_countdown_of_none_is_the_default_and_a_new_one_starts_at_once() {
+        let read = |text: &str| toml::from_str::<Config>(text).unwrap().autoplay_secs();
+        assert_eq!(read("autoplay_seconds = 0\n"), AUTOPLAY_DEFAULT);
+        assert_eq!(read("autoplay_seconds = 15\n"), 15);
+        assert_eq!(read("autoplay_seconds = 15\nautoplay_countdown = 0\n"), 0);
+        let mut config = Config::default();
+        let mut prefs = config.prefs();
+        prefs.autoplay_seconds = 0;
+        config.set_prefs(prefs);
+        let text = toml::to_string_pretty(&config).unwrap();
+        assert!(!text.contains("autoplay_seconds"), "{text}");
+        assert_eq!(read(&text), 0);
     }
 
     /// A folder of its own for one test's config file.

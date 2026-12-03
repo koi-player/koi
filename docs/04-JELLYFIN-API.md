@@ -49,6 +49,13 @@ Authorization: MediaBrowser Client="Koi", Device="<host name>", DeviceId="<persi
 - **`POST /Sessions/Logout`** — Used (`logout`). Ends the session on the server, so the token stops working there too, not only here.
 - **`GET /Users`**, falling back to **`GET /Users/Public`** for a non-administrator — Used (`users`). Puts faces to the names in a watch-together group.
 - **`GET /Users/{userId}/Images/Primary`** — Used (`user_image_bytes`): the avatar.
+- **`POST /UserImage?userId=`** — Used (`set_user_picture`, features/0036). Sets the user's picture. The body is the picture **base64-encoded**, because Jellyfin reads it as base64 text. The `Content-Type` is the picture's own (`image/png`, …). Afterwards `GET /Users/Me` gives the new `PrimaryImageTag`.
+- **`DELETE /UserImage?userId=`** — Used (`remove_user_picture`).
+- **`POST /Users/Password?userId=`** — Used (`change_password`), with `{CurrentPw, NewPw}`. A 403 means the current password is wrong.
+- **`POST /QuickConnect/Authorize?code=&userId=`** — Used (`authorize_quick_connect`, features/0036). Signs in the device showing that Quick Connect code, as the user; returns `true`. A 404 means no device is waiting with that code.
+- **`GET /Devices?userId=`** — Used (`devices`, features/0036). The devices signed in as the user, each with `DateLastActivity`: the server's own record of its last use, kept for devices not connected now. Administrators only (403 otherwise). `GET /Sessions` is no substitute: it lists only connected apps, and their `LastActivityDate` is moved on by each app's keep-alive, so every one reads "a few minutes ago".
+- **`DELETE /Devices?id=`** — Used (`remove_device`). Signs a device out: its sessions end and its token stops working. Administrators only, so Koi offers it only to them.
+- Profile also reads `UserDto.LastLoginDate` and, from `GET /Sessions`, each session's `LastActivityDate`.
 
 ## 4.2 Server discovery and URL handling
 
@@ -227,6 +234,8 @@ Endpoints for controlling *other* sessions — `GET /Sessions`, `POST /Sessions/
 Auth/session : POST /Users/AuthenticateByName · POST /Users/AuthenticateWithQuickConnect
                GET /QuickConnect/Enabled · POST /QuickConnect/Initiate · GET /QuickConnect/Connect
                GET /Users/Me · GET /Users · GET /Users/Public · POST /Sessions/Logout
+Profile      : POST/DELETE /UserImage · POST /Users/Password · POST /QuickConnect/Authorize
+               GET/DELETE /Devices
                GET /System/Info/Public · POST /Sessions/Capabilities/Full
 Browse       : GET /UserViews · GET /Items · GET /Items/Latest · GET /Items/{id} · GET /Items/Filters
                GET /UserItems/Resume · GET /Shows/NextUp

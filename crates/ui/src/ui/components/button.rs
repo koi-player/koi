@@ -29,6 +29,9 @@ pub enum Kind {
 #[must_use = "a Button does nothing until it is added to a Ui"]
 pub struct Button<'a> {
     label: &'a str,
+    /// What it is called for tests and screen readers, when its words
+    /// alone don't tell it from its neighbours; the label otherwise.
+    name: Option<&'a str>,
     icon: Option<char>,
     kind: Kind,
     size: Size,
@@ -39,6 +42,7 @@ impl<'a> Button<'a> {
     fn made(label: &'a str, kind: Kind, size: Size) -> Self {
         Self {
             label,
+            name: None,
             icon: None,
             kind,
             size,
@@ -88,6 +92,14 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// Named `name` rather than by its words, for tests and screen
+    /// readers: one of several alike, such as a Sign out in each row of a
+    /// list ("Sign out Living room TV").
+    pub fn named(mut self, name: &'a str) -> Self {
+        self.name = Some(name);
+        self
+    }
+
     /// The button is at least this wide.
     pub fn min_width(mut self, width: f32) -> Self {
         self.min_width = width;
@@ -113,7 +125,8 @@ impl Widget for Button<'_> {
 
         let (rect, response) = state::pressable(ui, Vec2::new(width, height));
         let enabled = ui.is_enabled();
-        response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, self.label));
+        let name = self.name.unwrap_or(self.label);
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
         let id = response.id;
         let ix = Interaction::track_pressable(ui, id, rect, &response);
 

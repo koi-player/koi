@@ -1,33 +1,43 @@
-//! The settings page (features/0023): one centred column, the sections'
-//! tabs at its top — Playback, Browsing, Appearance, Discord, Server,
-//! Storage, Updates, About — and under them the chosen section, its
-//! settings in groups on a quiet flat fill (grouped lists, as Apple's
-//! settings have). The shell draws it (and its way back, in the bar); a
-//! change goes to the app to keep in the config and to apply at once.
+//! The settings page (features/0023), laid out as Apple's Settings is
+//! ([`navigation`]): in a wide window a glass sidebar of the sections —
+//! Servers; Playback, Subtitles, Browsing; Appearance, Discord; Koi Enhanced,
+//! Storage, Updates, About, License — with the chosen one beside it; in a
+//! narrow one a list of the sections that leads into each. A section is its large title over its
+//! settings, in groups on a quiet flat fill (grouped lists, as Apple's
+//! settings have). Nothing sits under the app's bar: an eight-part
+//! segmented control there made a second bar, and a segmented control is
+//! for a few views of one thing, not for places. The shell draws the page
+//! (and its way back, in the bar); a change goes to the app to keep in the
+//! config and to apply at once.
 //!
 //! The section shown is part of the shell's route
 //! ([`Route::Settings`](super::Route::Settings)): choosing another is a
-//! step in the back history, so Back goes to the section before rather
-//! than leaving the settings.
+//! step in the back history, so Back goes to the section (or the list)
+//! before rather than leaving the settings.
 //!
 //! Every setting is a row of the same shape: an icon, a name, a line that
-//! says what the current choice does, and the control at the row's end — a
+//! says what the setting does, and the control at the row's end — a
 //! switch, a short segmented choice, a drop-down or a button. The rows are
 //! functions of their own, `pub(crate)`, because the welcome tour's setup
 //! (`crate::first_setup`) draws the very same ones: a choice made there is
 //! the setting here.
 
+mod navigation;
+mod playback;
 mod preview;
+pub(crate) mod profile;
 mod reorder;
 mod rows;
 mod sections;
+pub(crate) mod servers;
 mod storage;
+mod subtitles;
 mod updates;
 
 use eframe::egui::{self, Align2, Rect, Sense, UiBuilder, Vec2};
 
 use crate::config::Prefs;
-use crate::ui::components::Segmented;
+use crate::ui::components::ListRow;
 use crate::ui::label;
 use crate::ui::layout;
 use crate::ui::tokens::{color, list, radius, settings as tokens, text};
@@ -37,93 +47,128 @@ pub(crate) use rows::{cards, discord_row, glass_row, toggle};
 
 /// The settings' names — what the tests and a screen reader find them by.
 pub(crate) const NAV: &str = "Settings sections";
+/// A narrow window's way from a section back to the list of them.
+pub(crate) const ALL_SETTINGS: &str = "All settings";
 pub(crate) const SEARCH_BUTTON: &str = "Search button";
-pub(crate) const ITEM_VIEW: &str = "Open items in";
+pub(crate) const ITEM_VIEW: &str = "Item view";
 pub(crate) const GLASS: &str = "Glass";
 pub(crate) const MOTION: &str = "Motion";
 pub(crate) const POSTER_SIZE: &str = "Poster size";
 pub(crate) const TEXT_SIZE: &str = "Text size";
-pub(crate) const APPEARANCE: &str = "Dark or light";
+pub(crate) const APPEARANCE: &str = "Theme";
 pub(crate) const CLEAR: &str = "Clear";
-pub(crate) const NAV_LIBRARIES: &str = "Libraries in the top bar";
+pub(crate) const NAV_LIBRARIES: &str = "Top bar libraries";
 pub(crate) const SKIP: &str = "Intros and credits";
-pub(crate) const AUTOPLAY: &str = "Autoplay next episode";
-pub(crate) const CREDITS_VIEW: &str = "What's next during credits";
-pub(crate) const ENDS_AT: &str = "Show end time";
-pub(crate) const RATING: &str = "Show ratings";
+pub(crate) const AUTOPLAY: &str = "Autoplay";
+pub(crate) const COUNTDOWN: &str = "Countdown";
+pub(crate) const CREDITS_VIEW: &str = "Credits view";
+pub(crate) const ENDS_AT: &str = "End time";
+pub(crate) const RATING: &str = "Ratings";
 pub(crate) const QUALITY: &str = "Streaming quality";
 pub(crate) const SUBTITLES: &str = "Subtitles";
 pub(crate) const LANGUAGE: &str = "Language";
 pub(crate) const SIZE: &str = "Size";
+pub(crate) const SDH: &str = "Prefer closed captions";
+pub(crate) const COLOUR: &str = "Colour";
+pub(crate) const EDGE: &str = "Edge";
+pub(crate) const EDGE_COLOUR: &str = "Edge colour";
+pub(crate) const BOLD: &str = "Bold";
+pub(crate) const RESET_STYLE: &str = "Reset style";
+pub(crate) const LICENSE: &str = "License";
+pub(crate) const LICENSE_KEY: &str = "License key";
 pub(crate) const DISCORD: &str = "Rich Presence";
-pub(crate) const POSTERS: &str = "Show poster";
-pub(crate) const INVITES: &str = "Allow join requests";
-pub(crate) const PAUSED: &str = "Show when paused";
+pub(crate) const POSTERS: &str = "Posters";
+pub(crate) const INVITES: &str = "Join requests";
+pub(crate) const PAUSED: &str = "While paused";
 pub(crate) const FILMS: &str = "Films";
 pub(crate) const SHOWS: &str = "Shows";
 pub(crate) const MUSIC: &str = "Music";
 pub(crate) const CHECK: &str = "Check now";
 pub(crate) const UPDATE_NOW: &str = "Update now";
-pub(crate) const CHECK_ON_START: &str = "Check on start";
-pub(crate) const CHANNEL: &str = "Channel";
+pub(crate) const CHECK_ON_START: &str = "Startup check";
+pub(crate) const CHANNEL: &str = "Release channel";
 pub(crate) const TOUR: &str = "Welcome tour";
+pub(crate) const WHATS_NEW: &str = "What's new";
 pub(crate) const LOGS: &str = "Log files";
 pub(crate) const SETUP: &str = "Setup";
 
-/// A section of the settings, in the tabs' order.
+/// A section of the settings, in the sidebar's and the list's order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum Section {
-    /// The player: skipping, autoplay, what shows over a film, quality,
-    /// subtitles.
+    /// The player: skipping, autoplay, what shows over a film, quality.
     #[default]
     Playback,
+    /// Which subtitles a video starts with, and how they look: a page of
+    /// their own, as Apple's Accessibility → Subtitles & Captioning is.
+    Subtitles,
+    /// The signed-in person: their picture, their password, signing out
+    /// (features/0036). At the top, with their picture.
+    Profile,
     /// Finding things: the top bar's libraries, how items open, the search
     /// button, poster size.
     Browsing,
     Appearance,
     Discord,
-    /// The server signed in to, and Koi Enhanced on it.
-    Server,
+    /// Every server Koi has an account on, each with a page of what
+    /// belongs to it alone ([`servers`]).
+    Servers,
+    /// Koi Enhanced, the companion server plugin: what it adds on this
+    /// server (features/0025).
+    Enhanced,
     Storage,
     Updates,
     About,
+    /// Koi's own paid license (a placeholder until licenses are sold).
+    License,
 }
 
 impl Section {
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 12] = [
+        Self::Profile,
+        Self::Servers,
         Self::Playback,
+        Self::Subtitles,
         Self::Browsing,
         Self::Appearance,
         Self::Discord,
-        Self::Server,
+        Self::Enhanced,
         Self::Storage,
         Self::Updates,
         Self::About,
+        Self::License,
     ];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Playback => "Playback",
+            Self::Subtitles => SUBTITLES,
+            Self::Profile => "Profile",
             Self::Browsing => "Browsing",
             Self::Appearance => "Appearance",
             Self::Discord => "Discord",
-            Self::Server => "Server",
+            Self::Servers => "Servers",
+            Self::Enhanced => "Koi Enhanced",
             Self::Storage => "Storage",
             Self::Updates => "Updates",
             Self::About => "About",
+            Self::License => LICENSE,
         }
     }
 
     fn icon(self) -> char {
         match self {
             Self::Playback => lucide::PLAY,
+            Self::Subtitles => lucide::CAPTIONS,
+            Self::Profile => lucide::CIRCLE_USER,
             Self::Browsing => lucide::LAYOUT_GRID,
             Self::Appearance => lucide::PALETTE,
             Self::Discord => lucide::GAMEPAD_2,
-            Self::Server => lucide::SERVER,
+            Self::Servers => lucide::SERVER,
+            Self::Enhanced => lucide::PLUG,
             Self::Storage => lucide::HARD_DRIVE,
             Self::Updates => lucide::CIRCLE_ARROW_DOWN,
             Self::About => lucide::INFO,
+            Self::License => lucide::KEY_ROUND,
         }
     }
 
@@ -132,7 +177,7 @@ impl Section {
     }
 }
 
-/// The server signed in to, as Settings → Server shows it.
+/// The server signed in to, as its page in Settings → Servers shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Server {
     /// The server's own name, if it gave one.
@@ -198,8 +243,25 @@ pub(crate) struct Seen<'a> {
     pub(crate) hidden: &'a [String],
     pub(crate) storage: &'a crate::storage::Usage,
     pub(crate) server: &'a Server,
+    /// Every saved account, the one in this window first.
+    pub(crate) accounts: &'a [crate::shell::account::Saved],
+    /// Each server's own choices, by its address.
+    pub(crate) server_prefs: &'a std::collections::BTreeMap<String, crate::config::ServerPrefs>,
     /// The art already loaded: the poster-size example shows real posters.
     pub(crate) images: &'a crate::images::ImageStore,
+    /// The section last shown: a wide window shows it when the route
+    /// names none (the list, left for a wider window).
+    pub(crate) last: Section,
+    /// The app's own sidebar is open beside the page: the sections are a
+    /// split view's plain middle column, not a second sidebar.
+    pub(crate) beside_sidebar: bool,
+    /// The profile's picture is on its way to the server.
+    pub(crate) picture_busy: bool,
+    /// A picture just chosen, to be cropped before it is sent: its texture
+    /// and size in pixels.
+    pub(crate) cropping: Option<(egui::TextureId, egui::Vec2)>,
+    /// What the server said about the person (Settings → Profile).
+    pub(crate) profile: &'a profile::Facts,
 }
 
 /// What the page gives back.
@@ -211,6 +273,8 @@ pub(crate) struct Seen<'a> {
 pub(crate) struct Shown {
     /// Another section was chosen.
     pub(crate) section: Option<Section>,
+    /// Back to the list of sections (a narrow window's "All settings").
+    pub(crate) list: bool,
     /// The settings, when one changed on this frame.
     pub(crate) prefs: Option<Prefs>,
     /// The libraries left out of the navigation, when that changed.
@@ -225,97 +289,155 @@ pub(crate) struct Shown {
     pub(crate) tour: bool,
     /// The setup was asked for again.
     pub(crate) setup: bool,
+    /// This version's What's new was asked for again.
+    pub(crate) whats_new: bool,
     /// Look for an update now.
     pub(crate) check_updates: bool,
     /// Take the update on offer.
     pub(crate) install_update: bool,
     /// Open the folder Koi writes its log to.
     pub(crate) open_logs: bool,
-    /// Open the accounts dialog.
-    pub(crate) accounts: bool,
+    /// Open the page of the server at this address.
+    pub(crate) server: Option<String>,
+    /// Switch to, sign out or add an account.
+    pub(crate) account: Option<crate::shell::account::Ask>,
+    /// A server's own choices, when they changed: its address and them.
+    pub(crate) server_prefs: Option<(String, crate::config::ServerPrefs)>,
+    /// Something asked of the signed-in person's profile.
+    pub(crate) profile: Option<profile::Ask>,
+    /// The profile's crop dialog has closed and finished fading: the
+    /// picture it showed can go.
+    pub(crate) crop_gone: bool,
 }
 
-/// Draws the page in `ui` at `section`, showing `seen` as it is now.
-pub(crate) fn show(ui: &mut egui::Ui, section: Section, seen: &Seen<'_>) -> Shown {
-    let mut shown = Shown::default();
-    let page = ui.max_rect();
-    let mut changed = seen.prefs;
+/// Whether a page `width` wide shows the list of sections rather than the
+/// sidebar beside a section.
+pub(crate) fn narrow(width: f32) -> bool {
+    width < tokens::NARROW
+}
 
-    // One centred column: the sections' tabs at its top, then the section.
-    let width = tokens::WIDTH.min(page.width()).max(1.0);
-    let column = Rect::from_min_size(
-        egui::pos2(page.center().x - width * 0.5, page.top()),
-        Vec2::new(width, page.height()),
-    );
-    let names: Vec<&str> = Section::ALL.iter().map(|s| s.name()).collect();
-    let glyphs: Vec<char> = Section::ALL.iter().map(|s| s.icon()).collect();
-    let tabs_height = crate::ui::tokens::segmented::STACK_HEIGHT;
-    let tabs = Rect::from_min_size(column.min, Vec2::new(width, tabs_height));
-    let mut tabs_ui = ui.new_child(
-        UiBuilder::new()
-            .id_salt("settings-tabs")
-            .max_rect(tabs)
-            .layout(egui::Layout::top_down(egui::Align::Center)),
-    );
-    let mut at = section.index();
-    if tabs_ui
-        .add(Segmented::new(&mut at, &names, NAV).icons(&glyphs))
-        .changed()
-    {
-        shown.section = Section::ALL.get(at).copied();
-    }
-    // Each section rises and fades in as it is shown — gone to by its tab
-    // or through the history alike.
+/// How far the section shown has come in, 0 to 1: each rises and fades in
+/// as it is shown — gone to from the sidebar, the list or through the
+/// history alike.
+fn entering(ui: &egui::Ui, section: Option<Section>, server: Option<&str>) -> f32 {
     let which = egui::Id::unique("settings-section");
+    let shown_now = which.with((section, server));
     let entered = ui.data_mut(|d| {
-        let last = d.get_temp::<(Section, u32)>(which);
+        let last = d.get_temp::<(egui::Id, u32)>(which);
         let count = match last {
-            Some((was, count)) if was == section => count,
+            Some((was, count)) if was == shown_now => count,
             Some((_, count)) => count + 1,
             None => 0,
         };
-        d.insert_temp(which, (section, count));
+        d.insert_temp(which, (shown_now, count));
         count
     });
-    let entering = crate::ui::motion::animate_from(
+    crate::ui::motion::animate_from(
         ui.ctx(),
         which.with(("enter", entered)),
         0.0,
         1.0,
         crate::ui::motion::Preset::Smooth,
     )
-    .clamp(0.0, 1.0);
+    .clamp(0.0, 1.0)
+}
 
-    let area = Rect::from_min_max(
-        egui::pos2(page.left(), tabs.bottom() + tokens::TABS_GAP),
-        page.max,
-    );
-    let mut ui = ui.new_child(UiBuilder::new().id_salt("settings-page").max_rect(area));
+/// Draws the page in `ui` at `at` (a section, or the list of them), showing
+/// `seen` as it is now. With `server` (an address) it is that server's page,
+/// under Servers.
+pub(crate) fn show(
+    ui: &mut egui::Ui,
+    at: Option<Section>,
+    server: Option<&str>,
+    seen: &Seen<'_>,
+) -> Shown {
+    let mut shown = Shown::default();
+    let page = ui.max_rect();
+    let mut changed = seen.prefs;
+    let narrow = narrow(page.width());
+
+    // Wide: the sidebar down the left, the section beside it (the list has
+    // no place there: the sidebar is the list). Narrow: the whole page.
+    let (content, section) = if narrow {
+        (page, at)
+    } else {
+        let current = at.unwrap_or(seen.last);
+        let side = Rect::from_min_max(
+            page.min,
+            egui::pos2(
+                page.left() + tokens::SIDEBAR,
+                page.bottom() - crate::ui::tokens::tab_bar::MARGIN,
+            ),
+        );
+        let place = navigation::Place {
+            rect: side,
+            deeper: server.is_some(),
+            plain: seen.beside_sidebar,
+        };
+        if let Some(chosen) = navigation::sidebar(ui, &place, current, seen) {
+            shown.section = Some(chosen);
+        }
+        let content = Rect::from_min_max(
+            egui::pos2(side.right() + tokens::SIDEBAR_GAP, page.top()),
+            page.max,
+        );
+        (content, Some(current))
+    };
+    // One column, centred in what is left.
+    let width = tokens::WIDTH.min(content.width()).max(1.0);
+    let left = content.center().x - width * 0.5;
+
+    let entering = entering(ui, section, server);
+    let mut ui = ui.new_child(UiBuilder::new().id_salt("settings-page").max_rect(content));
     layout::scroll_bar(&mut ui);
     egui::ScrollArea::vertical()
-        .id_salt(("settings-scroll", section))
+        .id_salt(("settings-scroll", section, server))
         .auto_shrink([false, false])
         .show(&mut ui, |ui| {
-            // The scroll area spans the page (so it scrolls from anywhere);
-            // the section sits in the centred column.
+            // The scroll area spans the content (so it scrolls from
+            // anywhere beside the sidebar); the section sits in the column.
             ui.horizontal(|ui| {
-                ui.add_space(column.left() - page.left());
+                ui.add_space(left - content.left());
                 ui.vertical(|ui| {
                     ui.set_width(width);
                     ui.set_opacity(entering);
                     ui.add_space(tokens::ENTER_RISE * (1.0 - entering));
                     ui.spacing_mut().item_spacing.y = 0.0;
+                    let Some(section) = section else {
+                        navigation::list(ui, seen, &mut shown);
+                        ui.add_space(tokens::BOTTOM);
+                        return;
+                    };
+                    // A server's page has its own way back, to Servers.
+                    if let (Section::Servers, Some(address)) = (section, server) {
+                        servers::page(ui, address, seen, &mut shown);
+                        ui.add_space(tokens::BOTTOM);
+                        return;
+                    }
+                    if narrow {
+                        navigation::back_to_list(ui, &mut shown);
+                    }
+                    // The profile opens on the person, not a title.
+                    if section != Section::Profile {
+                        navigation::title(ui, section.name());
+                    }
                     match section {
-                        Section::Playback => sections::playback(ui, &mut changed),
-                        Section::Browsing => sections::browsing(ui, &mut changed, seen, &mut shown),
+                        Section::Playback => playback::show(ui, &mut changed),
+                        Section::Subtitles => subtitles::show(ui, &mut changed),
+                        Section::Profile => profile::show(ui, seen, &mut shown),
+                        Section::Browsing => sections::browsing(ui, &mut changed, seen),
                         Section::Appearance => sections::appearance(ui, &mut changed),
-                        Section::Discord => sections::discord(ui, &mut changed.discord),
-                        Section::Server => sections::server(ui, seen, &mut shown),
+                        Section::Discord => {
+                            sections::discord(ui, &mut changed.discord, seen, &mut shown);
+                        }
+                        Section::Servers => servers::list(ui, seen, &mut shown),
+                        Section::Enhanced => sections::enhanced(ui, seen.enhanced),
                         Section::Storage => storage::show(ui, seen.storage, &mut shown),
                         Section::Updates => {
                             updates::show(ui, &mut changed, seen.update, &mut shown);
                         }
                         Section::About => sections::about(ui, seen.prefs, &mut shown),
+                        Section::License => sections::license(ui),
                     }
                     ui.add_space(tokens::BOTTOM);
                 });
@@ -372,10 +494,15 @@ fn group(ui: &mut egui::Ui, heading: Option<&str>, add: impl FnOnce(&mut egui::U
     }
 }
 
+/// A row of the settings: its icon on a tile, as every row here has.
+fn row(name: &str) -> ListRow<'_> {
+    ListRow::new(name).tile(true)
+}
+
 /// A hairline between two rows of a group, inset past their icons.
 fn separator(ui: &mut egui::Ui) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-    let inset = list::PAD_X * 2.0 + list::ICON;
+    let inset = list::tiled_inset();
     ui.painter().hline(
         (rect.left() + inset)..=(rect.right() - list::PAD_X),
         rect.center().y,
@@ -402,7 +529,7 @@ fn note(ui: &mut egui::Ui, words: &str) {
 /// Lines of words inside a group, under its rows, lined up with the rows'
 /// names.
 fn words(ui: &mut egui::Ui, lines: &[String], ink: egui::Color32) {
-    let inset = list::PAD_X * 2.0 + list::ICON;
+    let inset = list::tiled_inset();
     ui.add_space(tokens::HEADING_GAP);
     for line in lines {
         ui.horizontal(|ui| {

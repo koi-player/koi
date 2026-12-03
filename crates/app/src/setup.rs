@@ -134,6 +134,11 @@ pub(crate) struct Setup {
     /// Whether the first step has a way back: adding an account, while
     /// signed in to another (features/0021).
     cancellable: bool,
+    /// The setup began by looking up an address it was given (adding an
+    /// account on a known server, a session to restore): its first step is
+    /// not shown while that runs, as it would flash past on the way to
+    /// signing in.
+    given: bool,
 }
 
 impl Setup {
@@ -152,6 +157,7 @@ impl Setup {
             entered: 0,
             first_launch: true,
             cancellable: false,
+            given: false,
         }
     }
 
@@ -163,6 +169,19 @@ impl Setup {
             cancellable: true,
             ..Self::new()
         }
+    }
+
+    /// Adding another account on the server at `address` (from its page in
+    /// Settings → Servers): the address is filled in and looked up at once,
+    /// so the setup lands on signing in. The command starts that lookup.
+    pub(crate) fn adding_to(address: String) -> (Self, Option<Command>) {
+        let mut setup = Self {
+            address,
+            given: true,
+            ..Self::adding()
+        };
+        let command = setup.submit_server();
+        (setup, command)
     }
 
     /// Whether the first step can go back to a signed-in account.
@@ -187,6 +206,7 @@ impl Setup {
             address,
             username,
             first_launch: false,
+            given: true,
             ..Self::new()
         };
         let command = setup.submit_server();
@@ -195,6 +215,12 @@ impl Setup {
 
     pub(crate) fn step(&self) -> Step {
         self.step
+    }
+
+    /// Whether the address it was given is still being looked up: the
+    /// view then shows only that it is waiting.
+    pub(crate) fn looking_up_given(&self) -> bool {
+        self.given && self.busy == Some(Busy::FindingServer)
     }
 
     pub(crate) fn error(&self) -> Option<&str> {
@@ -336,6 +362,13 @@ impl Setup {
             tracing::debug!(?event, "dropped an answer to an abandoned setup request");
             return;
         }
+        // Answered: from here on it is an ordinary setup.
+        if matches!(
+            event,
+            Event::ServerFound { .. } | Event::ServerFailed { .. }
+        ) {
+            self.given = false;
+        }
         match event {
             Event::ServerFound { found, .. } => {
                 self.busy = None;
@@ -380,6 +413,28 @@ mod tests {
             Some(Command::FindServer { attempt, .. }) => attempt,
             other => panic!("expected a lookup, got {other:?}"),
         }
+    }
+
+    /// Adding an account on a known server showed the address step for a
+    /// moment before signing in: while the given address is looked up,
+    /// there is no step to show.
+    #[test]
+    fn a_given_address_shows_no_first_step_while_it_is_looked_up() {
+        let (mut setup, command) = Setup::adding_to("https://media.example.org".to_owned());
+        let Some(Command::FindServer { attempt, .. }) = command else {
+            panic!("expected a lookup, got {command:?}");
+        };
+        assert!(setup.looking_up_given());
+        setup.on_event(Event::ServerFound {
+            attempt,
+            found: found("https://media.example.org", false),
+        });
+        assert!(!setup.looking_up_given());
+        assert_eq!(setup.step(), Step::SignIn);
+        // Typed by hand, the address step stays while it is looked up.
+        let mut setup = Setup::adding();
+        let _ = lookup(&mut setup, "https://media.example.org");
+        assert!(!setup.looking_up_given());
     }
 
     #[test]

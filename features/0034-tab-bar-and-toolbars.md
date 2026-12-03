@@ -45,7 +45,7 @@ Two sheets were drawn by the app and kept as the record: `crates/app/assets/bran
 | The page starts below an empty 68-pt band. | Use a scroll edge effect instead of a band. | HIG Layout; WWDC25 356 | **Not yet.** |
 | Only the tab bar cast a shadow. | Every piece of glass casts one. | WWDC25 219 [11:38–11:56] | The toolbar and the history group cast `tab_bar::SHADOW` too. |
 | The bars looked the same when the window was inactive. | Icons and text dim when the window is inactive. | WWDC26 269 [2:51] | They dim to `tab_bar::INACTIVE` (0.6, chosen), easing in and out. |
-| The sidebar's current row was the same weight as the others. | Sidebar selection is semibold. | WWDC26 289 [14:45] | Semibold. |
+| The sidebar's current row was the same weight as the others. | Sidebar selection is semibold. | WWDC26 289 [14:45] | Semibold at first. Regular since 2026-12-03 (features/0023): the highlight already marks the row, and the change of weight made the sidebar look uneven. The HIG's Sidebars page asks for no weight change. |
 
 **Already Apple's, and kept:**
 - A tab bar at the top that opens into a sidebar (iPadOS `sidebarAdaptable`).

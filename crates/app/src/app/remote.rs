@@ -265,11 +265,11 @@ impl KoiApp {
                 // Here it waits, paused: the film is there, not here.
                 crate::player::set_paused(true);
                 self.casting = Some((session.clone(), name.clone()));
-                self.message = Some((
+                self.tell(
+                    crate::widgets::icon::lucide::CAST,
                     format!("Playing on {name}"),
-                    String::new(),
-                    std::time::Instant::now() + std::time::Duration::from_secs(4),
-                ));
+                    4,
+                );
                 self.spawn_quietly(async move {
                     if let Err(error) = client.session_play(&session, &[item_id], start).await {
                         tracing::warn!(%error, "remote: couldn't play it on that device");

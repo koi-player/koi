@@ -9,8 +9,8 @@
 //! [`Surface`](super::Surface) to make a grouped form.
 
 use eframe::egui::{
-    self, Align, Align2, CursorIcon, Layout, Rect, Response, Role, Sense, UiBuilder, Vec2, Widget,
-    WidgetInfo,
+    self, Align, Align2, CursorIcon, Layout, Rect, Response, Role, Sense, TextureId, UiBuilder,
+    Vec2, Widget, WidgetInfo,
 };
 
 use crate::ui::label;
@@ -29,7 +29,15 @@ pub struct ListRow<'a> {
     value: Option<&'a str>,
     chevron: bool,
     selected: bool,
+    tile: bool,
+    /// A person's picture (or their name's initial) in the icon's place.
+    avatar: Option<(&'a str, Option<(TextureId, Vec2)>)>,
+    /// A mark drawn in the icon's place: another service's logo.
+    mark: Option<Mark>,
 }
+
+/// Draws a mark — a service's logo — into a square, at an opacity.
+pub type Mark = fn(&egui::Painter, Rect, f32);
 
 impl<'a> ListRow<'a> {
     pub fn new(title: &'a str) -> Self {
@@ -40,7 +48,34 @@ impl<'a> ListRow<'a> {
             value: None,
             chevron: false,
             selected: false,
+            tile: false,
+            avatar: None,
+            mark: None,
         }
+    }
+
+    /// Another service's logo where the icon goes, as big as a tile, drawn
+    /// by `mark`: a row about linking that service, which is known by its
+    /// logo rather than by a symbol of ours.
+    pub fn mark(mut self, mark: Mark) -> Self {
+        self.mark = Some(mark);
+        self
+    }
+
+    /// A person's round picture where the icon goes, as big as a tile, so
+    /// the words line up with tiled rows; until it arrives, or when they
+    /// have none, the first letter of `name`.
+    pub fn avatar(mut self, name: &'a str, picture: Option<(TextureId, Vec2)>) -> Self {
+        self.avatar = Some((name, picture));
+        self
+    }
+
+    /// The icon in white on a rounded tile of [`color::TILE`], as System
+    /// Settings draws its rows' icons. Its words then start at
+    /// [`list::tiled_inset`].
+    pub fn tile(mut self, tile: bool) -> Self {
+        self.tile = tile;
+        self
     }
 
     /// A second, quieter line under the title.
@@ -110,7 +145,40 @@ impl<'a> ListRow<'a> {
         );
 
         let mut left = rect.left() + list::PAD_X;
-        if let Some(glyph) = self.icon {
+        if let Some((name, picture)) = self.avatar {
+            let side = text::symbol(list::TILE);
+            let disc = Rect::from_center_size(
+                egui::pos2(left + side * 0.5, rect.center().y),
+                Vec2::splat(side),
+            );
+            super::avatar_button::face(painter, disc, name, picture, opacity);
+            left += side + list::GAP;
+        } else if let Some(mark) = self.mark {
+            let side = text::symbol(list::TILE);
+            mark(
+                painter,
+                Rect::from_center_size(
+                    egui::pos2(left + side * 0.5, rect.center().y),
+                    Vec2::splat(side),
+                ),
+                opacity,
+            );
+            left += side + list::GAP;
+        } else if let (Some(glyph), true) = (self.icon, self.tile) {
+            let side = text::symbol(list::TILE);
+            tile(
+                painter,
+                egui::pos2(left + side * 0.5, rect.center().y),
+                Tile {
+                    side,
+                    radius: list::TILE_RADIUS,
+                    symbol: text::symbol(list::TILE_ICON),
+                },
+                glyph,
+                opacity,
+            );
+            left += side + list::GAP;
+        } else if let Some(glyph) = self.icon {
             let side = text::symbol(list::ICON);
             label::draw(
                 painter,
@@ -162,39 +230,36 @@ impl<'a> ListRow<'a> {
         let (title_font, caption_font) = (text::body(), text::caption());
         let title = label::fit(ui, self.title, &title_font, width);
         let ink = color::primary().gamma_multiply(opacity);
-        match self.subtitle {
-            Some(subtitle) => {
-                let first = text::line_height(title_font.size);
-                let second = text::line_height(caption_font.size);
-                let top = room.center().y - f32::midpoint(first, second);
-                label::draw(
-                    painter,
-                    egui::pos2(room.left(), top + first * 0.5),
-                    Align2::LEFT_CENTER,
-                    &title,
-                    title_font,
-                    ink,
-                );
-                let subtitle = label::fit(ui, subtitle, &caption_font, width);
-                label::draw(
-                    painter,
-                    egui::pos2(room.left(), top + first + second * 0.5),
-                    Align2::LEFT_CENTER,
-                    &subtitle,
-                    caption_font,
-                    color::secondary().gamma_multiply(opacity),
-                );
-            }
-            None => {
-                label::draw(
-                    painter,
-                    egui::pos2(room.left(), room.center().y),
-                    Align2::LEFT_CENTER,
-                    &title,
-                    title_font,
-                    ink,
-                );
-            }
+        if let Some(subtitle) = self.subtitle {
+            let first = text::line_height(title_font.size);
+            let second = text::line_height(caption_font.size);
+            let top = room.center().y - f32::midpoint(first, second);
+            label::draw(
+                painter,
+                egui::pos2(room.left(), top + first * 0.5),
+                Align2::LEFT_CENTER,
+                &title,
+                title_font,
+                ink,
+            );
+            let subtitle = label::fit(ui, subtitle, &caption_font, width);
+            label::draw(
+                painter,
+                egui::pos2(room.left(), top + first + second * 0.5),
+                Align2::LEFT_CENTER,
+                &subtitle,
+                caption_font,
+                color::secondary().gamma_multiply(opacity),
+            );
+        } else {
+            label::draw(
+                painter,
+                egui::pos2(room.left(), room.center().y),
+                Align2::LEFT_CENTER,
+                &title,
+                title_font,
+                ink,
+            );
         }
     }
 
@@ -244,4 +309,36 @@ impl Widget for ListRow<'_> {
         }
         state::cursor(ui, response, CursorIcon::PointingHand)
     }
+}
+
+/// An icon tile's measurements: a list row's or a sidebar's.
+#[derive(Clone, Copy)]
+pub(super) struct Tile {
+    pub(super) side: f32,
+    pub(super) radius: f32,
+    pub(super) symbol: f32,
+}
+
+/// `glyph` in white on a rounded square of [`color::TILE`], centred on
+/// `centre` — faded with the row (`opacity`) when it is disabled.
+pub(super) fn tile(
+    painter: &egui::Painter,
+    centre: egui::Pos2,
+    size: Tile,
+    glyph: char,
+    opacity: f32,
+) {
+    painter.rect_filled(
+        Rect::from_center_size(centre, Vec2::splat(size.side)),
+        size.radius,
+        color::TILE.gamma_multiply(opacity),
+    );
+    label::draw(
+        painter,
+        centre,
+        Align2::CENTER_CENTER,
+        &glyph.to_string(),
+        icon::font(size.symbol),
+        color::ON_TILE.gamma_multiply(opacity),
+    );
 }

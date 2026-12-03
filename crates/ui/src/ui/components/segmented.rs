@@ -66,6 +66,7 @@ pub struct Segmented<'a> {
     size: Size,
     plain: bool,
     min_width: f32,
+    badge: Option<(usize, &'a str)>,
 }
 
 impl<'a> Segmented<'a> {
@@ -78,7 +79,15 @@ impl<'a> Segmented<'a> {
             size: Size::Small,
             plain: false,
             min_width: 0.0,
+            badge: None,
         }
+    }
+
+    /// A small orange badge on option `index`'s top corner, such as
+    /// "Alpha": what is said about that one option, attached to it.
+    pub fn badge(mut self, index: usize, word: &'a str) -> Self {
+        self.badge = Some((index, word));
+        self
     }
 
     /// At least this wide overall, the segments equal: a switcher that
@@ -335,10 +344,41 @@ impl Widget for Segmented<'_> {
                 Some(selected)
             };
             paint(ui, id, track, &ix, &content, shown, pill_at);
+            if let Some((index, word)) = self.badge.filter(|(index, _)| *index < count) {
+                badge(ui, track.slot(as_slot(index)), word, ix.opacity());
+            }
         }
 
         state::cursor(ui, response, CursorIcon::PointingHand)
     }
+}
+
+/// [`Segmented::badge`]: a small orange capsule astride the top edge of
+/// `segment`, over its trailing corner, as a badge on an app icon is.
+fn badge(ui: &egui::Ui, segment: Rect, word: &str, opacity: f32) {
+    let font = text::micro();
+    let size = label::measure(ui, word, font.clone());
+    let pill = Rect::from_center_size(
+        egui::pos2(segment.right() - size.x * 0.3, segment.top() - INSET),
+        Vec2::new(
+            size.x + 2.0 * segmented::BADGE_PAD_X,
+            segmented::BADGE_HEIGHT,
+        ),
+    );
+    let painter = ui.painter();
+    painter.rect_filled(
+        pill,
+        segmented::BADGE_HEIGHT * 0.5,
+        color::CAUTION.gamma_multiply(opacity),
+    );
+    label::draw(
+        painter,
+        pill.center(),
+        Align2::CENTER_CENTER,
+        word,
+        font,
+        color::ON_CAUTION.gamma_multiply(opacity),
+    );
 }
 
 /// The control with no option chosen: all of them alike, no pill.

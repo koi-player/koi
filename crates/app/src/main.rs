@@ -22,8 +22,8 @@ use koi_player::player;
 use koi_ui::{ui, widgets};
 
 mod about;
+mod account_pictures;
 mod accounts;
-mod accounts_dialog;
 mod app;
 mod appearance;
 mod blurhash;
@@ -46,6 +46,7 @@ mod external;
 mod first_setup;
 mod home;
 mod images;
+mod languages;
 mod library;
 mod media;
 mod notice;
@@ -77,6 +78,7 @@ mod ui_thread;
 mod update;
 mod watched;
 mod welcome;
+mod whats_new;
 
 use std::path::Path;
 

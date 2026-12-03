@@ -196,10 +196,14 @@ pub(crate) enum Route {
     Item { id: String, title: String },
     /// The search page (features/0013) — the shell draws it itself.
     Search,
-    /// The settings, at one section. Choosing another section is a step
-    /// in the history, so Back goes to the section before.
-    Settings(super::settings::Section),
-    /// A library the top navigation leaves out (Settings → Browsing), gone
+    /// The settings, at one section, or (`None`) at the list of sections
+    /// a narrow window shows. Choosing another section is a step in the
+    /// history, so Back goes to the section, or the list, before.
+    Settings(Option<super::settings::Section>),
+    /// One server's page in Settings → Servers, by its address: a step
+    /// into Servers, so Back leads out to the list of servers.
+    Server(String),
+    /// A library the top navigation leaves out (Settings → Servers), gone
     /// to from Home's "See all". The shell finds its page itself.
     Library(String),
 }
@@ -211,7 +215,7 @@ pub(crate) enum Page<'a> {
     Library(&'a Library),
     Item { id: &'a str, title: &'a str },
     Search,
-    Settings(super::settings::Section),
+    Settings(Option<super::settings::Section>),
 }
 
 /// The page showing: the last page gone to, or else the page of menu place
@@ -222,6 +226,8 @@ pub(crate) fn page<'a>(libraries: &'a [Library], place: usize, top: Option<&'a R
         Some(Route::Item { id, title }) => Page::Item { id, title },
         Some(Route::Search) => Page::Search,
         Some(Route::Settings(section)) => Page::Settings(*section),
+        // The settings, at Servers; the shell finds which server.
+        Some(Route::Server(_)) => Page::Settings(Some(super::settings::Section::Servers)),
         // Needs the libraries that are left out too: the shell looks it up.
         Some(Route::Library(_)) => Page::Home,
         None => place
@@ -289,10 +295,10 @@ mod tests {
         let before = [library("films", Kind::Movies), library("tv", Kind::Shows)];
         assert_eq!(page(&before, 0, None), Page::Home);
         assert_eq!(page(&before, 2, None), Page::Library(&before[1]));
-        let playback = Route::Settings(crate::shell::settings::Section::Playback);
+        let playback = Route::Settings(Some(crate::shell::settings::Section::Playback));
         assert_eq!(
             page(&before, 2, Some(&playback)),
-            Page::Settings(crate::shell::settings::Section::Playback)
+            Page::Settings(Some(crate::shell::settings::Section::Playback))
         );
         let dune = Route::Item {
             id: "dune".to_owned(),
