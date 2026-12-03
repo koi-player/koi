@@ -1,6 +1,6 @@
 # Feature 0017 — Skip intro / credits, and the player's episode list
 
-- **Status:** In progress — merged into `main` (commit `332cd25`). Tried on the test server: the end-of-file fix (L-0032) and the episode list's contrast over a real episode. Not yet: real Intro Skipper segments (times, the season-premiere filter, Automatic in real playback).
+- **Status:** In progress — merged into `main` (commit `332cd25`). Tried on the test server: the end-of-file fix (L-0032), the episode list's contrast over a real episode, and Automatic in real playback with real segments (the heads-up, "Watch intro" / "Watch credits", the skip as a segment begins, "Next episode in N"'s fill). Not yet confirmed on its own: the season's first intro and last credits being kept.
 - **Milestone:** M2 (playback)
 - **Last worked by:** 2026-11-27
 - **Related:** [features/0015](0015-player.md) (the player), [features/0014](0014-home.md) (the card's episode rows, reused here), [docs/04](../docs/04-JELLYFIN-API.md)
@@ -52,11 +52,11 @@ Read from `intro-skipper/intro-skipper` branch `12.0` and `jellyfin/jellyfin` ma
 
 ## Verification
 
-`fmt` / `clippy -D warnings` / `test` green; scenarios `episodes`, `player`, `card` pass. Screenshots seen: the button over the controls, the list on the season playing, season 3 chosen, the next episode playing with its own "Skip recap". **Not yet:** a real server with Intro Skipper — real segment times, the season-premiere filter, Automatic in real playback.
+`fmt` / `clippy -D warnings` / `test` green; scenarios `episodes`, `player`, `card` pass. Screenshots seen: the button over the controls, the list on the season playing, season 3 chosen, the next episode playing with its own "Skip recap". 2026-12-03: Automatic used in the real app against the test server's segments — the heads-up and its draining fill, "Watch intro", the skip as the intro begins, and "Next episode in N" — and it worked. **Not yet confirmed on its own:** a season's first intro and last credits being kept.
 
 ## Resume here 👈
 
-2026-12-03: Automatic skips a segment as it begins, after a 5 s heads-up before it ("Watch intro" / "Watch credits" with a draining fill); "Next episode in N"'s fill now drains with N, and leaves a season's first intro and last credits alone (`player_screen/skip.rs`, `segments::coming`). The "Marked as watched/unwatched" message is gone (`app.rs`, `mark`). Clippy and the segments test green; not yet tried against real Intro Skipper segments.
+2026-12-03: Automatic skips a segment as it begins, after a 5 s heads-up before it ("Watch intro" / "Watch credits" with a draining fill); "Next episode in N"'s fill now drains with N, and leaves a season's first intro and last credits alone (`player_screen/skip.rs`, `segments::coming`). The "Marked as watched/unwatched" message is gone (`app.rs`, `mark`). fmt, clippy and tests green; merged into `main` and tried in the real app. Left: confirm the season's first intro and last credits are kept.
 
 2026-11-30: the next episode's countdown can be stopped — "Cancel autoplay" beside the end screen's Play button and over the skip button (`skip::cancel_next`; stays off for that episode until it is played again). Subtitles can be moved in time: Z/X (0.1 s earlier/later) and three "Sync" rows in the subtitles list when a track is on, with a readout at the top (`player::nudge_sub_delay`, mpv's `sub-delay`; reset on each load). Not tried against a real out-of-step track yet.
 
