@@ -278,9 +278,6 @@ pub mod space {
     pub const L: f32 = 16.0;
     pub const XL: f32 = 24.0;
     pub const XXL: f32 = 32.0;
-    /// Margin around a page's content.
-    #[allow(dead_code, reason = "for the first page built on the foundation")]
-    pub const PAGE: f32 = 28.0;
 }
 
 /// Corner radii, in points. Controls are capsules (Apple's default bordered

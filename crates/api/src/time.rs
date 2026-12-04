@@ -7,6 +7,35 @@
 /// Unix milliseconds on the server's clock.
 pub type UnixMs = i64;
 
+/// Ticks (the server's unit of time, 100 ns) per millisecond.
+pub const TICKS_PER_MS: i64 = 10_000;
+
+/// Milliseconds from the server's ticks.
+pub fn ticks_to_ms(ticks: i64) -> i64 {
+    ticks / TICKS_PER_MS
+}
+
+/// The server's ticks from milliseconds.
+pub fn ms_to_ticks(ms: i64) -> i64 {
+    ms * TICKS_PER_MS
+}
+
+/// Seconds from the server's ticks.
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "ticks below 2^53 (28 years) are exact"
+)]
+pub fn ticks_to_seconds(ticks: i64) -> f64 {
+    ticks as f64 / (TICKS_PER_MS as f64 * 1000.0)
+}
+
+/// A length in whole minutes, to the nearest one — the same on every
+/// screen ("43m" for 42 m 40 s).
+pub fn ticks_to_minutes(ticks: i64) -> u32 {
+    let minutes = (ticks.max(0) + ms_to_ticks(30_000)) / ms_to_ticks(60_000);
+    u32::try_from(minutes).unwrap_or(u32::MAX)
+}
+
 /// Reads `YYYY-MM-DDTHH:MM:SS[.fraction][Z|±HH:MM]`. A time without a zone
 /// is taken as UTC, as the server means it.
 pub fn parse_utc(text: &str) -> Option<UnixMs> {
@@ -101,6 +130,16 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One rounding for every screen: 42 m 40 s is 43 minutes everywhere.
+    #[test]
+    fn lengths_round_to_the_nearest_minute() {
+        let ticks = |seconds: i64| ms_to_ticks(seconds * 1000);
+        assert_eq!(ticks_to_minutes(ticks(42 * 60 + 40)), 43);
+        assert_eq!(ticks_to_minutes(ticks(42 * 60 + 29)), 42);
+        assert_eq!(ticks_to_minutes(-1), 0);
+        assert!((ticks_to_seconds(ticks(90)) - 90.0).abs() < f64::EPSILON);
+    }
 
     #[test]
     fn server_timestamps_read_to_the_millisecond() {

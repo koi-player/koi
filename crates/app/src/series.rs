@@ -9,8 +9,6 @@ use crate::images::ImageKey;
 /// How wide an episode's still is asked for, in pixels.
 pub(crate) const STILL_PX: u32 = 480;
 
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
-
 /// A season.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Season {
@@ -45,23 +43,11 @@ pub(crate) struct Episode {
 impl Episode {
     fn from_item(item: &BaseItemDto) -> Option<Self> {
         let data = item.user_data.as_ref();
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            clippy::cast_precision_loss,
-            reason = "an episode's minutes; its ticks fit f64 exactly"
-        )]
-        let minutes = item
-            .run_time_ticks
-            .map(|ticks| (ticks as f64 / TICKS_PER_SECOND / 60.0).round() as u32);
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "ticks of an episode fit f64 exactly"
-        )]
+        let minutes = item.run_time_ticks.map(api::time::ticks_to_minutes);
         let resume = data
             .and_then(|d| d.playback_position_ticks)
             .filter(|ticks| *ticks > 0)
-            .map(|ticks| ticks as f64 / TICKS_PER_SECOND);
+            .map(api::time::ticks_to_seconds);
         #[allow(clippy::cast_possible_truncation, reason = "a percentage")]
         let progress = data
             .and_then(|d| d.played_percentage)

@@ -8,10 +8,10 @@
 //! button says, and whether to skip it on its own. The player draws the
 //! button and the app does the seeking.
 
+use api::time::ticks_to_seconds as seconds;
 use api::{MediaSegmentDto, SegmentKind};
 use serde::{Deserialize, Serialize};
 
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
 /// A segment this close to its end is over: its button goes, and a skip
 /// that would land a moment later is not worth making.
 const NEARLY_OVER: f64 = 1.0;
@@ -72,11 +72,6 @@ impl Offer {
 
 /// The segments worth skipping, in order, in seconds.
 pub(crate) fn from_dtos(dtos: &[MediaSegmentDto]) -> Vec<Segment> {
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "ticks of a video fit f64 exactly"
-    )]
-    let seconds = |ticks: i64| ticks as f64 / TICKS_PER_SECOND;
     let mut segments: Vec<Segment> = dtos
         .iter()
         .filter(|s| s.kind != SegmentKind::Unknown)
@@ -233,7 +228,7 @@ mod tests {
 
     fn dto(kind: SegmentKind, start: f64, end: f64) -> MediaSegmentDto {
         #[allow(clippy::cast_possible_truncation, reason = "test seconds")]
-        let ticks = |s: f64| (s * TICKS_PER_SECOND) as i64;
+        let ticks = |s: f64| api::time::ms_to_ticks((s * 1000.0) as i64);
         MediaSegmentDto::new(kind, ticks(start), ticks(end))
     }
 

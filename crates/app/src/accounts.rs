@@ -75,11 +75,19 @@ pub(crate) fn save(path: &Path, accounts: &[Account]) -> Result<()> {
 }
 
 /// Applies `change` to the list as it is on disk now — another window may
-/// have changed it since this one read it.
+/// have changed it since this one read it. Each window is its own process,
+/// so a lock file keeps two windows from reading the same list and the
+/// second write undoing the first.
 ///
 /// # Errors
 /// If the file can't be read or written.
 pub(crate) fn apply(path: &Path, change: &Change) -> Result<Vec<Account>> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let lock = fs::File::create(path.with_extension("toml.lock"))?;
+    // Released when `lock` is dropped, at the end of this function.
+    lock.lock()?;
     let mut accounts = load(path)?;
     merge(&mut accounts, change);
     save(path, &accounts)?;

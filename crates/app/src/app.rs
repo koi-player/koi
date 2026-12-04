@@ -13,7 +13,6 @@ use crate::config::{self, Account, AppPaths, Config, Prefs};
 use crate::detail;
 use crate::images::ImageStore;
 use crate::media::HomeData;
-use crate::secrets;
 use crate::session::{AppEvent, ConnectedView, NowPlaying, Screen, Sink, UiAction};
 use crate::setup::{self, Setup};
 use crate::shell;
@@ -959,7 +958,6 @@ impl KoiApp {
     /// away, with their cached avatar, while it is being restored — or, with
     /// none on record, starts the first-launch setup.
     fn start_session(&mut self, ctx: &egui::Context) {
-        self.migrate_legacy_account();
         if let Some(account) = self.config.active_account().cloned()
             && !self.splash.done()
         {
@@ -1010,23 +1008,6 @@ impl KoiApp {
 
         self.home = crate::home::preview::data(ctx, &self.images);
         self.shell.set_libraries(self.home.views.clone());
-    }
-
-    /// One-time migration of a pre-multi-account session into the accounts list,
-    /// re-keying its token under the new account id. A no-op once accounts exist.
-    fn migrate_legacy_account(&mut self) {
-        let Some(account) = self.config.take_legacy_account() else {
-            return;
-        };
-        if let Some(token) = secrets::load_legacy_token() {
-            if let Err(error) = secrets::store_token(&account.id, &token) {
-                tracing::error!(%error, "failed to migrate the stored token");
-            }
-            secrets::delete_legacy_token();
-        }
-        if let Err(error) = self.config.save(&self.paths.config_file) {
-            tracing::error!(%error, "failed to save migrated config");
-        }
     }
 
     /// The base auth context (no token) identifying this install.

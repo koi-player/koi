@@ -16,8 +16,6 @@ const CAST: usize = 16;
 pub(crate) const FACE_PX: u32 = 240;
 pub(crate) const SCENE_PX: u32 = 480;
 
-const TICKS_PER_SECOND: f64 = 10_000_000.0;
-
 /// Someone in the cast.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Person {
@@ -134,25 +132,17 @@ impl About {
                 Some(Scene {
                     index: u16::try_from(at).ok()?,
                     name: chapter.name.clone().unwrap_or_default(),
-                    #[allow(
-                        clippy::cast_precision_loss,
-                        reason = "ticks of a film fit f64 exactly"
-                    )]
-                    start: chapter.start_position_ticks as f64 / TICKS_PER_SECOND,
+                    start: api::time::ticks_to_seconds(chapter.start_position_ticks),
                     image_tag: chapter.image_tag.clone(),
                 })
             })
             .collect();
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "ticks of a film fit f64 exactly"
-        )]
         let resume = item
             .user_data
             .as_ref()
             .and_then(|data| data.playback_position_ticks)
             .filter(|ticks| *ticks > 0)
-            .map(|ticks| ticks as f64 / TICKS_PER_SECOND);
+            .map(api::time::ticks_to_seconds);
         Self {
             cast,
             crew,

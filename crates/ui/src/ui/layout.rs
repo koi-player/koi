@@ -4,15 +4,13 @@
 //! components — with spacing coming from the tokens, not from numbers
 //! sprinkled through it.
 
-use eframe::egui::{self, Align, Layout, Pos2, Rect, Vec2};
+use eframe::egui::{self, Align, Layout, Vec2};
 
-use super::label;
-use super::tokens::{Size, color, space, text};
+use super::tokens::Size;
 
 /// How many columns of at least `min_cell` fit in `available`, with `gap`
 /// between them. Always at least one.
 #[must_use]
-#[allow(dead_code, reason = "for the first page built on the foundation")]
 pub fn columns_for(available: f32, min_cell: f32, gap: f32) -> usize {
     let fit = ((available + gap) / (min_cell + gap).max(1.0)).floor();
     #[allow(
@@ -22,60 +20,6 @@ pub fn columns_for(available: f32, min_cell: f32, gap: f32) -> usize {
     )]
     let columns = fit.max(1.0) as usize;
     columns
-}
-
-/// A grid of equal cells that reflows with the available width — the layout
-/// behind a poster grid.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[allow(dead_code, reason = "for the first page built on the foundation")]
-pub struct Grid {
-    pub columns: usize,
-    pub cell: Vec2,
-    pub gap: Vec2,
-}
-
-#[allow(dead_code, reason = "for the first page built on the foundation")]
-impl Grid {
-    /// A grid of `cell`-sized cells filling `available` width.
-    #[must_use]
-    pub fn new(available: f32, cell: Vec2, gap: Vec2) -> Self {
-        Self {
-            columns: columns_for(available, cell.x, gap.x),
-            cell,
-            gap,
-        }
-    }
-
-    /// Rows needed for `count` cells.
-    #[must_use]
-    pub fn rows(&self, count: usize) -> usize {
-        count.div_ceil(self.columns.max(1))
-    }
-
-    /// Total height of `count` cells.
-    #[must_use]
-    pub fn height(&self, count: usize) -> f32 {
-        let rows = self.rows(count);
-        if rows == 0 {
-            return 0.0;
-        }
-        #[allow(clippy::cast_precision_loss, reason = "row counts are small")]
-        let rows = rows as f32;
-        rows * self.cell.y + (rows - 1.0) * self.gap.y
-    }
-
-    /// Where cell `index` goes, with the grid's top-left at `origin`.
-    #[must_use]
-    pub fn cell_rect(&self, origin: Pos2, index: usize) -> Rect {
-        let columns = self.columns.max(1);
-        #[allow(clippy::cast_precision_loss, reason = "grid indices are small")]
-        let (col, row) = ((index % columns) as f32, (index / columns) as f32);
-        let offset = Vec2::new(
-            col * (self.cell.x + self.gap.x),
-            row * (self.cell.y + self.gap.y),
-        );
-        Rect::from_min_size(origin + offset, self.cell)
-    }
 }
 
 /// A row of things, centred on one line, `gap` apart. The line is as tall
@@ -140,24 +84,6 @@ pub fn stack<R>(ui: &mut egui::Ui, gap: f32, add: impl FnOnce(&mut egui::Ui) -> 
         add(ui)
     })
     .inner
-}
-
-/// A titled block of a page: heading, optional note, then its content.
-#[allow(dead_code, reason = "for the first page built on the foundation")]
-pub fn section<R>(
-    ui: &mut egui::Ui,
-    heading: &str,
-    note: Option<&str>,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
-    ui.add_space(space::XL);
-    label::show(ui, heading, text::heading(), color::primary());
-    if let Some(note) = note {
-        ui.add_space(space::XS);
-        label::show(ui, note, text::caption(), color::secondary());
-    }
-    ui.add_space(space::M);
-    stack(ui, space::M, add)
 }
 
 /// Scroll bars in `ui` that show while the pointer is over what scrolls —

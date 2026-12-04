@@ -18,11 +18,11 @@ pub use driver::{
     Presence, animate, animate_from, elasticity, now, policy, presence, set, settings,
     update_settings,
 };
-// The rest of the entry points ADR-0008 lists. Their first callers are the
-// card zoom, when it moves off its own spring (features/0008 §5): `release`
-// hands a drag's speed to a spring and `current` reads one mid-flight — and
-// the test harness (features/0007), which waits on `is_animating`.
-#[allow(unused_imports, reason = "see the comment above")]
+// The rest of the entry points ADR-0008 lists: `current` reads a spring
+// mid-flight (the notice, the switcher); the test harness (features/0007)
+// waits on `is_animating`; `release` hands a drag's speed to a spring, and
+// has no caller yet.
+#[allow(unused_imports, reason = "`release` has no caller yet")]
 pub use driver::{current, is_animating, release};
 pub use policy::{Policy, Setting};
 pub use preset::{Preset, Timing};

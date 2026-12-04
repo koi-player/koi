@@ -43,6 +43,14 @@ const CONCURRENT_FETCHES: usize = 8;
 /// poster is ~5.5MB).
 const UPLOAD_BUDGET_BYTES: usize = 1024 * 1024;
 
+/// A picture not drawn for this long, in seconds, is let go: its memory and
+/// its texture on the graphics card. Without this, every poster, backdrop
+/// and scrubbing sheet seen in a session stayed until the app closed —
+/// gigabytes in a long one. Asked for again, it comes back from the disk.
+const KEEP_UNDRAWN_SECS: f64 = 60.0;
+/// How often the pictures not drawn for a while are looked for, in seconds.
+const SWEEP_EVERY_SECS: f64 = 5.0;
+
 /// Which endpoint an image comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum ImageSource {
@@ -95,7 +103,16 @@ enum Slot {
     /// the upload queue.
     Loading,
     /// Handed to egui — ready to paint.
-    Ready(TextureHandle),
+    Ready {
+        texture: TextureHandle,
+        /// When it was last asked for (the clock's seconds); infinite for
+        /// one put in by hand, which can't be loaded again.
+        drawn: f64,
+        /// Its tag, to load it again with once it has been let go.
+        tag: Option<String>,
+    },
+    /// Let go after a while undrawn; loaded again when next asked for.
+    Gone(Option<String>),
     /// The load failed (missing image, network error, or undecodable bytes).
     Failed,
 }
@@ -123,12 +140,17 @@ struct Inner {
     /// pass number) — counted here, so nothing else has to reset it.
     blurs_decoded: usize,
     blur_pass: u64,
-    /// Every load asked for, with its tag, and what to load them with —
-    /// so the dev tools can load them all again.
+    /// The clock's seconds as of this frame's [`ImageStore::upload_ready`].
+    now: f64,
+    /// When pictures not drawn for a while were last let go.
+    swept_at: f64,
+    /// What the last load was made with: to load a picture that was let go
+    /// again (and, in a dev build, to load them all again).
+    loader: Option<(Context, Handle, Client)>,
+    /// Every load asked for, with its tag — so the dev tools can load them
+    /// all again.
     #[cfg(debug_assertions)]
     asked: HashMap<ImageKey, Option<String>>,
-    #[cfg(debug_assertions)]
-    loader: Option<(Handle, Client)>,
     #[cfg(debug_assertions)]
     dev: DevArt,
 }
@@ -160,6 +182,7 @@ struct Decoded {
     key: ImageKey,
     name: String,
     image: ColorImage,
+    tag: Option<String>,
 }
 
 impl Decoded {
@@ -189,17 +212,35 @@ impl ImageStore {
     }
 
     /// The ready texture for `key`, or `None` while it is loading, on failure, or
-    /// before the first [`ImageStore::prefetch`].
+    /// before the first [`ImageStore::prefetch`]. Asking counts as drawing it;
+    /// one let go after a while undrawn starts loading again.
     pub(crate) fn texture(&self, key: &ImageKey) -> Option<TextureHandle> {
-        let inner = self.lock();
-        #[cfg(debug_assertions)]
-        if inner.dev.hold {
-            return None;
-        }
-        match inner.slots.get(key) {
-            Some(Slot::Ready(texture)) => Some(texture.clone()),
-            _ => None,
-        }
+        let (tag, loader) = {
+            let mut inner = self.lock();
+            #[cfg(debug_assertions)]
+            if inner.dev.hold {
+                return None;
+            }
+            let now = inner.now;
+            let loader = inner.loader.clone();
+            let slot = inner.slots.get_mut(key)?;
+            match slot {
+                Slot::Ready { texture, drawn, .. } => {
+                    *drawn = drawn.max(now);
+                    return Some(texture.clone());
+                }
+                Slot::Gone(tag) => {
+                    let loader = loader?;
+                    let tag = tag.take();
+                    *slot = Slot::Loading;
+                    (tag, loader)
+                }
+                Slot::Loading | Slot::Failed => return None,
+            }
+        };
+        let (ctx, runtime, client) = loader;
+        self.spawn_load(&ctx, &runtime, &client, key.clone(), tag);
+        None
     }
 
     /// Whether `key` was asked for and could not be had (missing on the
@@ -218,7 +259,7 @@ impl ImageStore {
             .slots
             .iter()
             .filter_map(|(key, slot)| match slot {
-                Slot::Ready(texture)
+                Slot::Ready { texture, .. }
                     if key.kind == ImageType::Primary
                         && key.max_width == max_width
                         && key.source == ImageSource::Item
@@ -288,6 +329,9 @@ impl ImageStore {
     /// from the decoded queue, up to [`UPLOAD_BUDGET_BYTES`] (always at
     /// least one), and asks for another frame if any are left waiting.
     pub(crate) fn upload_ready(&self, ctx: &Context) {
+        let now = ctx.input(|i| i.time);
+        // Dropped outside the lock: the last handle to a texture frees it.
+        let _let_go = self.sweep(now);
         let mut spent = 0;
         loop {
             // The lock covers taking one image off the queue and nothing
@@ -312,8 +356,37 @@ impl ImageStore {
             #[cfg(debug_assertions)]
             crate::dev_perf::texture_registered(decoded.bytes());
             let texture = ctx.load_texture(decoded.name, decoded.image, TextureOptions::LINEAR);
-            self.lock().slots.insert(decoded.key, Slot::Ready(texture));
+            let ready = Slot::Ready {
+                texture,
+                drawn: now,
+                tag: decoded.tag,
+            };
+            self.lock().slots.insert(decoded.key, ready);
         }
+    }
+
+    /// Takes `now` as this frame's time and, every [`SWEEP_EVERY_SECS`],
+    /// lets go of the pictures not drawn in [`KEEP_UNDRAWN_SECS`]. Returns
+    /// their textures, for the caller to drop once the lock is released.
+    fn sweep(&self, now: f64) -> Vec<TextureHandle> {
+        let mut inner = self.lock();
+        inner.now = now;
+        if now - inner.swept_at < SWEEP_EVERY_SECS {
+            return Vec::new();
+        }
+        inner.swept_at = now;
+        let mut let_go = Vec::new();
+        for slot in inner.slots.values_mut() {
+            if let Slot::Ready { drawn, tag, .. } = slot
+                && now - *drawn > KEEP_UNDRAWN_SECS
+            {
+                let tag = tag.take();
+                if let Slot::Ready { texture, .. } = std::mem::replace(slot, Slot::Gone(tag)) {
+                    let_go.push(texture);
+                }
+            }
+        }
+        let_go
     }
 
     /// Asks for pictures from the middle of drawing a screen, where there is
@@ -352,15 +425,17 @@ impl ImageStore {
     ) {
         {
             let mut inner = self.lock();
-            if inner.slots.contains_key(&key) {
+            inner.loader = Some((ctx.clone(), runtime.clone(), client.clone()));
+            if inner
+                .slots
+                .get(&key)
+                .is_some_and(|slot| !matches!(slot, Slot::Gone(_)))
+            {
                 return;
             }
             inner.slots.insert(key.clone(), Slot::Loading);
             #[cfg(debug_assertions)]
-            {
-                inner.asked.insert(key.clone(), tag.clone());
-                inner.loader = Some((runtime.clone(), client.clone()));
-            }
+            inner.asked.insert(key.clone(), tag.clone());
         }
         self.spawn_load(ctx, runtime, client, key, tag);
     }
@@ -394,7 +469,12 @@ impl ImageStore {
                             "art:{:?}:{}:{:?}:{}",
                             key.source, key.id, key.kind, key.max_width
                         );
-                        inner.decoded.push_back(Decoded { key, name, image });
+                        inner.decoded.push_back(Decoded {
+                            key,
+                            name,
+                            image,
+                            tag,
+                        });
                     }
                     None => {
                         inner.slots.insert(key, Slot::Failed);
@@ -416,7 +496,13 @@ impl ImageStore {
     pub(crate) fn insert_ready(&self, ctx: &Context, key: ImageKey, image: ColorImage) {
         let name = format!("art:preview:{}", key.id);
         let texture = ctx.load_texture(name, image, TextureOptions::LINEAR);
-        self.lock().slots.insert(key, Slot::Ready(texture));
+        // Never let go: nothing could load it again.
+        let ready = Slot::Ready {
+            texture,
+            drawn: f64::INFINITY,
+            tag: None,
+        };
+        self.lock().slots.insert(key, ready);
     }
 
     /// The dev tools' hold on art loading.
@@ -441,8 +527,9 @@ impl ImageStore {
         for slot in inner.slots.values() {
             match slot {
                 Slot::Loading => counts.loading += 1,
-                Slot::Ready(_) => counts.ready += 1,
+                Slot::Ready { .. } => counts.ready += 1,
                 Slot::Failed => counts.failed += 1,
+                Slot::Gone(_) => {}
             }
         }
         counts
@@ -464,7 +551,7 @@ impl ImageStore {
                 .retain(|decoded| !asked.contains_key(&decoded.key));
             (asked, inner.loader.clone())
         };
-        let Some((runtime, client)) = loader else {
+        let Some((_, runtime, client)) = loader else {
             return;
         };
         for (key, tag) in asked {
@@ -527,11 +614,18 @@ async fn item_bytes(
         }
         None => None,
     };
-    // The same tag is the same picture: nothing to ask.
+    // The same tag is the same picture: nothing to ask. Marked as used, so
+    // trimming the folder takes the pictures not seen lately, not these.
     if kept
         .as_ref()
         .is_some_and(|k| tag.is_some() && k.tag.as_deref() == tag)
     {
+        if let Some(dir) = disk {
+            let dir = dir.to_owned();
+            drop(tokio::task::spawn_blocking(move || {
+                disk::touch(&dir, &name);
+            }));
+        }
         return kept.map(|k| k.bytes);
     }
     // With no tag to tell, ask whether it changed.
@@ -601,8 +695,30 @@ mod tests {
             key: key.clone(),
             name: id.to_owned(),
             image,
+            tag: Some("tag".to_owned()),
         });
         key
+    }
+
+    /// A picture drawn lately stays; one not drawn for a while is let go,
+    /// keeping its tag to be loaded again with.
+    #[test]
+    fn pictures_not_drawn_for_a_while_are_let_go() {
+        let ctx = Context::default();
+        let store = ImageStore::new();
+        let (seen, unseen) = (queue(&store, "seen", 4), queue(&store, "unseen", 4));
+        store.upload_ready(&ctx);
+
+        let _ = store.sweep(30.0);
+        assert!(store.texture(&seen).is_some());
+        let let_go = store.sweep(30.0 + KEEP_UNDRAWN_SECS);
+
+        assert_eq!(let_go.len(), 1);
+        assert!(store.texture(&seen).is_some());
+        assert!(matches!(
+            store.lock().slots.get(&unseen),
+            Some(Slot::Gone(Some(tag))) if tag == "tag"
+        ));
     }
 
     #[test]

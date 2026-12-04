@@ -13,9 +13,7 @@ use serde_json::{Value, json};
 use crate::client::{Client, check, read_json};
 use crate::error::{Error, Result};
 use crate::server_url::endpoint_url;
-
-/// 100-ns ticks per millisecond (Jellyfin's unit for positions).
-const TICKS_PER_MS: i64 = 10_000;
+use crate::time::TICKS_PER_MS;
 
 /// What to ask the server to transcode, and how.
 #[derive(Debug, Clone, PartialEq, Eq)]

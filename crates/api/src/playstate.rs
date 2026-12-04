@@ -10,9 +10,7 @@ use serde_json::{Value, json};
 
 use crate::client::{Client, check};
 use crate::error::Result;
-
-/// 100-ns ticks per millisecond (Jellyfin's unit for positions).
-const TICKS_PER_MS: i64 = 10_000;
+use crate::time::TICKS_PER_MS;
 
 /// What is playing, as reported.
 #[derive(Debug, Clone, PartialEq, Eq)]

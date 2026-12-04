@@ -13,21 +13,8 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::time::{UnixMs, format_utc, parse_utc};
+use crate::time::{UnixMs, format_utc, ms_to_ticks, parse_utc, ticks_to_ms};
 use crate::{Client, Result};
-
-/// Ticks (100 ns) per millisecond.
-const TICKS_PER_MS: i64 = 10_000;
-
-/// Milliseconds from the server's ticks.
-pub fn ticks_to_ms(ticks: i64) -> i64 {
-    ticks / TICKS_PER_MS
-}
-
-/// The server's ticks from milliseconds.
-pub fn ms_to_ticks(ms: i64) -> i64 {
-    ms * TICKS_PER_MS
-}
 
 /// A group's state, as the server keeps it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

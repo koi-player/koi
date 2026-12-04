@@ -423,7 +423,8 @@ fn wide_art(item: &BaseItemDto) -> Option<Art> {
 fn time_left(item: &BaseItemDto) -> Option<String> {
     let total = item.run_time_ticks?;
     let at = item.user_data.as_ref()?.playback_position_ticks?;
-    let minutes = (total - at).max(0) / 10_000_000 / 60;
+    // Down, not to the nearest: "0 min left" would not show a minute too few.
+    let minutes = api::time::ticks_to_ms((total - at).max(0)) / 60_000;
     (at > 0).then(|| match (minutes / 60, minutes % 60) {
         (0, minutes) => format!("{minutes} min left"),
         (hours, 0) => format!("{hours}h left"),
@@ -480,9 +481,7 @@ fn progress_of(item: &BaseItemDto) -> f32 {
 /// `run_time_ticks` (100-ns ticks) to whole minutes, for the detail view's
 /// "1h 42m" line.
 fn runtime_minutes_of(item: &BaseItemDto) -> Option<u32> {
-    let ticks = item.run_time_ticks?;
-    let minutes = ticks / 10_000_000 / 60;
-    u32::try_from(minutes).ok()
+    item.run_time_ticks.map(api::time::ticks_to_minutes)
 }
 
 fn logo_tag(item: &BaseItemDto) -> Option<String> {

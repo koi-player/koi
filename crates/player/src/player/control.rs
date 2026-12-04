@@ -496,7 +496,8 @@ fn log_tracks(mpv: &Mpv) {
         sub_visibility = text("sub-visibility"),
         sub_pos = text("sub-pos"),
         sub_scale = text("sub-scale"),
-        sub_files = text("sub-files"),
+        // Whether there is one, not what: it is a URL carrying the access token.
+        sub_file = !text("sub-files").is_empty(),
         "player: subtitles as mpv has them"
     );
 }

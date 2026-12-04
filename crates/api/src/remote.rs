@@ -18,9 +18,7 @@ use serde_json::{Value, json};
 
 use crate::client::{Client, check, read_json};
 use crate::error::Result;
-
-/// 100-ns ticks per millisecond (Jellyfin's unit for positions).
-const TICKS_PER_MS: i64 = 10_000;
+use crate::time::TICKS_PER_MS;
 
 /// What to do with the items of a `Play`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

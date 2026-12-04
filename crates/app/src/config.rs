@@ -46,14 +46,20 @@ pub(crate) const APP_NAME: &str = if OFFICIAL { "Koi" } else { "Koi Dev" };
 pub(crate) const PORTABLE_MARKER: &str = "portable";
 
 /// A portable build's `data` folder (beside the program), or `None` for an
-/// installed one.
+/// installed one. Looked up on the disk once, in `main` before the window
+/// exists; after that it is a read from memory (Settings asks every frame).
 pub(crate) fn portable_data() -> Option<PathBuf> {
-    let program = std::env::current_exe().ok()?;
-    let folder = program.parent()?;
-    folder
-        .join(PORTABLE_MARKER)
-        .is_file()
-        .then(|| folder.join("data"))
+    static DATA: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    DATA.get_or_init(|| {
+        crate::ui_thread::must_not_block("looking for the portable marker");
+        let program = std::env::current_exe().ok()?;
+        let folder = program.parent()?;
+        folder
+            .join(PORTABLE_MARKER)
+            .is_file()
+            .then(|| folder.join("data"))
+    })
+    .clone()
 }
 
 impl AppPaths {
@@ -68,9 +74,6 @@ impl AppPaths {
         } else {
             let dirs = ProjectDirs::from("", "", APP_NAME)
                 .context("could not determine a home directory for config/cache")?;
-            if OFFICIAL {
-                move_old_dirs(&dirs);
-            }
             (
                 dirs.config_dir().to_path_buf(),
                 dirs.cache_dir().to_path_buf(),
@@ -153,52 +156,6 @@ impl Config {
             self.set_active(account);
         }
         self
-    }
-}
-
-/// Where Koi kept its things before: in a doubled `Koi\Koi` folder on
-/// Windows (`rs.Koi.Koi` on macOS), and before that under the app's old
-/// name, `JellyRS`. The newest of those that exists is moved to Koi's
-/// folders the first time Koi starts (when Koi has none yet), so settings,
-/// accounts and caches carry over. A folder that can't be moved is left
-/// where it is and Koi starts fresh beside it. Runs in `main`, before the
-/// window exists; an official build only (a dev build starts fresh).
-fn move_old_dirs(dirs: &ProjectDirs) {
-    let old: Vec<ProjectDirs> = [("rs", "Koi", "Koi"), ("rs", "JellyRS", "JellyRS")]
-        .into_iter()
-        .filter_map(|(qualifier, org, app)| ProjectDirs::from(qualifier, org, app))
-        .collect();
-    for pick in [ProjectDirs::config_dir, ProjectDirs::cache_dir] {
-        let to = pick(dirs);
-        let Some(from) = old
-            .iter()
-            .map(pick)
-            .find(|from| *from != to && from.exists())
-        else {
-            continue;
-        };
-        if to.exists() {
-            continue;
-        }
-        if let Some(parent) = to.parent()
-            && let Err(error) = fs::create_dir_all(parent)
-        {
-            tracing::warn!(%error, "could not make a folder for the app's new name");
-            continue;
-        }
-        match fs::rename(from, to) {
-            Ok(()) => {
-                tracing::info!(from = %from.display(), to = %to.display(), "moved Koi's old folder");
-                // The doubled folder's outer half, now empty (fails, and
-                // stays, if anything else is in it).
-                if let Some(parent) = from.parent() {
-                    let _ = fs::remove_dir(parent);
-                }
-            }
-            Err(error) => {
-                tracing::warn!(%error, from = %from.display(), "could not move Koi's old folder");
-            }
-        }
     }
 }
 
@@ -652,15 +609,6 @@ pub(crate) struct Config {
     /// (features/0038): `mute = ["M", "Ctrl+M"]`.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub keys: std::collections::BTreeMap<String, Vec<String>>,
-
-    // --- legacy single-account fields (pre-multi-account) ---
-    // Read once for migration into `accounts`, then dropped; never re-serialized.
-    #[serde(skip_serializing)]
-    server_url: Option<String>,
-    #[serde(skip_serializing)]
-    user_id: Option<String>,
-    #[serde(skip_serializing)]
-    user_name: Option<String>,
 }
 
 /// One server's choices for the top bar's libraries.
@@ -1009,28 +957,6 @@ impl Config {
         if self.active.as_deref() == Some(id) {
             self.active = self.accounts.first().map(|account| account.id.clone());
         }
-    }
-
-    /// One-time migration: if there are no accounts yet but a legacy single-account
-    /// record is present, fold it into a new [`Account`] (made active) and return
-    /// it so the caller can re-key its token. Returns `None` when nothing to do.
-    pub(crate) fn take_legacy_account(&mut self) -> Option<Account> {
-        if !self.accounts.is_empty() {
-            return None;
-        }
-        let server_url = self.server_url.take()?;
-        let account = Account {
-            id: Uuid::new_v4().to_string(),
-            server_url,
-            server_name: None,
-            user_id: self.user_id.take().unwrap_or_default(),
-            user_name: self.user_name.take().unwrap_or_default(),
-            avatar_tag: None,
-            last_used: None,
-        };
-        self.active = Some(account.id.clone());
-        self.accounts.push(account.clone());
-        Some(account)
     }
 }
 

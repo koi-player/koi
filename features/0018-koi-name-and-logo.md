@@ -16,7 +16,9 @@ is simple, about films, and made of the app's own Liquid Glass.
   installs move over on first start: `config::move_old_dirs` moves the old
   config/cache folders, `secrets::read_old` reads a sign-in saved under the
   old credential-store name (`OLD_SERVICE`). Checked live: the sign-in
-  carried over and Home loaded.
+  carried over and Home loaded. Both were removed later: the first official
+  build (v0.0.1) came after the rename and after dev builds moved to
+  "Koi Dev", so no install could still have the old folders or entries.
 - **The logo** (`crates/app/src/brand.rs`): **KOI**. The K is a projector,
   its lamp 42% into its arms. The O is a lens of the splash's clear drop
   glass (`widgets::glass::drops`), with a 35% rim of light, stronger optics

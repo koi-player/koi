@@ -133,6 +133,9 @@ pub(crate) struct Updater {
     checked_at: Option<std::time::Instant>,
     /// Whether the dialog of the current step is open.
     open: bool,
+    /// The notes of the release on offer, read once when it is found
+    /// rather than every frame Settings draws them.
+    notes: Vec<String>,
 }
 
 impl std::fmt::Debug for Updater {
@@ -198,6 +201,7 @@ impl Updater {
             checking_since: None,
             checked_at: None,
             open: false,
+            notes: Vec::new(),
         };
         if !checks() {
             updater.status = Status::Off;
@@ -216,7 +220,7 @@ impl Updater {
                 beta: release.version.is_beta(),
                 published: release.published.chars().take(10).collect(),
                 size: installer_size(release),
-                notes: notes(&release.notes),
+                notes: self.notes.clone(),
                 page: release.page.clone(),
             }),
             _ => None,
@@ -390,6 +394,7 @@ impl Updater {
                 // A dev build shows it too; only `install` checks whether
                 // this build may take it.
                 if !matches!(self.step, Step::Downloading { .. } | Step::Installing) {
+                    self.notes = notes(&release.notes);
                     self.step = Step::Offered {
                         release: *release,
                         installer,
