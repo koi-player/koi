@@ -4,19 +4,19 @@ How the code is put together as it stands: the crates, what each owns, the threa
 
 ## 2.1 The crates
 
-A Cargo workspace of five crates. Each arrow is a dependency; nothing points back up.
+A Cargo workspace of six crates. Each arrow is a dependency; nothing points back up.
 
 ```
-                 ┌──────────────────────────────────────┐
-                 │ app (bin "koi")                       │  screens, watch together, accounts,
-                 │                                       │  wiring, the runtime, dev tools
-                 └──┬──────────────┬──────────────┬──────┘
-                    │              │              │
-            ┌───────▼──────┐ ┌─────▼───────┐ ┌────▼────────┐
-            │ api           │ │ koi-ui      │ │ koi-player  │
-            │ Jellyfin      │ │ design      │ │ libmpv      │
-            │ client        │ │ system      │ │ engine      │
-            └───────────────┘ └─────┬───────┘ └────┬────────┘
+                 ┌─────────────────────────────────────────────────────┐
+                 │ app (bin "koi")                                      │  screens, watch together, accounts,
+                 │                                                      │  wiring, the runtime, dev tools
+                 └──┬──────────────┬──────────────┬──────────────┬─────┘
+                    │              │              │              │
+            ┌───────▼──────┐ ┌─────▼───────┐ ┌────▼────────┐ ┌───▼─────────┐
+            │ api           │ │ koi-ui      │ │ koi-player  │ │ koi-config  │
+            │ Jellyfin      │ │ design      │ │ libmpv      │ │ settings    │
+            │ client        │ │ system      │ │ engine      │ │ files       │
+            └───────────────┘ └─────┬───────┘ └────┬────────┘ └─────────────┘
                                     └──────┬────────┘
                                      ┌─────▼──────┐
                                      │ koi-perf    │  timing hooks
@@ -29,7 +29,8 @@ A Cargo workspace of five crates. Each arrow is a dependency; nothing points bac
 | **`koi-ui`** | `crates/ui` | The design system: tokens, motion, the Liquid Glass material and its shader, fonts, icons, popups, the components ([features/0008](../features/0008-ui-foundation-and-motion.md), ADR-0008/0009/0010). | Jellyfin, the player, any screen |
 | **`koi-player`** | `crates/player` | The video engine: libmpv driven through its render API into egui's GL context, its control and events threads, the video surface, full screen ([doc 05](05-MPV-INTEGRATION.md)). | Jellyfin, the UI components, any screen |
 | **`koi-perf`** | `crates/perf` | Timing hooks (`scope`, `add`) that `koi-ui` and `koi-player` report their work through. | everything |
-| **`app`** (package `koi`) | `crates/app` | Everything that is Koi itself: setup and sign-in, the shell, Home, the detail page, the player's screen, watch together, accounts and windows, Discord, notices, config and secrets, the runtime and the UI ↔ runtime bridge, and the dev tools (scenarios, gallery, profiler, dev menu). | — |
+| **`koi-config`** | `crates/config` | The files Koi keeps: `config.toml` and `accounts.toml`, their typed schema and the kinds of value a setting takes, where they live (`AppPaths`), safe writes, their format version and the migrations between versions ([features/0040](../features/0040-config-crate.md)). | the UI, the player, the server, what a setting does |
+| **`app`** (package `koi`) | `crates/app` | Everything that is Koi itself: setup and sign-in, the shell, Home, the detail page, the player's screen, watch together, accounts and windows, Discord, notices, what each setting does (`config.rs`: `Prefs`) and secrets, the runtime and the UI ↔ runtime bridge, and the dev tools (scenarios, gallery, profiler, dev menu). | — |
 
 **What the boundaries are for.** The compiler enforces them: `koi-ui` cannot reach into a screen, and `koi-player` cannot reach into the UI, because the dependency simply isn't there. That keeps the components reusable and the engine small. It also keeps the build fast: editing a screen recompiles only `app` (a dev build went from 44 s to 14 s when the split was made).
 
@@ -99,7 +100,7 @@ Not yet built: `POST /Items/{id}/PlaybackInfo` with a device profile (the server
 
 ## 2.6 Cross-cutting
 
-- **Paths and config** — `directories` for the per-OS folders; a small TOML config per window, accounts shared across windows in `accounts.toml` (features/0021).
+- **Paths and config** — `koi-config`: `directories` for the per-OS folders; a small TOML config per window, accounts shared across windows in `accounts.toml` (features/0021). Every file says its format (`version = N`), is written to a file beside it, flushed and renamed over it, and is brought up to date on reading by the migrations in `crates/config/src/migrations/` (features/0040).
 - **Secrets** — access tokens in the OS keychain (`keyring`, [ADR-0004](decisions/0004-keyring-crate.md)), never in a file; written off the UI thread.
 - **Device identity** — a UUID made once per window and kept, so the server sees the same device each time.
 - **Logging** — `tracing`, written by a background writer to the cache folder.

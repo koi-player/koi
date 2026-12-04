@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 api = { path = "../api" }
+koi-config = { path = "../config" }
 koi-perf = { path = "../perf" }
 koi-player = { path = "../player" }
 koi-ui = { path = "../ui" }

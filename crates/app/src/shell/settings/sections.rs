@@ -348,6 +348,7 @@ pub(super) fn about(ui: &mut egui::Ui, prefs: Prefs, shown: &mut super::Shown) {
         }
     });
     super::acknowledgements::show(ui, &mut shown.link);
+    super::reset::show(ui, shown);
 }
 
 /// Koi's own paid license: which one this copy has, a key to activate one,

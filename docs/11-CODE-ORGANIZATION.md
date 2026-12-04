@@ -57,7 +57,9 @@ Keep struct fields private where a type has invariants; use newtypes over bare p
 
 ## 11.5 The crates, and when to make another
 
-Five crates ([doc 02 §2.1](02-ARCHITECTURE.md)): `api`, `koi-ui` (`crates/ui`), `koi-player` (`crates/player`), `koi-perf` (`crates/perf`), and `app` (package `koi`). Dependencies point one way: `app` uses the other four; `koi-ui` and `koi-player` use only `koi-perf`; `api` uses none of ours. Nothing points back up, and the compiler enforces it — a library cannot reach a screen because the dependency isn't in its `Cargo.toml`.
+Six crates ([doc 02 §2.1](02-ARCHITECTURE.md)): `api`, `koi-ui` (`crates/ui`), `koi-player` (`crates/player`), `koi-perf` (`crates/perf`), `koi-config` (`crates/config`), and `app` (package `koi`). Dependencies point one way: `app` uses the other five; `koi-ui` and `koi-player` use only `koi-perf`; `api` and `koi-config` use none of ours.
+
+**What goes in `koi-config` and what stays in `app`:** what is *kept* (a field of `config.toml` or `accounts.toml`, the kind of value it takes, its default, its migration) is `koi-config`'s. What a setting *does* (a type scale, a theme, the `Prefs` the Settings screen edits) is `app`'s, as free functions or the `ConfigPrefs` trait, since `app` can't add methods to another crate's types. Nothing points back up, and the compiler enforces it — a library cannot reach a screen because the dependency isn't in its `Cargo.toml`.
 
 **What goes in `koi-ui` and what stays in `app`:**
 
@@ -117,7 +119,7 @@ Test behaviour, not the type system; a few tests that matter, not one per tweak 
 2. Group by cohesion, not one type per file. ~300–500 lines is a smell, not a limit.
 3. Split a large `impl` into several `impl super::T` blocks in the module's directory.
 4. Private by default, `pub(crate)` across a crate, `pub` only for another crate; `unreachable_pub` is on everywhere. `api` curates its surface in `lib.rs`.
-5. Dependencies point one way: `app` → `api`, `koi-ui`, `koi-player` → `koi-perf`. Libraries never know the app.
+5. Dependencies point one way: `app` → `api`, `koi-config`, `koi-ui`, `koi-player` → `koi-perf`. Libraries never know the app.
 6. In `koi-ui`: what any screen could use and that knows nothing of Jellyfin or Koi's state. Everything else in `app`. The player's screen is `app`'s; the engine is `koi-player`.
 7. A new crate needs a clean boundary and a measured reason (ADR-0012). No `core`, no port traits with one implementation.
 8. `app` is one module per area; pure logic in its own file, tested without a UI.

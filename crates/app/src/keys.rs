@@ -54,6 +54,43 @@ impl Group {
     }
 }
 
+/// Every command's name in the config is `snake_case`, as every name there
+/// is: a name typed as `next-chapter` or `next.chapter` stops the build
+/// here, rather than reaching everyone's file, where only a migration could
+/// change it again. (An unnamed `const` is always evaluated; a named one
+/// only where it is used.)
+const _: () = {
+    let mut i = 0;
+    while i < Command::ALL.len() {
+        assert!(
+            is_snake_case(Command::ALL[i].id()),
+            "a command's name in the config must be snake_case (Command::id)"
+        );
+        i += 1;
+    }
+};
+
+/// Lower-case letters and digits in words joined by single `_`s: `play_pause`.
+const fn is_snake_case(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes[0] == b'_' || bytes[bytes.len() - 1] == b'_' {
+        return false;
+    }
+    let mut i = 0;
+    while i < bytes.len() {
+        let ok = match bytes[i] {
+            b'a'..=b'z' | b'0'..=b'9' => true,
+            b'_' => bytes[i - 1] != b'_',
+            _ => false,
+        };
+        if !ok {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
 impl Command {
     pub(crate) const ALL: [Self; 18] = [
         Self::PlayPause,
@@ -125,26 +162,27 @@ impl Command {
         }
     }
 
-    /// The name it is kept under in the config: never changed, so a
-    /// renamed row keeps its shortcuts.
-    fn id(self) -> &'static str {
+    /// The name it is kept under in the config, `snake_case` like every
+    /// name there (checked when compiling, above `impl Command`):
+    /// changed only with a migration, so a renamed row keeps its shortcuts.
+    const fn id(self) -> &'static str {
         match self {
-            Self::PlayPause => "play-pause",
-            Self::SkipBack => "skip-back",
-            Self::SkipForward => "skip-forward",
-            Self::PreviousChapter => "previous-chapter",
-            Self::NextChapter => "next-chapter",
-            Self::NextEpisode => "next-episode",
-            Self::SkipIntro => "skip-intro",
+            Self::PlayPause => "play_pause",
+            Self::SkipBack => "skip_back",
+            Self::SkipForward => "skip_forward",
+            Self::PreviousChapter => "previous_chapter",
+            Self::NextChapter => "next_chapter",
+            Self::NextEpisode => "next_episode",
+            Self::SkipIntro => "skip_intro",
             Self::Fullscreen => "fullscreen",
-            Self::VolumeUp => "volume-up",
-            Self::VolumeDown => "volume-down",
+            Self::VolumeUp => "volume_up",
+            Self::VolumeDown => "volume_down",
             Self::Mute => "mute",
-            Self::NextSubtitles => "next-subtitles",
-            Self::SubtitlesEarlier => "subtitles-earlier",
-            Self::SubtitlesLater => "subtitles-later",
-            Self::QuickSearch => "quick-search",
-            Self::SearchPage => "search-page",
+            Self::NextSubtitles => "next_subtitles",
+            Self::SubtitlesEarlier => "subtitles_earlier",
+            Self::SubtitlesLater => "subtitles_later",
+            Self::QuickSearch => "quick_search",
+            Self::SearchPage => "search_page",
             Self::Back => "back",
             Self::Forward => "forward",
         }
@@ -402,13 +440,12 @@ impl Keymap {
         map
     }
 
-    /// For the config: only the commands that differ from their defaults,
-    /// so a changed default still reaches everyone else.
+    /// For the config: every command, defaults too, so a default changed
+    /// in a later Koi doesn't move a shortcut someone is used to. A command
+    /// added later isn't in an older file, and gets its default.
     pub(crate) fn to_config(self) -> BTreeMap<String, Vec<String>> {
-        let defaults = Self::default();
         Command::ALL
             .into_iter()
-            .filter(|command| self.of(*command) != defaults.of(*command))
             .map(|command| {
                 let words = self
                     .of(command)
@@ -483,12 +520,12 @@ fn take(input: &mut egui::InputState, shortcut: Shortcut) -> bool {
 mod tests {
     use super::*;
 
-    /// What is kept reads back as it was, and only what differs from the
-    /// defaults is kept.
+    /// What is kept reads back as it was, and every command is kept, so a
+    /// changed default doesn't move a shortcut someone has.
     #[test]
     fn shortcuts_are_kept_and_read_back() {
         let mut keymap = Keymap::default();
-        assert!(keymap.to_config().is_empty());
+        assert_eq!(keymap.to_config().len(), Command::ALL.len());
         let chord = Shortcut::new(Key::ArrowLeft, true, true, true);
         assert_eq!(Shortcut::parse(&chord.saved()), Some(chord));
         keymap.bind(Command::Mute, 1, Some(chord));

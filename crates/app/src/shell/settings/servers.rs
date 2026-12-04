@@ -1,8 +1,7 @@
 //! Settings → Servers: every server Koi has an account on, and a page for
-//! each with what belongs to that server alone — its accounts, the
-//! libraries in its top bar, whether Discord shows its posters. One list of
-//! libraries or one poster switch for every server mixed servers that each
-//! have libraries, and an address, of their own.
+//! each: its accounts and, for the account in this window, the libraries
+//! in its top bar and whether Discord shows posters. Those are each
+//! account's own: two people on one server see different libraries.
 
 use eframe::egui;
 
@@ -118,15 +117,17 @@ pub(super) fn page(ui: &mut egui::Ui, address: &str, seen: &Seen<'_>, shown: &mu
         }
     });
 
-    discord(ui, address, Some("Discord"), seen, shown);
-    // Last: it is as long as the server has libraries.
+    // The account in this window's own choices, on its server's page (Koi
+    // knows the libraries only once signed in). The libraries last: the
+    // group is as long as the server has them.
     if current {
+        discord(ui, address, Some("Discord"), seen, shown);
         libraries(ui, seen.libraries, seen.hidden, shown);
     }
 }
 
-/// Whether Discord shows the posters of the server at `address`: on the
-/// server's page, and for the server in this window in Settings → Discord
+/// Whether Discord shows posters, for the account in this window on the
+/// server at `address`: on the server's page, and in Settings → Discord
 /// too, where it is looked for.
 pub(super) fn discord(
     ui: &mut egui::Ui,
@@ -139,8 +140,7 @@ pub(super) fn discord(
     // goes to Discord, and only a server on the internet over https can be
     // fetched.
     let https = address.starts_with("https://");
-    let mut prefs = seen.server_prefs.get(address).cloned().unwrap_or_default();
-    let was = prefs.clone();
+    let mut posters = seen.posters;
     group(ui, heading, |ui| {
         ui.add_enabled_ui(seen.prefs.discord.on && https, |ui| {
             let _ = toggle(
@@ -148,7 +148,7 @@ pub(super) fn discord(
                 POSTERS,
                 "Show posters instead of Koi's logo",
                 lucide::IMAGE,
-                &mut prefs.discord_posters,
+                &mut posters,
             );
         });
     });
@@ -160,8 +160,8 @@ pub(super) fn discord(
         "Turn on Rich Presence to show posters."
     };
     warn(ui, warning);
-    if prefs != was {
-        shown.server_prefs = Some((address.to_owned(), prefs));
+    if posters != seen.posters {
+        shown.posters = Some(posters);
     }
 }
 

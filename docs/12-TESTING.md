@@ -11,7 +11,7 @@ What Koi tests, how, and what it does not test. The rule is in §12.1; everythin
   - the watch-together state machine (`crates/app/src/together/machine.rs`, tests in `together/machine/tests.rs`),
   - the playback-report tracker (`crates/app/src/playstate.rs`, `Tracker`),
   - track picking (`crates/app/src/tracks.rs`, `Streams::pick`),
-  - config loading and saving (`crates/app/src/config.rs`),
+  - config loading, saving and migrating (`crates/config`: every release's files in `crates/config/fixtures/<release>/` are migrated and read),
   - and logic of that kind: tick/time conversion, URL and header building, parsers.
 - **Core components:** the design system's building blocks and the player's state, where a mistake would show on every screen.
 - **A few key flows** headless, with a stored screenshot where the look is what is being protected (§12.4): the shell, sign-in, the detail page, search, watch together.

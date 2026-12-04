@@ -49,6 +49,7 @@ fn main() {
     let Some(repo_root) = manifest_dir.ancestors().nth(2) else {
         return;
     };
+    worktree_env(repo_root);
     // Only Windows ships the DLL beside the program.
     println!("cargo:rerun-if-env-changed=DEP_KOI_MPV_DIR");
     let Some(mpv_dir) = std::env::var_os("DEP_KOI_MPV_DIR").map(PathBuf::from) else {
@@ -89,6 +90,22 @@ fn main() {
     // STATUS_DLL_NOT_FOUND. Cargo keeps a watched path inside the workspace
     // relative to it, so this looks at the worktree building now.
     println!("cargo:rerun-if-changed={}", exe_dir.join(DLL).display());
+}
+
+/// Makes the checkout's `.env.worktree` (never committed: `.env.*` is
+/// ignored) from the example when it has none. A dev build reads it when
+/// it starts (`dev_tag::name`), not here: this script's last run is shared
+/// by every worktree, so a value baked in here could be another
+/// worktree's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a build script, run by cargo: there is no UI thread here"
+)]
+fn worktree_env(repo_root: &Path) {
+    let file = repo_root.join(".env.worktree");
+    if !file.exists() && std::fs::copy(repo_root.join(".env.worktree.example"), &file).is_err() {
+        let _ = std::fs::write(&file, "KOI_BUILD_NAME=\n");
+    }
 }
 
 /// Gives the Windows executable the logo as its own icon (what Explorer and

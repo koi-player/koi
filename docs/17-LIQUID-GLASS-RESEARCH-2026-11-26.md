@@ -306,7 +306,7 @@ The decision was to implement all findings. This is what was built, what was tri
 - **The blur is drawn, not generated** (§17.7 item 2, A8). The texture's own mip levels are each drawn from the one before with the dual-filter downsample, over just the area copied. The shader's nine weighted reads sit on top. No blocks; and the per-panel `glGenerateMipmap` is gone.
 - **The chrome's darkening and the edge line are in the shader** (A5): what is seen through a bar is darkened, the light on it is not, and the hairline along the edge is a little brighter where the edge faces the light. Two egui shapes fewer for every control.
 - **The splash drops bend blue furthest** (A7).
-- **The glass follows the system** ("what is not there at all"): Windows' transparency effects off → the standard glass is frosted; a contrast theme → glass is flat. Read once at start (`ui/material/system.rs`); `glass_ignores_system = true` in the config switches it off.
+- **The glass follows the system** ("what is not there at all"): Windows' transparency effects off → the standard glass is frosted; a contrast theme → glass is flat. Read once at start (`ui/material/system.rs`); `ignores_system = true` under `[appearance.glass]` in the config switches it off.
 - **Reading wider than the panel**: the picture is the whole frame, so a blur reads what is really beside the glass instead of repeating its own edge.
 
 ### The numbers

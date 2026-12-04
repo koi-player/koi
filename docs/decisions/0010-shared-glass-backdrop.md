@@ -22,7 +22,7 @@ Every compositor that draws many blurred surfaces shares one capture between the
 3. **Blur is drawn, not generated.** The texture's mip levels are each drawn from the one before with the "dual filter" downsample (five reads), only over the area just copied in. A shader still reads any blur with `textureLod`.
 4. **A panel that the plan did not reach takes its own picture**, as before: the first pass on a context (the hook is not there yet), and panels in a layer that is moved or scaled as a whole.
 
-Also decided here, because it came with the same change: the glass follows two operating-system settings (`ui/material/system.rs`) — transparency effects off makes the standard glass frosted, a contrast theme makes it flat. Two Win32 queries, read once before the first frame, under the same scoped-`unsafe` exception as the motion policy's (ADR-0008). `glass_ignores_system = true` in the config file turns it off.
+Also decided here, because it came with the same change: the glass follows two operating-system settings (`ui/material/system.rs`) — transparency effects off makes the standard glass frosted, a contrast theme makes it flat. Two Win32 queries, read once before the first frame, under the same scoped-`unsafe` exception as the motion policy's (ADR-0008). `ignores_system = true` under `[appearance.glass]` in the config file turns it off.
 
 ## Alternatives considered
 

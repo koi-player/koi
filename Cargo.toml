@@ -2,7 +2,8 @@
 #
 # Layout & rationale: docs/02 §2.1 (the crates), ADR-0012 and docs/11 (code
 # organization): `app` on top of `api`, `koi-ui` (the design system) and
-# `koi-player` (the video engine), which share `koi-perf` (timing hooks).
+# `koi-player` (the video engine), which share `koi-perf` (timing hooks), and
+# `koi-config` (the settings files, their versions and migrations).
 #
 # Dependencies are single-sourced here in [workspace.dependencies]; members opt
 # in with `dep.workspace = true`. Lints are single-sourced in [workspace.lints];
@@ -11,10 +12,10 @@
 
 [workspace]
 resolver = "3"
-members = ["crates/api", "crates/app", "crates/perf", "crates/player", "crates/ui", "xtask"]
+members = ["crates/api", "crates/app", "crates/config", "crates/perf", "crates/player", "crates/ui", "xtask"]
 # `cargo run`, `cargo build` and `cargo test` without `-p` or `--workspace`:
 # the app and its libraries, not the development tasks.
-default-members = ["crates/api", "crates/app", "crates/perf", "crates/player", "crates/ui"]
+default-members = ["crates/api", "crates/app", "crates/config", "crates/perf", "crates/player", "crates/ui"]
 
 [workspace.package]
 edition = "2024"

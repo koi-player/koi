@@ -82,6 +82,7 @@ A change/feature is **Done** when *all* hold:
 - **`0.x` until v1**; `0.MINOR` roughly tracks milestones, patch for fixes. Reaching the [doc 01 §1.8](01-VISION-AND-SCOPE.md) v1 bar → `1.0`.
 - **Semantic versioning, starting at 0.0.1:** `X.Y.Z` — X major, Y minor, Z patch.
 - **Stable releases are tags `vX.Y.Z` on `main`** (only that form), built by `release.yml` into `Koi-Setup-<version>.exe` and published as the latest release.
+- **Before tagging, keep the release's settings files:** add `crates/config/fixtures/<X.Y.Z>/` with a `config.toml` and an `accounts.toml` as that build writes them. A test runs every release's files through every migration, so a later migration can't break them ([features/0040](../features/0040-config-crate.md)).
 - **Betas are built nightly** by `nightly.yml` from `main` — at 00:00 Amsterdam time when `main` changed, or by hand — as pre-releases `vX.Y.Z-<commit>`, where `X.Y.Z` is the next patch ([features/0022](../features/0022-release-channels.md)).
 - Users pick **Stable** or **Beta** in Settings → Updates; the updater only installs something newer, so going back to Stable waits for its next release ([features/0019](../features/0019-releases-installer-updates.md)). No release has been published yet.
 - **Release notes** say what changed and which Jellyfin server versions were tried. The server in use is **12.x**; 10.11 compatibility is kept where it is cheap.

@@ -39,7 +39,7 @@ Async is confined to the I/O: `api` is async, the runtime is owned by `app`, and
 
 ## 3.2 What each crate depends on
 
-Five crates: `api`, `koi-ui` (`crates/ui`), `koi-player` (`crates/player`), `koi-perf` (`crates/perf`) and `app` (package `koi`). `koi-perf` has no dependencies at all.
+Six crates: `api`, `koi-ui` (`crates/ui`), `koi-player` (`crates/player`), `koi-perf` (`crates/perf`), `koi-config` (`crates/config`) and `app` (package `koi`). `koi-perf` has no dependencies at all; `koi-config` only `serde`, `toml`, `directories`, `uuid`, `thiserror` and `tracing`, all already in the app's build.
 
 ### Runtime dependencies
 

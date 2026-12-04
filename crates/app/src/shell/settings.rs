@@ -28,6 +28,7 @@ mod playback;
 mod preview;
 pub(crate) mod profile;
 mod reorder;
+mod reset;
 mod rows;
 pub(crate) mod search;
 mod sections;
@@ -93,6 +94,7 @@ pub(crate) const CHANNEL: &str = "Release channel";
 pub(crate) const TOUR: &str = "Welcome tour";
 pub(crate) const WHATS_NEW: &str = "What's new";
 pub(crate) const LOGS: &str = "Log files";
+pub(crate) const RESET: &str = "Reset Koi";
 pub(crate) const SETUP: &str = "Setup";
 
 /// A section of the settings, in the sidebar's and the list's order.
@@ -253,8 +255,8 @@ pub(crate) struct Seen<'a> {
     pub(crate) server: &'a Server,
     /// Every saved account, the one in this window first.
     pub(crate) accounts: &'a [crate::shell::account::Saved],
-    /// Each server's own choices, by its address.
-    pub(crate) server_prefs: &'a std::collections::BTreeMap<String, crate::config::ServerPrefs>,
+    /// Discord shows posters, for the account in this window.
+    pub(crate) posters: bool,
     /// The art already loaded: the poster-size example shows real posters.
     pub(crate) images: &'a crate::images::ImageStore,
     /// The section last shown: a wide window shows it when the route
@@ -305,12 +307,14 @@ pub(crate) struct Shown {
     pub(crate) install_update: bool,
     /// Open the folder Koi writes its log to.
     pub(crate) open_logs: bool,
+    /// Reset Koi, confirmed.
+    pub(crate) reset: bool,
     /// Open the page of the server at this address.
     pub(crate) server: Option<String>,
     /// Switch to, sign out or add an account.
     pub(crate) account: Option<crate::shell::account::Ask>,
-    /// A server's own choices, when they changed: its address and them.
-    pub(crate) server_prefs: Option<(String, crate::config::ServerPrefs)>,
+    /// Discord's posters switched, for the account in this window.
+    pub(crate) posters: Option<bool>,
     /// Something asked of the signed-in person's profile.
     pub(crate) profile: Option<profile::Ask>,
     /// The profile's crop dialog has closed and finished fading: the

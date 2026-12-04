@@ -112,8 +112,9 @@ macOS it's your system's libmpv (`sudo apt install libmpv-dev pkg-config`,
 
 The first build takes a few minutes. When Koi opens, enter your server's
 address and sign in. A build you make yourself is **Koi Dev**: it keeps its
-own settings and sign-ins and doesn't update itself, so it never touches an
-installed Koi. To run it again without building, start
+own sign-ins and doesn't update itself, so it never touches an installed
+Koi. If one is installed, Koi Dev starts each time from a fresh copy of its
+settings and saved accounts, and changes only that copy. To run it again without building, start
 `target\release\koi.exe` (keep `libmpv-2.dll` beside it).
 
 #### If something goes wrong
@@ -162,10 +163,11 @@ for contributors and AI agents.
 | Server API | Hand-written, typed models for Jellyfin 12.x (10.11 where cheap) |
 | Glass | Our own shader: one shared backdrop, refraction, blur and colour fringes |
 
-The code is five crates ([ADR-0012](docs/decisions/0012-crate-layout.md)):
+The code is six crates ([doc 02 §2.1](docs/02-ARCHITECTURE.md)):
 `crates/api` is the Jellyfin client, `crates/ui` (`koi-ui`) the design system,
 `crates/player` (`koi-player`) the video engine, `crates/perf` (`koi-perf`)
-their timing hooks, and `crates/app` is Koi itself. Design decisions are
+their timing hooks, `crates/config` (`koi-config`) the settings files and
+their migrations, and `crates/app` is Koi itself. Design decisions are
 recorded as [ADRs](docs/decisions/).
 
 ### Documentation

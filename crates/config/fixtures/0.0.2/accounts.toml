@@ -1,0 +1,16 @@
+# The shared accounts as Koi 0.0.2 wrote them (no `version`: format 0).
+# Frozen: it stands for every file that release left on people's disks.
+[[accounts]]
+id = "5d1e2f30-8a4b-4c6d-9e7f-102132435465"
+server_url = "https://jellyfin.example.net"
+server_name = "Living Room"
+user_id = "f0e1d2c3b4a5968778695a4b3c2d1e0f"
+user_name = "Alex"
+avatar_tag = "9a8b7c6d"
+last_used = 1764580000
+
+[[accounts]]
+id = "6e2f3041-9b5c-4d7e-8f80-213243546576"
+server_url = "http://192.168.1.20:8096"
+user_id = "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+user_name = "TestUser"

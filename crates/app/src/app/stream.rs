@@ -5,6 +5,7 @@
 use api::transcode::{Transcode, TranscodeRequest};
 
 use super::{KoiApp, Screen, detail};
+use crate::config::ConfigPrefs as _;
 use crate::player::PlayOptions;
 use crate::quality::{Quality, Target};
 use crate::session::AppEvent;
@@ -41,7 +42,7 @@ fn now_secs() -> u64 {
 impl KoiApp {
     /// The measured speed of the line, bits per second, if it was.
     pub(super) fn measured(&self) -> Option<i64> {
-        Some(self.config.bitrate_bps).filter(|bps| *bps > 0)
+        Some(self.config.connection.bitrate).filter(|bps| *bps > 0)
     }
 
     /// What transcode, if any, `item_id` should be played with: what the
@@ -57,7 +58,8 @@ impl KoiApp {
         };
         let streams = found.streams.as_ref()?;
         let source = streams.quality_source()?;
-        let target = crate::quality::target_for(self.config.quality, source, self.measured())?;
+        let target =
+            crate::quality::target_for(self.config.playback.quality, source, self.measured())?;
         let choice = streams.chosen(&self.egui_ctx, item_id);
         // Image subtitles (PGS, DVD) can't come beside a transcoded video:
         // the server would burn them in, where they can't be moved, sized
@@ -179,7 +181,7 @@ impl KoiApp {
     pub(super) fn after_load(&mut self, item_id: &str) {
         // An "ended" now may be the replaced stream's (`forget_playing`).
         crate::player_screen::forget_playing(&self.egui_ctx, item_id);
-        crate::player::set_sub_scale(self.config.subtitle_size.scale());
+        crate::player::set_sub_scale(self.config.subtitles.size.scale());
         crate::player::set_sub_style(self.config.subtitle_look().player());
         if std::mem::take(&mut self.hold_paused) {
             // A group's item: heard, but paused until the group starts.
@@ -188,7 +190,7 @@ impl KoiApp {
             crate::player::commit_playback();
         }
         // The volume it was last left at.
-        crate::player::set_volume(self.config.volume.unwrap_or(100.0));
+        crate::player::set_volume(self.config.playback.volume);
     }
 
     /// Stops the server's encoding for what played, if it was a transcode
@@ -227,7 +229,7 @@ impl KoiApp {
 
     /// Takes `quality` for this and the next films, and plays on with it.
     pub(super) fn set_quality(&mut self, quality: Quality) {
-        if self.config.quality == quality {
+        if self.config.playback.quality == quality {
             return;
         }
         let item = match &self.screen {
@@ -241,7 +243,7 @@ impl KoiApp {
                 .filter(|t| t.item_id == *id)
                 .map(|t| t.target)
         });
-        self.config.quality = quality;
+        self.config.playback.quality = quality;
         // Settings → Playback shows the same choice.
         self.shell.set_prefs(self.config.prefs());
         self.persist
@@ -282,7 +284,7 @@ impl KoiApp {
             Some(detail::State::Ready(found)) => {
                 found.streams.as_ref().map_or((None, false), |s| {
                     // An image subtitle holds the original (`transcode_plan`).
-                    let held = self.config.quality != Quality::Original
+                    let held = self.config.playback.quality != Quality::Original
                         && s.burn_in(s.chosen(&self.egui_ctx, item_id)).is_some();
                     (s.quality_source(), held)
                 })
@@ -290,11 +292,11 @@ impl KoiApp {
             _ => (None, false),
         };
         crate::player_screen::QualityState {
-            quality: self.config.quality,
+            quality: self.config.playback.quality,
             source,
             held,
             measured: self.measured(),
-            measured_at: self.config.bitrate_at,
+            measured_at: self.config.connection.measured_at,
             testing: self.speed_testing,
             now: self
                 .transcode
@@ -315,7 +317,7 @@ impl KoiApp {
             return;
         }
         let stale = self.measured().is_none()
-            || now_secs().saturating_sub(self.config.bitrate_at) > STALE_AFTER;
+            || now_secs().saturating_sub(self.config.connection.measured_at) > STALE_AFTER;
         self.speed_asked = true;
         if stale {
             self.start_speed_test();
@@ -362,8 +364,8 @@ impl KoiApp {
             mbps = speed / 1_000_000,
             "stream: measured the line to the server"
         );
-        self.config.bitrate_bps = speed;
-        self.config.bitrate_at = now_secs();
+        self.config.connection.bitrate = speed;
+        self.config.connection.measured_at = now_secs();
         self.persist
             .save_config(&self.config, &self.paths.config_file);
     }
