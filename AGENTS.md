@@ -42,7 +42,7 @@ Change one only on purpose, and change this list with it.
 - **Every interactive widget names itself** (`response.widget_info(…)`): tests, scenarios and screen readers find it by that name.
 - **Glass follows [the rules](docs/design-system.md#liquid-glass).**
 - **Comments say why, in their own words.** Never point at a plan, an issue or a doc section: those move or vanish.
-- **A mistake found is fixed everywhere it occurs** and gets a guard: a test, a lint, or a comment where it would recur. One that can recur anywhere gets a line in [Pitfalls](docs/code-guidelines.md#pitfalls).
+- **A mistake found is fixed everywhere it occurs** and gets a guard: a test, a lint, or a comment where it would recur. Only a major mistake that will recur anywhere gets a line in [Pitfalls](docs/code-guidelines.md#pitfalls); one-off bugs and minor issues never do.
 - **Tests cover the core only:** the API client (`wiremock`), pure logic, core components. Not every screen or tweak; a few tests per behaviour, one per bug. Delete throwaway tests before finishing.
 
 ## 4. What goes in git

@@ -92,22 +92,12 @@ Every module starts with a `//!` saying what it is for; public library items get
 
 ## Pitfalls
 
-Mistakes that happened here and can happen again anywhere. Mistakes tied to one place have a comment or a test at that place instead.
+Major mistakes that happened here and will happen again, anywhere in the code. The bar is high: a one-off bug, or one tied to one place, gets a test or a comment at that place, never a line here. Keep the list short enough that everyone reads all of it.
 
 - **Measure performance on the `perf` build.** A debug build is 10–25× slower in egui. Frame timings depend on the machine: check the run was fair (no game started, frames paced), and trust two runs that agree over one that is explained.
 - **Builds that only show their problems in release:** console windows, closing hanging on background work, code that doesn't compile. Build the release profile before calling something done.
 - **Never ask egui anything from inside a closure that writes to its own memory** (`ctx.memory_mut`, `data_mut`). It deadlocks on the first frame.
 - **A repaint that looks needless may be the only one keeping an animation going.** Request repaints only while something moves, and check the animation still finishes after taking one out.
-- **What appears on hover must not take room in the layout,** or the rows jump.
-- **Ask "is something open?" before closing it,** or Escape closes the popover and goes back a page at once.
-- **A pop-up goes on its own layer,** or it falls behind the window it came from when that window is clicked.
-- **To draw over space already taken, use `new_child`, not `put`**, or what follows moves.
-- **A time "since" is stored when first seen,** never defaulted to now each frame.
-- **Whatever replaces a picture on screen keeps the old one until the new one is there.** One source per picture (the signed-in person's picture is `Shell::picture`), never a second loader.
-- **A setting's line never depends on its value;** what changes goes on the control.
-- **Anything that carries on something already on screen is not a new `Area`**, or it flashes as it fades in.
-- **`Context::add_font` ignores a font it already knows.** Check what the text renderer supports (kerning) before judging a font.
 - **A GL paint callback's viewport is not always the rectangle you asked for.** New GL textures are uninitialised: clear them before sampling.
-- **Frosted glass calms what is behind it, never boosts it.**
 - **A build script never uses `env!` for a path of the checkout.** Worktrees share one build folder.
 - **"X doesn't work" is one failed attempt until shown otherwise.** Write down what was tried and where, not a conclusion.
