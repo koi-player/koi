@@ -156,10 +156,10 @@ fn discover_paths(scripted: bool) -> Result<AppPaths> {
 }
 
 fn main() -> Result<()> {
-    // The UI and the player time their work through `koi_perf`; the frame
-    // profiler (a dev tool) collects it. A release build has no sink.
+    // The libraries time their work; the frame profiler (a dev tool)
+    // collects it. A release build has no sink.
     #[cfg(debug_assertions)]
-    koi_perf::set_sink(dev_perf::add);
+    dev_perf::listen();
     // First, before anything is set up: a scenario that cannot be run should
     // say so and stop, not open a window.
     #[cfg(debug_assertions)]

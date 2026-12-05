@@ -234,3 +234,14 @@ Several agents work at once, each in its own git worktree under `.claude/worktre
 - **If a worktree's build fails on items its own source plainly has**, another checkout's crate was linked from the shared folder: set `CARGO_BUILD_BUILD_DIR` and `CARGO_TARGET_DIR` to the worktree's own `target/` for the session.
 - **Cargo doesn't document sharing a build directory between checkouts**, and the layout is internal. If a toolchain update breaks it, delete the `build-dir` line, and everything falls back to per-checkout builds. Two builds at the same moment queue on the directory's lock. `cargo clean` anywhere may empty it for all.
 - **Files shared between worktrees but not in git** (plans, ideas, notes) go in `koi-local` beside the repo ([AGENTS.md](../AGENTS.md#5-koi-local-everything-else)).
+
+## Changing the glass
+
+The glass is `koi-glass`, its own repository (`koi-player/koi-glass`), which Koi pins to a commit in `[workspace.dependencies]`. To work on both at once, clone it beside Koi and point the checkout at it in a `.cargo/config.toml` of the checkout's own (a worktree's adds to the main checkout's):
+
+```toml
+[patch."https://github.com/koi-player/koi-glass"]
+koi-glass = { path = "C:/Users/<you>/Projects/koi-glass" }
+```
+
+Cargo still fetches the pinned commit once to resolve it. When the change is done: commit and push it in `koi-glass`, move Koi's `rev` to it, and drop the patch.

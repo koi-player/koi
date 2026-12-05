@@ -4,7 +4,7 @@ Read this before deciding where code goes or which thread it runs on. It covers 
 
 ## The crates
 
-A Cargo workspace of six crates. Each arrow is a dependency; nothing points back up.
+A Cargo workspace of six crates, plus `koi-glass` from its own repository. Each arrow is a dependency; nothing points back up.
 
 ```
                  ┌─────────────────────────────────────────────────────┐
@@ -17,18 +17,19 @@ A Cargo workspace of six crates. Each arrow is a dependency; nothing points back
             │ Jellyfin      │ │ design      │ │ libmpv      │ │ settings    │
             │ client        │ │ system      │ │ engine      │ │ files       │
             └───────────────┘ └─────┬───────┘ └────┬────────┘ └─────────────┘
-                                    └──────┬────────┘
-                                     ┌─────▼──────┐
-                                     │ koi-perf    │  timing hooks
-                                     └────────────┘
+                              ┌─────▼──────┐ ┌─────▼──────┐
+                              │ koi-glass   │ │ koi-perf    │  timing hooks
+                              │ (own repo)  │ └────────────┘
+                              └────────────┘
 ```
 
 | Crate | Folder | Owns | Never touches |
 | --- | --- | --- | --- |
 | **`api`** | `crates/api` | The Jellyfin client: the `Authorization: MediaBrowser …` header, the `reqwest` client, the wire types, the server WebSocket (`socket`), SyncPlay (`syncplay`), playback reports (`playstate`), transcoding (`transcode`), releases. | egui, mpv, the app |
-| **`koi-ui`** | `crates/ui` | The design system: tokens, motion, the Liquid Glass material and its shader, fonts, icons, popups, the components ([design-system](design-system.md)). | Jellyfin, the player, any screen |
+| **`koi-ui`** | `crates/ui` | The design system: tokens, motion, the Liquid Glass material (which glass where, and how much), fonts, icons, popups, the components ([design-system](design-system.md)). | Jellyfin, the player, any screen |
+| **`koi-glass`** | repository `koi-player/koi-glass`, pinned to a commit | The glass itself: its shaders (`shaders/`, the one copy the website builds from too), the panel and drops that draw them, the glass corner, and the offscreen renderer the headless tests paint with. Its own timing hook, which the app points at the profiler. | everything of Koi's |
 | **`koi-player`** | `crates/player` | The video engine: libmpv driven through its render API into egui's GL context, its control and events threads, the video surface, full screen ([mpv](mpv.md)). | Jellyfin, the UI components, any screen |
-| **`koi-perf`** | `crates/perf` | Timing hooks (`scope`, `add`) that `koi-ui` and `koi-player` report their work through. | everything |
+| **`koi-perf`** | `crates/perf` | Timing hooks (`scope`, `add`) that `koi-player` and the app report their work through. | everything |
 | **`koi-config`** | `crates/config` | The files Koi keeps: `config.toml` and `accounts.toml`, their typed schema, where they live (`AppPaths`), safe writes, their format version and the migrations between versions. What is *kept* is here; what a setting *does* is `app`'s. | the UI, the player, the server |
 | **`app`** (package `koi`) | `crates/app` | Everything that is Koi itself: setup and sign-in, the shell, Home, the detail page, the player's screen, watch together, accounts and windows, Discord, notices, what each setting does (`config.rs`: `Prefs`) and secrets, the runtime and the UI ↔ runtime bridge, and the dev tools (scenarios, gallery, profiler, dev menu). | — |
 

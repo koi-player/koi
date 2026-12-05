@@ -41,7 +41,7 @@ The crate root is `crates/ui/src/lib.rs`. Two modules:
 | `ui::components` | The shared components, one file each (below) |
 | `ui::debounce`, `ui::grid_keys`, `ui::marks` | Debounced typing, keyboard movement through result rows, the rating sites' marks |
 | `ui::testing` | Test builds only: plays pointer and key events at a component |
-| `widgets::glass` | The glass shader, the shared backdrop (`backdrop.rs`), the per-frame plan of which panels share a copy (`plan.rs`), and the splash's drops (`drops.rs`) |
+| `widgets::glass` | The `koi-glass` crate, from its own repository: the glass shader (`shaders/`), the shared backdrop (`backdrop.rs`), the per-frame plan of which panels share a copy (`plan.rs`), and the splash's drops (`drops.rs`) |
 | `widgets::shapes` | Continuous ("squircle") corners |
 | `widgets::icon` | Lucide icons (`icon::lucide::PLAY`, …) |
 
@@ -112,14 +112,16 @@ requested). It follows Windows' animation setting by default; the config key
 ## Liquid Glass
 
 `ui::material` (`crates/ui/src/ui/material.rs`) draws every piece of glass,
-with the shader in `widgets::glass`. A component hands over its rectangle and
+with the shader in `koi-glass` (its own repository, `koi-player/koi-glass`;
+`widgets::glass` here). A component hands over its rectangle and
 its `Interaction`; the material decides how the light changes under the
 pointer, how far the body grows when pressed and how strong the lensing is,
 and returns the `Body` the control ended up with so the label can be placed
 on it. All glass panels in a frame share one picture of the window
-(`widgets/glass/backdrop.rs`); `widgets/glass/plan.rs` works out
+(`koi-glass`'s `backdrop.rs`); its `plan.rs` works out
 from the frame's shapes which panels can share a copy — no screen declares
-anything.
+anything. The shaders are files in `koi-glass`'s `shaders/`, which the
+website builds from too: change the glass there, then move Koi's pin.
 
 **Choose glass by what the surface is for:**
 

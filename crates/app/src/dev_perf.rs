@@ -144,6 +144,14 @@ pub(crate) struct Slice {
     pub(crate) calls: u32,
 }
 
+/// Collects the timings the libraries report: the UI and the player through
+/// `koi_perf`, the glass through its own hook (it lives in another
+/// repository and knows nothing of Koi's).
+pub(crate) fn listen() {
+    koi_perf::set_sink(add);
+    koi_glass::timing::set_sink(add);
+}
+
 /// Record `elapsed` against `name` for the frame currently being produced.
 /// Only meaningful on the UI thread (including inside paint callbacks).
 pub(crate) fn add(name: &'static str, elapsed: Duration) {

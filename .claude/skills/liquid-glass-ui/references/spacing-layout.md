@@ -251,7 +251,7 @@ tessellator. To get an actual continuous-corner / squircle look in egui you need
    most visible — not worth the complexity for small chips/tags/checkboxes at small radii.
 3. A reasonable production approach: implement a small `continuous_rounded_rect(rect,
    radius, smoothing: f32) -> Vec<Pos2>` helper (sampling a superellipse of exponent
-   ~4–5, or Figma's smoothstep blend) once in `widgets/glass.rs`, used for the
+   ~4–5, or Figma's smoothstep blend) once (`widgets/shapes.rs`, on the glass's own `corner`), used for the
    window/panel-level "glass" shapes and primary buttons, and fall back to plain
    `CornerRadius` for everything else. [Inference — recommended implementation strategy
    for this codebase]
@@ -346,7 +346,7 @@ TOUCH_MIN_HIT_TARGET    = 44.0   // Published (iOS/iPadOS HIG), reference only
 // Corner radius
 // egui CornerRadius gives circular arcs only. For large/prominent "glass" shapes
 // (window corners, big panels, capsule buttons), draw a custom continuous/superellipse
-// path instead (see widgets/glass.rs). Small chips/tags/checkboxes: plain CornerRadius
+// path instead (see widgets/shapes.rs). Small chips/tags/checkboxes: plain CornerRadius
 // is visually indistinguishable from continuous at small radii — not worth the cost.
 ```
 

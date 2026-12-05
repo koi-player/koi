@@ -27,7 +27,8 @@ Change one only on purpose, and change this list with it.
 - **The UI thread never waits** on the network, disk, the OS, a subprocess, mpv's client API or a lock: a wait there is a frozen window. Anything that can block starts with `ui_thread::must_not_block`, and the standard scenario (`cargo run -p koi --profile perf -- --scenario perf-standard`) reports 0 violations. Understand a wait before moving it to a thread.
 - **egui/eframe (glow) with libmpv's render API**, so glass and controls sit over the video in one window.
 - **Sign-in is username and password** (`POST /Users/AuthenticateByName`). The token goes in `Authorization`, never `X-Emby-Authorization`, which breaks on 10.11. No admin API keys.
-- **Six crates, arrows point down:** `app` uses `api`, `koi-config`, `koi-ui` and `koi-player`; the last two share `koi-perf`. `koi-ui` knows nothing of Jellyfin or screens, `koi-player` nothing of the UI, `koi-config` nothing but Koi's files. Each tests alone and the build stays parallel.
+- **Six crates, arrows point down:** `app` uses `api`, `koi-config`, `koi-ui` and `koi-player`; `koi-player` and `app` time their work through `koi-perf`. `koi-ui` knows nothing of Jellyfin or screens, `koi-player` nothing of the UI, `koi-config` nothing but Koi's files. Each tests alone and the build stays parallel.
+- **The glass is its own repository**, `koi-player/koi-glass`, pinned by commit: its shaders are the one copy that Koi, its logos and its website draw from. A glass change is made there, then the pin moves ([dev-environment](docs/dev-environment.md#changing-the-glass)).
 - **Windows builds with GNU and WinLibs GCC, no Visual Studio.** So no crate may need cmake, NASM or OpenSSL; TLS is rustls on `ring`.
 - **Few dependencies.** Each new crate gets a one-line reason in `[workspace.dependencies]` and fits the [budget](docs/code-guidelines.md#dependencies).
 - **GPL-3.0-or-later**, because libmpv ships with it.

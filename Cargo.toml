@@ -2,7 +2,8 @@
 #
 # Layout: `app` on top of `api`, `koi-ui` (the design system) and
 # `koi-player` (the video engine), which share `koi-perf` (timing hooks), and
-# `koi-config` (the settings files, their versions and migrations).
+# `koi-config` (the settings files, their versions and migrations). The
+# Liquid Glass itself is `koi-glass`, from its own repository.
 #
 # Dependencies are single-sourced here in [workspace.dependencies]; members opt
 # in with `dep.workspace = true`. Lints are single-sourced in [workspace.lints];
@@ -62,10 +63,16 @@ anyhow = "1.0.105"                 # ergonomic top-level errors, `app` only
 # No `default_fonts`: Koi brings its own (`koi-ui`'s `ui::fonts`), and egui's
 # drew flat symbols before Twemoji's colour ones.
 eframe = { version = "0.37.0", default-features = false, features = ["glow", "clipboard", "x11", "wayland"] }
+# Koi's Liquid Glass: its shaders and the material that draws them. In its
+# own repository so that Koi's logos and its website draw the same glass.
+# Pinned to a commit: a glass change reaches Koi when this moves. Its egui
+# types are ours, so it moves to a new egui with us. To build against a
+# local checkout, patch it in the checkout's own `.cargo/config.toml`
+# (docs/dev-environment.md).
+koi-glass = { git = "https://github.com/koi-player/koi-glass", rev = "bc987be8d1a6b3319e91ccf55b643e0f8a902d8b" }
 # Raw access to eframe's glow (OpenGL) context from inside egui's own render
 # pass, via `egui::PaintCallback` — what the Liquid Glass material
-# (`koi-ui`'s `widgets::glass`) uses to capture already-drawn
-# content into a texture and run its own shader on it. `glow` is pinned to
+# (`koi-glass`) and the video use to draw with their own shaders. `glow` is pinned to
 # match egui_glow's own internal version exactly: an unpinned/mismatched glow
 # produces two incompatible `glow::Context` types at the API boundary.
 egui_glow = "0.37.0"
@@ -135,13 +142,10 @@ wiremock = "0.6.5"
 # (`dify`); the `wgpu` feature — kittest's only built-in renderer — is
 # deliberately NOT enabled: it would add wgpu's whole stack and still could
 # not run our glow paint callbacks (the glass material, video). The tests
-# render with `egui_glow` instead, on a hidden GL context made with the
-# three crates below — which eframe already compiles, at these exact
-# versions and features, so they cost nothing new.
+# render with `egui_glow` instead, through `koi-glass`'s `offscreen`
+# renderer, on a hidden GL context made with crates eframe already
+# compiles, so they cost nothing new.
 egui_kittest = { version = "0.37.0", default-features = false, features = ["snapshot"] }
-glutin = { version = "0.32.3", default-features = false, features = ["egl", "wgl"] }
-glutin-winit = { version = "0.5.0", default-features = false, features = ["egl", "wgl"] }
-winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 
 [workspace.lints.rust]
 unsafe_code = "warn"                  # allowed only where a C/OS interface needs it, with justification

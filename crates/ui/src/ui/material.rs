@@ -885,8 +885,8 @@ mod tests {
                 .to_string_lossy()
                 .replace('\\', "/");
             let text = std::fs::read_to_string(&path).expect("a readable source file");
-            let the_glass_itself = name.starts_with("widgets/glass") || name == "ui/material.rs";
-            if !the_glass_itself {
+            // The shader itself is the `koi-glass` crate, outside this tree.
+            if name != "ui/material.rs" {
                 for shader_only in ["glass_panel(", "GlassStyle", "style_from_intensity("] {
                     assert!(
                         !text.contains(shader_only),

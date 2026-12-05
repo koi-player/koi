@@ -2,7 +2,7 @@
 
 Liquid Glass itself (the refractive shader material) is covered in
 `liquid-glass-material.md` and is already implemented
-(`crates/ui/src/widgets/glass.rs`). **This file does
+(the `koi-glass` crate, its own repository). **This file does
 not repeat that.** It covers the other half of Apple's visual system: semantic
 color naming, the older/simpler *vibrancy* and *standard materials* system
 Liquid Glass sits alongside (not inside), accent-color conventions, and the
@@ -160,7 +160,7 @@ colors (§1.4) for anything that doesn't.**
   "blurs and adjusts the luminosity of background content to maintain
   legibility" — it subsumes vibrancy's job, plus refraction/specular/
   dispersion on top.
-- `widgets/glass.rs` already captures the framebuffer and mip-blurs it — the
+- `koi-glass` already captures the framebuffer and mip-blurs it — the
   exact prerequisite vibrancy needs. A second "fake blur + blend" system for
   non-glass surfaces would duplicate that worse, and produce a visibly
   two-tier look (some surfaces genuinely refractive, others a flat scrim).

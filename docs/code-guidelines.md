@@ -53,14 +53,15 @@ There is one Tokio runtime, owned by `app`. **The UI thread never waits.**
 
 ## `unsafe`
 
-Allowed only at a C or OS boundary, at the smallest scope (`#[allow(unsafe_code, reason = "…")]` on the function or block), each block with a `// SAFETY:` comment, wrapped in a safe API so screens stay safe Rust. Keep logic apart from the raw calls so it is testable without a GPU (`widgets/glass/plan.rs`). Where it is today:
+Allowed only at a C or OS boundary, at the smallest scope (`#[allow(unsafe_code, reason = "…")]` on the function or block), each block with a `// SAFETY:` comment, wrapped in a safe API so screens stay safe Rust. Keep logic apart from the raw calls so it is testable without a GPU (`koi-glass`'s `plan.rs`). Where it is today:
 
 | Where | What |
 | --- | --- |
 | `koi-player` (`player.rs`, `player/surface.rs`, `player/fullscreen.rs`) | libmpv's FFI and render API, the video surface's GL, Windows calls for full screen |
-| `koi-ui` (`widgets/glass.rs`, `glass/backdrop.rs`, `glass/drops.rs`) | the glass shader's raw GL |
 | `koi-ui` (`ui/material/system.rs`, `ui/motion/policy.rs`) | Windows' contrast, transparency and animation settings |
-| `app`, dev and test builds only (`dev_perf/gpu.rs`, `dev_scenario/capture.rs`, `ui_test/gl.rs`) | GPU timers, screen capture, the test renderer's GL |
+| `app`, dev builds only (`dev_perf/gpu.rs`, `dev_scenario/capture.rs`) | GPU timers, screen capture |
+
+The glass's raw GL, and the GL of the renderer the headless tests paint with, are in `koi-glass`, under the same rules.
 
 A new place gets a row here.
 
@@ -74,7 +75,7 @@ The access token lives in the OS keychain (`secrets.rs`), never in the config or
 - **No C build tools beyond GCC:** no cmake, NASM or OpenSSL. That is why TLS is rustls on `ring` (`reqwest` uses `rustls-no-provider`, `api` installs `ring` once), not `aws-lc-rs` or native-tls. `Cargo.lock` must have no `aws-lc` crate.
 - **Not crates, on purpose:** Discord's local pipe (`discord/ipc.rs`), the BlurHash decoder, the server's timestamps (`api::time`), the updater (`reqwest` + `ring` + the installer). No date library, no database, no GUI-state framework.
 - **Rejected:** `egui_kittest`'s `wgpu` renderer (about 40 crates, and it can't run our glow paint callbacks); no runtime with `ureq` and threads (no clean cancellation, no WebSocket); `egui-twemoji` (a colour font does the same).
-- `eframe` is built without `default_fonts`: Koi brings its own, and egui's drew flat symbols over Twemoji's colour ones. `glow` is pinned to `egui_glow`'s version, because a mismatch gives two incompatible `glow::Context` types. The test-only `glutin`/`winit` follow eframe's versions.
+- `eframe` is built without `default_fonts`: Koi brings its own, and egui's drew flat symbols over Twemoji's colour ones. `glow` is pinned to `egui_glow`'s version, because a mismatch gives two incompatible `glow::Context` types. `koi-glass` uses the same egui, egui_glow and glow, so an egui upgrade lands there first and Koi moves its pin with it.
 - **Keep them current:** `cargo update` and the load-bearing crates (`egui`, `libmpv2`, `reqwest`, `tokio`) upgraded promptly. When a newer idiom replaces an old one, move the existing code to it.
 
 ## Settings files
