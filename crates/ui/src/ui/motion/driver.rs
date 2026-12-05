@@ -34,8 +34,8 @@ pub struct Settings {
     pub paused: bool,
     /// Advance the clock one 1/60 s tick on the next frame, then clear.
     pub step: bool,
-    /// A/B switch (features/0008 §6 answer 3): run the `expand` preset on
-    /// Apple's `.snappy` spring instead of the zoom's own.
+    /// A/B switch: run the `expand` preset on Apple's `.snappy` spring
+    /// instead of the zoom's own.
     pub zoom_snappy: bool,
 }
 
@@ -230,7 +230,7 @@ pub fn now(ctx: &egui::Context) -> f64 {
 /// Whether any animation was still moving on this frame or the last one.
 /// A test running under the full policy steps frames until this is false.
 #[must_use]
-#[allow(dead_code, reason = "an ADR-0008 entry point; see `ui::motion`")]
+#[allow(dead_code, reason = "a public entry point; see `ui::motion`")]
 pub fn is_animating(ctx: &egui::Context) -> bool {
     let clock = tick(ctx);
     clock.moving_frame_plus_one + 1 >= clock.frame_plus_one && clock.moving_frame_plus_one != 0
@@ -363,7 +363,7 @@ pub fn presence(ctx: &egui::Context, id: Id, open: bool, preset: Preset) -> Pres
 /// A drag being let go: carry on from `value`, moving at `velocity` (units
 /// per second), toward `target`. Later frames call [`animate`] with the same
 /// `id` and `target`.
-#[allow(dead_code, reason = "an ADR-0008 entry point; see `ui::motion`")]
+#[allow(dead_code, reason = "a public entry point; see `ui::motion`")]
 pub fn release(
     ctx: &egui::Context,
     id: Id,

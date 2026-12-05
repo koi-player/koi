@@ -1,4 +1,4 @@
-//! Settings → Profile (features/0036): the signed-in person, at the top of
+//! Settings → Profile: the signed-in person, at the top of
 //! Settings as System Settings puts the account. Their picture large (a
 //! press changes it; pointed at, it says so, and offers a bin on its lower
 //! edge), their name, server, role and last sign-in; then signing another
@@ -392,7 +392,7 @@ fn header(ui: &mut egui::Ui, seen: &Seen<'_>, known: Option<&Known>, shown: &mut
 
 /// The spinner over the picture while it is sent. In a child of its own:
 /// `ui.put` would move the page's cursor back up to the spinner, and
-/// everything under the header with it (L-0054).
+/// everything under the header with it.
 fn spinner(ui: &mut egui::Ui, disc: Rect) {
     let at = Rect::from_center_size(disc.center(), Vec2::splat(tokens::PROFILE_SPINNER));
     let mut on = ui.new_child(UiBuilder::new().max_rect(at).layout(

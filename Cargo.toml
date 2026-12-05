@@ -1,13 +1,11 @@
 # Koi — Cargo workspace root.
 #
-# Layout & rationale: docs/02 §2.1 (the crates), ADR-0012 and docs/11 (code
-# organization): `app` on top of `api`, `koi-ui` (the design system) and
+# Layout: `app` on top of `api`, `koi-ui` (the design system) and
 # `koi-player` (the video engine), which share `koi-perf` (timing hooks).
 #
 # Dependencies are single-sourced here in [workspace.dependencies]; members opt
 # in with `dep.workspace = true`. Lints are single-sourced in [workspace.lints];
-# members opt in with `[lints] workspace = true`. See docs/03 (tech stack) and
-# docs/06 §6.2 (linting).
+# members opt in with `[lints] workspace = true`.
 
 [workspace]
 resolver = "3"
@@ -22,8 +20,7 @@ version = "0.0.1"
 authors = ["Koi contributors"]
 license = "GPL-3.0-or-later"
 repository = "https://github.com/koi-player/koi"
-# No `rust-version` floor on purpose: we ride the newest stable toolchain
-# (docs/06 §6.1). License: GPL-3.0-or-later (ADR-0013).
+# No `rust-version` floor on purpose: we ride the newest stable toolchain.
 
 [workspace.dependencies]
 # --- shared runtime deps (added as the code that needs them lands) ---
@@ -31,49 +28,49 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 url = "2.5.9"
 # Percent-encode the values in the `Authorization: MediaBrowser …` header
-# (docs/04 §4.1). Tiny, C-dep-free, maintained by the `url` authors (already a
-# transitive dep of `url`); the canonical tool vs. hand-rolling an encoder.
+# Tiny, C-dep-free, maintained by the `url` authors (already a transitive dep
+# of `url`); better than hand-rolling an encoder.
 percent-encoding = "2.3.2"
 # HTTP client (async). default-features = false keeps `default-tls` (= aws-lc-rs)
 # out; we bring our own provider via `rustls-no-provider` + the `rustls` dep below.
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls-no-provider"] }
 # Pinned to reqwest's rustls major (0.23). `ring` provider only — its defaults
 # would pull `aws_lc_rs` + `prefer-post-quantum`, both needing cmake/NASM, which
-# we avoid on the windows-gnu toolchain (ADR-0003, docs/14 §14.1).
-# Its digests check a downloaded update (features/0019). The version rustls
-# already builds, so it costs nothing new.
+# we avoid on the windows-gnu toolchain.
+# Its digests check a downloaded update. The version rustls already builds,
+# so it costs nothing new.
 ring = "0.17.14"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 # Async runtime owned by `app`; `api`'s async I/O runs on it. Features per-crate
 # (the app enables the multi-thread runtime; api's tests enable macros).
 tokio = { version = "1.54.1", default-features = false }
-# The server's WebSocket (features/0010): live SyncPlay commands, watched-
-# state and library changes. The standard WebSocket for tokio. Default
-# features off; TLS through rustls with the system's certificates, on the
-# `ring` provider `api` already installs — no aws-lc, no OpenSSL (ADR-0003).
+# The server's WebSocket: live SyncPlay commands, watched-state and library
+# changes. Default features off; TLS through rustls with the system's
+# certificates, on the `ring` provider `api` already installs — no aws-lc, no
+# OpenSSL.
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 thiserror = "2.0.21"               # typed errors in library crates
 anyhow = "1.0.105"                 # ergonomic top-level errors, `app` only
 
 # GUI: eframe with the glow (OpenGL) backend — the default is wgpu, but MPV's
-# render API needs an OpenGL context (docs/03 Decision A, docs/05).
+# render API needs an OpenGL context.
 # `x11` and `wayland` give winit a window system on Linux; without either it
 # stops with "platform not supported". They compile to nothing on Windows
 # and macOS.
 # No `default_fonts`: Koi brings its own (`koi-ui`'s `ui::fonts`), and egui's
-# drew flat symbols before Twemoji's colour ones (features/0039).
+# drew flat symbols before Twemoji's colour ones.
 eframe = { version = "0.37.0", default-features = false, features = ["glow", "clipboard", "x11", "wayland"] }
 # Raw access to eframe's glow (OpenGL) context from inside egui's own render
 # pass, via `egui::PaintCallback` — what the Liquid Glass material
-# (`koi-ui`'s `widgets::glass`, ADR-0005, ADR-0010) uses to capture already-drawn
+# (`koi-ui`'s `widgets::glass`) uses to capture already-drawn
 # content into a texture and run its own shader on it. `glow` is pinned to
 # match egui_glow's own internal version exactly: an unpinned/mismatched glow
 # produces two incompatible `glow::Context` types at the API boundary.
 egui_glow = "0.37.0"
 glow = "0.17.0"
 # Named only to switch on `color_fonts`: egui then draws colour glyphs
-# (the Twemoji font's emoji, features/0039) instead of one-colour outlines.
+# (the Twemoji font's emoji) instead of one-colour outlines.
 # epaint was already in through eframe; the feature adds no new crates.
 epaint = { version = "0.37.0", default-features = false, features = ["color_fonts"] }
 
@@ -85,41 +82,37 @@ tracing-appender = "0.2.5"           # non-rolling file appender for the cache-d
 # Persistence & identity.
 uuid = { version = "1.29.3", features = ["v4"] }
 directories = "6.0.0"              # per-OS config/cache/data dirs
-toml = "1.2"                       # config file format (docs/02 §2.6)
+toml = "1.2"                       # config file format
 # OS keychain for the access token. keyring 4.2's `v1` feature is the
-# batteries-included API again (ADR-0004, revised 2026-11-25): the Windows,
-# macOS and Linux stores, each compiled only on its own OS. It names Windows
-# credentials exactly as 3.x did (`{user}.{service}`), so saved tokens carry
-# over.
+# batteries-included API: the Windows, macOS and Linux stores, each compiled
+# only on its own OS. It names Windows credentials exactly as 3.x did
+# (`{user}.{service}`), so saved tokens carry over.
 keyring = { version = "4.2.0", default-features = false }
 
 # Image decoding for poster/backdrop art fetched from Jellyfin. default-features
 # off keeps the codec set to what Jellyfin actually serves (JPEG/PNG/WebP) — all
-# pure-Rust decoders, so no cmake/C build deps on the windows-gnu toolchain
-# (ADR-0003).
+# pure-Rust decoders, so no cmake/C build deps on the windows-gnu toolchain.
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 
 # The system's own Open dialog, for choosing a profile picture (Settings →
 # Profile): IFileDialog on Windows, NSOpenPanel on macOS, the desktop portal
 # on Linux (no GTK).
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
-# Video playback (M2 MVP, pulled forward — see
-# features/0005). Rust binding to libmpv (the actively-maintained successor to
+# Video playback. Rust binding to libmpv (the actively-maintained successor to
 # the abandoned libmpv-rs); `render` enables the OpenGL render-API path, the
 # same "raw GL inside egui's own render pass" technique the glass
-# (`koi-ui`) uses — see docs/05 §5.2(a). LGPL-2.1 (dynamic linking); a real native
-# dependency (libmpv-2.dll), not vendored by cargo — see vendor/mpv/ and
-# .cargo/config.toml (machine-specific for now; the real per-OS packaging
-# story is docs/05 §5.7, not solved here).
+# (`koi-ui`) uses. LGPL-2.1 (dynamic linking); a real native dependency
+# (libmpv-2.dll), not vendored by cargo — see vendor/mpv/ and
+# .cargo/config.toml (machine-specific for now; per-OS packaging is unsolved).
 libmpv2 = { version = "7.0.1", default-features = false, features = ["render"] }
 windows-sys = { version = "0.61.2", features = [
     "Win32_Graphics_OpenGL",
     "Win32_System_LibraryLoader",
     "Win32_Foundation",
     # One query: SPI_GETCLIENTAREAANIMATION, the OS "animations on/off"
-    # setting the motion policy follows by default (ADR-0008).
+    # setting the motion policy follows by default.
     "Win32_UI_WindowsAndMessaging",
-    # Two more queries, for the glass (ADR-0010): whether a contrast theme
+    # Two more queries, for the glass: whether a contrast theme
     # is on (SPI_GETHIGHCONTRAST's struct lives here), and Windows'
     # "Transparency effects" switch, which is a registry value.
     "Win32_UI_Accessibility",
@@ -133,9 +126,9 @@ windows-sys = { version = "0.61.2", features = [
 ] }
 
 # --- dev-only ---
-# Async HTTP mocking — the gold standard for reqwest/tokio (docs/12 §12.4).
+# Async HTTP mocking for reqwest/tokio.
 wiremock = "0.6.5"
-# Headless UI tests (features/0007, ADR-0007): find widgets by label, click
+# Headless UI tests: find widgets by label, click
 # and type through egui's own input path, and compare rendered frames with
 # stored PNGs. Versioned with egui. `snapshot` adds the image comparison
 # (`dify`); the `wgpu` feature — kittest's only built-in renderer — is
@@ -150,18 +143,18 @@ glutin-winit = { version = "0.5.0", default-features = false, features = ["egl",
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 
 [workspace.lints.rust]
-unsafe_code = "warn"                  # allowed only where a C/OS interface needs it, with justification (docs/02 §2.6, docs/06 §6.6)
+unsafe_code = "warn"                  # allowed only where a C/OS interface needs it, with justification
 missing_debug_implementations = "warn"
 rust_2018_idioms = "warn"
 unreachable_pub = "warn"
 
 [workspace.lints.clippy]
 all = "warn"
-pedantic = "warn"                     # curated: #[allow] the noisy ones per-crate with a reason (docs/06 §6.2)
-unwrap_used = "warn"                  # banned in non-test code (docs/06 §6.3); tests opt out via cfg_attr
+pedantic = "warn"                     # curated: #[allow] the noisy ones per-crate with a reason
+unwrap_used = "warn"                  # banned in non-test code; tests opt out via cfg_attr
 expect_used = "warn"
 todo = "warn"
-mod_module_files = "warn"             # enforce `module.rs` + `module/` dir style, never `mod.rs` (docs/11 §11.1)
+mod_module_files = "warn"             # enforce `module.rs` + `module/` dir style, never `mod.rs`
 
 # Everyday `cargo build` / `cargo run`: our own crates stay unoptimized (fast
 # rebuilds, full debug info), but every dependency is compiled optimized. The
@@ -177,7 +170,7 @@ opt-level = 3
 # why): without this, every mesh and every glass callback ends in a
 # glGetError that waits for the graphics card to finish everything queued —
 # including another program's work. With a game running, each frame took
-# 11–21 ms for 1 ms of the app's own work (features/0012, docs/13 L-0020).
+# 11–21 ms for 1 ms of the app's own work.
 [profile.dev.package.egui_glow]
 debug-assertions = false
 
@@ -185,7 +178,7 @@ debug-assertions = false
 # automation, FPS readout — everything behind `cfg(debug_assertions)`):
 #   cargo build --profile perf      ->  target/perf/koi.exe
 # Debug builds exaggerate CPU-bound work by an order of magnitude, so a
-# performance question is answered with this profile, not `dev` (docs/14 §14.7).
+# performance question is answered with this profile, not `dev`.
 [profile.perf]
 inherits = "release"
 debug-assertions = true

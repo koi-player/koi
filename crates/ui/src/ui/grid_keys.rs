@@ -1,4 +1,4 @@
-//! Moving the keyboard through rows of results (features/0013) — the quick
+//! Moving the keyboard through rows of results — the quick
 //! switcher's rows and the search page's grid: Left and Right along a row,
 //! Down and Up to the row below and above keeping the column (as far as
 //! that row reaches), Tab and Shift+Tab through them in order. Up from the

@@ -1,4 +1,4 @@
-//! The signed-in user's avatar, for the splash's badge (features/0011):
+//! The signed-in user's avatar, for the splash's badge:
 //! read from a small cache in the app's cache folder, or fetched from the
 //! server and saved there — so the next start greets the user with it
 //! straight away, before the session is even restored. Then handed to egui as a texture. Empty for a user who
@@ -7,7 +7,7 @@
 //! The cache holds one picture, named by the user and the avatar's tag, so
 //! a changed avatar is a different file. **Signing out clears it**, like the
 //! poster cache: one person's face must not greet the next. Nothing here
-//! touches the disk or the network on the UI thread (ADR-0006).
+//! touches the disk or the network on the UI thread.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};

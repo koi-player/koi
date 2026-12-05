@@ -1,7 +1,7 @@
 //! Glass loader: a small drop of clear liquid glass that keeps changing its
 //! outline and turning, while droplets bud off it, circle it and merge back
 //! in — the splash's drop, at any size, so the same loader can be used
-//! small anywhere a wait is shown (features/0011).
+//! small anywhere a wait is shown.
 //!
 //! The outlines are the splash's: a circle, cookies, a pentagon, a rounded
 //! square, a sun, a rounded triangle — the shapes of Google's Material 3
@@ -96,7 +96,7 @@ impl Widget for GlassLoader<'_> {
 
 /// A soft light behind the loader for its glass to bend: clear glass over a
 /// dark page has nothing to show, and a small drop there read as a dark blob
-/// (seen on the splash, 2026-11-25). The light is brightest under the drop
+///. The light is brightest under the drop
 /// and gone by the furthest droplet, so the drop, its outline changes and
 /// its droplets all catch it. Drawn before the glass, at `strength`
 /// (`0.0..=1.0`).

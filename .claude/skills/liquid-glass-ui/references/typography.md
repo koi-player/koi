@@ -257,7 +257,7 @@ specifically for interface use — plus how they're licensed for bundling.
 Bundle **Inter** (variable font, or static Regular/Medium/Semibold/Bold weights) as the
 single app-wide family, OFL license file shipped alongside it in `assets/fonts/` (or
 wherever Koi's font loading expects it — check `crates/app` for the egui font
-loading setup, likely in `widgets.rs`/`shell.rs` per the design-system doc 15), and keep
+loading setup in `crates/ui/src/ui/fonts.rs`), and keep
 IBM Plex Sans noted as the fallback if Inter's shapes don't read well once actually
 rendered on screen at Koi's real sizes.
 
@@ -290,8 +290,8 @@ source):
 **Implication for Koi (sidebar/toolbar icon+label pairs):** we are not using SF
 Symbols (different licensing situation, same Apple-platform restriction as SF Pro —
 out of scope for this doc but worth flagging: SF Symbols is also Apple-platform-only).
-Whatever icon set Koi uses instead (check `docs/15-DESIGN-SYSTEM.md` /
-`design/SKILL.md` for the chosen icon approach), apply the *same rule*: pick/configure
+Whatever icon set Koi uses instead (Lucide; see `docs/design-system.md`),
+apply the *same rule*: pick/configure
 icon weight to match the adjacent label's weight (e.g. a sidebar row at Body/Regular
 weight should use a Regular-stroke icon, not a bold glyph), and manually verify
 baseline alignment against Inter's actual cap-height/x-height rather than assuming

@@ -7,10 +7,9 @@
 //! docs) blend the straight edge into the arc with curvature that changes
 //! smoothly instead of jumping instantly at the tangent point — visible
 //! mainly on large, prominent shapes (card art, a hero backdrop), not small
-//! chips/buttons where the difference is imperceptible. See
-//! `.claude/skills/liquid-glass-ui/references/spacing-layout.md` §5 for the
-//! full math/sourcing — the exact exponent Apple's own implementation uses
-//! is unpublished; this follows the commonly-reconstructed 4–5 range.
+//! chips/buttons where the difference is imperceptible. The exact exponent
+//! Apple's own implementation uses is unpublished; this follows the
+//! commonly-reconstructed 4–5 range.
 
 use eframe::egui::epaint::{Mesh, Vertex};
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke, TextureId, pos2};
@@ -34,7 +33,7 @@ fn continuous_rect_points(rect: Rect, radius: f32) -> Vec<Pos2> {
     corner_rect_points(rect, r, EXPONENT)
 }
 
-/// A continuous corner as glass has it (features/0016): where it starts
+/// A continuous corner as glass has it: where it starts
 /// along the edge, and how it curves.
 ///
 /// A plain rounded corner is a straight edge that turns into a circle all

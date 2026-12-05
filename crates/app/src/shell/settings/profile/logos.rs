@@ -1,4 +1,4 @@
-//! The logos of the services Koi Enhanced links (features/0036), drawn
+//! The logos of the services Koi Enhanced links, drawn
 //! with shapes: no picture files ship for them. Each draws into a square,
 //! as big as a row's icon tile. Their colours are the services' own.
 

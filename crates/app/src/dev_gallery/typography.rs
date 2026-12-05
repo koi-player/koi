@@ -9,7 +9,7 @@
 //! The candidates are not part of the app. Inter is bundled; the others are
 //! loaded from `<cache dir>/font-candidates/` if they have been put there,
 //! and Segoe UI from this PC's own font folder. Each line of the samples is
-//! there for a reason (features/0008 Appendix C.3): a large title with
+//! there for a reason: a large title with
 //! letter pairs that show kerning, the card title and its secondary line at
 //! the sizes the grid uses, digits that show whether they hold their width,
 //! and button labels.

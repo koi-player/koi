@@ -1,4 +1,4 @@
-//! The welcome tour (features/0023): shown once, the first time someone is
+//! The welcome tour: shown once, the first time someone is
 //! signed in, before the setup (`crate::first_setup`). It lights up one
 //! real part of the window at a time — the library bar, Home's rows,
 //! search, watch together, the account menu — with a card beside it saying

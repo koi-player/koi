@@ -1,5 +1,5 @@
 //! A library's page of items with Jellyfin web's filters, against a mock
-//! server (features/0026).
+//! server.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

@@ -1,9 +1,8 @@
 //! The named motion presets. A component names a preset; it never writes a
-//! duration or a spring constant of its own (ADR-0008, ADR-0009 rule 3).
+//! duration or a spring constant of its own.
 //!
 //! Every number here is labelled with where it comes from. "Apple" means the
-//! value is on Apple's `SwiftUI` reference pages (fetched 2026-11-23, see
-//! features/0008 §3); "ours" means Apple publishes nothing for it and the
+//! value is on Apple's `SwiftUI` reference pages; "ours" means Apple publishes nothing for it and the
 //! value is this project's own.
 
 use super::spring::Spring;

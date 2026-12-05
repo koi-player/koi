@@ -1,5 +1,5 @@
 //! What the player is given to play: the file as it is, or — by the quality
-//! chosen (`quality.rs`) — a transcode the server makes (features/0009);
+//! chosen (`quality.rs`) — a transcode the server makes;
 //! and the measuring of the line to the server that Auto goes by.
 
 use api::transcode::{Transcode, TranscodeRequest};

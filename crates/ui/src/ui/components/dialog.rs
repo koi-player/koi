@@ -209,7 +209,7 @@ impl<'a> Dialog<'a> {
         // it leaves the same way, quicker.
         // Its content is laid out once, at the full size, and only clipped
         // to the glass while that grows: laid out in the growing panel, it
-        // slid sideways as the dialog arrived (AGENTS.md §7).
+        // slid sideways as the dialog arrived.
         let arriving = presence.progress.clamp(0.0, 1.1);
         let full =
             Rect::from_center_size(screen.center(), Vec2::new(dialog::WIDTH, heights.total()));

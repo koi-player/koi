@@ -1,4 +1,4 @@
-//! The saved accounts, shared by every Koi window (features/0021).
+//! The saved accounts, shared by every Koi window.
 //!
 //! Each window has its own config (its device id, its settings, which
 //! account it is on), but the list of accounts is one file,
@@ -8,7 +8,7 @@
 //! reloads the list when it opens its accounts dialog.
 //!
 //! The tokens are not here: they are in the OS credential store under each
-//! account's id (ADR-0004), which every window shares already.
+//! account's id, which every window shares already.
 
 use std::fs;
 use std::path::Path;

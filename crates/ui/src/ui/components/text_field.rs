@@ -447,7 +447,7 @@ mod tests {
     use crate::ui::testing::{Stage, button, moved};
     use eframe::egui::{Event, pos2};
 
-    /// The line used to shift on typing `!`. Whatever is in the field
+    /// The line must not shift on typing `!`. Whatever is in the field
     /// — nothing, punctuation, descenders, accents, a character that has to
     /// come from a fallback font — the editable line is in the same place
     /// and is the same height.

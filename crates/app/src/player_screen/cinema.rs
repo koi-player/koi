@@ -172,7 +172,7 @@ fn title(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, sink: f32, acts: &mut
     }
 }
 
-/// Over the credits view (features/0024), where the controls give way:
+/// Over the credits view, where the controls give way:
 /// Watch together at the top right, as the controls have it, so the group
 /// stays in reach.
 pub(super) fn credits_corner(
@@ -190,7 +190,7 @@ pub(super) fn credits_corner(
 
 /// The top right, mirroring Back at the left: Cast (a placeholder for
 /// now) at the edge, and Watch together beside it, lit in a group and
-/// opening the group's popover (features/0010).
+/// opening the group's popover.
 fn corner(ui: &mut egui::Ui, rect: Rect, back: Rect, shown: &Shown<'_>, acts: &mut Vec<Act>) {
     // One glass capsule holding both, like the play controls' pill.
     let side = back.width();
@@ -265,7 +265,7 @@ fn bar_row(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, bar_mid: f32) -> (R
         color::on_picture::PRIMARY,
     );
     parts::end_time(ui, pos2(bar_pill.right() - BAR_PILL_PAD, bar_mid), shown);
-    // Where the welcome tour points (features/0023).
+    // Where the welcome tour points.
     crate::welcome::spot(ui.ctx(), crate::welcome::Spot::PlayerBar, bar_pill);
     let bar = Rect::from_min_max(
         pos2(bar_pill.left() + BAR_PILL_PAD + TIME_W, bar_mid - 10.0),

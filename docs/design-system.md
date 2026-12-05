@@ -1,30 +1,10 @@
-# 15 — Design System
+# Design system
 
-Koi's design system is the **`koi-ui` crate** (`crates/ui`). Every screen in
-`crates/app` is built from it. This doc is a guide for someone building a
-screen: what to use for what, and where the details live. It does not repeat
-the code — the module docs in `crates/ui/src` are the reference, and they are
-kept current.
+Read this before building or changing a screen or a component. Koi's design system is the **`koi-ui` crate** (`crates/ui`), and every screen in `crates/app` is built from it. This doc says what to use for what. It doesn't repeat the code: the module docs in `crates/ui/src` are the reference. How text and glass are chosen is in [type-and-glass](type-and-glass.md); Apple's own guidance per topic (navigation, typography, icons, colour, spacing, the shader maths) is in the [`liquid-glass-ui` skill](../.claude/skills/liquid-glass-ui/SKILL.md).
 
-The look in one line: an Apple-style app (iPadOS / macOS 26) recreated for
-Windows — real Liquid Glass over posters and backdrops, Inter for text, Lucide
-icons, a dark page, one accent colour used sparingly, continuous corners, and
-motion on Apple's published springs. Dark only for now; there is no light
-appearance.
+The look in one line: an Apple-style app (iPadOS / macOS 26) recreated for Windows. Real Liquid Glass over posters and backdrops, Inter for text, Lucide icons, a dark page (light mode is in alpha), one accent colour used sparingly, continuous corners, and motion on Apple's published springs.
 
-| Where the details are | What it covers |
-| --- | --- |
-| [features/0008](../features/0008-ui-foundation-and-motion.md) | The foundation: why it is built this way, the decisions, the component research (Appendix D), the font choice (Appendix C), and what is built (§8) |
-| [ADR-0008](decisions/0008-motion-system.md) | The motion system |
-| [ADR-0009](decisions/0009-ui-foundation-and-gallery.md) | Components, tokens and the dev gallery — the rules below |
-| [ADR-0010](decisions/0010-shared-glass-backdrop.md), [features/0016](../features/0016-shared-glass-backdrop.md) | How glass shares one picture of the frame; the glass rules |
-| [docs/17](17-LIQUID-GLASS-RESEARCH-2026-11-26.md) | The Liquid Glass research: what is Apple's, what is ours, the measured cost |
-| [`liquid-glass-ui` skill](../.claude/skills/liquid-glass-ui/SKILL.md) | Apple research per topic (navigation, typography, icons, colour, spacing) and the shader maths |
-| [ADR-0012](decisions/0012-crate-layout.md), [docs/02](02-ARCHITECTURE.md) | Where `koi-ui` sits among the crates |
-
-## 15.1 The rules for a screen
-
-From ADR-0009 and the decisions in features/0008:
+## The rules for a screen
 
 1. **Build screens from `ui::components`.** No one-off widgets in a screen.
    If a screen needs something new, it becomes a component.
@@ -32,18 +12,18 @@ From ADR-0009 and the decisions in features/0008:
    spacing in a screen is a bug.
 3. **Every animation goes through `ui::motion` with a named preset.** Never a
    duration or spring constant of your own, never egui's `animate_*`.
-4. **A component is not done until it is in the dev gallery** (§15.9). A test
+4. **A component is not done until it is in the dev gallery**. A test
    enforces it.
 5. **Hovering never moves a control.** Under the pointer the glass changes its
    light and lensing; only a press changes the shape.
 6. **Every control works from the keyboard and answers a drag.**
 7. **Every interactive widget names itself** (`response.widget_info(...)` for a
    custom-painted one). The headless tests and scenarios find widgets by that
-   name, and a screen reader reads it ([docs/12 §12.10](12-TESTING.md)).
+   name, and a screen reader reads it.
 8. **Content inside something that grows or shrinks is laid out once at its
    final size and clipped** — never laid out in the changing rectangle.
 
-## 15.2 Where things are in `crates/ui`
+## Where things are in `crates/ui`
 
 The crate root is `crates/ui/src/lib.rs`. Two modules:
 
@@ -58,7 +38,7 @@ The crate root is `crates/ui/src/lib.rs`. Two modules:
 | `ui::state` | What a control knows about the pointer and its neighbours (`Interaction::track`, `Hold`, forced states for the gallery) |
 | `ui::popup` | What floats over the page: the panel, where it goes, how it comes and goes, the drop-down list |
 | `ui::layout` | Pages, sections, rows, wrapping rows and reflowing grids |
-| `ui::components` | The shared components, one file each (§15.8) |
+| `ui::components` | The shared components, one file each (below) |
 | `ui::debounce`, `ui::grid_keys`, `ui::marks` | Debounced typing, keyboard movement through result rows, the rating sites' marks |
 | `ui::testing` | Test builds only: plays pointer and key events at a component |
 | `widgets::glass` | The glass shader, the shared backdrop (`backdrop.rs`), the per-frame plan of which panels share a copy (`plan.rs`), and the splash's drops (`drops.rs`) |
@@ -67,7 +47,7 @@ The crate root is `crates/ui/src/lib.rs`. Two modules:
 
 Bundled assets are in `crates/ui/assets/` (`fonts/`, `ratings/`).
 
-## 15.3 Tokens
+## Tokens
 
 `ui::tokens` (`crates/ui/src/ui/tokens.rs`). Each group says where its
 numbers come from: "Apple" means read on an Apple page, "ours" means Apple
@@ -81,7 +61,7 @@ publishes nothing and the value was tuned by eye in the gallery.
   stand-in for glass), `separator()`, `track()`, `on_glass_track()`; then
   `ACCENT` / `POSITIVE` / `DESTRUCTIVE`, `CAUTION` / `ON_CAUTION` (the
   orange of an Alpha badge), `FOCUS_RING`. Which to use where:
-  [docs/19 §19.3 and §19.5](19-TYPE-AND-GLASS.md).
+  [type-and-glass](type-and-glass.md#text-colour).
 - **`space`** — a 4-point scale (`XS` 4 … `XXL` 32) and `PAGE`, the margin
   around a page.
 - **`radius`** — card, panel, field, chip. Controls are capsules.
@@ -90,7 +70,7 @@ publishes nothing and the value was tuned by eye in the gallery.
   the roles (`display` … `micro`) and the text size setting
   (`text::set_scale`). `text::line_height(size)` is one rule for all text:
   1.3 × the size, rounded, so a line never changes height with what is in
-  it. The roles and when to use each: [docs/19 §19.1](19-TYPE-AND-GLASS.md).
+  it. The roles and when to use each: [type-and-glass](type-and-glass.md#text-is-set-by-role).
 - **`liquid`** — the glass: Regular's and Clear's frost and the grey each
   is held at (`REGULAR_*`, `CLEAR_*`), corner smoothing, colour fringes
   (`DISPERSION`), drag and press amounts.
@@ -98,10 +78,9 @@ publishes nothing and the value was tuned by eye in the gallery.
   `tab_bar`, `toolbar`, `tooltip`, `popover`, `dialog`, `poster`, `home`,
   `switcher`, `search_page`, `splash`, `setup`, and others.
 
-## 15.4 Motion
+## Motion
 
-`ui::motion` (`crates/ui/src/ui/motion.rs` and `motion/`;
-[ADR-0008](decisions/0008-motion-system.md)). Springs are solved exactly
+`ui::motion` (`crates/ui/src/ui/motion.rs` and `motion/`). Springs are solved exactly
 (`spring.rs`), so the result is the same at 30, 60 or 144 Hz.
 
 Everything that animates goes through three calls with a named `Preset`:
@@ -130,7 +109,7 @@ short cross-fade, no bounce) or *Off* (every value jumps; no frames
 requested). It follows Windows' animation setting by default; the config key
 `motion` and the `KOI_MOTION` environment variable override it.
 
-## 15.5 Liquid Glass
+## Liquid Glass
 
 `ui::material` (`crates/ui/src/ui/material.rs`) draws every piece of glass,
 with the shader in `widgets::glass`. A component hands over its rectangle and
@@ -138,7 +117,7 @@ its `Interaction`; the material decides how the light changes under the
 pointer, how far the body grows when pressed and how strong the lensing is,
 and returns the `Body` the control ended up with so the label can be placed
 on it. All glass panels in a frame share one picture of the window
-(`widgets/glass/backdrop.rs`, ADR-0010); `widgets/glass/plan.rs` works out
+(`widgets/glass/backdrop.rs`); `widgets/glass/plan.rs` works out
 from the frame's shapes which panels can share a copy — no screen declares
 anything.
 
@@ -150,15 +129,15 @@ anything.
 | `Glass::Clear` | Symbols over a picture or video: the player's controls, a poster's play badge and info button |
 
 Each glass's frost follows the setting, and its dim follows the picture
-under it, as [docs/19 §19.4](19-TYPE-AND-GLASS.md) describes.
+under it, as [type-and-glass](type-and-glass.md#glass) describes.
 The setting is the user's (Settings → Glass, config `glass_intensity`);
 Windows' transparency (off → frosted) and contrast-theme (on → flat)
 settings come on top (`ui/material/system.rs`). Everything has to work in
 `Mode::Flat`.
 
-**The glass rules** (features/0016, 0032, [ADR-0010](decisions/0010-shared-glass-backdrop.md)). `material.rs`'s module doc is the reference, and tests in it enforce the first three.
+**The glass rules.** `material.rs`'s module doc is the reference, and tests in it enforce the first three.
 
-1. **Only the material draws glass.** A surface is `ui::material::Liquid`, usually through a component. Nothing else calls `widgets::glass`, builds a `GlassStyle` or writes a blur. The splash's drops (`widgets::glass::drops`) are the one other glass, used only for the splash, the loader and the logo's lens (`brand.rs`, features/0018).
+1. **Only the material draws glass.** A surface is `ui::material::Liquid`, usually through a component. Nothing else calls `widgets::glass`, builds a `GlassStyle` or writes a blur. The splash's drops (`widgets::glass::drops`) are the one other glass, used only for the splash, the loader and the logo's lens (`brand.rs`).
 2. **Choose glass by what the surface is for, never by how you want it to look.** `Glass::Regular` carries words; `Glass::Clear` is only for symbols over a picture or video. Glass is only for what floats above the content; content is on the page.
 3. **How frosted and how dim a surface is comes from its glass and the setting** (`Glass::frost_at`, `Glass::held_at`; numbers in `tokens::liquid::{REGULAR,CLEAR}_*`). Blur, tint, colour adjustment, bleed and the adaptive dim all follow from them. Never set any of them for one surface. If something is hard to read, it has the wrong glass.
 4. **The user's setting is theirs:** Settings → Glass (config `glass_intensity`, `material::set_glassiness`). The system's settings come on top (`ui/material/system.rs`): transparency effects off makes glass frosted, and a contrast theme makes it flat. Never branch a layout on any of them.
@@ -166,29 +145,29 @@ settings come on top (`ui/material/system.rs`). Everything has to work in
 6. **Lines along glass follow its edge.** Draw a focus ring, an error line or any other line along a glass body with `material::edge_line` (`focus_ring` uses it), never `rect_stroke`. Glass panels have continuous corners, and a circular stroke leaves the edge at the corners. Nothing is laid over glass in its own shape: darkening is `Liquid::dim`, the hairline is `Liquid::rim`.
 7. **Every surface has to work flat** (`Mode::Flat`, the fallback when the shader can't run and the contrast-theme look). Glass is never the only thing that tells two things apart.
 8. **Order of drawing is the cost.** Glass panels share one picture of the frame as long as nothing is drawn under them in between. Where there's a choice, draw a page's content first and its glass after.
-9. **Every number is a token** (`tokens::liquid`). A number described as Apple's needs a source; most of the glass's numbers are ours ([docs/17 §17.5](17-LIQUID-GLASS-RESEARCH-2026-11-26.md)).
-10. **Changing the shader:** measure before and after on the stress page (`KOI_DEV_GALLERY=stress`, `KOI_DEV_VSYNC=off`; [docs/17 Appendix A](17-LIQUID-GLASS-RESEARCH-2026-11-26.md)), and look at enlarged screenshots of a button, a panel, the bar and the held lens. Never read the backdrop texture outside the area copied for the panel.
+9. **Every number is a token** (`tokens::liquid`). A number described as Apple's needs a source; most of the glass's numbers are ours, tuned by eye and measurement, and should say so.
+10. **Changing the shader:** measure before and after on the stress page (`KOI_DEV_GALLERY=stress`, `KOI_DEV_VSYNC=off`, comparing frames per second and `gpu_ms` in `perf.json`), and look at enlarged screenshots of a button, a panel, the bar and the held lens. Never read the backdrop texture outside the area copied for the panel.
 
 **Continuous corners.** Glass panels have continuous corners
 (`tokens::liquid::CORNER_SMOOTHING`, the corner maths in `widgets::shapes`).
 Large non-glass shapes such as card art use `widgets::shapes` too; small
 chips and buttons are capsules or plain rounded rectangles.
 
-## 15.6 Fonts and icons
+## Fonts and icons
 
 `ui::fonts` (`crates/ui/src/ui/fonts.rs`). Fonts are installed only through
-this module — never `Context::add_font`, which cannot change a binding
-([docs/13 L-0013](13-LESSONS-LEARNED.md)).
+this module, never `Context::add_font`, which silently ignores a font it
+already knows.
 
 - **Inter** (4.1, four weights, bundled in `crates/ui/assets/fonts/`) for all
   text. Hierarchy comes from weight as much as size. Text is set by role
-  on one scale, never at a size of its own ([docs/19](19-TYPE-AND-GLASS.md)).
+  on one scale, never at a size of its own ([type-and-glass](type-and-glass.md)).
 - **Segoe UI Regular for control labels** (`fonts::use_system_for_controls`):
   read from Windows' font folder at start-up, never bundled — it is
   Microsoft's. Without it, labels fall back to Inter.
 - The logo has its own face: Nunito Bold, bundled and registered by
-  `ui::fonts` (`LOGO_FAMILY`), drawn by `crates/app/src/brand.rs`
-  (features/0018). Nothing else uses it.
+  `ui::fonts` (`LOGO_FAMILY`), drawn by `crates/app/src/brand.rs`.
+  Nothing else uses it.
 
 **Icons are Lucide** (`crates/ui/assets/fonts/lucide.ttf`, registered as its
 own font family so text can never pick up icon glyphs). Use
@@ -197,7 +176,7 @@ own font family so text can never pick up icon glyphs). Use
 (`Button::prominent("Play").icon(lucide::PLAY)`). Icons are monochrome, like SF
 Symbols' default rendering.
 
-## 15.7 Popups
+## Popups
 
 `ui::popup` (`crates/ui/src/ui/popup.rs`, `popup/list.rs`, `popup/item.rs`).
 Everything that floats over the page — lists, popovers, tooltips, dialogs —
@@ -220,7 +199,7 @@ is built on it, so they all look and move alike.
   (`popup::morph`). The player's lists open beside their button; both cases
   go through one `How` in `popup/list.rs`.
 
-## 15.8 Components
+## Components
 
 `ui::components` (`crates/ui/src/ui/components/`, one file each). Each
 file's module doc says when to use it and when to use something else.
@@ -254,7 +233,7 @@ file's module doc says when to use it and when to use something else.
 | `Progress` | A bar when the amount is known, a spinner when not, a sweeping line for a list that is loading |
 | `GlassLoader` | The splash's drop of liquid glass, at any size, for a wait |
 | `StepDots` | A row of dots saying how far along a flow is |
-| `Tooltip` | A few words naming a control the pointer rests on. It also shows on a greyed control, so use it there to say why it can't be used (L-0050) |
+| `Tooltip` | A few words naming a control the pointer rests on. It also shows on a greyed control, so use it there to say why it can't be used |
 | `Popover` | A small panel of controls that opens from its control |
 | `Dialog` | A centred panel that must be answered first; the page behind is dimmed. `ready(false)` greys the last button, the one that goes ahead, until a sheet has what it needs. `centred(true)` centres its words and content, for a dialog whose content is centred (a code's boxes). It is known by its title; `id_salt` gives one whose title changes while it is open ("Sign out 3 devices?") a fixed identity, so it doesn't arrive again. Content is `dialog::INNER` wide. Its glass is never clearer than `dialog::MIN_FROST` (0.25, `Liquid::min_frost`) whatever the glass setting: it sits over content, and clear glass made its words hard to read |
 | `ListRow` | One line of a list or settings form: icon, title, second line, value or control. `list_row::flash(ctx, title)` points one out (a search result chosen): the row with that title is scrolled to and lit in the accent for about a second. `tile(true)` puts the icon on a rounded tile of one colour (`color::TILE`, the accent, white glyph); a tiled row's text starts at `list::tiled_inset()`. `avatar(name, picture)` puts a person's round picture (or initial) there instead, tile-sized, for accounts; `mark(fn)` draws another service's logo there, for linking it. In Settings a row's second line never depends on the setting's value: what changes goes on the control |
@@ -270,7 +249,7 @@ a group of your own, open it with `GlassGroup::begin` before adding the plain
 controls, close it with `end`, and paint the glass with
 `GlassGroup::glass_interaction`.
 
-**Tab bars and toolbars** (features/0034, from the HIG's Tab bars, Toolbars
+**Tab bars and toolbars** (from the HIG's Tab bars, Toolbars
 and Search fields pages and WWDC25 219 and 310):
 
 - **The tab bar holds places, at most five** (`tab_bar::MOST_TABS`), never
@@ -301,7 +280,7 @@ and Search fields pages and WWDC25 219 and 310):
 - **No title on the line.** The tab says where you are; the page has its own
   large title.
 
-## 15.9 The dev gallery
+## The dev gallery
 
 `crates/app/src/dev_gallery.rs` and `dev_gallery/` (dev builds only).
 **F2** toggles it from any screen; it needs no server and no login.
@@ -321,11 +300,8 @@ sliders.
 (`dev_gallery/specimens.rs`); the test `every_component_is_in_the_gallery`
 fails otherwise. Adding a component means adding its specimen.
 
-## 15.10 Voice and content
+## Voice and content
 
 Warm and plain; address the user as "you"; action-first verbs (*Play*,
 *Resume*); no exclamation marks; errors say what happened without blaming
 anyone; no emoji.
-
----
-*See also [03 Tech Stack](03-TECH-STACK.md) (egui/eframe), [05 MPV Integration](05-MPV-INTEGRATION.md) (video behind egui), [12 Testing §12.10](12-TESTING.md) (headless UI tests), [14 Dev Environment §14.7](14-DEV-ENVIRONMENT.md) (dev switches and scenarios).*

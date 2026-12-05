@@ -1,4 +1,4 @@
-//! Settings → Shortcuts (features/0038): every command with its shortcut
+//! Settings → Shortcuts: every command with its shortcut
 //! as key caps. Pressing the caps waits for a new shortcut; + adds a second
 //! one. While one is awaited, × removes it, Escape or a click elsewhere
 //! gives up, and Backspace or Delete removes it too. A shortcut two

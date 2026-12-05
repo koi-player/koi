@@ -1,4 +1,4 @@
-//! The search page (features/0013): everything the server has for some
+//! The search page: everything the server has for some
 //! words, with filters — the quick switcher is for jumping to the main
 //! things, this is for looking through all of it.
 //!

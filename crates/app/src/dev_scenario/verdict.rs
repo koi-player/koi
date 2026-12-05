@@ -65,7 +65,7 @@ fn ui_thread_rule(expect: &Expect) -> Check {
     Check {
         passed: violations <= expect.ui_thread_violations,
         text: format!(
-            "UI-thread rule (ADR-0006): blocking work ran on the UI thread {violations} \
+            "UI-thread rule: blocking work ran on the UI thread {violations} \
              time(s) (limit {})",
             expect.ui_thread_violations
         ),

@@ -1,4 +1,4 @@
-//! The app's side of watch together (features/0010, phase 3): what the
+//! The app's side of watch together: what the
 //! group machine orders is carried out here — the player at once, the
 //! server's requests on the runtime — and in a group the player's controls
 //! and Play go through the group instead of straight to mpv.

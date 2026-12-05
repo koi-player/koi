@@ -264,7 +264,7 @@ fn play_row_on_picture(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
         ui.add_space(space::S);
         words(ui, &history, &text::caption(), on_picture::SECONDARY);
     }
-    // Where the welcome tour points (features/0023).
+    // Where the welcome tour points.
     crate::welcome::spot(ui.ctx(), crate::welcome::Spot::FilmPlay, row.response.rect);
     play
 }

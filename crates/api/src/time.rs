@@ -1,6 +1,6 @@
 //! The server's timestamps: ISO 8601 in UTC, e.g.
 //! `2026-11-27T22:54:12.7691920Z` (.NET writes seven fractional digits).
-//! SyncPlay schedules by them (features/0010), so they are read to the
+//! SyncPlay schedules by them, so they are read to the
 //! millisecond, as Unix milliseconds. No date library: the calendar maths
 //! is a dozen lines (Howard Hinnant's `days_from_civil`).
 

@@ -1,11 +1,10 @@
-//! Makes libmpv findable when anything that uses the player is linked
-//! (docs/05 §5.7). `libmpv2-sys` only asks for `mpv`; where it is depends on
-//! the system:
+//! Makes libmpv findable when anything that uses the player is linked.
+//! `libmpv2-sys` only asks for `mpv`; where it is depends on the system:
 //!
 //! - **Windows** — `vendor/mpv/<arch>/` (or `vendor/mpv/` for `x86_64`), put
 //!   there by `cargo xtask setup`; `KOI_MPV_DIR` overrides it. In a git
 //!   worktree, which has no `vendor/`, the main checkout's is used (one
-//!   compiled script serves every worktree: docs/14 §14.8). The
+//!   compiled script serves every worktree). The
 //!   folder is handed to the app's build script (`links = "koi-mpv"` →
 //!   `DEP_KOI_MPV_DIR`), which puts the DLL next to the program.
 //! - **Linux and macOS** — the system's libmpv (`apt install libmpv-dev`,
@@ -30,7 +29,7 @@ fn main() {
 
 fn windows(arch: &str) {
     // Read when the script runs, not baked in with `env!`: one compiled
-    // script serves every worktree (the shared build dir, docs/14 §14.8),
+    // script serves every worktree (the shared build dir),
     // and `env!` named the worktree that compiled it.
     let Some(manifest_dir) = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from) else {
         return;
@@ -58,7 +57,7 @@ fn windows(arch: &str) {
             vendor.join(arch).join(DLL).display()
         );
         println!(
-            "cargo:warning=libmpv for {arch} is not in vendor/mpv: run `cargo xtask setup` (docs/14). Linking will fail."
+            "cargo:warning=libmpv for {arch} is not in vendor/mpv: run `cargo xtask setup`. Linking will fail."
         );
         return;
     };

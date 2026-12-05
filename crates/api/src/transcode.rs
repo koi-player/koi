@@ -1,4 +1,4 @@
-//! Transcoding by the server (features/0009): `POST /Items/{id}/PlaybackInfo`
+//! Transcoding by the server: `POST /Items/{id}/PlaybackInfo`
 //! with what Koi can play, then the HLS address the server answers with,
 //! its resolution and bit rate set to what was chosen; `DELETE
 //! /Videos/ActiveEncodings` to stop one; and `GET /Playback/BitrateTest` to
@@ -87,7 +87,7 @@ fn profile() -> Value {
 /// `address` (the server's `TranscodingUrl`, from its root) as a full URL
 /// for `base`, with the token, and `max_height`, `max_width` and the video
 /// bit rate set as asked: the server picks the resolution itself unless it
-/// is told (features/0009).
+/// is told.
 fn full_url(client: &Client, address: &str, request: &TranscodeRequest) -> String {
     let (path, query) = address.split_once('?').unwrap_or((address, ""));
     let path = if path.starts_with('/') {

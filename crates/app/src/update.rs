@@ -1,4 +1,4 @@
-//! Updating Koi from its GitHub releases (features/0019).
+//! Updating Koi from its GitHub releases.
 //!
 //! On start (unless switched off in Settings → Updates), a release build
 //! asks GitHub for the newest release of [`REPO`]. If it is newer than this
@@ -18,8 +18,8 @@
 //! `KOI_UPDATE=off` turns the check off. A dev build checks only with
 //! `KOI_UPDATE=check`, and can be pointed at another API with
 //! `KOI_UPDATE_API` (for trying the whole flow against a local server).
-//! Everything waits off the UI thread (ADR-0006): the check, the download,
-//! writing the file and starting the installer.
+//! Everything waits off the UI thread: the check, the download, writing the
+//! file and starting the installer.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -96,7 +96,7 @@ pub(crate) struct Found {
     /// "0.0.2", or "0.0.2-a1b2c3d" for a beta.
     pub(crate) version: String,
     pub(crate) beta: bool,
-    /// The day it came out, "2026-11-29".
+    /// The day it came out, as `YYYY-MM-DD`.
     pub(crate) published: String,
     /// The installer's size, in bytes (0 when unknown).
     pub(crate) size: u64,

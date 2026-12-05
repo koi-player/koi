@@ -1,4 +1,4 @@
-//! Motion: closed-form springs, named presets, and one policy (ADR-0008).
+//! Motion: closed-form springs, named presets, and one policy.
 //!
 //! Everything that animates goes through three calls — [`animate`],
 //! [`presence`] and [`release`] — with a named [`Preset`]. Those are where
@@ -18,10 +18,9 @@ pub use driver::{
     Presence, animate, animate_from, elasticity, now, policy, presence, set, settings,
     update_settings,
 };
-// The rest of the entry points ADR-0008 lists: `current` reads a spring
-// mid-flight (the notice, the switcher); the test harness (features/0007)
-// waits on `is_animating`; `release` hands a drag's speed to a spring, and
-// has no caller yet.
+// The rest of the entry points: `current` reads a spring mid-flight (the
+// notice, the switcher); the test harness waits on `is_animating`; `release`
+// hands a drag's speed to a spring, and has no caller yet.
 #[allow(unused_imports, reason = "`release` has no caller yet")]
 pub use driver::{current, is_animating, release};
 pub use policy::{Policy, Setting};

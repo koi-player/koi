@@ -1,12 +1,11 @@
-//! Runs the group machine for the app (features/0010, phase 3).
+//! Runs the group machine for the app.
 //!
 //! The machine is pure and quick, and the player is driven from the UI
-//! thread already without waiting (ADR-0006), so it runs there: the app
-//! hands it what the server says, asks it each frame what the player did
+//! thread already without waiting, so it runs there: the app hands it what
+//! the server says, asks it each frame what the player did
 //! ([`Together::watch_player`]), and carries out the [`Output`]s it gives
-//! back — player commands at once, server requests on the runtime.
-//! (Decided while building, 2026-11-28: the design's separate owner task
-//! would have added channels and nothing else.)
+//! back — player commands at once, server requests on the runtime. A
+//! separate owner task would only add channels.
 
 use std::time::Duration;
 

@@ -1,5 +1,5 @@
 //! The picture behind the glass: one texture as large as the window, which
-//! every glass panel reads (ADR-0010, docs/17 §17.7).
+//! every glass panel reads.
 //!
 //! Level 0 of the texture is the frame as drawn so far, copied in piece by
 //! piece as groups of panels need it ([`super::plan`] decides which pieces
@@ -17,7 +17,7 @@
 //! the frame holds, not as light: see `readAt` in the parent's shader for
 //! why.)
 //!
-//! Same mechanism and the same scoped `unsafe` as the parent (ADR-0005).
+//! Same mechanism and the same scoped `unsafe` as the parent.
 
 use std::sync::{Mutex, OnceLock};
 
@@ -224,7 +224,7 @@ impl Backdrop {
     /// Makes the texture with all its levels, and a framebuffer on each.
     /// Every texel is defined — cleared to black — before anything reads
     /// it: storage left as the driver hands it out has shown through as a
-    /// stray seam before (docs/13 L-0007).
+    /// stray seam.
     #[allow(unsafe_code, reason = "see the parent module's `gl` justification")]
     #[allow(
         clippy::cast_possible_wrap,

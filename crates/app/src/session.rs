@@ -1,5 +1,5 @@
 //! UI state: the screen state machine, the login form, and the events that
-//! background tasks send back to the UI thread (`docs/02 §2.4`, `docs/06 §6.5`).
+//! background tasks send back to the UI thread.
 
 use api::AccessToken;
 
@@ -7,8 +7,8 @@ use crate::config::Account;
 
 /// Which screen the app is showing.
 pub(crate) enum Screen {
-    /// The setup: the server's address, then signing in (features/0011).
-    /// Not `Debug` — it holds the password as it is typed (`docs/06 §6.8`).
+    /// The setup: the server's address, then signing in.
+    /// Not `Debug` — it holds the password as it is typed.
     Setup(Box<crate::setup::Setup>),
     /// A saved session is being restored.
     Connecting,
@@ -17,7 +17,7 @@ pub(crate) enum Screen {
 }
 
 /// Where a background task that answers more than once sends its answers:
-/// to the UI thread, which it wakes (`docs/02 §2.4`).
+/// to the UI thread, which it wakes.
 #[derive(Clone)]
 pub(crate) struct Sink {
     pub(crate) events: std::sync::mpsc::Sender<AppEvent>,
@@ -36,14 +36,11 @@ impl Sink {
 #[derive(Debug, Clone)]
 pub(crate) struct ConnectedView {
     /// The active account (name, server, avatar, ids). Not read anywhere
-    /// yet — nothing displays the signed-in account since the old account
-    /// menu went with `shell.rs` (AGENTS.md §7, 2026-11-23); will come back
-    /// with the new chrome.
+    /// yet: nothing displays the signed-in account.
     #[allow(dead_code, reason = "see field doc comment")]
     pub account: Account,
     /// The item currently loaded in the player, if any — when set, the
-    /// screen renders the player view instead of the signed-in pages
-    /// (features/0005).
+    /// screen renders the player view instead of the signed-in pages.
     pub playing: Option<NowPlaying>,
 }
 
@@ -58,9 +55,9 @@ pub(crate) struct NowPlaying {
 /// A result delivered from a background task to the UI thread.
 #[derive(Debug)]
 pub(crate) enum AppEvent {
-    /// Something the server pushed over the live connection (features/0010).
+    /// Something the server pushed over the live connection.
     Server(crate::server_events::Event),
-    /// A page of a library (features/0026), the answer to request
+    /// A page of a library, the answer to request
     /// `attempt`, which began `start` items in; `None` if it failed.
     LibraryPage {
         id: String,
@@ -73,9 +70,9 @@ pub(crate) enum AppEvent {
         id: String,
         options: crate::shell::refine::Options,
     },
-    /// What Koi keeps on the disk, measured (features/0027).
+    /// What Koi keeps on the disk, measured.
     Storage(crate::storage::Usage),
-    /// Whether Koi Enhanced is on this server (features/0025).
+    /// Whether Koi Enhanced is on this server.
     Enhanced(crate::enhanced::Enhanced),
     /// The Jellyfin version the server reports, if it said (Settings →
     /// Server).
@@ -86,19 +83,17 @@ pub(crate) enum AppEvent {
         mark: crate::shell::Mark,
         on: bool,
     },
-    /// How a change to the profile ended (Settings → Profile,
-    /// features/0036).
+    /// How a change to the profile ended (Settings → Profile).
     Profile(crate::app::profile::Done),
-    /// The saved accounts as all windows share them, read again
-    /// (features/0021).
+    /// The saved accounts as all windows share them, read again.
     Accounts(Vec<crate::config::Account>),
-    /// The server's watch-together groups (features/0010).
+    /// The server's watch-together groups.
     Groups(Vec<api::syncplay::GroupInfo>),
-    /// The sessions this user may drive, for casting (features/0030).
+    /// The sessions this user may drive, for casting.
     Sessions(Vec<api::remote::SessionDto>),
     /// The server's answer to a transcode asked for item `item_id`: the
     /// stream, or `None` if it would not; with how to play it, and from
-    /// where (features/0009).
+    /// where.
     Transcoded {
         item_id: String,
         /// Which asking this answers (`KoiApp::transcode_serial`).
@@ -141,12 +136,12 @@ pub(crate) enum AppEvent {
         id: String,
         item: Option<Box<api::BaseItemDto>>,
     },
-    /// What to watch after film `id`, for its credits (features/0024).
+    /// What to watch after film `id`, for its credits.
     Similar {
         id: String,
         picks: Vec<crate::media::MediaCard>,
     },
-    /// What of item `id` can be skipped (features/0017).
+    /// What of item `id` can be skipped.
     Segments {
         id: String,
         segments: Vec<crate::segments::Segment>,
@@ -172,9 +167,9 @@ pub(crate) enum UiAction {
     /// Sign out of this account — asked from the shell's account menu; the
     /// app confirms first.
     Leave(crate::shell::Leave),
-    /// Switch to, sign out or add an account (features/0021).
+    /// Switch to, sign out or add an account.
     Account(crate::shell::account::Ask),
-    /// Something asked of watch together (features/0010).
+    /// Something asked of watch together.
     Group(crate::together_ui::Ask),
     /// Play in this window's player, whatever the group (it already plays
     /// it).

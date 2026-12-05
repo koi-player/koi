@@ -1,11 +1,9 @@
-# 19 — Type and glass: the rules
+# Type and glass
 
-How Koi sets text and uses glass. Every screen, component and agent follows
-this page; [docs/15](15-DESIGN-SYSTEM.md) describes the design system around
-it. [features/0032](../features/0032-typography.md) and
-[0033](../features/0033-light-mode.md) record why.
+Read this before setting text or choosing glass. Every screen and component
+follows it; [design-system](design-system.md) describes the system around it.
 
-## 19.1 Text is set by role
+## Text is set by role
 
 A screen asks for a role, never a size. The roles are in `tokens::text`; each
 takes one step of the scale (`tokens::text::size`).
@@ -44,7 +42,7 @@ takes one step of the scale (`tokens::text::size`).
   `FontId::proportional` or a `RichText::size(12.0)` anywhere else, and on a
   role off the scale.
 
-## 19.2 Text size
+## Text size
 
 Settings → Appearance → Text size: Smaller, Default, Larger, Even larger,
 Largest (config `text_size`). The steps are factors of 0.88, 1, 1.12, 1.24 and
@@ -70,7 +68,7 @@ not change.
   line, so it keeps its size against the words at every step. An icon with
   no words (an icon button, a bar's symbol) keeps its size.
 
-## 19.3 Text colour
+## Text colour
 
 One colour at three strengths, the same on the page, on glass and on a
 picture: never a grey, because text let through by glass stays lighter (in
@@ -83,7 +81,7 @@ light mode, darker) than whatever it is on.
 | Tertiary | white 45 % | black 45 % | `color::tertiary()` |
 
 - The calls read the appearance (`color::appearance()`): dark by default,
-  light or Windows' mode as a setting (§19.5). So do the fills: `wash(a)`
+  light or Windows' mode as a setting (see Dark and light). So do the fills: `wash(a)`
   for a hover, a pressed row or a resting fill (black at half the strength
   in light mode), `page()`, `group()`, `separator()`, `track()`,
   `on_glass_track()`, `flat_fill()`, `flat_rim()`, `prominent()`. Never
@@ -102,7 +100,7 @@ light mode, darker) than whatever it is on.
 - **A hover over a picture** (a poster's, a still's) stays a white lift in
   both modes, and so does a track over video (`on_picture::TRACK`).
 
-## 19.4 Glass
+## Glass
 
 Glass is for what floats above the content: bars, menus, popovers, the
 sidebar, dialogs, the player's controls and panels. Content (shelves,
@@ -146,7 +144,7 @@ WWDC25 219).
   and everything on a picture stay as they are, so the player's controls
   keep white symbols.
 
-## 19.5 Dark and light
+## Dark and light
 
 Light mode is in alpha (the Settings row says so) until every screen has
 been seen in it.
@@ -175,7 +173,7 @@ splash and setup walls, the hero, the film and what is drawn on it.
   control's pill, solid white in light mode) carry a small shadow, as
   Apple's light ones do. A tab bar's pill on glass is a grey wash instead.
 
-## 19.6 Sources
+## Sources
 
 - HIG [Typography](https://developer.apple.com/design/human-interface-guidelines/typography):
   sizes, minimums, weights, Dynamic Type.

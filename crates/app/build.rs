@@ -14,7 +14,7 @@ fn main() {
     // name rebuilds the app.
     println!("cargo:rerun-if-env-changed=KOI_BUILD_NAME");
     // Which cargo profile this is ("debug", "perf", "release"), for the dev
-    // tools to state next to any number they report (docs/14 §14.7). Cargo
+    // tools to state next to any number they report. Cargo
     // tells build scripts only "debug" or "release"; the real name is the
     // profile's folder: OUT_DIR is `<build-dir>/<profile>/build/<pkg>-<hash>/out`.
     let out_dir = std::env::var_os("OUT_DIR").map(PathBuf::from);
@@ -35,7 +35,7 @@ fn main() {
         profile.as_deref().unwrap_or("unknown")
     );
     // Read when the script runs, not baked in with `env!` when it is
-    // compiled: the build dir is shared by every worktree (docs/14 §14.8)
+    // compiled: the build dir is shared by every worktree
     // and cargo hashes our crates by their place in the workspace, so one
     // compiled script serves them all — `env!` named the worktree that
     // compiled it, and the DLL was copied into that worktree's `target/`.

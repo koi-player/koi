@@ -1,7 +1,7 @@
-//! The graphics card's side of a frame (2026-11-26): how long a frame of
+//! The graphics card's side of a frame: how long a frame of
 //! ours waited for the GPU to start on it, and how long the GPU then took
 //! over it — what the processor-side timings can't see, and what a game
-//! keeping the GPU busy shows up in (docs/13 L-0025).
+//! keeping the GPU busy shows up in.
 //!
 //! Two OpenGL timestamp queries per frame: one written as the frame's first
 //! drawing reaches the GPU, one as its last does (a paint callback at each
@@ -13,8 +13,7 @@
 //!
 //! **What it costs the frame it measures.** Issuing a query costs nothing;
 //! *reading* anything back from the driver (`glGet*`) is a synchronous call
-//! — the same kind of stall as the `glGetError` docs/13 L-0020 took out of
-//! `egui_glow`. So:
+//! — the same kind of stall as `glGetError`. So:
 //! - The two clocks are lined up with one `glGetInteger64v(GL_TIMESTAMP)`
 //!   at the start and then once every [`CALIBRATE`] — not every frame.
 //! - Answers are read in batches, once every [`COLLECT_EVERY`] frames, and
@@ -24,9 +23,9 @@
 //!   This leans on timestamp queries finishing in the order they were
 //!   issued on one context, as the GPU writes them in order.
 //!
-//! The UI thread never waits on a query that hasn't finished (ADR-0006).
-//! Raw GL calls are `unsafe` in `glow`; their scope is the one ADR-0005
-//! gives the glass material, extended to this dev-only module. If the
+//! The UI thread never waits on a query that hasn't finished.
+//! Raw GL calls are `unsafe` in `glow`; they are allowed here as they are
+//! for the glass material. If the
 //! context has no timer queries (OpenGL before 3.3 without
 //! `GL_ARB_timer_query`, or OpenGL ES), this measures nothing — the
 //! functions would not even be loaded, and calling one would panic.
@@ -136,7 +135,7 @@ pub(super) fn frame_started(gl: &glow::Context, seq: u64) {
             timer.off = true;
             return;
         };
-        #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc (ADR-0005)")]
+        #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc")]
         // SAFETY: called from an egui_glow paint callback, so `gl` is the
         // current context on this thread; `start` was made by that context,
         // and timer queries exist on it (`usable`). Issuing a query reads
@@ -176,7 +175,7 @@ pub(super) fn frame_ended(gl: &glow::Context, seq: u64) {
             timer.spare.push(end);
             return;
         };
-        #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc (ADR-0005)")]
+        #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc")]
         // SAFETY: as in `frame_started` — the current context, its query.
         unsafe {
             gl.query_counter(end, glow::TIMESTAMP);
@@ -212,7 +211,7 @@ impl Timer {
     /// set against the processor's clock halfway through it.
     fn calibrate(&mut self, gl: &glow::Context) {
         let before = Instant::now();
-        #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc (ADR-0005)")]
+        #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc")]
         // SAFETY: the current context (see `frame_started`), which has
         // timer queries. This read is synchronous — hence only every
         // `CALIBRATE`.
@@ -228,7 +227,7 @@ impl Timer {
         if let Some(query) = self.spare.pop() {
             return Some(query);
         }
-        #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc (ADR-0005)")]
+        #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc")]
         // SAFETY: the current context (see `frame_started`).
         unsafe { gl.create_query() }.ok()
     }
@@ -257,7 +256,7 @@ impl Timer {
         else {
             return;
         };
-        #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc (ADR-0005)")]
+        #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc")]
         // SAFETY: the current context's own query; asking whether an answer
         // is ready does not wait for it.
         let ready = unsafe { gl.get_query_parameter_u32(newest_end, glow::QUERY_RESULT_AVAILABLE) };
@@ -272,7 +271,7 @@ impl Timer {
                 self.recycle(frame);
                 continue;
             };
-            #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc (ADR-0005)")]
+            #[allow(unsafe_code, reason = "dev_perf::gpu: see the module doc")]
             // SAFETY: as above; these queries were issued before the one
             // just found ready, so their answers are in and reading them
             // does not wait.

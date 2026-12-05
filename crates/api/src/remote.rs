@@ -1,4 +1,4 @@
-//! Remote control, both ways (features/0030).
+//! Remote control, both ways.
 //!
 //! **Koi as the one being controlled** (a cast target): other sessions, the
 //! server's dashboard or a phone, send the session `Play`, `Playstate` and

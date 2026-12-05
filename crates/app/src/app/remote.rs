@@ -1,4 +1,4 @@
-//! Koi as a cast target (features/0030): what another session, the
+//! Koi as a cast target: what another session, the
 //! server's dashboard or a phone, sends this window over the server's
 //! socket — play this, pause, seek, set the volume — done as if its own
 //! controls had been used.

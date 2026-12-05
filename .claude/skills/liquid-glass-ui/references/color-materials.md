@@ -2,7 +2,7 @@
 
 Liquid Glass itself (the refractive shader material) is covered in
 `liquid-glass-material.md` and is already implemented
-(`crates/ui/src/widgets/glass.rs`, ADR-0005, features/0003). **This file does
+(`crates/ui/src/widgets/glass.rs`). **This file does
 not repeat that.** It covers the other half of Apple's visual system: semantic
 color naming, the older/simpler *vibrancy* and *standard materials* system
 Liquid Glass sits alongside (not inside), accent-color conventions, and the

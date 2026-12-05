@@ -1,8 +1,7 @@
-//! Opening a link outside the app, in the user's own browser (features/0013:
-//! a trailer, since the in-app preview went with yt-dlp).
+//! Opening a link outside the app, in the user's own browser (a trailer).
 //!
 //! No new dependency: Windows' `explorer.exe`, macOS's `open`, or
-//! `xdg-open` elsewhere, started off the UI thread (ADR-0006). The link
+//! `xdg-open` elsewhere, started off the UI thread. The link
 //! comes from the server's metadata, so only a plain `http(s)` address is
 //! passed on — never a file, a program, or another scheme.
 
@@ -63,7 +62,7 @@ pub(crate) fn open_folder(runtime: &Handle, folder: std::path::PathBuf) {
     }));
 }
 
-/// Starts another Koi window (features/0021): this same program, as window
+/// Starts another Koi window: this same program, as window
 /// `window`, signed in as the saved account `account` (or on sign-in, with
 /// none). Told through its environment — a release build takes no
 /// arguments. Off the UI thread; a failure is logged.

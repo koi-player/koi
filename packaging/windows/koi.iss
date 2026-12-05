@@ -1,4 +1,4 @@
-; Koi's Windows installer (features/0019), built with Inno Setup 6 by
+; Koi's Windows installer, built with Inno Setup 6 by
 ; .github/workflows/release.yml:
 ;
 ;   iscc /DAppVersion=0.1.0 /DSourceDir=<folder with koi.exe and libmpv-2.dll> packaging\windows\koi.iss

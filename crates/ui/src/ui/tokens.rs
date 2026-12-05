@@ -1,9 +1,9 @@
 //! Design tokens: every colour, size, radius, spacing step and interaction
 //! amount the UI uses. Components and screens take their numbers from here
-//! (ADR-0009 rule 2) — a literal colour or size anywhere else is a bug.
+//! — a literal colour or size anywhere else is a bug.
 //!
 //! Each group says where its numbers come from. "Apple" means read on an
-//! Apple page (features/0008 §3 and Appendix D); "ours" means Apple publishes
+//! Apple page; "ours" means Apple publishes
 //! nothing and the value is this project's own, tuned by eye in the gallery.
 
 use eframe::egui::{Color32, FontFamily, FontId};
@@ -13,7 +13,7 @@ pub mod color {
     use super::Color32;
 
     /// Text colours: one colour at three strengths, the same on every
-    /// surface (features/0032) — [`primary`], [`secondary`] (70 %) and
+    /// surface — [`primary`], [`secondary`] (70 %) and
     /// [`tertiary`] (45 %; only what can be missed). Never a grey: text let
     /// through stays lighter (in light mode, darker) than whatever it sits
     /// on — the page, glass — so one colour reads on all of them (Apple's
@@ -374,11 +374,11 @@ pub mod family {
     pub const CONTROL: &str = "ui-control";
 }
 
-/// Text styles: eleven roles on one scale (features/0032, docs/19). Every
+/// Text styles: eleven roles on one scale. Every
 /// piece of text is one of these roles; a size that is not on the scale is
 /// a bug (a test in `crates/app` looks for them). The weights follow Apple's
 /// habit of building hierarchy from weight rather than a second typeface.
-/// The face is Inter (features/0008 Appendix C), in four weights.
+/// The face is Inter, in four weights.
 pub mod text {
     use super::{FontFamily, FontId, family};
     use std::sync::OnceLock;
@@ -804,7 +804,7 @@ pub mod splash {
     /// the splash may end, in seconds — so it never pops in and straight
     /// out again.
     pub const AVATAR_HOLD: f32 = 0.8;
-    /// Switching accounts (features/0021): how long the account being left
+    /// Switching accounts: how long the account being left
     /// shows in the badge before it turns over, and how long the turn
     /// takes — the old face shrinking to an edge, the new one opening out.
     pub const FLIP_AFTER: f32 = 0.6;
@@ -946,7 +946,7 @@ pub mod splash {
     pub const ZOOM: f32 = 0.05;
 }
 
-/// The setup screen (features/0011). Ours.
+/// The setup screen. Ours.
 pub mod setup {
     /// How wide the column of words, fields and buttons is, and how tall —
     /// the same on every step, its content from the top, so the badge, the
@@ -977,7 +977,7 @@ pub mod setup {
     pub const BADGE_ICON: f32 = 24.0;
 }
 
-/// The welcome tour (features/0023): drawn over the signed-in window like
+/// The welcome tour: drawn over the signed-in window like
 /// the setup screen's column ([`setup`]), on a darker page. Ours.
 pub mod welcome {
     /// How dark the window goes behind the tour, all over (the setup's
@@ -1089,7 +1089,7 @@ pub mod tooltip {
     pub const RADIUS: f32 = 9.0;
 }
 
-/// The home screen (features/0014). Ours.
+/// The home screen. Ours.
 pub mod home {
     use eframe::egui::Vec2;
 
@@ -1135,8 +1135,7 @@ pub mod home {
     pub const BADGE_INSET: f32 = 8.0;
     /// Room under the last row.
     pub const BOTTOM: f32 = 48.0;
-    /// The detail card a card zooms into — the same as the old card grid's
-    /// (features/0006): this part of the window wide and tall,
+    /// The detail card a card zooms into: this part of the window wide and tall,
     /// kept between these; its middle this far down; its corners; how dark
     /// the page goes behind it; the padding inside it; and how far open it
     /// is before its words show.
@@ -1144,7 +1143,7 @@ pub mod home {
     /// the most.
     pub const ZOOM_SIZE: ((f32, f32, f32), (f32, f32, f32)) =
         ((0.6, 400.0, 880.0), (0.8, 460.0, 900.0));
-    /// The detail card's one spacing scale (features/0014): between
+    /// The detail card's one spacing scale: between
     /// sections; under a section's heading; between the title and the line
     /// of facts, and between that and the buttons; between the facts in
     /// that line; between the things in a row (faces, scenes).
@@ -1289,7 +1288,7 @@ pub mod whats_new {
 }
 
 /// A dialog (alert or sheet). Ours.
-/// The quick switcher (features/0013): the search panel that the search
+/// The quick switcher: the search panel that the search
 /// button grows into. Ours.
 pub mod switcher {
     /// How wide the field and the results are at most, and how far they
@@ -1335,7 +1334,7 @@ pub mod switcher {
     pub const STRETCH_SPEED: f32 = 2600.0;
 }
 
-/// The player's credits view (features/0024): the picture shrunk to the top
+/// The player's credits view: the picture shrunk to the top
 /// left, what to watch next beside and under it. Ours, after Disney+'s.
 pub mod credits {
     /// How wide the shrunk picture is, as a part of the window; the room
@@ -1483,7 +1482,7 @@ pub mod settings {
     pub const LOGO_ROOM: f32 = 28.0;
 }
 
-/// The search page (features/0013): everything the server has, with
+/// The search page: everything the server has, with
 /// filters. Ours.
 pub mod search_page {
     /// The field is as wide as the quick switcher's ([`super::switcher::WIDTH`]);
@@ -1722,8 +1721,7 @@ pub mod badge {
 /// knobs lift into glass while held) and that glass answers a pointer more
 /// quietly than a finger (HIG Motion) — but **publishes no numbers**. Every
 /// amount below is ours. The starting points were third-party measurements
-/// of the touch versions (features/0008 Appendix D), roughly halved for a
-/// mouse.
+/// of the touch versions, roughly halved for a mouse.
 pub mod liquid {
     /// How far outside a control the pointer starts to matter, in points.
     pub const REACH: f32 = 56.0;
@@ -1731,9 +1729,8 @@ pub mod liquid {
     /// less than that is a press, and the pill stays where it is.
     pub const DRAG_START: f32 = 6.0;
 
-    /// **The two glasses and the glass setting** (`ui::material`;
-    /// docs/19 §19.4). The setting is Apple's Clear ↔ Tinted
-    /// slider, matched to iPadOS 26 measured at each step:
+    /// **The two glasses and the glass setting** (`ui::material`). The
+    /// setting is Apple's Clear ↔ Tinted slider, matched to iPadOS 26 measured at each step:
     ///
     /// - Regular glass (bars, menus, panels, controls; carries words) is
     ///   frosted `REGULAR_FROST.0 + REGULAR_FROST.1 × setting`, and dimmed
@@ -1779,7 +1776,7 @@ pub mod liquid {
     /// at the rim blue is read this much further in than green, as a part
     /// of the bend, and red this much less; the parting fades across the
     /// edge band. Real glass is about 0.007, which cannot be seen at a
-    /// control's size — so this is a look, set by eye (docs/17 §17.10; the
+    /// control's size — so this is a look, set by eye (the
     /// dev menu, F1, has a slider for it). It shows only where something
     /// with an edge is behind the rim. A held lens parts them more, as
     /// Apple's does.
@@ -1807,8 +1804,7 @@ pub mod liquid {
     pub const GLOW_RADIUS: f32 = 1.5;
     pub const GLOW_RADIUS_HELD: f32 = 2.5;
 
-    /// Lensing and rim boosts (the hover pair are the material's existing
-    /// values from features/0003).
+    /// Lensing and rim boosts.
     pub const HOVER_REFRACTION: f32 = 0.22;
     pub const HOVER_SPECULAR: f32 = 0.4;
     pub const HOLD_REFRACTION: f32 = 0.3;

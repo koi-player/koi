@@ -1,4 +1,4 @@
-//! The settings page (features/0023), laid out as Apple's Settings is
+//! The settings page, laid out as Apple's Settings is
 //! ([`navigation`]): in a wide window a glass sidebar of the sections —
 //! Servers; Playback, Subtitles, Browsing; Appearance, Discord; Koi Enhanced,
 //! Storage, Updates, About, License — with the chosen one beside it; in a
@@ -105,20 +105,20 @@ pub(crate) enum Section {
     /// their own, as Apple's Accessibility → Subtitles & Captioning is.
     Subtitles,
     /// The signed-in person: their picture, their password, signing out
-    /// (features/0036). At the top, with their picture.
+    /// At the top, with their picture.
     Profile,
     /// Finding things: the top bar's libraries, how items open, the search
     /// button, poster size.
     Browsing,
     Appearance,
     Discord,
-    /// The keyboard shortcuts, each changeable (features/0038).
+    /// The keyboard shortcuts, each changeable.
     Shortcuts,
     /// Every server Koi has an account on, each with a page of what
     /// belongs to it alone ([`servers`]).
     Servers,
     /// Koi Enhanced, the companion server plugin: what it adds on this
-    /// server (features/0025).
+    /// server.
     Enhanced,
     Storage,
     Updates,
@@ -212,7 +212,7 @@ pub(crate) enum Jellyfin {
 /// Whether Koi works with a server's Jellyfin version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Support {
-    /// 10.11 or 12: what Koi is built and tried against (docs/04).
+    /// 10.11 or 12: what Koi is built and tried against.
     Supported,
     /// Before 10.11: much works, but not everything Koi asks for (media
     /// segments need 10.10, the 10.11 paths, the `Authorization` header).

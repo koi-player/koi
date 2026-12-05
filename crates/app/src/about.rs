@@ -1,4 +1,4 @@
-//! What an item's detail card says about it beyond its card (features/0014):
+//! What an item's detail card says about it beyond its card:
 //! its cast and crew, its scenes (chapters), where to resume, and a few
 //! facts — read from the single item the app fetches for the card or page.
 //!

@@ -1,6 +1,6 @@
 ---
 name: liquid-glass-ui
-description: How to build Koi's UI as a genuinely Apple-native-feeling app — real Liquid Glass material (refraction/blur/specular, not a flat tint), Apple's navigation/window-chrome patterns, typography, iconography, color/materials, and spacing — adapted for a Windows-native egui app with no Apple assets available. Load this before touching crates/app/src/shell.rs or home.rs, crates/ui/src/ui/ (motion, material, components), or crates/ui/src/widgets/glass.rs, before designing any new screen/chrome, and whenever the user asks for something to "look like Apple/macOS/iPadOS/Liquid Glass" or asks why the UI looks "ugly" or "wrong" for this direction. The design system as built is described in docs/15; the old "jelly" look it replaced is gone.
+description: How to build Koi's UI as a genuinely Apple-native-feeling app — real Liquid Glass material (refraction/blur/specular, not a flat tint), Apple's navigation/window-chrome patterns, typography, iconography, color/materials, and spacing — adapted for a Windows-native egui app with no Apple assets available. Load this before touching crates/app/src/shell.rs or home.rs, crates/ui/src/ui/ (motion, material, components), or crates/ui/src/widgets/glass.rs, before designing any new screen/chrome, and whenever the user asks for something to "look like Apple/macOS/iPadOS/Liquid Glass" or asks why the UI looks "ugly" or "wrong" for this direction. The design system as built is described in docs/design-system.md.
 ---
 
 # Liquid Glass UI — building Koi as a genuinely Apple-native app
@@ -19,10 +19,10 @@ the old look by default.
 
 ## The glass rules (read these before anything else here)
 
-Set on 2026-11-27 (features/0016, ADR-0010). `crates/ui/src/ui/material.rs`'s module doc is the reference; docs/15 §15.5 has the same list; tests in `ui/material.rs` fail if the first three are broken.
+`crates/ui/src/ui/material.rs`'s module doc is the reference; `docs/design-system.md` ("Liquid Glass") has the same list; tests in `ui/material.rs` fail if the first three are broken.
 
 1. **Only the material draws glass.** Use `ui::material::Liquid`, normally through a component. Never call `widgets::glass` yourself, never build a `GlassStyle`, never write a blur.
-2. **Choose glass by role, not by look.** `Glass::Regular` carries words (bars, menus, popovers, dialogs, the sidebar, fields, buttons, the player's panels). `Glass::Clear` is only for symbols over a picture or video (the player's controls, a poster's play badge). Glass only floats above the content. Text is set by role, in `color::primary()` / `secondary()` / `tertiary()`, or `color::on_picture::*` on a picture: [docs/19](../../../docs/19-TYPE-AND-GLASS.md).
+2. **Choose glass by role, not by look.** `Glass::Regular` carries words (bars, menus, popovers, dialogs, the sidebar, fields, buttons, the player's panels). `Glass::Clear` is only for symbols over a picture or video (the player's controls, a poster's play badge). Glass only floats above the content. Text is set by role, in `color::primary()` / `secondary()` / `tertiary()`, or `color::on_picture::*` on a picture: [type-and-glass](../../../docs/type-and-glass.md).
 3. **One formula for frost:** `frost = floor + (1 − floor) × the user's setting`, floors 0 / 0.8 / 0.8 for control / panel / bar (`tokens::liquid::*_FROST`). Everything else about the glass follows from the frost. This is how Apple's own Clear/Tinted setting behaves: one dial, but a bar or a menu never gets as clear as a small button, because each kind of surface keeps what it needs to stay legible.
 4. **The setting is the user's** (Settings → Glass). The system's transparency and contrast settings come on top. Never branch a layout on them.
 5. **No glass on glass**, except a held knob's lens.
@@ -58,10 +58,10 @@ way to waste a session:
 
 ## What already exists in the codebase
 
-The design system is its own crate, `koi-ui` (`crates/ui`), and **[docs/15](../../../docs/15-DESIGN-SYSTEM.md) is the guide to it**: what to use for what, with the glass rules in §15.5. In short:
+The design system is its own crate, `koi-ui` (`crates/ui`), and **[design-system](../../../docs/design-system.md) is the guide to it**: what to use for what, with the glass rules. In short:
 
-- **`crates/ui/src/ui/material.rs`** — `Liquid`, the one way to draw glass: choose a glass (`Glass::Regular` for anything with words, `Glass::Clear` for symbols over a picture); its frost follows the user's setting and its dim follows the picture under it (docs/19 §19.4). The shader underneath is **`crates/ui/src/widgets/glass.rs`** (SDF shape, refraction, rim, colour fringes, one shared picture of the frame — ADR-0010). See `references/liquid-glass-material.md` for the math and which constants are Apple-sourced and which are ours.
-- **`crates/ui/src/ui/motion.rs`** — every animation goes through `animate`, `presence` or `release` with a named preset (ADR-0008); don't build a parallel animation system per screen.
+- **`crates/ui/src/ui/material.rs`** — `Liquid`, the one way to draw glass: choose a glass (`Glass::Regular` for anything with words, `Glass::Clear` for symbols over a picture); its frost follows the user's setting and its dim follows the picture under it. The shader underneath is **`crates/ui/src/widgets/glass.rs`** (SDF shape, refraction, rim, colour fringes, one shared picture of the frame). See `references/liquid-glass-material.md` for the math and which constants are Apple-sourced and which are ours.
+- **`crates/ui/src/ui/motion.rs`** — every animation goes through `animate`, `presence` or `release` with a named preset; don't build a parallel animation system per screen.
 - **`crates/ui/src/ui/components/`** — the components (buttons, fields, tab bar ↔ sidebar, toolbar, popovers, menus, dialogs…), each with a gallery entry (F2). Build screens from these.
 - **`crates/ui/src/ui/tokens.rs`** — every number and colour.
 

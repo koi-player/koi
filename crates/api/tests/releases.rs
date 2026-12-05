@@ -1,4 +1,4 @@
-//! Koi's update check against a mock GitHub (features/0019).
+//! Koi's update check against a mock GitHub.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

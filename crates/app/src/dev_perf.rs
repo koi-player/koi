@@ -4,9 +4,8 @@
 //! can read to see *what* made the app stutter, not just that it did.
 //! `#![cfg(debug_assertions)]`-gated throughout; never in a release build.
 //!
-//! Replaces the earlier `dev_fps` counter, whose single averaged number hid
-//! exactly the things that mattered (docs/13 L-0009): a stall inside one
-//! frame, and the difference between "slow" and "asleep".
+//! A single averaged fps number hides a stall inside one frame and the
+//! difference between "slow" and "asleep"; this reports both.
 //!
 //! # How to read it
 //!
@@ -70,15 +69,15 @@ const LOG_INTERVAL: Duration = Duration::from_millis(500);
 /// An active frame is late when its gap exceeds this many refresh intervals.
 const LATE_FACTOR: f32 = 1.5;
 /// A sustained frame rate above this is not a display's: the frames were
-/// not being paced by vsync at all. Seen on the dev machine on 2026-11-23 —
+/// not being paced by vsync at all. Seen on the dev machine:
 /// the same window, visible and unobscured, ran at ~1,400 frames a second
 /// for several launches and at 144.0 a few minutes later, with nothing of
 /// ours changed (the compositor decides; what the foreground application
 /// on the other monitor is doing appears to matter). With no pacing a
 /// "late" frame has no meaning, so the report says so instead of counting.
 const UNPACED_ABOVE_HZ: f32 = 400.0;
-/// The budget for our own UI-thread work in one frame (ADR-0006: "about
-/// 4ms on the reference machine — half a frame at 144Hz"). A late frame
+/// The budget for our own UI-thread work in one frame: about
+/// 4ms on the reference machine, half a frame at 144Hz. A late frame
 /// that spent more than this in measured work is counted as *ours*; one
 /// that did not was late for a reason outside the app's code — the
 /// compositor, the GPU being busy with something else, the OS not running

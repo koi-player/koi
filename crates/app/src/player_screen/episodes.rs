@@ -1,4 +1,4 @@
-//! The player's episode list (features/0017): a panel that pops out above
+//! The player's episode list: a panel that pops out above
 //! the right pill, at most half the window wide and half as high. It has
 //! two pages, as a menu does:
 //!

@@ -64,7 +64,7 @@ const GUIDE: &[(&str, &str)] = &[
     ),
     (
         "late_own_frames",
-        "Late frames whose work_ms was over the 4 ms budget (ADR-0006) and that carried no tooling slice: the app's own doing, \n         and what a scenario's late-frame limits count. The other late frames (late_frames - late_own_frames - late_tool_frames) spent \n         their time outside the app's measured code: the compositor, a GPU busy with something else, the OS. Many of those means \n         the machine was busy during the run, not that the app is slow.",
+        "Late frames whose work_ms was over the 4 ms budget and that carried no tooling slice: the app's own doing, \n         and what a scenario's late-frame limits count. The other late frames (late_frames - late_own_frames - late_tool_frames) spent \n         their time outside the app's measured code: the compositor, a GPU busy with something else, the OS. Many of those means \n         the machine was busy during the run, not that the app is slow.",
     ),
     (
         "late_tool_frames",

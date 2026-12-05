@@ -1,7 +1,7 @@
-//! The live connection to the server (features/0010, phase 1): one task on
+//! The live connection to the server: one task on
 //! the tokio runtime keeps the server's WebSocket open for as long as the
 //! user is signed in, and hands what the server pushes to the UI as
-//! [`AppEvent::Server`] (ADR-0006: the UI never waits on it).
+//! [`AppEvent::Server`], so the UI never waits on it.
 //!
 //! - **Keep-alive:** the server drops a socket that has been quiet for its
 //!   `ForceKeepAlive` timeout (60 s) — and on v12 that ends the session and
@@ -46,7 +46,7 @@ pub(crate) enum Event {
     LibraryChanged,
     /// The server is restarting or shutting down.
     ServerGoingAway,
-    /// A watch-together group command (features/0010).
+    /// A watch-together group command.
     SyncPlayCommand(api::syncplay::Command),
     /// A watch-together group update.
     SyncPlayUpdate(api::syncplay::GroupUpdate),
@@ -58,7 +58,6 @@ pub(crate) enum Event {
         server: api::syncplay::ServerTime,
     },
     /// Another session driving this one: play, pause, seek, volume…
-    /// (features/0030).
     Remote(api::remote::RemoteCommand),
     /// A message sent from the server's dashboard, to show.
     Message {
@@ -68,7 +67,7 @@ pub(crate) enum Event {
     },
 }
 
-/// The clock against the server's (features/0010): a few samples a
+/// The clock against the server's: a few samples a
 /// second apart at first, then one now and then.
 const CLOCK_STARTUP: u32 = 5;
 const CLOCK_STARTUP_EVERY: Duration = Duration::from_secs(1);
@@ -84,7 +83,7 @@ const COMMANDS: [&str; 10] = [
     "ToggleFullscreen",
     "GoHome",
     // Jellyfin's name is "Back" (`GeneralCommandType`): "GoBack" made the
-    // server refuse the whole report with a 400 (docs/13 L-0046).
+    // server refuse the whole report with a 400.
     "Back",
     "SetAudioStreamIndex",
     "SetSubtitleStreamIndex",
@@ -265,7 +264,7 @@ fn handle(message: ServerMessage, sink: &Sink) {
             text,
             timeout_ms,
         },
-        // Watch together (features/0010, phase 2) takes these over.
+        // Watch together takes these over.
         ServerMessage::SyncPlayCommand(command) => {
             tracing::info!(?command.kind, when = command.when, position = ?command.position_ms, "together: command");
             return deliver_late(sink, Event::SyncPlayCommand(command));

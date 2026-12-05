@@ -1,4 +1,4 @@
-//! Async image → GPU-texture pipeline for poster/backdrop art (docs/15 §15.7).
+//! Async image → GPU-texture pipeline for poster/backdrop art.
 //!
 //! Art is fetched off the UI thread ([`api::Client::image_bytes`]), decoded on
 //! the blocking pool (the `image` crate), and queued. The one step that has
@@ -56,9 +56,8 @@ const SWEEP_EVERY_SECS: f64 = 5.0;
 pub(crate) enum ImageSource {
     /// An item image: `GET /Items/{id}/Images/{kind}`.
     Item,
-    /// A user avatar: `GET /Users/{id}/Images/Primary`. Unused since the
-    /// account menu that showed it went with `shell.rs` (AGENTS.md §7,
-    /// 2026-11-23) — kept for when it returns.
+    /// A user avatar: `GET /Users/{id}/Images/Primary`. Currently
+    /// unused.
     #[allow(dead_code, reason = "see doc comment")]
     User,
 }

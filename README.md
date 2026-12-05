@@ -47,8 +47,8 @@ Expect rough edges and missing features.
 
 > **An experiment in AI-built software.** Koi is mostly designed and written
 > by an AI assistant, to see how far that can go on a real, non-trivial app.
-> The bar is still high: real architecture, [coding guidelines](docs/06-RUST-GUIDELINES.md)
-> and [tests](docs/12-TESTING.md). But it is a personal project, not a
+> The bar is still high: real architecture, [coding guidelines](docs/code-guidelines.md)
+> and [tests](docs/testing.md). But it is a personal project, not a
 > product. There is no support, no promise of fixes, and feature requests may
 > never happen. For a battle-tested client, use the official
 > [Jellyfin Desktop](https://github.com/jellyfin/jellyfin-desktop).
@@ -112,8 +112,10 @@ macOS it's your system's libmpv (`sudo apt install libmpv-dev pkg-config`,
 
 The first build takes a few minutes. When Koi opens, enter your server's
 address and sign in. A build you make yourself is **Koi Dev**: it keeps its
-own settings and sign-ins and doesn't update itself, so it never touches an
-installed Koi. To run it again without building, start
+own sign-ins and doesn't update itself, so it never touches an installed
+Koi. If one is installed, Koi Dev starts each time from a fresh copy of its
+settings and saved accounts, and changes only that copy. To run it again
+without building, start
 `target\release\koi.exe` (keep `libmpv-2.dll` beside it).
 
 #### If something goes wrong
@@ -123,7 +125,7 @@ installed Koi. To run it again without building, start
 - **`cannot find -lmpv`:** libmpv isn't there: run `cargo run -p xtask -- setup`.
 - **`cannot find -lshlwapi`, or other link errors from an IDE:** another GCC
   is being picked up first. Pin WinLibs in a `.cargo\config.toml` (see
-  [docs/14 §14.1](docs/14-DEV-ENVIRONMENT.md)).
+  [dev-environment](docs/dev-environment.md#cargoconfigtoml-gitignored-per-machine)).
 
 ---
 
@@ -147,7 +149,7 @@ A development build has extra tools:
 | **F3** | Frame profiler |
 | **F4** | Show the splash screen |
 
-Set `KOI_SPLASH=off` to skip the splash. [docs/14](docs/14-DEV-ENVIRONMENT.md)
+Set `KOI_SPLASH=off` to skip the splash. [dev-environment](docs/dev-environment.md)
 has the whole environment, and [AGENTS.md](AGENTS.md) is the starting point
 for contributors and AI agents.
 
@@ -162,33 +164,23 @@ for contributors and AI agents.
 | Server API | Hand-written, typed models for Jellyfin 12.x (10.11 where cheap) |
 | Glass | Our own shader: one shared backdrop, refraction, blur and colour fringes |
 
-The code is five crates ([ADR-0012](docs/decisions/0012-crate-layout.md)):
-`crates/api` is the Jellyfin client, `crates/ui` (`koi-ui`) the design system,
-`crates/player` (`koi-player`) the video engine, `crates/perf` (`koi-perf`)
-their timing hooks, and `crates/app` is Koi itself. Design decisions are
-recorded as [ADRs](docs/decisions/).
+The code is six crates: `crates/api` is the Jellyfin client, `crates/ui`
+(`koi-ui`) the design system, `crates/player` (`koi-player`) the video engine,
+`crates/perf` (`koi-perf`) their timing hooks, `crates/config` (`koi-config`)
+the settings files and their migrations, and `crates/app` is Koi itself.
 
 ### Documentation
 
-| Doc | About |
+| Doc | Read it before |
 | --- | --- |
-| [01 Vision & Scope](docs/01-VISION-AND-SCOPE.md) | What Koi is, and what it isn't |
-| [02 Architecture](docs/02-ARCHITECTURE.md) | Crates, threads and how data flows |
-| [03 Tech Stack](docs/03-TECH-STACK.md) | Every dependency and why |
-| [04 Jellyfin API](docs/04-JELLYFIN-API.md) | Sign-in, endpoints and playback reporting |
-| [05 MPV Integration](docs/05-MPV-INTEGRATION.md) | How video gets on screen |
-| [06 Rust Guidelines](docs/06-RUST-GUIDELINES.md) | Coding standards |
-| [07 Roadmap](docs/07-ROADMAP.md) | Milestones |
-| [08 Features](docs/08-FEATURES.md) | The full feature list |
-| [09 Project Rules](docs/09-PROJECT-RULES.md) | Commits, CI, Definition of Done |
-| [10 Considerations](docs/10-CONSIDERATIONS-AND-DECISIONS.md) | Open questions, and what was decided where |
-| [11 Code Organization](docs/11-CODE-ORGANIZATION.md) | Modules, files, where code and tests go |
-| [12 Testing](docs/12-TESTING.md) | Unit tests, headless UI tests and scenarios |
-| [13 Lessons Learned](docs/13-LESSONS-LEARNED.md) | Mistakes made, and the guards against them |
-| [14 Dev Environment](docs/14-DEV-ENVIRONMENT.md) | Setup, commands, profiling |
-| [15 Design System](docs/15-DESIGN-SYSTEM.md) | Building a screen: tokens, motion, glass, components |
-| [17 Liquid Glass research](docs/17-LIQUID-GLASS-RESEARCH-2026-11-26.md) | The glass material, measured |
-| [`features/`](features/STATUS.md) | What's done, in progress and next |
+| [Architecture](docs/architecture.md) | deciding where code goes or which thread it runs on |
+| [Code guidelines](docs/code-guidelines.md) | writing Rust here: errors, `unsafe`, files, dependencies, pitfalls |
+| [Jellyfin API](docs/jellyfin-api.md) | calling the server |
+| [mpv](docs/mpv.md) | touching playback |
+| [Design system](docs/design-system.md) | building a screen or a component |
+| [Type and glass](docs/type-and-glass.md) | setting text or choosing glass |
+| [Testing](docs/testing.md) | writing a test or a scenario |
+| [Dev environment](docs/dev-environment.md) | setting up, building, worktrees, measuring |
 
 ---
 
@@ -220,7 +212,7 @@ Koi isn't affiliated with the Jellyfin project.
 
 ## Licence
 
-Koi is free software under the [GNU General Public License v3.0 or later](LICENSE)
-([ADR-0013](docs/decisions/0013-license.md)). The Windows installer also ships
+Koi is free software under the [GNU General Public License v3.0 or later](LICENSE).
+The Windows installer also ships
 libmpv (GPL-2.0-or-later) and the fonts and icons above under their own
 licences, listed in `packaging/windows/THIRD-PARTY-NOTICES.txt`.

@@ -1,6 +1,6 @@
 //! View-model for the home screen — a UI-facing projection of `api::BaseItemDto`
-//! so the rendering code never touches the wire DTOs directly (docs/02 §2.5).
-//! Drawn by `crate::home` (features/0014).
+//! so the rendering code never touches the wire DTOs directly.
+//! Drawn by `crate::home`.
 
 use api::BaseItemDto;
 
@@ -69,7 +69,7 @@ pub(crate) struct MediaCard {
     pub(crate) backdrop_tag: Option<String>,
     /// Every `RemoteTrailers` URL (almost always `YouTube`), if the server
     /// has any — the library has no `LocalTrailers` at all (confirmed
-    /// against the real server, features/0006 "Session 5"), so this is
+    /// against the real server), so this is
     /// currently the *only* possible trailer source. Kept as the full list,
     /// not just the first one: a given trailer upload is frequently
     /// geo-blocked for a specific region (confirmed live — most of this
@@ -285,7 +285,7 @@ pub(crate) struct Loaded {
     pub(crate) shelves: Vec<(String, Vec<BaseItemDto>)>,
 }
 
-/// The assembled home screen (features/0014): the hero's slides (the newest
+/// The assembled home screen: the hero's slides (the newest
 /// films by release date), Continue watching (with Next up folded in), and
 /// a shelf per library.
 #[derive(Debug, Clone, Default)]
@@ -299,7 +299,7 @@ pub(crate) struct HomeData {
     /// Every shelf's items in one list, for the splash's poster wall.
     pub(crate) latest: Vec<MediaCard>,
     pub(crate) libraries: Vec<MediaCard>,
-    /// The same libraries, as the shell's menu lists them (features/0012).
+    /// The same libraries, as the shell's menu lists them.
     pub(crate) views: Vec<crate::shell::nav::Library>,
 }
 

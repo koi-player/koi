@@ -1,5 +1,5 @@
 //! Which glass takes a new picture of what is behind it, and which shares
-//! one already taken (ADR-0010, docs/17 §17.7).
+//! one already taken.
 //!
 //! Taking the picture — copying part of the frame being drawn into a
 //! texture — is what glass costs: about as much for a small button as for a

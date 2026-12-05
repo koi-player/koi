@@ -381,7 +381,7 @@ pub(super) fn arrow(ui: &mut egui::Ui, centre: egui::Pos2, glyph: char, label: &
     let side = Size::Medium.height();
     let place = Rect::from_center_size(centre, Vec2::splat(side));
     // A child of its own: `Ui::put` would take room in the page's layout,
-    // and the rows under it would jump each time it shows (docs/13 L-0024).
+    // and the rows under it would jump each time it shows.
     let mut over = ui.new_child(
         UiBuilder::new()
             .id_salt(("home-arrow", label, centre.x.to_bits(), centre.y.to_bits()))

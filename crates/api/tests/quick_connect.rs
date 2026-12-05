@@ -1,6 +1,6 @@
 //! Integration tests for Quick Connect (`/QuickConnect/*` and
 //! `AuthenticateWithQuickConnect`) against a mock server. Shapes checked
-//! against the v12 server source (features/0011).
+//! against the v12 server source.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

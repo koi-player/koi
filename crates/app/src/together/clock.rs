@@ -1,4 +1,4 @@
-//! The server's clock, as seen from here (features/0010): every group
+//! The server's clock, as seen from here: every group
 //! command says *when* (server time) it is to happen, so each member must
 //! know how far its own clock is from the server's.
 //!

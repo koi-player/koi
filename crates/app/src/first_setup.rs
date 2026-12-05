@@ -1,4 +1,4 @@
-//! The first-run setup (features/0023): after the welcome tour, on the
+//! The first-run setup: after the welcome tour, on the
 //! sign-in screen's grey wall, a card in the middle walks through the
 //! choices that change what you see — skipping intros, the next episode,
 //! subtitles, the glass, Discord — with an example where one helps (a line

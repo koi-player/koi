@@ -1,4 +1,4 @@
-//! Liquid Glass material (features/0003, ADR-0005, docs/15 §15.9).
+//! Liquid Glass material.
 //!
 //! A genuinely single-window "liquid glass" panel: `egui_glow::PaintCallback`
 //! gives this module direct access to eframe's raw OpenGL context mid-frame,
@@ -9,31 +9,28 @@
 //! Apple's Liquid Glass material — no second OS window, no separate
 //! renderer, same single swapchain as the rest of the UI.
 //!
-//! The picture is shared (ADR-0010): one texture the size of the window
+//! The picture is shared: one texture the size of the window
 //! (`backdrop`), copied into once for a whole group of panels that have
 //! nothing drawn under them in between (`plan`), with its blur drawn level
 //! by level over just that area. Sixty buttons cost a handful of copies,
 //! not sixty.
 //!
-//! What is Apple's and what is ours (docs/17): the *structure* follows what
-//! has been read out of Apple's system — a shape as a distance field, light
-//! bent in a band along the edge, a colour adjustment of the face, two
-//! highlights at opposite angles, a soft bleed. The *numbers* are this
-//! project's, tuned by eye; no source gives Apple's. The shader's maths was
-//! checked against Snell's law and reworked on 2026-11-26 (docs/17 §17.4,
-//! §17.10): the edge's exact direction, colours parting at the rim, and the
-//! result blended over the picture rather than mixed with a second read of
-//! it. The bugs found on the way are in docs/13 (L-0005, L-0006).
+//! What is Apple's and what is ours: the *structure* follows what has been
+//! read out of Apple's system — a shape as a distance field, light bent in a
+//! band along the edge, a colour adjustment of the face, two highlights at
+//! opposite angles, a soft bleed. The *numbers* are this project's, tuned by
+//! eye; no source gives Apple's. The shader's maths follows Snell's law: the
+//! edge's exact direction, colours parting at the rim, and the result
+//! blended over the picture rather than mixed with a second read of it.
 //!
-//! Used by the UI foundation's material (`ui::material`, features/0008).
-//! Step 5 of features/0008 moves this file under `ui/material/`.
+//! Used by the UI foundation's material (`ui::material`).
 #![cfg_attr(
     not(debug_assertions),
     allow(
         dead_code,
         reason = "a release build has no dev gallery, so the parts only the UI \
-                  foundation uses have no caller there yet (features/0008 §5). Dev \
-                  builds check this file in full."
+                  foundation uses have no caller there. Dev builds check this \
+                  file in full."
     )
 )]
 
@@ -58,7 +55,7 @@ use thiserror::Error;
 
 #[allow(
     unsafe_code,
-    reason = "raw OpenGL via egui_glow's PaintCallback (ADR-0005): capturing \
+    reason = "raw OpenGL via egui_glow's PaintCallback: capturing \
               already-rasterized framebuffer content, generating a mip chain \
               for blur, and running this module's own shader has no safe \
               egui-painter equivalent — the same scoped exception the \
@@ -127,8 +124,7 @@ mod gl {
 /// Errors from initializing the glass material's GL resources. Surfaced via
 /// `tracing::error!` (logged once, not per-frame) rather than a panic: a
 /// shader failing to compile on some driver is a real-world possibility this
-/// module must degrade from, not crash the whole app over (docs/06 — no
-/// `unwrap`/`expect`/`panic!` in non-test code).
+/// module must degrade from, not crash the whole app over.
 #[derive(Debug, Error)]
 enum GlassError {
     #[error("failed to compile glass {kind} shader: {log}")]
@@ -172,7 +168,7 @@ uniform vec4 u_p[14];
 #define u_ambientLod        (u_p[5].z)
 #define u_clampHighlight    (u_p[5].w)
 #define u_tint              (u_p[6])
-// Interaction (features/0008): where the shape sits inside the panel, and
+// Interaction: where the shape sits inside the panel, and
 // the light a pointer adds. All zero for a panel nobody is touching.
 #define u_shapeOffset       (u_p[7].xy)
 #define u_pointer           (u_p[7].zw)
@@ -196,7 +192,7 @@ uniform vec4 u_p[14];
 // the curve (2 is a circle). u_cornerRadius stays the corner's roundness.
 #define u_cornerExtent      (u_p[12].y)
 #define u_cornerPower       (u_p[12].z)
-// The adaptive dim (features/0032): the grey what shows through is held
+// The adaptive dim: the grey what shows through is held
 // at, and the most it may be dimmed to get there (0: not adaptive).
 #define u_heldAt            (u_p[13].x)
 #define u_mostDim           (u_p[13].y)
@@ -227,10 +223,9 @@ float cornerLength(vec2 q, float n) {
 // corner's extent in from the edge, and everything below that uses it has
 // faded to nothing by then (the band is never wider than the corner, and
 // the profile reaches zero with zero slope at its inner end). Using it
-// where that does not hold is what drew a crease (docs/13 L-0005); the
-// earlier answer was a direction averaged over a wide step, which was up to
-// 31 degrees wrong near the corners of a large panel and cost four more
-// distance evaluations (docs/17 section 17.4).
+// where that does not hold draws a crease. A direction averaged over a wide
+// step is no substitute: it is up to 31 degrees wrong near the corners of a
+// large panel and costs four more distance evaluations.
 vec3 sdgCornerBox(vec2 p, vec2 b, float e, float n) {
     vec2 w = abs(p) - b + e;
     vec2 s = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
@@ -258,7 +253,7 @@ float sdCornerBox(vec2 p, vec2 b, float e, float n) {
 // How far the glass bends light, from 1 at the very edge to 0 a band in:
 // what is left of a quarter circle. Not a published Apple curve (there is
 // none); it is close to what a rounded bevel on a slab of glass gives by
-// Snell's law (docs/17 section 17.4).
+// Snell's law.
 float quarterCircleProfile(float t) {
     t = clamp(t, 0.0, 1.0);
     return 1.0 - sqrt(t * (2.0 - t));
@@ -268,7 +263,7 @@ float quarterCircleProfile(float t) {
 // a cap on brightness (frosted glass caps hard, clear glass not at all).
 //
 // Two things here keep vivid content behind frosted glass from turning
-// neon (docs/13 L-0036):
+// neon:
 // - The saturation change is kept inside the colour range. Unclamped, a
 //   strong red went past 1 in one channel and below 0 in the others, and
 //   the screen showed it as a pure primary.
@@ -302,11 +297,10 @@ vec2 captured(vec2 px) {
 //
 // The frame holds gamma-encoded numbers and they are averaged as they are,
 // here and where the levels are made. Averaging them as light (squared
-// first, rooted after) is the physically right blur and was tried
-// (docs/17 section 17.11): bright things behind frosted glass stay
-// brighter, which is exactly what a panel with words on it does not want.
-// The page's own text showed through it more. Core Animation and every
-// other glass surveyed blur the encoded numbers too.
+// first, rooted after) is the physically right blur, but bright things
+// behind frosted glass then stay brighter, which is exactly what a panel
+// with words on it does not want. Core Animation and every other glass
+// surveyed blur the encoded numbers too.
 vec3 readAt(vec2 px, float lod) {
     return textureLod(u_tex, captured(px), lod).rgb;
 }
@@ -314,10 +308,9 @@ vec3 readAt(vec2 px, float lod) {
 // What is seen through the glass at a point of the panel: the capture as
 // it is for clear glass, blurred for frosted.
 //
-// The blur used to be one read of a coarse mip level made by averaging
-// square blocks, and one read of it shows the blocks: frosted glass looked
-// pixelated, and crawled as the page moved under it (docs/17 section 17.4,
-// A8). Now the levels are drawn with a proper blur (`backdrop`), and this
+// One read of a coarse mip level made by averaging square blocks shows the
+// blocks: frosted glass looks pixelated and crawls as the page moves under
+// it. So the levels are drawn with a proper blur (`backdrop`), and this
 // is nine reads of the level above the one asked for, spread over the same
 // distance and weighted 1-2-1 each way: close to a true Gaussian of that
 // width. The spread goes to nothing as the frost does, so barely frosted
@@ -399,7 +392,7 @@ const GLASS_FRAG_MAIN: &str = r"
 void main() {
     // Where the shape's centre is in what was captured: normally the middle
     // of it, but a panel that hangs off the edge of the window is captured
-    // and drawn only where it is on screen (docs/13 L-0014).
+    // and drawn only where it is on screen.
     vec2 origin = u_panelCenter + u_shapeOffset;
     vec2 p = v_uv * u_panelSize - origin;
 
@@ -693,7 +686,7 @@ fn bytes_of(data: &[f32]) -> &[u8] {
 /// How one piece of glass looks. The two presets below stand for Apple's
 /// two variants — Regular (frosted: blurred, a strong colour adjustment of
 /// the face, brightness capped) and Clear (sharp, almost no colour shift, no
-/// bleed) — with this project's own numbers (docs/17 §17.5).
+/// bleed) — with this project's own numbers.
 #[derive(Clone, Copy, Debug)]
 pub struct GlassStyle {
     /// How far the very edge bends what is behind it, in points.
@@ -772,15 +765,14 @@ pub fn regular_style() -> GlassStyle {
         // Set by the material for each surface (`ui::material`).
         dispersion: 0.0,
         // 2^5 = 32 points, so a panel at its 0.8 floor blurs 2^4 = 16
-        // points. The old 3.2 (about 9 points, 6 at a panel) came from a
-        // 50-point control (docs/17 §17.5) and left a poster's detail
-        // readable through a popover, mottled and loud (docs/13 L-0036).
+        // points. A smaller blur (3.2, about 9 points) left a poster's
+        // detail readable through a popover, mottled and loud.
         blur_lod: 5.0,
         face_white: 1.125,
         face_black: 0.125,
         // Neutral: frosted glass calms what is behind it and never boosts
-        // it. 1.3 made vivid posters neon behind panels (docs/13 L-0036),
-        // and the 1.0 measured from Apple's glass agrees (docs/17 §17.5).
+        // it. 1.3 made vivid posters neon behind panels; 1.0 matches what
+        // was measured from Apple's glass.
         face_sat: 1.0,
         max_luma: 0.45,
         light_dir: (-0.35, -0.5),
@@ -1357,8 +1349,8 @@ mod tests {
         }
     }
 
-    /// Frost was a number of pixels, so glass was half as frosted on a
-    /// display at 200% as on one at 100% (docs/17 §17.4, A2).
+    /// Frost is in points, not pixels: glass is as frosted on a display at
+    /// 200% as on one at 100%.
     #[test]
     fn glass_is_as_frosted_at_any_display_scaling() {
         let frosted = regular_style();

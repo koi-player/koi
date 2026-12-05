@@ -129,7 +129,7 @@ pub(super) fn show(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
     if (now.foot - kept.foot).abs() > 0.5 || (now.scrolled - kept.scrolled).abs() > 0.5 {
         ctx.data_mut(|d| d.insert_temp(id, now));
         // The foot's height and the page's darkness follow on the next
-        // frame (docs/13 L-0026).
+        // frame.
         ctx.request_repaint();
     }
     played

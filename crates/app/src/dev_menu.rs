@@ -1,5 +1,5 @@
-//! The dev menu (2026-11-26): **F1** in a dev build opens one window with
-//! every dev setting that used to have its own panel, and everything in it
+//! The dev menu: **F1** in a dev build opens one window with
+//! every dev setting, and everything in it
 //! is remembered from one launch to the next (`dev-tools.toml` in the
 //! app's cache folder):
 //!

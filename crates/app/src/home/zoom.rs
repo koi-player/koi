@@ -1,5 +1,4 @@
-//! A card zooming into its detail card (features/0014; the transition was
-//! first built in features/0006): the card's picture
+//! A card zooming into its detail card: the card's picture
 //! grows from where the card is into a card in the middle of the window,
 //! the page dimming behind it, the backdrop crossfading in over the poster;
 //! its words show once it is mostly open — the title logo, a line of facts,
@@ -424,11 +423,11 @@ fn settle(
         put(ctx, None);
         return None;
     }
-    // A card at rest asks for no frames (docs/13 L-0025); the springs ask
+    // A card at rest asks for no frames; the springs ask
     // for their own while they move. But a change of where it is going —
     // Close, Play, Enlarge, Escape, a click outside — is only seen by them
     // on the next frame: ask for that one, or nothing moves until the mouse
-    // does (L-0026).
+    // does.
     if (zoom.open, zoom.onward) != was {
         ctx.request_repaint();
     }
@@ -436,7 +435,7 @@ fn settle(
     None
 }
 
-/// Play was handed to the group (features/0010): the zoom stays, full
+/// Play was handed to the group: the zoom stays, full
 /// window, until the player opens ([`player_opened`]) — or gives up after
 /// [`WAIT_AT_MOST`] and goes back to its card.
 pub(crate) fn wait_for_player(ctx: &egui::Context) {
@@ -713,7 +712,7 @@ pub(crate) fn item(ctx: &egui::Context) -> Option<String> {
 }
 
 /// The item a card is about: an episode's or a season's series (its card
-/// shows the series, with that season open — features/0014), otherwise the
+/// shows the series, with that season open), otherwise the
 /// item itself.
 fn about_id(card: &MediaCard) -> &str {
     card.series_id.as_deref().unwrap_or(&card.item_id)

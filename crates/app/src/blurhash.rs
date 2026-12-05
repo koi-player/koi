@@ -2,7 +2,7 @@
 //! (`ImageBlurHashes`) turned into a blurred likeness of it, shown while the
 //! real image loads. The format is the published one (blurha.sh): a grid of
 //! cosine components, the average colour first, in base 83. Written here
-//! rather than taken as a crate: it is a hundred lines (docs/03 §3.8).
+//! rather than taken as a crate: it is a hundred lines.
 //!
 //! A hash describes the picture in coordinates from 0 to 1, so it can be
 //! decoded at any size and stretched: [`SIZE`] square is enough for

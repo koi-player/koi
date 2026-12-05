@@ -1,5 +1,4 @@
-//! Headless UI tests — tier one of the agent test harness (features/0007,
-//! docs/12 §12.10): build a screen or a single component with no window on
+//! Headless UI tests — tier one of the agent test harness: build a screen or a single component with no window on
 //! screen, find its widgets by what they are called, click and type through
 //! egui's ordinary input path, and compare the rendered frame with a stored
 //! PNG. Everything runs under plain `cargo test`.

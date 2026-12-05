@@ -1,4 +1,4 @@
-//! The dev gallery (features/0008 §1, ADR-0009): one page showing every
+//! The dev gallery: one page showing every
 //! shared component in every state and every motion preset, to be looked
 //! at, tried by hand and screenshot-tested. Dev builds only.
 //!

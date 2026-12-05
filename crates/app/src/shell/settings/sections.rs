@@ -225,7 +225,7 @@ pub(super) fn discord(
 
 /// Koi Enhanced, the companion server plugin: whether this server has it,
 /// then each feature only it adds, what the feature does, and what it is
-/// on this server (its spec's §4).
+/// on this server.
 pub(super) fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced) {
     use crate::enhanced::{Answer, FEATURES, Status};
     // Whether the plugin is there at all, in plain words.

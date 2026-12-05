@@ -1,4 +1,4 @@
-//! Settings → Storage (features/0027): what Koi keeps on this computer —
+//! Settings → Storage: what Koi keeps on this computer —
 //! a bar of the whole, split by kind, then each kind with its size, a way
 //! to see its folder, and a way to clear it.
 

@@ -12,10 +12,9 @@
 //! off), typing a letter jumps to a row that starts with it, Enter or Space
 //! chooses the highlighted row.
 //!
-//! What here is Apple's and what is ours is set out in features/0008
-//! Appendix G: the behaviour above, the row layout (check mark, icon,
-//! words, shortcut) and the accent-coloured highlight follow macOS; every
-//! measurement is ours, because Apple publishes none.
+//! The behaviour above, the row layout (check mark, icon, words, shortcut)
+//! and the accent-coloured highlight follow macOS; every measurement is
+//! ours, because Apple publishes none.
 //!
 //! [`Menu`]: crate::ui::components::Menu
 //! [`Select`]: crate::ui::components::Select

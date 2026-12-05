@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 
 /// The app icon: the `koi` asset uploaded under the Discord application's
 /// "Rich Presence → Art Assets", by its address on Discord's CDN rather
-/// than by its name. Tried live on 2026-11-27 (features/0020): Discord
-/// listed the asset (`/oauth2/applications/{id}/assets`) but dropped
-/// `small_image: "koi"` from every update, even after reloading Discord;
-/// an address is fetched like the poster is. Re-uploading the icon gives it
+/// than by its name: Discord lists the asset
+/// (`/oauth2/applications/{id}/assets`) but drops `small_image: "koi"` from
+/// every update, even after reloading Discord; an address is fetched like
+/// the poster is. Re-uploading the icon gives it
 /// a new id — update it here.
 const APP_ICON: &str = crate::brand::LOGO_URL;
 

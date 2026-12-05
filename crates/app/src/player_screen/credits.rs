@@ -1,4 +1,4 @@
-//! The credits (features/0024): when a film's or an episode's credits play
+//! The credits: when a film's or an episode's credits play
 //! — a credits segment the server marked — the picture shrinks to the top
 //! left, rounded, and keeps playing, over large art filling the window;
 //! beside it what to watch next, and under it more. For a film: the

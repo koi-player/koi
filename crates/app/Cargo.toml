@@ -37,7 +37,6 @@ uuid.workspace = true
 
 # OS keychain for the access token (keyring 4, the `v1` store: Windows'
 # credential manager). Other platforms' stores come with their packaging.
-# See ADR-0004.
 keyring = { workspace = true, features = ["v1"] }
 
 [dev-dependencies]

@@ -1,5 +1,5 @@
-# CI gate (docs/09 §9.5): fmt / clippy / test on the primary OS — Windows on
-# the GNU toolchain (ADR-0003). `xtask setup` fetches the pinned libmpv
+# CI gate: fmt / clippy / test / docs on the primary OS — Windows on the GNU
+# toolchain, with no Visual Studio. `xtask setup` fetches the pinned libmpv
 # (without it nothing links), as it does for a developer. Releases are
 # release.yml and nightly.yml.
 
@@ -21,8 +21,8 @@ jobs:
       - uses: actions/checkout@v4
 
       # The project's toolchain (rust-toolchain.toml) on the GNU host. The
-      # runner defaults to `…-msvc`, so the default *host* is set first —
-      # see docs/13 L-0002.
+      # runner defaults to `…-msvc`, and a bare toolchain version resolves
+      # against the default *host*, so that is set first.
       - name: Select the GNU toolchain
         run: |
           rustup set default-host x86_64-pc-windows-gnu
@@ -37,23 +37,26 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
 
+      - name: Docs (no broken links, no pointers to deleted docs)
+        run: cargo run -q -p xtask -- check-docs
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       # A release build leaves out the dev tools: check it compiles without
-      # them (docs/13 L-0033).
+      # them, since nothing else builds release before a tag.
       - name: Clippy (release)
         run: cargo clippy --release -p koi -- -D warnings
 
       # GitHub's Windows runners have no OpenGL 2.0 (only Windows' own 1.1),
       # so the UI tests run without their screenshot comparison here; the
-      # pictures are checked on a developer's machine (docs/12 §12.4).
+      # pictures are checked on a developer's machine.
       - name: Test
         env:
           KOI_UI_TEST_NO_GL: "1"
         run: cargo test --workspace
 
-  # Koi ships for Windows today; macOS and Linux are the goal (docs/01). These
+  # Koi ships for Windows today; macOS and Linux are the goal. These
   # check that it compiles there, with the system's libmpv as a developer
   # would have it (`cargo run -p xtask -- setup` says what to install). Not
   # yet required to pass: they show what is still Windows-only.

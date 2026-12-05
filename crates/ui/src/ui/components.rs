@@ -1,4 +1,4 @@
-//! The shared components (ADR-0009). One file each; every one has an entry
+//! The shared components. One file each; every one has an entry
 //! in the dev gallery, and is not done until it does.
 
 pub mod avatar_button;

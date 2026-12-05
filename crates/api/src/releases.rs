@@ -1,4 +1,4 @@
-//! Koi's own releases on GitHub (features/0019): which is the newest, and
+//! Koi's own releases on GitHub: which is the newest, and
 //! downloading its Windows installer.
 //!
 //! Nothing here is Jellyfin: it sits in this crate because this is where the

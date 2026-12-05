@@ -5,7 +5,7 @@
 //! that to the display directly ("independent flip", a kind of exclusive
 //! full screen), and the switch into that mode froze the app for about six
 //! seconds inside mpv's and the glass's GL calls and then crashed it, during
-//! playback (docs/13 L-0028).
+//! playback.
 //!
 //! So on Windows the window is made full screen the classic way instead:
 //! its frame taken off and its size set to the monitor's — **one pixel

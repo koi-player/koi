@@ -1,5 +1,5 @@
 //! Splash: the app's one loading page — at start, and again after signing
-//! in (features/0011).
+//! in.
 //!
 //! Over a wall of poster cards drifting slowly past, posters pop into the
 //! frames one at a time: the user's own library, from a cache an earlier
@@ -57,7 +57,7 @@ pub(crate) const STEPS: [&str; 3] = ["Starting up…", "Signing in…", "Loading
 
 /// The splash's wall of grey cards and its shade, with no posters, drifted
 /// `elapsed` seconds: what the setup screen stands on, so the splash opens
-/// onto the same wall it was drawn over (features/0011).
+/// onto the same wall it was drawn over.
 pub(crate) fn plain_wall(ui: &egui::Ui, id: Id, screen: Rect, elapsed: f32) {
     backdrop::wall(ui, id, screen, elapsed, &Wall::default(), Tone::Grey);
     backdrop::shade(ui.painter(), screen);
@@ -123,7 +123,7 @@ pub(crate) struct Splash {
     avatar: Avatar,
     /// When the avatar first showed, on the motion clock.
     avatar_at: Option<f64>,
-    /// Switching accounts (features/0021): the account being left — its
+    /// Switching accounts: the account being left — its
     /// face, and the words shown until the badge turns over to the new
     /// one; and when it turned (on the motion clock).
     leaving: Option<Leaving>,
@@ -132,7 +132,7 @@ pub(crate) struct Splash {
     initial: Option<String>,
 }
 
-/// The account being left, while switching (features/0021).
+/// The account being left, while switching.
 #[derive(Debug)]
 struct Leaving {
     avatar: Avatar,
@@ -199,7 +199,7 @@ impl Splash {
         }
     }
 
-    /// The splash for switching accounts in this window (features/0021):
+    /// The splash for switching accounts in this window:
     /// the badge shows the account being left — `avatar`, or the initial of
     /// `name` — then turns over to `to_name`'s once it is known, and the
     /// splash goes on as at a start, over the wall in `posters`.
@@ -734,7 +734,7 @@ impl Scene {
         }
     }
 
-    /// Switching accounts (features/0021): the badge as a coin turning
+    /// Switching accounts: the badge as a coin turning
     /// over, from the `old` face to the `new` — glass and all. It eases in
     /// and out, lifts towards you as it turns, each face darkens as it
     /// turns from the light, and it lands a touch large and settles back.

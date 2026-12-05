@@ -1,7 +1,7 @@
 //! Koi's development tasks, run with `cargo run -p xtask -- <task>`:
 //!
-//! - `setup` — gets and checks what building Koi needs on this machine
-//!   (docs/14 §14.1). On Windows it downloads the pinned libmpv build into
+//! - `setup` — gets and checks what building Koi needs on this machine.
+//!   On Windows it downloads the pinned libmpv build into
 //!   `vendor/mpv/<arch>/` and checks for the MinGW C compiler; on Linux and
 //!   macOS it checks for the system's libmpv and a C compiler. Whatever is
 //!   missing, it says how to install. CI runs it too, so the libmpv pin lives
@@ -11,19 +11,23 @@
 //!   `crates/app/assets/third-party.tsv` (Settings → About →
 //!   Acknowledgements) and `packaging/windows/THIRD-PARTY-NOTICES.txt`. Run
 //!   it after changing dependencies.
+//! - `check-docs` — fails on broken Markdown links and on pointers to
+//!   deleted docs (`check_docs.rs`). CI runs it.
 //!
-//! A Rust program rather than a script, so it runs the same everywhere
-//! (ADR-0007: no scripts).
+//! A Rust program rather than a script, so it runs the same everywhere.
 
 #![allow(
     clippy::disallowed_methods,
     reason = "a command-line tool: it waits on the network and the disk by design"
 )]
 
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+
+mod check_docs;
 
 /// The libmpv build Koi is developed against and ships, per architecture:
 /// shinchiro's mpv-winbuild-cmake dev package. Bumping it: change the URL and
@@ -55,8 +59,23 @@ fn main() -> ExitCode {
                 }
             };
         }
+        Some("check-docs") => {
+            let problems = check_docs::check(&repo_root());
+            for problem in &problems {
+                eprintln!("{problem}");
+            }
+            return if problems.is_empty() {
+                println!("✓ docs and comments point at nothing stale");
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("! {} problems", problems.len());
+                ExitCode::FAILURE
+            };
+        }
         _ => {
-            eprintln!("usage: cargo run -p xtask -- setup [--arch x86_64|aarch64] | licenses");
+            eprintln!(
+                "usage: cargo run -p xtask -- setup [--arch x86_64|aarch64] | licenses | check-docs"
+            );
             return ExitCode::FAILURE;
         }
     }
@@ -96,7 +115,7 @@ fn setup(arch: &str) -> bool {
         if !host.contains("host: x86_64-pc-windows-gnu")
             && !host.contains("host: aarch64-pc-windows-gnullvm")
         {
-            println!("! Rust's default host is not the GNU toolchain Koi builds with (ADR-0003):");
+            println!("! Rust's default host is not the GNU toolchain Koi builds with:");
             println!(
                 "    rustup set default-host x86_64-pc-windows-gnu && rustup toolchain install"
             );
@@ -268,10 +287,10 @@ fn licenses() -> Result<usize, String> {
         })
         .collect();
 
-    let tsv: String = rows
-        .iter()
-        .map(|(name, version, license, link)| format!("{name}\t{version}\t{license}\t{link}\n"))
-        .collect();
+    let mut tsv = String::new();
+    for (name, version, license, link) in &rows {
+        let _ = writeln!(tsv, "{name}\t{version}\t{license}\t{link}");
+    }
     let tsv_path = root.join("crates/app/assets/third-party.tsv");
     fs::write(&tsv_path, tsv)
         .map_err(|error| format!("can't write {} ({error})", tsv_path.display()))?;
@@ -286,7 +305,7 @@ fn licenses() -> Result<usize, String> {
         "{head}{CRATES_HEADING}\n  Koi is built from these open-source Rust crates, each under its own\n  licence (written by `cargo run -p xtask -- licenses`).\n\n"
     );
     for (name, version, license, link) in &rows {
-        list.push_str(&format!("  {name} {version} - {license} - {link}\n"));
+        let _ = writeln!(list, "  {name} {version} - {license} - {link}");
     }
     fs::write(&notices_path, list)
         .map_err(|error| format!("can't write {} ({error})", notices_path.display()))?;

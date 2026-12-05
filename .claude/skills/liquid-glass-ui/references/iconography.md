@@ -198,7 +198,7 @@ Other sets surfaced in the same comparison sweep, for completeness:
   anyway), not something an icon *set*'s files provide.
 
 **Recommendation:** keep Lucide as the default/only set for now (minimizes
-dependency count per `docs/03-TECH-STACK.md`'s dependency budget — a second
+dependency count per `docs/code-guidelines.md`'s dependency rules — a second
 icon font is a real asset+parsing cost, not just a design nicety). Only pull in
 Phosphor glyph-by-glyph if a specific icon is needed that Lucide lacks, or if a
 specific heavy-weight-matching case (§2) becomes a real design requirement —

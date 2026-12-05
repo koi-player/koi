@@ -117,7 +117,7 @@ pub(crate) fn cards(ui: &mut egui::Ui, options: &[(char, &str, &str)], chosen: &
     changed
 }
 
-/// What the player does at an intro, recap or credits (features/0017): a
+/// What the player does at an intro, recap or credits: a
 /// row like every other — Ask (a Skip button), Skip, or Off. Whether it
 /// changed.
 pub(super) fn skip_row(ui: &mut egui::Ui, skip: &mut SkipMode) -> bool {
@@ -137,7 +137,7 @@ pub(super) fn skip_row(ui: &mut egui::Ui, skip: &mut SkipMode) -> bool {
     changed
 }
 
-/// Discord Rich Presence on or off (features/0020). Whether it changed.
+/// Discord Rich Presence on or off. Whether it changed.
 pub(crate) fn discord_row(ui: &mut egui::Ui, on: &mut bool) -> bool {
     toggle(
         ui,

@@ -108,8 +108,8 @@ pub(super) fn ensure_target(
             .map_err(|e| PlayerError::Gl(format!("texture: {e}")))?;
         gl.bind_texture(glow::TEXTURE_2D, Some(tex));
         // Allocated without pixel data, then cleared to opaque black through
-        // the framebuffer just below — a defined fill (docs/13 L-0007: never
-        // leave new texture memory as whatever was there before) without
+        // the framebuffer just below — a defined fill (never leave new
+        // texture memory as whatever was there before) without
         // pushing a multi-megabyte zeroed buffer through the UI thread every
         // time the capacity grows.
         gl.tex_image_2d(

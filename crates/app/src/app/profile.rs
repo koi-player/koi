@@ -1,8 +1,8 @@
-//! Settings → Profile's asks, carried out (features/0036): what the server
-//! says about the person, a new picture chosen in the system's Open dialog,
-//! cropped to the square chosen and sent, the picture taken off, the password changed, another device
-//! signed in by its Quick Connect code or signed out. All of it off the UI
-//! thread; the answer comes back as [`AppEvent::Profile`].
+//! Settings → Profile's asks, carried out: what the server says about the
+//! person, a new picture chosen in the system's Open dialog, cropped and sent,
+//! the picture taken off, the password changed, another device signed in by
+//! its Quick Connect code or signed out. All of it off the UI thread; the
+//! answer comes back as [`AppEvent::Profile`].
 
 use eframe::egui;
 

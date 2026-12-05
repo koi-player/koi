@@ -1,5 +1,5 @@
 //! `GET /KoiEnhanced/Info` against a mock server: the companion plugin's
-//! answer, and its absence (its `docs/SPEC.md` §2).
+//! answer, and its absence.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

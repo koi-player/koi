@@ -1,6 +1,6 @@
-//! The UI foundation (features/0008, ADR-0009): everything a screen is built
-//! from. Screens compose what is in here; they do not paint, animate or
-//! reach for the glass material themselves.
+//! The UI foundation: everything a screen is built from. Screens compose what
+//! is in here; they do not paint, animate or reach for the glass material
+//! themselves.
 //!
 //! - [`tokens`] — every colour, size, spacing step and interaction amount.
 //! - [`motion`] — springs, presets and the full / reduced / off policy.
@@ -12,16 +12,14 @@
 //! - [`layout`] — pages, sections, rows and grids.
 //! - [`components`] — the shared components, one file each.
 //! - `testing` — test builds only: plays pointer and key events at a component.
-//!
-//! Every screen in the app is built from this (docs/15).
 #![cfg_attr(
     not(debug_assertions),
     allow(
         dead_code,
         unused_imports,
-        reason = "a release build has no dev gallery, so nothing in it calls the \
-                  foundation until the screens move onto it (features/0008 §5). Dev \
-                  builds check it in full: there, anything unused is an error."
+        reason = "a release build has no dev gallery, so some of the foundation \
+                  has no caller there. Dev builds check it in full: there, \
+                  anything unused is an error."
     )
 )]
 

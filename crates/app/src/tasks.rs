@@ -1,7 +1,7 @@
-//! Background async work that feeds the UI (`docs/02 §2.4`).
+//! Background async work that feeds the UI.
 //!
 //! These run on the tokio runtime and return their result as an [`AppEvent`].
-//! Async stays confined here; the egui code is synchronous (`docs/06 §6.4`).
+//! Async stays confined here; the egui code is synchronous.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -171,7 +171,7 @@ fn server_message(error: &api::Error) -> String {
 /// login. A 401 means the token expired (so it's cleared); any other failure
 /// keeps it and simply falls back to the login form.
 /// The saved accounts, read again from the file all windows share
-/// (features/0021). Nothing if it can't be read: the list in memory stays.
+/// Nothing if it can't be read: the list in memory stays.
 pub(crate) async fn reload_accounts(path: std::path::PathBuf) -> Option<AppEvent> {
     let accounts = tokio::task::spawn_blocking(move || crate::accounts::load(&path))
         .await
@@ -187,7 +187,7 @@ pub(crate) async fn reload_accounts(path: std::path::PathBuf) -> Option<AppEvent
 
 /// Ends the session of a saved account on its server, with its saved token
 /// — signing an account out from the accounts dialog, without switching
-/// to it (features/0021). Best-effort; the token is forgotten anyway.
+/// to it. Best-effort; the token is forgotten anyway.
 pub(crate) async fn end_session(server: String, account_id: String, auth_base: AuthContext) {
     let Some(token) = tokio::task::spawn_blocking(move || secrets::load_token(&account_id))
         .await
@@ -299,7 +299,7 @@ pub(crate) fn today_utc() -> String {
 }
 
 /// One page of library `id`, `start` items in, for the filters in `refine`
-/// (features/0026). A failure is logged and comes back as `None`.
+/// A failure is logged and comes back as `None`.
 pub(crate) async fn load_library_page(
     client: Client,
     user_id: String,
@@ -349,7 +349,7 @@ pub(crate) async fn load_library_options(
 
 /// Asks the server whether Koi Enhanced is installed and what is on (once
 /// per server, after signing in), and whether the user administers it
-/// (features/0025). A failure is logged and means "couldn't ask".
+/// A failure is logged and means "couldn't ask".
 /// The sessions `user_id` may drive; none if the server says no.
 pub(crate) async fn load_sessions(client: Client, user_id: String) -> AppEvent {
     let sessions = client.sessions(&user_id).await.unwrap_or_else(|error| {
@@ -392,7 +392,7 @@ pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
     AppEvent::Enhanced(Enhanced { answer, admin })
 }
 
-/// One item, for its detail page (features/0013). A failure — gone, no
+/// One item, for its detail page. A failure — gone, no
 /// access, unreachable — is logged and comes back as `None`.
 pub(crate) async fn load_item(client: Client, user_id: String, item_id: String) -> AppEvent {
     let item = match client.item(&user_id, &item_id).await {
@@ -405,7 +405,7 @@ pub(crate) async fn load_item(client: Client, user_id: String, item_id: String) 
     AppEvent::Item { id: item_id, item }
 }
 
-/// The parts of `item_id` that can be skipped (features/0017). A failure is
+/// The parts of `item_id` that can be skipped. A failure is
 /// logged and means nothing to skip.
 pub(crate) async fn load_segments(client: Client, item_id: String) -> AppEvent {
     let segments = match client.media_segments(&item_id).await {
@@ -423,7 +423,7 @@ pub(crate) async fn load_segments(client: Client, item_id: String) -> AppEvent {
 }
 
 /// What the server finds most like film `item_id`, as cards: the picks its
-/// credits show (features/0024). Films already played are left out. A
+/// credits show. Films already played are left out. A
 /// failure is logged and comes back as none.
 pub(crate) async fn load_similar(client: Client, user_id: String, item_id: String) -> AppEvent {
     let picks = match client.similar(&user_id, &item_id, 24).await {
@@ -441,7 +441,7 @@ pub(crate) async fn load_similar(client: Client, user_id: String, item_id: Strin
 }
 
 /// A series' seasons, episodes and next episode, for its detail card
-/// (features/0014) — three requests side by side. A failure is logged and
+/// — three requests side by side. A failure is logged and
 /// comes back as `None`.
 pub(crate) async fn load_series(client: Client, user_id: String, series_id: String) -> AppEvent {
     let (seasons, episodes, missing, next) = tokio::join!(
@@ -496,7 +496,7 @@ pub(crate) async fn load_series(client: Client, user_id: String, series_id: Stri
     }
 }
 
-/// A search the quick switcher or the search page asked for (features/0013).
+/// A search the quick switcher or the search page asked for.
 /// One query per kind of result, side by side, so each row or section fills
 /// however many of another kind match. A failure is logged and answers with
 /// nothing found.

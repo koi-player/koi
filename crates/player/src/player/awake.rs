@@ -5,7 +5,7 @@
 //!
 //! On Windows: `SetThreadExecutionState`, which holds for the thread that
 //! asks (the UI thread, always) until it asks again or ends. Elsewhere
-//! nothing is done yet (the packages for those are not made, docs/10 §10.4).
+//! nothing is done yet (no packages for those exist).
 
 use std::sync::atomic::{AtomicU8, Ordering};
 

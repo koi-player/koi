@@ -1,9 +1,9 @@
-//! Playback reporting (docs/04 §4.5 step 4): what this device is playing,
+//! Playback reporting: what this device is playing,
 //! where, and whether paused — `POST /Sessions/Playing` once at the start,
 //! `…/Progress` as it goes, `…/Stopped` at the end. It keeps resume points
 //! and Continue watching right, shows the film on the server's dashboard,
 //! and lets the Koi server plugin tell who in a watch-together group is
-//! still watching (ADR-0011).
+//! still watching.
 
 use reqwest::Method;
 use serde_json::{Value, json};

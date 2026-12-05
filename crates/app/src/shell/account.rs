@@ -1,7 +1,7 @@
 //! The account menu: the signed-in user's avatar at the top of the window,
 //! opening a menu of what concerns them. Who is signed in, at the top;
-//! Switch account, whose saved accounts come out beside it
-//! (features/0021); then updates, servers and settings; signing out last.
+//! Switch account, whose saved accounts come out beside it;
+//! then updates, servers and settings; signing out last.
 //!
 //! Its rows are a menu's, compact: as tall settings rows, with every
 //! account a row of its own, the menu was large and grew with each

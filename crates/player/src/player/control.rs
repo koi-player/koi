@@ -9,7 +9,7 @@
 //! waits on the video thread, which waits on the caller.
 //!
 //! That is what the 210-235ms freezes on closing the player or reopening a
-//! card were (features/0006 "Round 9"): `loadfile` and a `width` property
+//! card were: `loadfile` and a `width` property
 //! read, issued from the UI thread right after a `stop`. Made from a thread
 //! of their own, the same calls have not been seen to take 50ms.
 //!
@@ -159,8 +159,8 @@ struct Shared {
     /// The newest generation the UI has asked for (a load or a stop).
     requested: AtomicU64,
     /// The number of the last seek handed to mpv, and of the last one mpv
-    /// has finished — "playback restarted" after it (watch together,
-    /// features/0010: Ready only once a jump has landed).
+    /// has finished — "playback restarted" after it (watch together is
+    /// Ready only once a jump has landed).
     seek_issued: AtomicU64,
     seek_landed: AtomicU64,
     /// The generation whose first frame mpv has announced; 0 for none.

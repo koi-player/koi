@@ -1,75 +1,80 @@
 # AGENTS.md — how to work on Koi
 
-Koi is a native Rust desktop Jellyfin client: egui for the UI, libmpv for video. The plan is in [`docs/`](docs/) (index: [README.md](README.md)). The state of each feature is in [`features/STATUS.md`](features/STATUS.md). If you change how the project works, update this file in the same change.
+Koi is a native Rust desktop Jellyfin client: egui for the UI, libmpv for video. Rust 1.100 on `x86_64-pc-windows-gnu`; GitHub `koi-player/koi`. If you change how the project works, change this file in the same change.
 
-## 1. Start of a session
+## 1. Start
 
-1. Open [`features/STATUS.md`](features/STATUS.md) and the feature file you will work on. Its **Resume here** note is where work stopped.
-2. Skim [docs/13 — Lessons Learned](docs/13-LESSONS-LEARNED.md).
-3. Read only the doc for your task:
+1. Look in `koi-local/plans/` (§5) for a plan covering your task. Its **Resume here** is where work stopped.
+2. Read only the doc for your task, and only the part you need:
 
 | Task | Read |
 | --- | --- |
-| Threads, the UI loop, where code goes | [02](docs/02-ARCHITECTURE.md), [11](docs/11-CODE-ORGANIZATION.md) |
-| A new dependency | [03](docs/03-TECH-STACK.md), its dependency budget first |
-| The server API | [04](docs/04-JELLYFIN-API.md) |
-| Video | [05](docs/05-MPV-INTEGRATION.md) |
-| UI and styling | [15](docs/15-DESIGN-SYSTEM.md), including its glass rules, [19](docs/19-TYPE-AND-GLASS.md) (text roles, text colours, which glass), and the [`liquid-glass-ui` skill](.claude/skills/liquid-glass-ui/SKILL.md) |
+| The crates, threads, where code goes | [architecture](docs/architecture.md) |
+| Writing Rust here: errors, `unsafe`, settings files, dependencies, pitfalls | [code-guidelines](docs/code-guidelines.md) |
+| The server API | [jellyfin-api](docs/jellyfin-api.md) |
+| Video | [mpv](docs/mpv.md) |
+| UI and styling | [design-system](docs/design-system.md), [type-and-glass](docs/type-and-glass.md), the [`liquid-glass-ui` skill](.claude/skills/liquid-glass-ui/SKILL.md) |
 | A release's What's new | the [`whats-new` skill](.claude/skills/whats-new/SKILL.md) |
-| Tests, driving the app | [12](docs/12-TESTING.md), [14 §14.7](docs/14-DEV-ENVIRONMENT.md) |
-| Setup, building, worktrees | [14](docs/14-DEV-ENVIRONMENT.md) (`cargo run -p xtask -- setup`, then `cargo run -p koi`) |
-| The Koi Enhanced server plugin | its own repo, `../koi-enhanced-plugin`: `docs/SPEC.md` is the one place that describes it |
+| Tests | [testing](docs/testing.md) |
+| Setup, building, scenarios, measuring performance, worktrees | [dev-environment](docs/dev-environment.md) |
+| The Koi Enhanced server plugin | its own repo, `../koi-enhanced-plugin`: `docs/SPEC.md` |
 
 ## 2. Settled decisions
 
-If you think one is wrong, write an [ADR](docs/decisions/). Never just deviate.
+Change one only on purpose, and change this list with it.
 
-- **Async only for I/O.** Tokio and `reqwest` run on background threads. The egui UI is synchronous: it polls channels and is woken with `request_repaint()`. Pure logic stays pure. ([ADR-0002](docs/decisions/0002-async-runtime.md))
-- **The UI thread never waits** on the network, disk, the OS, a subprocess, mpv's client API or a lock. Anything that can block starts with `ui_thread::must_not_block`. The standard scenario (`cargo run -p koi --profile perf -- --scenario perf-standard`) reports 0 violations. Understand the wait before moving it to a thread. ([ADR-0006](docs/decisions/0006-ui-thread-never-waits.md))
-- **egui/eframe (glow) and libmpv2's render API.** ([03](docs/03-TECH-STACK.md), [05](docs/05-MPV-INTEGRATION.md))
-- **Sign-in is username and password** (`POST /Users/AuthenticateByName`). The user's access token goes in the `Authorization` header, never `X-Emby-Authorization`, because that breaks on 10.11. No admin API keys.
-- **Five crates, arrows point down:** `app` uses `api`, `koi-ui` and `koi-player`, which share `koi-perf`. `koi-ui` knows nothing of Jellyfin or the screens; `koi-player` knows nothing of the UI. ([ADR-0012](docs/decisions/0012-crate-layout.md))
-- **Few dependencies.** Each new crate needs a one-line reason and has to fit the [budget](docs/03-TECH-STACK.md#38-dependency-budget--what-each-major-choice-costs).
+- **Async only for I/O.** Tokio and `reqwest` run on background threads; the egui UI is synchronous, polls channels and is woken with `request_repaint()`. Pure logic stays pure, so it tests without a runtime.
+- **The UI thread never waits** on the network, disk, the OS, a subprocess, mpv's client API or a lock: a wait there is a frozen window. Anything that can block starts with `ui_thread::must_not_block`, and the standard scenario (`cargo run -p koi --profile perf -- --scenario perf-standard`) reports 0 violations. Understand a wait before moving it to a thread.
+- **egui/eframe (glow) with libmpv's render API**, so glass and controls sit over the video in one window.
+- **Sign-in is username and password** (`POST /Users/AuthenticateByName`). The token goes in `Authorization`, never `X-Emby-Authorization`, which breaks on 10.11. No admin API keys.
+- **Six crates, arrows point down:** `app` uses `api`, `koi-config`, `koi-ui` and `koi-player`; the last two share `koi-perf`. `koi-ui` knows nothing of Jellyfin or screens, `koi-player` nothing of the UI, `koi-config` nothing but Koi's files. Each tests alone and the build stays parallel.
+- **Windows builds with GNU and WinLibs GCC, no Visual Studio.** So no crate may need cmake, NASM or OpenSSL; TLS is rustls on `ring`.
+- **Few dependencies.** Each new crate gets a one-line reason in `[workspace.dependencies]` and fits the [budget](docs/code-guidelines.md#dependencies).
+- **GPL-3.0-or-later**, because libmpv ships with it.
 
-## 3. Writing code
+## 3. Code
 
-- **Small files:** `module.rs` plus a `module/` folder, never `mod.rs`. Past ~300–500 lines, split.
-- **Errors:** `thiserror` in libraries, `anyhow` only in `app`. No `unwrap`, `expect` or `panic!` outside tests, except a rare `expect` with its reason.
-- **`unsafe`** only at a C or OS boundary (mpv, the glass shader, system queries, GPU timers), each block with a `// SAFETY:` comment.
+- **Small files:** `module.rs` plus `module/`, never `mod.rs`. Split past ~300–500 lines.
+- **Errors:** `thiserror` in libraries, `anyhow` only in `app`. No `unwrap`, `expect` or `panic!` outside tests, but a rare `expect` with its reason.
+- **`unsafe`** only at a C or OS boundary, each block with a `// SAFETY:` comment.
 - **Never log secrets.** Tokens are redacted in `Debug`.
-- **Every interactive widget names itself** (`response.widget_info(…)`). Tests, scenarios and screen readers find it by that name.
-- **Glass follows the rules in [docs/15 §15.5](docs/15-DESIGN-SYSTEM.md).**
-- **Newest Rust**, current dependencies.
-- **Performance** is measured on the `perf` build, never a debug build.
-- **A mistake found is fixed everywhere it occurs** and logged in [docs/13](docs/13-LESSONS-LEARNED.md) with a guard.
+- **Settings files have versions.** A new setting is a field with a default in `crates/config`; renaming, removing or changing the meaning of one needs a new migration. The rules are in [code-guidelines](docs/code-guidelines.md#settings-files).
+- **Every interactive widget names itself** (`response.widget_info(…)`): tests, scenarios and screen readers find it by that name.
+- **Glass follows [the rules](docs/design-system.md#liquid-glass).**
+- **Comments say why, in their own words.** Never point at a plan, an issue or a doc section: those move or vanish. `cargo run -p xtask -- check-docs` fails on such pointers.
+- **A mistake found is fixed everywhere it occurs** and gets a guard: a test, a lint, or a comment where it would recur. One that can recur anywhere gets a line in [Pitfalls](docs/code-guidelines.md#pitfalls).
+- **Tests cover the core only:** the API client (`wiremock`), pure logic, core components. Not every screen or tweak; a few tests per behaviour, one per bug. Delete throwaway tests before finishing.
 
-## 4. Tests
+## 4. What goes in git
 
-- **Test the core only:** the API client, pure logic, and core components such as the design system's widgets or the player's state.
-- **Don't test every UI element or page.** One headless test for a key flow is fine; one per screen or per tweak is not.
-- A behaviour gets a few tests, including one for each bug found, never twenty. Mock HTTP with `wiremock`.
-- Delete throwaway tests before finishing.
+Only what someone reads before changing something: this file, the README, `docs/`, the skills, and comments in the code. No feature files, status boards, decision records, roadmaps, research or session logs: they go stale.
 
-## 5. How agents work here
+**Docs describe how things are now.** No dates, history, "planned" or status. A change that makes a doc wrong fixes it in the same change. A doc nobody reads before working is deleted.
 
-- **Edit files with the Edit and Write tools.** Never write a script (Python, sed, awk, PowerShell) to change a file.
-- **Read only what you need.** Search first, then read the lines that matter, not whole files or docs.
-- **Write down the reason, not who asked.** Say why something is the way it is ("Jellyfin only accepts this header from 10.11 on"), never "the owner asked" or a person's name. This applies to code comments, docs, feature files and commit messages.
-- **A new feature gets a file:** copy [`features/_TEMPLATE.md`](features/_TEMPLATE.md) to `features/NNNN-short-name.md` (the next number) and add its line to `features/STATUS.md`.
-- **Keep your own docs current.** The feature file you work on (checklist, decision log, **Resume here**), its line in `features/STATUS.md`, and any `docs/` page your change makes wrong, all in the same change. Update only your own feature's file and line. Stale docs are a bug.
-- **Several sessions may share the checkout.** Touch only the files your task needs. Never revert, commit or reformat changes you didn't make.
-- **While iterating, `cargo check` is enough.** Run the full checks only before a merge (§6).
-- **After a finished change, start the build for the user, named after your work:** `$env:KOI_BUILD_NAME = "Toolbar redesign"; cargo run --release -p koi` in the background. The name shows in the window's corner as "Development build: Toolbar redesign · <version>" (`crates/app/src/dev_tag.rs`), so builds from different sessions can be told apart. A few words, what the change is, not the branch. Official builds never show it. If `koi.exe` is locked, a Koi is still running. Ask the user to close it, and don't kill it yourself.
-- **Commit only when asked**, with the repo's own git identity (already configured). Never put a personal name, account, email or domain in the repo.
+## 5. `koi-local`: everything else
 
-## 6. Done
+`koi-local` sits beside the repo (`../koi-local` from the main checkout; from a worktree, the main checkout is the parent of `git rev-parse --path-format=absolute --git-common-dir`). It is not in git, and every session and worktree sees the same one.
 
-The full checklist is [doc 09 §9.6](docs/09-PROJECT-RULES.md). Before a merge:
+- `plans/<name>.md`: **one per piece of work** that spans more than one sitting: goal, checklist, decisions, and a **Resume here** at the bottom, kept current. **Delete it when the work is done**, after moving what lasts to where it is read: a reason into a comment, a behaviour into its doc, a rule into this file.
+- `ideas/`: what Koi might do later. Make one a plan to start it.
+- `notes/`: measurements, research, a server quirk still being worked out.
+- `archive/`: old docs, for looking things up. Nothing there is current.
 
-- `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings` and `cargo test` all pass.
-- The feature file and `features/STATUS.md` say what was built and how it was verified.
-- What the feature claims works in the real app. "It compiles" is not done.
+## 6. Working here
 
-## 7. Environment
+- **Edit with the Edit and Write tools**, never a script (Python, sed, PowerShell).
+- **Search first, then read the lines that matter**, not whole files or docs.
+- **Write the reason, not who asked:** "Jellyfin only accepts this header from 10.11 on", never "the owner asked" or a name. In comments, docs and commits alike.
+- **Sessions share the checkout.** Touch only your task's files. Never revert, commit or reformat changes you didn't make.
+- **While iterating, `cargo check` is enough.** Full checks only before a merge (§7).
+- **After a finished change, start the build for the user.** Name it first: `KOI_BUILD_NAME=<a few words on what changed>` in `.env.worktree` in the checkout's root (a start-up hook creates the file). Then `cargo run --release -p koi` in the background. If `koi.exe` is locked, a Koi is still running: ask the user to close it, don't kill it.
+- **Commit only when asked**, as the repo's configured identity, in Conventional Commits (`feat(player): …`). Never put a personal name, account, email or domain in the repo.
 
-Rust 1.100 (`rust-toolchain.toml`) on `x86_64-pc-windows-gnu` with WinLibs GCC, no Visual Studio ([ADR-0003](docs/decisions/0003-windows-toolchain.md)). TLS is rustls with ring. `cargo run -p xtask -- setup` gets libmpv; nothing goes on `PATH`. GitHub: `koi-player/koi`.
+## 7. Done
+
+Before a merge:
+
+- `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test` and `cargo run -p xtask -- check-docs` pass.
+- UI, image or playback work: the standard scenario reports 0 violations.
+- The change works in the real app; "it compiles" is not done.
+- The docs it made wrong are fixed, and its plan is deleted (or its **Resume here** says what is left).

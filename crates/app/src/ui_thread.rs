@@ -1,15 +1,14 @@
 //! Which thread is the UI thread, and a tripwire for work that must never
 //! run on it.
 //!
-//! The rule (ADR-0006, docs/06 §6.4): **the UI thread never waits on
-//! anything** — not the network, the disk, the OS, a subprocess, another
-//! library's synchronous API, or a lock some other thread holds while it
-//! works. A frame is ~7ms at 144Hz; one wait is a visible freeze.
+//! The rule: **the UI thread never waits on anything** — not the network,
+//! the disk, the OS, a subprocess, another library's synchronous API, or a
+//! lock some other thread holds while it works. A frame is ~7ms at 144Hz;
+//! one wait is a visible freeze.
 //!
-//! A rule in a document was not enough — it was already written down while
-//! the player broke it three different ways (docs/13 L-0009, L-0010). So
-//! every function that *can* wait starts with [`must_not_block`], which
-//! reports it the moment such a function is reached from the UI thread.
+//! A written rule was not enough, so every function that *can* wait starts
+//! with [`must_not_block`], which reports it the moment such a function is
+//! reached from the UI thread.
 
 use std::sync::OnceLock;
 use std::thread::ThreadId;
@@ -61,7 +60,7 @@ pub(crate) fn must_not_block(what: &'static str) {
             tracing::error!(
                 what,
                 caller = %std::panic::Location::caller(),
-                "UI-thread rule broken: work that can block ran on the UI thread (ADR-0006)"
+                "UI-thread rule broken: work that can block ran on the UI thread"
             );
         }
     }

@@ -1,5 +1,5 @@
 //! The parts of a video that can be skipped — intro, recap, credits,
-//! preview, commercials (features/0017). They come from Jellyfin's own
+//! preview, commercials. They come from Jellyfin's own
 //! media segments (`GET /MediaSegments/{id}`), whichever provider found them:
 //! Intro Skipper writes its detections there, and its own routes are for
 //! administrators only, so a player reads them here.

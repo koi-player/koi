@@ -1,5 +1,5 @@
-//! Search results, shared by the quick switcher and the search page
-//! (features/0013): what the server found ([`Hit`]), what can be done to one
+//! Search results, shared by the quick switcher and the search page:
+//! what the server found ([`Hit`]), what can be done to one
 //! ([`Act`], its right-click menu), what a search asks for ([`Request`],
 //! [`Scope`], [`Filter`]), and how a line of results is drawn ([`Line`]):
 //! posters, square covers, or rows with a picture.

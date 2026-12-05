@@ -17,11 +17,11 @@ url.workspace = true
 percent-encoding.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
-# SHA-256 of a downloaded update (features/0019); already built for rustls.
+# SHA-256 of a downloaded update ; already built for rustls.
 ring.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-# The server WebSocket (`socket.rs`, features/0010).
+# The server WebSocket (`socket.rs`).
 tokio = { workspace = true, features = ["net", "time", "macros"] }
 tokio-tungstenite.workspace = true
 futures-util.workspace = true

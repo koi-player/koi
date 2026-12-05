@@ -9,8 +9,7 @@
 # Results: target/scenario-runs/perf-standard/ — read summary.txt first.
 #
 # Run it on the `perf` profile: a number from the everyday build is not a
-# performance measurement (docs/14 §14.7, docs/13 L-0011), and the summary
-# says which build produced it.
+# performance measurement, and the summary says which build produced it.
 #
 # Needs the saved login (the app restores its session against the real
 # server) and the title below in "Recently Added" — one known to play.
@@ -26,23 +25,21 @@ timeout_s = 240
 window.position = [-2400, 100]
 window.size = [1600, 1000]
 
-# Must be zero, always (ADR-0006): nothing may block the UI thread.
+# Must be zero, always: nothing may block the UI thread.
 expect.ui_thread_violations = 0
 expect.errors = 0
 
 # Late frames allowed per segment — counting only those of the app's own
-# doing (more than 4 ms of its measured work in the frame; see docs/14
-# §14.7 "Frame pacing"). These are NOT targets: each is what the app does
-# today plus headroom, so a regression fails the run while the known
-# hitches (docs/14 §14.7 "Known hitches") do not. When one of those is
+# doing (more than 4 ms of its measured work in the frame). These are NOT
+# targets: each is what the app does today plus headroom, so a regression
+# fails the run while the known hitches do not. When one of those is
 # fixed, lower its number in the same change.
 #
-# Measured on 2026-11-23, `perf` build, three consecutive runs (in brackets):
+# Measured on the `perf` build, three consecutive runs (in brackets):
 #   - a newly loaded stream's first frame is one late frame of mpv's render
 #     (zoom-to-fullscreen [1 1 1]; close-and-reopen, three more loads of
 #     the film [6 5 4]; settle, the frame after the player closes [1 1 1]);
-#   - open-card [0 2 0] (the card had a trailer preview then; it was
-#     removed in features/0013);
+#   - open-card [0 2 0];
 #   - a size mpv has not rendered at before costs one (resize-playback, the
 #     window resized on every frame for 8 s [9 10 2]);
 #   - everything else [0 0 0].
@@ -105,7 +102,7 @@ steps = [
   { do = "wait", seconds = 1 },
 
   # Three times round: back to the grid, the card again, play again. This is
-  # where the app used to freeze for 0.2s a time (docs/13 L-0010).
+  # where the app once froze for 0.2s a time.
   { do = "segment", label = "close-and-reopen" },
   { do = "close_player" },
   { do = "wait_for", condition = "card_closed" },

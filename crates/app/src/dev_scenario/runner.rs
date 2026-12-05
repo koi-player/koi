@@ -1,7 +1,7 @@
 //! The scenario's step machine: one step at a time, polled at the top of
 //! every frame from inside the app's own frame loop. It never waits
-//! (ADR-0006) — a step that is not finished says when to look again, and
-//! the runner asks egui for a frame then.
+//! — a step that is not finished says when to look again, and the runner
+//! asks egui for a frame then.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -117,7 +117,7 @@ impl Runner {
     /// window is hidden, covered, or Windows holds back its redraw. Without
     /// this eframe runs only `App::logic` then (no egui pass at all), the
     /// steps — driven from the ui — stop, and the watchdog took the stall
-    /// for a hung app (docs/13 L-0033). Holds for one frame: send it from
+    /// for a hung app. Holds for one frame: send it from
     /// every `ui` and every `logic` while the scenario runs.
     pub(crate) fn keep_painting(&self, ctx: &egui::Context) {
         if !matches!(self.state, State::Closed) {

@@ -1,4 +1,4 @@
-# Beta builds (docs/09 §9.7). Every night at 00:00 Amsterdam time — and
+# Beta builds. Every night at 00:00 Amsterdam time — and
 # whenever it is run by hand (Actions → Nightly beta → Run workflow) — if
 # `main` has changed since the last beta, this builds the Windows installer
 # and publishes it as a GitHub *pre-release*. Koi's updater on the Beta

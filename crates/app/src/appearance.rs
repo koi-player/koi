@@ -1,4 +1,4 @@
-//! Dark or light (Settings → Appearance, features/0033). Dark is the
+//! Dark or light (Settings → Appearance). Dark is the
 //! default: Koi is for watching films, and a dark page keeps the posters
 //! and the picture in front. Light, or following Windows' app mode, is a
 //! choice.
@@ -49,7 +49,7 @@ pub(crate) fn apply(ctx: &egui::Context, mode: Mode) {
 
 /// A dev-tools build started with `KOI_APPEARANCE=light` (or `dark`) draws
 /// in that mode whatever the config says, so a scenario can look at either
-/// without touching the saved settings (docs/14 §14.7). Read once.
+/// without touching the saved settings. Read once.
 fn dev_override() -> Option<Appearance> {
     #[cfg(debug_assertions)]
     {

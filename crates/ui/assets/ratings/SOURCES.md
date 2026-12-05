@@ -1,6 +1,6 @@
 # Rating marks
 
-Shown beside the ratings on Home's hero and detail card (features/0014).
+Shown beside the ratings on Home's hero and detail card.
 PNG renders by Wikimedia Commons of SVGs marked public domain there; the
 marks themselves are the trademarks of their owners.
 

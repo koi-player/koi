@@ -3,7 +3,7 @@
 # `Koi-Setup-<version>-x64.exe` and the portable zip
 # `Koi-<version>-windows-x64-portable.zip` (koi.exe, libmpv, the licence and
 # the notices, and the `portable` marker that keeps Koi's data in a `data`
-# folder beside it — features/0022). It releases nothing itself: the files
+# folder beside it). It releases nothing itself: the files
 # are left as the workflow artifact `release-files`, for the caller to
 # publish.
 #
@@ -53,8 +53,8 @@ jobs:
           Set-Content Cargo.toml $manifest -NoNewline
           Select-String -Path Cargo.toml -Pattern '^version = '
 
-      # The project's toolchain (rust-toolchain.toml) on the GNU host
-      # (ADR-0003, docs/13 L-0002).
+      # The project's toolchain (rust-toolchain.toml) on the GNU host, set as
+      # the default host because a bare version resolves against it.
       - name: Rust toolchain
         shell: pwsh
         run: |

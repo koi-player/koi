@@ -303,7 +303,7 @@ fn choose_from_account_menu(harness: &mut egui_kittest::Harness<'_, State>, row:
 
 /// The account menu's Switch account lists the other accounts beside it,
 /// and the menu leads to Settings, Servers, an update check and signing
-/// out (features/0021).
+/// out.
 #[test]
 fn the_account_menu_switches_accounts_and_opens_settings() {
     let mut harness = shell(WINDOW);
@@ -375,7 +375,7 @@ fn closing_hands_back_to_the_button_once() {
     );
 }
 
-/// Settings in sections (features/0023): Discord's switch turns presence
+/// Settings in sections: Discord's switch turns presence
 /// off (its poster choice kept for later), and the welcome tour can be
 /// asked for again.
 #[test]
@@ -494,8 +494,7 @@ fn a_detail_card_is_a_step_in_the_history() {
     assert!(shell.history.can_go_forward());
 }
 
-/// The account menu opens under the avatar in the toolbar, not over it
-/// (features/0023).
+/// The account menu opens under the avatar in the toolbar, not over it.
 #[test]
 fn the_account_menu_opens_under_the_avatar() {
     let mut harness = shell(WINDOW);

@@ -1,4 +1,4 @@
-//! The search page's filters beyond the kind (features/0013): a decade,
+//! The search page's filters beyond the kind: a decade,
 //! genres, watched or not, favourites only, and the order. One centred row
 //! under the kinds — selects for the one-of choices, a chip that opens a
 //! popover of genre chips, a chip for favourites, and Clear once anything
@@ -87,7 +87,7 @@ pub(crate) struct Refine {
     pub(crate) favourites: bool,
     pub(crate) order: Order,
     // The rest are Jellyfin's web client's filters, which a library's page
-    // offers (features/0026); the search page leaves them alone.
+    // offers; the search page leaves them alone.
     pub(crate) ratings: Vec<String>,
     pub(crate) tags: Vec<String>,
     pub(crate) features: Vec<api::ItemFeature>,

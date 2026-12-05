@@ -4,8 +4,7 @@
 //! The UI typeface is registered under the family names in
 //! [`tokens::family`](crate::ui::tokens::family), *alongside* egui's
 //! defaults: screens that have not moved onto the foundation yet keep their
-//! current look. The face is Inter, chosen after comparing the candidates
-//! (features/0008 Appendix C).
+//! current look. The face is Inter.
 //!
 //! Three things can be chosen separately, which is what the gallery's
 //! typography page does: the typeface behind all text ([`use_as_ui`]), the
@@ -15,7 +14,7 @@
 //! This module keeps its own list of what is installed and hands egui a
 //! complete set of font definitions whenever that changes. egui's
 //! `Context::add_font` cannot be used to *change* a binding: it ignores a
-//! font whose name it already knows (docs/13 L-0013).
+//! font whose name it already knows.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -29,7 +28,7 @@ use super::tokens::family;
 /// `widgets::icon` builds its `FontId`s from the same name.
 const ICONS: &str = "icons";
 
-/// The colour emoji font, behind every text family (features/0039).
+/// The colour emoji font, behind every text family.
 const EMOJI: &str = "Twemoji";
 
 /// The family that is Twemoji first: for a symbol the text font has too but
@@ -217,7 +216,7 @@ impl Installed {
     /// their own family names, and in egui's own families. None of egui's
     /// fonts are built in (eframe's `default_fonts` is off): the UI
     /// typeface covers all Ubuntu Light did, and as fallbacks egui's fonts
-    /// drew flat symbols (❤, 🐧) before Twemoji had a turn (features/0039).
+    /// drew flat symbols (❤, 🐧) before Twemoji had a turn.
     fn definitions(&self) -> FontDefinitions {
         let mut defs = FontDefinitions::empty();
         let file = |bytes: &'static [u8]| Arc::new(FontData::from_static(bytes));
@@ -288,9 +287,8 @@ impl Installed {
 
         // A character the typeface does not have (an emoji, another script)
         // comes from Twemoji or egui's own fonts rather than showing as a
-        // box (other scripts still do: features/0039). The
-        // line's height still comes from the typeface: egui takes a
-        // family's metrics from its first font.
+        // box (other scripts still do). The line's height still comes from
+        // the typeface: egui takes a family's metrics from its first font.
         for family in text_families {
             let fonts = defs.families.entry(family).or_default();
             for fallback in &fallbacks {
@@ -473,8 +471,7 @@ fn display_name(stem: &str) -> String {
 /// already in `into` under the same name is filled in. Unreadable or oddly
 /// named files are skipped.
 ///
-/// Reads files: call it before the first frame or off the UI thread
-/// (ADR-0006).
+/// Reads files: call it before the first frame or off the UI thread.
 #[expect(
     clippy::disallowed_methods,
     reason = "reads font files; called while the app is being constructed, before the first frame"
@@ -565,11 +562,10 @@ mod tests {
             .unwrap_or_default()
     }
 
-    /// The switch on the typography page did nothing for a whole day:
     /// `Context::add_font` ignores a font whose name it already has, so a
     /// typeface that was already installed could never be bound to the UI
-    /// families (docs/13 L-0013). Switching is checked on a context that
-    /// has already drawn a frame, which is when that used to fail.
+    /// families. Switching is checked on a context that has already drawn a
+    /// frame, which is when that failed.
     #[test]
     fn switching_the_ui_font_works_after_the_first_frame() {
         let ctx = egui::Context::default();

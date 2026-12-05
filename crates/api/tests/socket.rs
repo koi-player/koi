@@ -1,4 +1,4 @@
-//! The server WebSocket (features/0010) against a small local WebSocket
+//! The server WebSocket against a small local WebSocket
 //! server: the things v12 is strict about. Public API only.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]

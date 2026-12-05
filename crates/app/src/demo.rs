@@ -1,4 +1,4 @@
-//! The demo player (features/0023): the welcome tour's player steps show
+//! The demo player: the welcome tour's player steps show
 //! the real player screen (`player_screen`), full screen, on Big Buck Bunny
 //! muted, its controls kept up — what the tour points at. A film from the
 //! internet rather than the server: nothing is reported to the server or

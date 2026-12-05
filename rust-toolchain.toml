@@ -1,9 +1,8 @@
-# Pinned to an exact release (docs/16 §16.3): a floating `stable` let each
-# new Rust release's new lints break `clippy -D warnings`, on CI and here,
-# without a line of ours changing. Move it on purpose, fixing what the new
-# lints find in the same change. The host is whatever the machine's rustup
-# default-host is: on the Windows dev box `x86_64-pc-windows-gnu` (MinGW, no
-# Visual Studio — ADR-0003; docs/13 L-0002 for why that alignment matters).
+# Pinned to an exact release: a floating `stable` let each new Rust release's
+# new lints break `clippy -D warnings`, on CI and here, without a line of ours
+# changing. Move it on purpose, fixing what the new lints find in the same
+# change. The host is whatever the machine's rustup default-host is: on the
+# Windows dev box `x86_64-pc-windows-gnu` (MinGW, no Visual Studio).
 [toolchain]
 channel = "1.100.0"
 components = ["clippy", "rustfmt"]

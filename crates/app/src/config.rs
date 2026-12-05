@@ -3,7 +3,7 @@
 //! Access tokens are secrets and live in the OS keychain (see [`crate::secrets`]),
 //! one per account, never here. This file persists the stable device id plus the
 //! set of signed-in [`Account`]s and which one is active — as TOML in the per-OS
-//! config dir (`docs/02 §2.6`).
+//! config dir.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -17,7 +17,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone)]
 pub(crate) struct AppPaths {
     /// Which Koi window this is, if not the main one: 2, 3, … Each has its
-    /// own folder (features/0021).
+    /// own folder.
     pub window: Option<u32>,
     /// The saved accounts, shared by every window (`accounts.rs`).
     pub accounts_file: PathBuf,
@@ -42,7 +42,7 @@ pub(crate) const OFFICIAL: bool = option_env!("KOI_OFFICIAL").is_some();
 pub(crate) const APP_NAME: &str = if OFFICIAL { "Koi" } else { "Koi Dev" };
 
 /// The file beside the program that makes it a portable build: everything
-/// it keeps goes in a `data` folder beside it (features/0022).
+/// it keeps goes in a `data` folder beside it.
 pub(crate) const PORTABLE_MARKER: &str = "portable";
 
 /// A portable build's `data` folder (beside the program), or `None` for an
@@ -110,7 +110,7 @@ pub(crate) fn now() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
-/// Set by Koi on a window it opens: which window it is (features/0021).
+/// Set by Koi on a window it opens: which window it is.
 pub(crate) const WINDOW_VAR: &str = "KOI_WINDOW";
 /// Set by Koi on a window it opens: the saved account it signs in as.
 pub(crate) const ACCOUNT_VAR: &str = "KOI_ACCOUNT";
@@ -147,7 +147,7 @@ impl Config {
         }
     }
 
-    /// A window opened for `account` (features/0021) signs in as it. A
+    /// A window opened for `account` signs in as it. A
     /// window has a config of its own — with a device id of its own, so the
     /// server sees another device — and its own choice of account, kept
     /// from one start to the next when it is opened with none.
@@ -187,7 +187,7 @@ pub(crate) enum SearchButton {
     Page,
 }
 
-/// What a poster on Home opens (features/0014).
+/// What a poster on Home opens.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum ItemView {
@@ -199,7 +199,7 @@ pub(crate) enum ItemView {
     Page,
 }
 
-/// Which subtitles a film starts with, unless chosen for it (features/0023).
+/// Which subtitles a film starts with, unless chosen for it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum SubtitleMode {
@@ -406,24 +406,24 @@ pub(crate) struct Prefs {
     pub(crate) item_view: ItemView,
     /// How frosted the glass is, of 100: `0` clear, `100` frosted.
     pub(crate) glass: u8,
-    /// What the player does at an intro, recap or credits (features/0017).
+    /// What the player does at an intro, recap or credits.
     pub(crate) skip: crate::segments::SkipMode,
-    /// Which releases the updater offers (features/0022).
+    /// Which releases the updater offers.
     pub(crate) updates: api::releases::Channel,
     /// Look for an update when Koi starts.
     pub(crate) check_updates: bool,
-    /// The picture quality films play at (features/0009); the player's
-    /// quality panel changes the same setting.
+    /// The picture quality films play at; the player's quality panel changes
+    /// the same setting.
     pub(crate) quality: crate::quality::Quality,
-    /// Discord Rich Presence (features/0020).
+    /// Discord Rich Presence.
     pub(crate) discord: DiscordPrefs,
-    /// How much the app animates (ADR-0008).
+    /// How much the app animates.
     pub(crate) motion: crate::ui::motion::Setting,
     /// The next episode starts by itself after a countdown.
     pub(crate) autoplay_next: bool,
     /// How many seconds that countdown is, 0 to [`AUTOPLAY_MAX`].
     pub(crate) autoplay_seconds: u32,
-    /// What to watch next over the credits (features/0024).
+    /// What to watch next over the credits.
     pub(crate) credits_view: bool,
     /// "Ends at 21:47" and the scores, on a pill between the player's
     /// two groups of controls.
@@ -438,17 +438,17 @@ pub(crate) struct Prefs {
     pub(crate) subtitle_sdh: bool,
     /// How plain-text subtitles look.
     pub(crate) subtitle_look: SubtitleLook,
-    /// How big the cover art is, everywhere (features/0026).
+    /// How big the cover art is, everywhere.
     pub(crate) poster_size: crate::poster_size::PosterSize,
-    /// How large text is, everywhere (features/0032).
+    /// How large text is, everywhere.
     pub(crate) text_size: crate::text_size::TextSize,
-    /// Dark, light or Windows' mode (features/0033).
+    /// Dark, light or Windows' mode.
     pub(crate) appearance: crate::appearance::Mode,
-    /// The keyboard shortcuts (features/0038).
+    /// The keyboard shortcuts.
     pub(crate) keys: crate::keys::Keymap,
 }
 
-/// The Discord choices Settings shows (features/0020, 0023).
+/// The Discord choices Settings shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
 pub(crate) struct DiscordPrefs {
@@ -485,18 +485,16 @@ pub(crate) struct Config {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<String>,
     /// Every signed-in account — in memory, from the shared
-    /// `accounts.toml` (features/0021). Only read from the config file, to
+    /// `accounts.toml`. Only read from the config file, to
     /// move an older one's accounts over.
     #[serde(skip_serializing)]
     pub accounts: Vec<Account>,
     /// How "frosted" the Liquid Glass chrome looks, `0.0` (Clear — near-sharp,
     /// almost no blur/color shift) to `1.0` (Regular — blur-dominant,
     /// strongly desaturated/darkened). Interpolates between
-    /// `widgets::glass`'s two real Apple material presets
-    /// (`clear_style()`/`regular_style()`), not an arbitrary blur slider.
-    /// Defaults to `0.0` (derived `Default`) — Clear, per the project's own
-    /// established preference (features/0003's "Regular read as frosted/
-    /// horrible on these surfaces").
+    /// `widgets::glass`'s two material presets (`clear_style()`/
+    /// `regular_style()`). Defaults to `0.0` (Clear): Regular reads as
+    /// frosted and heavy on these surfaces.
     pub glass_intensity: f32,
     /// `true` stops the glass following the operating system: by default
     /// it is frosted when the system's transparency effects are off, and
@@ -504,10 +502,10 @@ pub(crate) struct Config {
     pub glass_ignores_system: bool,
     /// How much the app animates: `"system"` (follow the operating system's
     /// animation setting — the default), `"full"`, `"reduced"` or `"off"`
-    /// (ADR-0008). `KOI_MOTION` overrides it for one run.
+    /// `KOI_MOTION` overrides it for one run.
     pub motion: crate::ui::motion::Setting,
     /// What the search button opens: the quick switcher (the default) or
-    /// the search page. A right-click on it opens the other (features/0013).
+    /// the search page. A right-click on it opens the other.
     pub search_button: SearchButton,
     /// What a poster on Home opens: its detail card (the default) or its
     /// detail page.
@@ -522,7 +520,7 @@ pub(crate) struct Config {
     /// off (Settings → Updates).
     pub check_updates: On,
     /// The next episode starts by itself, after a countdown, at the end of
-    /// one (features/0023).
+    /// one.
     pub autoplay_next: On,
     /// How long that countdown is, in seconds, [`AUTOPLAY_MAX`] at most;
     /// `0` starts the next one at once. Not set: what `autoplay_seconds`
@@ -534,7 +532,7 @@ pub(crate) struct Config {
     #[serde(skip_serializing)]
     autoplay_seconds: u32,
     /// The picture quality: `"original"`, `"auto"` (the default) or a
-    /// resolution and tier, `"1080p-medium"` (features/0009).
+    /// resolution and tier, `"1080p-medium"`.
     pub quality: crate::quality::Quality,
     /// The last measured speed of the line to the server, bits per second;
     /// `0` if never measured. What Auto goes by.
@@ -542,7 +540,7 @@ pub(crate) struct Config {
     /// When it was measured, in seconds since 1970.
     pub bitrate_at: u64,
     /// At a marked credits segment, the picture shrinks and what to watch
-    /// next shows beside it (features/0024). On unless switched off.
+    /// next shows beside it. On unless switched off.
     pub credits_view: On,
     /// The time the video ends at, on a pill between the player's two
     /// groups of controls. On unless switched off.
@@ -578,17 +576,17 @@ pub(crate) struct Config {
     /// `"dark"` (the default), `"light"` or `"system"` (Windows' app
     /// mode).
     pub appearance: crate::appearance::Mode,
-    /// Before 2026-12-01 these two were one for every server: read once and
-    /// moved into each saved server's [`Self::libraries`] entry
+    /// Older configs kept these two for every server: read once and moved
+    /// into each saved server's [`Self::libraries`] entry
     /// ([`Self::libraries_for`]), then left empty, which isn't written.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     hidden_libraries: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     nav_order: Vec<String>,
-    /// The first-run setup has been done or skipped (features/0023).
+    /// The first-run setup has been done or skipped.
     pub setup_seen: bool,
     /// The welcome tour has been shown — finished or skipped — so it isn't
-    /// shown again at the next start (features/0023).
+    /// shown again at the next start.
     pub welcome_seen: bool,
     /// The id of the What's new notes last shown, so each set shows once
     /// (`whats_new::releases`).
@@ -597,7 +595,7 @@ pub(crate) struct Config {
     /// The player's volume, 0–100, as last set; `None` (full) until then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume: Option<f64>,
-    /// Discord Rich Presence (features/0020).
+    /// Discord Rich Presence.
     pub discord: Discord,
     /// The top bar's libraries, per server (by its address): each server
     /// has libraries of its own. Settings → Browsing.
@@ -605,8 +603,8 @@ pub(crate) struct Config {
     /// Other choices that belong to one server (by its address), such as
     /// whether Discord shows its posters.
     pub servers: std::collections::BTreeMap<String, ServerPrefs>,
-    /// Keyboard shortcuts that differ from their defaults, by command
-    /// (features/0038): `mute = ["M", "Ctrl+M"]`.
+    /// Keyboard shortcuts that differ from their defaults, by command:
+    /// `mute = ["M", "Ctrl+M"]`.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub keys: std::collections::BTreeMap<String, Vec<String>>,
 }
@@ -634,7 +632,7 @@ pub(crate) struct ServerPrefs {
 }
 
 /// Discord Rich Presence: "Watching *Dune*" on the user's Discord profile
-/// while the player is open (features/0020).
+/// while the player is open.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 #[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
@@ -693,8 +691,7 @@ impl Discord {
     }
 }
 
-/// Koi's own Discord application (registered in Discord's
-/// developer portal, 2026-11-27). Its name is what Discord shows when the
+/// Koi's own Discord application. Its name is what Discord shows when the
 /// details line is not: "Watching Koi".
 const DISCORD_CLIENT_ID: &str = "1575144366723309588";
 
@@ -807,9 +804,9 @@ impl Config {
     pub(crate) fn load_or_init(path: &Path) -> Result<Self> {
         // Only a missing file means "start fresh". A file that can't be read
         // (locked by a virus scanner, no permission) is an error, not an
-        // empty config: starting fresh used to save over it and lose every
-        // account (docs/16 §16.3). A file that reads but doesn't parse is
-        // kept beside the new one before starting fresh.
+        // empty config: starting fresh would save over it and lose every
+        // account. A file that reads but doesn't parse is kept beside the
+        // new one before starting fresh.
         let mut config = match fs::read_to_string(path) {
             Ok(text) => toml::from_str(&text).unwrap_or_else(|error| {
                 let kept = path.with_extension("toml.unreadable");
@@ -852,8 +849,7 @@ impl Config {
         }
         let text = toml::to_string_pretty(self).context("serializing config")?;
         // Written whole to a file beside it, then put in its place: a crash
-        // or a full disk mid-write leaves the old config, never half of one
-        // (docs/16 §16.3).
+        // or a full disk mid-write leaves the old config, never half of one.
         let fresh = path.with_extension("toml.new");
         fs::write(&fresh, text).with_context(|| format!("writing config {}", fresh.display()))?;
         fs::rename(&fresh, path).with_context(|| format!("replacing config {}", path.display()))?;
@@ -920,7 +916,7 @@ impl Config {
         {
             account.user_name = user_name;
             // A restored session doesn't learn the server's name: keep the
-            // one saved, rather than forget it (docs/16 §16.3).
+            // one saved, rather than forget it.
             if server_name.is_some() {
                 account.server_name = server_name;
             }
@@ -995,7 +991,7 @@ mod tests {
         let parsed: Config = toml::from_str(&text).unwrap();
         assert_eq!(parsed.device_id, config.device_id);
         assert_eq!(parsed.active.as_deref(), Some("a1"));
-        // The accounts live in the shared `accounts.toml` (features/0021),
+        // The accounts live in the shared `accounts.toml`,
         // not in a window's config.
         assert!(!text.contains("[[accounts]]"), "{text}");
         assert_eq!(parsed.accounts.len(), 0);
@@ -1118,7 +1114,7 @@ mod tests {
         assert_eq!(account.server_name.as_deref(), Some("Living Room"));
     }
 
-    /// A window (features/0021) signs in as the account it was opened
+    /// A window signs in as the account it was opened
     /// for, and keeps its own choice when opened with none; a config from
     /// before the shared accounts file moves its accounts there once.
     #[test]

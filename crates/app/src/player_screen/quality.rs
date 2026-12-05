@@ -1,5 +1,4 @@
-//! The quality button on the right pill and the card it opens
-//! (features/0009).
+//! The quality button on the right pill and the card it opens.
 //!
 //! The button is a small badge with the resolution on screen ("4K",
 //! "720p"), filled with the accent colour while the server is transcoding:

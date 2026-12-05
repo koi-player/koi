@@ -1,4 +1,4 @@
-//! Profile's devices (features/0036): signing another device in with the
+//! Profile's devices: signing another device in with the
 //! code its Quick Connect shows, the devices signed in as the person, and
 //! the accounts that can be linked (a placeholder until Koi Enhanced has
 //! them).

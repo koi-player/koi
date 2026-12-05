@@ -1,4 +1,4 @@
-# The episode list over a real, colourful episode (features/0017). Start it
+# The episode list over a real, colourful episode. Start it
 # with KOI_DEV_PLAY=<an episode's id>.
 description = "The episode list over a playing episode"
 timeout_s = 90

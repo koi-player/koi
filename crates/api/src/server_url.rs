@@ -1,6 +1,6 @@
 //! Server-URL hygiene: turning user input into ordered base URLs to probe, and
 //! building endpoint URLs that preserve any reverse-proxy base path
-//! (`docs/04 §4.2`). Pure logic — no I/O — so it is unit-tested directly.
+//! Pure logic — no I/O — so it is unit-tested directly.
 
 use url::Url;
 

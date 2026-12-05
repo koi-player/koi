@@ -1,5 +1,5 @@
 //! Transcoding against a mock server: what the server is asked for, and the
-//! address Koi plays (features/0009).
+//! address Koi plays.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

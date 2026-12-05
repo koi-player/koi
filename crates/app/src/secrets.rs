@@ -1,4 +1,4 @@
-//! Access-token storage in the OS keychain (`docs/02 §2.6`, `docs/06 §6.8`).
+//! Access-token storage in the OS keychain.
 //!
 //! Tokens are the one real secret; they never touch the config file or logs. Each
 //! account's token is stored under that account's stable id (see

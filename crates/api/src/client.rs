@@ -1,9 +1,9 @@
 //! The async Jellyfin HTTP client (`reqwest`) and server discovery.
 //!
 //! Every request carries the `Authorization: MediaBrowser …` header
-//! (`docs/04 §4.1`) via [`AuthContext`]. TLS uses rustls with the `ring` crypto
+//! via [`AuthContext`]. TLS uses rustls with the `ring` crypto
 //! provider — installed once here — to avoid the `aws-lc-rs` build dependency on
-//! the windows-gnu toolchain (ADR-0003).
+//! the windows-gnu toolchain.
 
 use std::sync::Once;
 use std::time::Duration;
@@ -51,7 +51,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 ///
 /// `reqwest` is built with `rustls-no-provider`, so it relies on a process
 /// default provider being installed; `ring` avoids the `aws-lc-rs` cmake/NASM
-/// build dependency (ADR-0003).
+/// build dependency.
 pub(crate) fn install_crypto_provider() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
@@ -118,7 +118,7 @@ impl Client {
     }
 
     /// Start a request to `path` (must start with `/`) with the `Authorization`
-    /// header attached. Every request routes through here (`docs/04 §4.1`).
+    /// header attached. Every request routes through here.
     pub(crate) fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
         self.request_with_query(method, path, &[])
     }
@@ -144,8 +144,7 @@ impl Client {
     }
 
     /// `GET /System/Info/Public` — the unauthenticated server descriptor;
-    /// confirms the URL is a Jellyfin server and reports its name/version
-    /// (`docs/04 §4.2`).
+    /// confirms the URL is a Jellyfin server and reports its name/version.
     ///
     /// # Errors
     /// [`Error::Network`] if the server is unreachable, [`Error::Unauthorized`]
@@ -160,7 +159,7 @@ impl Client {
     }
 
     /// `POST /Users/AuthenticateByName` — log in with username + password
-    /// (`docs/04 §4.1`). The body uses `Pw` (not `Password`); passwordless users
+    /// The body uses `Pw` (not `Password`); passwordless users
     /// pass an empty `password`. The returned [`AuthenticationResult`] carries the
     /// access token to install with [`Client::auth_mut`] for subsequent requests.
     ///
@@ -264,8 +263,7 @@ impl Client {
     /// `SupportsMediaControl` must be `true` for the dashboard to show the
     /// session's controls, "Send message" among them: the server counts a
     /// session as remote-controllable only then (`SessionInfo.cs`). It
-    /// also makes Koi a target other apps can send `Play`/`Playstate` to;
-    /// those are not handled yet and are ignored.
+    /// also makes Koi a target other apps can send `Play`/`Playstate` to.
     ///
     /// # Errors
     /// The usual network and HTTP errors.
@@ -301,7 +299,7 @@ impl Client {
         check(response).await.map(drop)
     }
 
-    /// `GET /Users/Me` — the current user for the active token (`docs/04 §4.1`).
+    /// `GET /Users/Me` — the current user for the active token.
     /// Used to restore a session: a saved token that still resolves to a user is
     /// valid; a 401 means it expired and the user must log in again.
     ///
@@ -315,7 +313,7 @@ impl Client {
 
     /// The server's users this user may see, with their pictures — for
     /// putting faces to the names a watch-together group lists
-    /// (features/0010). `GET /Users` for an administrator; anyone else gets
+    /// `GET /Users` for an administrator; anyone else gets
     /// `GET /Users/Public`, the users shown on the server's sign-in page.
     ///
     /// # Errors
@@ -330,7 +328,7 @@ impl Client {
     }
 }
 
-/// Browse endpoints that feed the home screen (`docs/04`). Each is best-effort
+/// Browse endpoints that feed the home screen. Each is best-effort
 /// from the caller's view: an empty list is a valid, common result.
 impl Client {
     /// `GET /UserViews` — the user's libraries ("Movies", "TV Shows", …). Each
@@ -473,7 +471,7 @@ impl Client {
 
     /// `GET /Items` — the user's actual movies, newest-added first, capped at
     /// `limit`. Uses the generic item query (`Recursive`, `IncludeItemTypes`,
-    /// `SortBy=DateCreated`; docs/04 §4.3) rather than `/Items/Latest`: that
+    /// `SortBy=DateCreated`) rather than `/Items/Latest`: that
     /// endpoint's own "latest" grouping is per-library and didn't reliably
     /// honor `IncludeItemTypes` (returned zero results against a real
     /// server that does have movies), while `/Items` is the documented,
@@ -570,7 +568,7 @@ impl Client {
 
     /// `GET /Items/{item_id}/Similar` — what the server finds most like
     /// `item_id` for this user, at most `limit`, with what a card needs:
-    /// the end-of-film picks (features/0024). Films the user has played are
+    /// the end-of-film picks. Films the user has played are
     /// left in; the caller decides.
     ///
     /// # Errors
@@ -638,7 +636,7 @@ impl Client {
     /// `GET /Items?searchTerm=` — the user's items of the kinds in `types`
     /// (Jellyfin's item types, comma-separated: `"Movie,Series"`,
     /// `"Episode"`) whose name matches `term`, narrowed and ordered by
-    /// `filter`, at most `limit` (docs/04 "Search": the generic item query
+    /// `filter`, at most `limit` (the generic item query
     /// is the documented way, and it answers with the same items as every
     /// other row). An empty `term` matches every name — the filter alone
     /// decides.
@@ -736,7 +734,7 @@ impl Client {
     /// cache-busting image tag from the item's [`ImageTags`].
     ///
     /// Returns the raw bytes (JPEG/PNG/WebP); decoding and GPU upload happen
-    /// above this async layer (`docs/02 §2.7`).
+    /// above this async layer.
     ///
     /// # Errors
     /// [`Error::Http`] if the image is missing (404) or the server errors,
@@ -823,7 +821,7 @@ impl Client {
 
     /// The URL of an item's picture *without* the access token — for
     /// handing to someone else to fetch (Discord shows the poster of what is
-    /// playing, features/0020). Jellyfin serves item images without
+    /// playing). Jellyfin serves item images without
     /// authentication.
     #[must_use]
     pub fn public_image_url(
@@ -852,11 +850,9 @@ impl Client {
     /// most media players can't easily attach custom HTTP headers to a
     /// plain source URL.
     ///
-    /// Minimal MVP (features/0005): no `PlaybackInfo` negotiation, no
-    /// `MediaSourceInfo` selection — always requests `static=true` (direct
-    /// stream/remux, no transcode). See docs/05 §5.5 for the real
-    /// negotiation this will eventually need. Returns a URL with no token if
-    /// unauthenticated — callers should not reach this state in practice.
+    /// Always requests `static=true` (direct stream/remux, no transcode);
+    /// transcoding is negotiated in `transcode.rs`. Returns a URL with no token
+    /// if unauthenticated — callers should not reach this state in practice.
     #[must_use]
     pub fn direct_stream_url(&self, item_id: &str) -> String {
         let path = format!("/Videos/{item_id}/stream");
@@ -909,7 +905,7 @@ impl Client {
 }
 
 /// The body of `POST /Users/AuthenticateByName`. The password field is **`Pw`**,
-/// not `Password` (`docs/04 §4.1`). Private and never logged — no `Debug` derive.
+/// not `Password`. Private and never logged — no `Debug` derive.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct AuthenticateByNameRequest<'a> {
@@ -1047,7 +1043,7 @@ pub(crate) async fn read_json<T: serde::de::DeserializeOwned>(
 
 /// The response if it succeeded, else its status as an [`Error`] —
 /// distinguishing 401 so the app can prompt for re-authentication
-/// (`docs/06 §6.3`) — after logging the failure ([`failure`]).
+/// — after logging the failure ([`failure`]).
 pub(crate) async fn check(response: reqwest::Response) -> Result<reqwest::Response> {
     if response.status().is_success() {
         Ok(response)
@@ -1074,7 +1070,7 @@ pub(crate) fn reason_of(text: &str) -> String {
 /// be read back from a user's log and fixed: the path (never the query,
 /// which can hold a key), the status, and the start of the server's answer
 /// on one line — ASP.NET's names the field it couldn't read, which a bare
-/// "400" didn't (docs/13 L-0046). A 401 or 404 is often expected (a token
+/// "400" didn't. A 401 or 404 is often expected (a token
 /// that expired, a user without a picture, Quick Connect not yet approved):
 /// those are `debug`, everything else a warning.
 pub(crate) async fn failure(response: reqwest::Response) -> Error {
@@ -1102,8 +1098,8 @@ fn status_to_error(status: StatusCode) -> Error {
 
 /// Discover a Jellyfin server from user input and return a client bound to it.
 ///
-/// Probes the candidate URLs (`https` then `http`, base path preserved —
-/// `docs/04 §4.2`) and keeps the first that responds as a Jellyfin server.
+/// Probes the candidate URLs (`https` then `http`, base path preserved)
+/// and keeps the first that responds as a Jellyfin server.
 ///
 /// # Errors
 /// [`Error::InvalidUrl`] if the input can't form a URL; otherwise the error from

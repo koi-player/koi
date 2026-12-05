@@ -545,7 +545,7 @@ mod tests {
     /// Holding the control and moving over the options
     /// changes nothing yet; the choice is made by letting go.
     #[test]
-    /// Pressing the current option off its centre used to shift the
+    /// Pressing the current option off its centre must not shift the
     /// pill under the pointer. A press swells it in place; a drag moves it
     /// from where it was grabbed, without a jump.
     fn pressing_the_current_option_leaves_the_pill_where_it_is() {

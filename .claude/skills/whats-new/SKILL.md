@@ -9,8 +9,7 @@ Koi opens a **What's new** card once for each new set of notes: a Liquid Glass
 card over the dimmed app, one step per highlight. Each step has an example at
 the top, then a heading (an accent icon and a title), then one line. Under them
 are the setup's step dots and Back / Next (Done on the last step). It can be
-opened again from Settings → About → What's new. The feature file is
-`features/0035-whats-new.md`.
+opened again from Settings → About → What's new.
 
 You write the notes. The card's look is fixed, so every release looks the same.
 Don't restyle the card for one release.
@@ -44,7 +43,7 @@ Don't restyle the card for one release.
      now do or where to find it, not how it was built. Plain words, as in the
      rest of Koi: "Open the account menu and point at Switch account."
    - `demo`: the example shown above it (see below).
-4. **Write the reason, never who asked** (AGENTS.md §5), here as everywhere.
+4. **Write the reason, never who asked** (AGENTS.md), here as everywhere.
 
 ## The example for each step
 

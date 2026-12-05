@@ -1,7 +1,7 @@
 //! Wire DTOs for the Jellyfin API.
 //!
 //! Hand-written serde structs modelling only the fields Koi uses; serde
-//! ignores unknown fields, so we don't transcribe the whole spec (`docs/03 §3.3`).
+//! ignores unknown fields, so we don't transcribe the whole spec.
 //! Server-optional fields are `Option`. JSON keys are `PascalCase`.
 
 use serde::Deserialize;
@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::auth::AccessToken;
 
 /// `PublicSystemInfo` — the unauthenticated server descriptor returned by
-/// `GET /System/Info/Public` (`docs/04 §4.2`). Used to confirm a URL really is a
+/// `GET /System/Info/Public`. Used to confirm a URL really is a
 /// Jellyfin server and to read its name/version.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -36,7 +36,7 @@ impl PublicSystemInfo {
 }
 
 /// `AuthenticationResult` — the response to `POST /Users/AuthenticateByName`
-/// (`docs/04 §4.1`). Carries the user access token and the authenticated user.
+/// Carries the user access token and the authenticated user.
 ///
 /// `access_token` is the redacting [`AccessToken`], so the secret never leaks
 /// through this struct's `Debug`.
@@ -283,7 +283,7 @@ pub struct FilterOptions {
 
 /// A library item — a movie, series, episode, or a user view/library — as
 /// returned by the browse endpoints. Models only the fields Koi renders;
-/// serde ignores the rest (`docs/03 §3.3`).
+/// serde ignores the rest.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 #[non_exhaustive]
@@ -591,7 +591,7 @@ pub struct UserItemDataDto {
 }
 
 /// The kinds of item image Koi requests from
-/// `GET /Items/{id}/Images/{type}` (`docs/04`).
+/// `GET /Items/{id}/Images/{type}`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ImageType {
     /// Poster / cover art (portrait).

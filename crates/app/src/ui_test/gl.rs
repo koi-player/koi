@@ -3,7 +3,7 @@
 //! with — into an offscreen framebuffer, and reads the pixels back.
 //!
 //! `egui_kittest` brings one renderer of its own, built on wgpu. It is not
-//! used here (ADR-0007): it would add wgpu's whole stack to the build, and
+//! used here: it would add wgpu's whole stack to the build, and
 //! it cannot run this app's paint callbacks — the glass material and the
 //! video surface are raw GL — so a "screenshot" would silently lack them.
 //!

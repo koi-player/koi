@@ -1,4 +1,4 @@
-//! How large text is (Settings → Appearance, features/0032): five steps
+//! How large text is (Settings → Appearance): five steps
 //! around the size the app was designed at, after Apple's Dynamic Type. It
 //! scales every role on the type scale (`ui::tokens::text`); layouts that
 //! are measured from lines of text grow with it.

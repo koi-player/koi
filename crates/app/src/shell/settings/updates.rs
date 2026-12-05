@@ -1,4 +1,4 @@
-//! Settings → Updates (features/0019, 0022): this version and what the last
+//! Settings → Updates: this version and what the last
 //! check found, the release on offer with its notes and Update now, and
 //! how Koi looks for updates.
 

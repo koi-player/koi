@@ -2,7 +2,7 @@
 //!
 //! Components never look at the policy. They ask the driver for a preset and
 //! get numbers back; this module is where a preset is turned into "spring",
-//! "fade instead" or "jump" (ADR-0008).
+//! "fade instead" or "jump".
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -30,9 +30,8 @@ pub enum Policy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Setting {
-    /// Follow the operating system's animation setting. Settings no longer
-    /// offers it (2026-11-30); `KOI_MOTION=system` and older configs
-    /// still mean it.
+    /// Follow the operating system's animation setting. Settings does not
+    /// offer it; `KOI_MOTION=system` and older configs still mean it.
     System,
     #[default]
     Full,
@@ -73,8 +72,7 @@ const SYSTEM_ANIMATIONS_OFF: u8 = 0;
 static SYSTEM_ANIMATIONS: AtomicU8 = AtomicU8::new(SYSTEM_ANIMATIONS_ON);
 
 /// The policy the operating system's setting maps to: animations on → full,
-/// animations off → **off** (features/0008 §6 answer 2).
-/// Reduced is only ever chosen explicitly.
+/// animations off → **off**. Reduced is only ever chosen explicitly.
 #[must_use]
 pub fn system_policy() -> Policy {
     if SYSTEM_ANIMATIONS.load(Ordering::Relaxed) == SYSTEM_ANIMATIONS_ON {
@@ -88,7 +86,7 @@ pub fn system_policy() -> Policy {
 ///
 /// A cheap query (measured at a few microseconds), but still a call into the
 /// OS: make it before the first frame or from a background thread, never
-/// from the UI thread mid-frame (ADR-0006).
+/// from the UI thread mid-frame.
 pub fn refresh_system_setting() {
     let on = os::animations_enabled().unwrap_or(true);
     let value = if on {
@@ -169,8 +167,7 @@ mod os {
     /// answer `prefers-reduced-motion`. `None` if the call fails.
     #[allow(
         unsafe_code,
-        reason = "one Win32 query with no safe wrapper in our dependency set; \
-                  recorded in ADR-0008 alongside ADR-0005's scoped exception"
+        reason = "one Win32 query with no safe wrapper in our dependency set"
     )]
     pub(super) fn animations_enabled() -> Option<bool> {
         let mut enabled: i32 = 1;

@@ -1,14 +1,13 @@
 //! Koi — a native Rust desktop Jellyfin client. Process entry point and setup.
 //!
 //! Wiring only: initialise logging, load config, build the tokio runtime, and run
-//! the eframe app. The walking skeleton (connect → connected → logout) lives in
-//! [`app`]; see `features/0001-server-connection-and-login.md`.
+//! the eframe app, which lives in [`app`].
 //!
 //! A dev-tools build also takes `--scenario <file>`: run that scenario
 //! against the app and exit with its verdict (see `dev_scenario`).
 
 // Tests legitimately use `unwrap`/`expect`, and block freely (there is no UI
-// thread in a test); both bans are for non-test code only (docs/06 §6.3, §6.4).
+// thread in a test); both bans are for non-test code only.
 #![cfg_attr(
     test,
     allow(clippy::unwrap_used, clippy::expect_used, clippy::disallowed_methods)
@@ -16,8 +15,8 @@
 // Don't pop a console window alongside the GUI on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// The design system and the video engine are crates of their own
-// (docs/02): their paths stay `crate::ui`, `crate::widgets`, `crate::player`.
+// The design system and the video engine are crates of their own; their
+// paths stay `crate::ui`, `crate::widgets`, `crate::player`.
 use koi_player::player;
 use koi_ui::{ui, widgets};
 
@@ -137,13 +136,12 @@ fn main() -> Result<()> {
     );
 
     let mut config = Config::load_or_init(&paths.config_file)?;
-    // A window Koi opened (features/0021): its own folder, the main
-    // window's accounts the first time, and the account it was opened for.
-    // The accounts every window shares (features/0021).
+    // The accounts every window shares.
     match accounts::load(&paths.accounts_file) {
         Ok(shared) => config.take_shared_accounts(shared, &paths.accounts_file),
         Err(error) => tracing::warn!(%error, "couldn't read the saved accounts"),
     }
+    // A window Koi opened: its own folder, and the account it was opened for.
     if paths.window.is_some() {
         let account = std::env::var(config::ACCOUNT_VAR).ok();
         config = config.for_window(account.as_deref());
@@ -158,11 +156,8 @@ fn main() -> Result<()> {
         .build()
         .context("building the tokio runtime")?;
 
-    // Decorated with the plain OS titlebar for now — the custom glass
-    // titlebar/toolbar chrome (features/0004) was dropped along with the
-    // rest of the old shell (AGENTS.md §7, 2026-11-23) and will come back
-    // once the new chrome is designed; until then the window needs a real
-    // titlebar to be movable/closable at all.
+    // Decorated with the plain OS titlebar: there is no custom chrome yet, so
+    // the window needs a real one to be movable/closable at all.
     // Starts maximized — the whole screen with the taskbar and the title
     // bar still there.
     let mut viewport = eframe::egui::ViewportBuilder::default().with_min_inner_size([480.0, 360.0]);
@@ -217,10 +212,8 @@ fn main() -> Result<()> {
     .map_err(|e| anyhow::anyhow!("eframe failed: {e}"));
 
     // The window is closed: end without waiting for background work. A
-    // plain drop of the runtime waits for every blocking task — a trailer's
-    // yt-dlp run, before that went, took seconds — and it happened on the UI thread
-    // as the window closed, which Windows reported as the app hanging
-    // (features/0012, docs/13 L-0021).
+    // plain drop of the runtime waits for every blocking task, on the UI
+    // thread as the window closes, which Windows reports as the app hanging.
     runtime.shutdown_background();
 
     // A scenario run ends with the scenario's verdict as the exit code, once
@@ -286,8 +279,7 @@ fn dev_window_overrides(
 /// Whether frames are paced to the display. Always, in a release build. A
 /// dev-tools build started with `KOI_DEV_VSYNC=off` draws as fast as it
 /// can instead — a benchmark's way of seeing how much room a frame has
-/// left, which a frame rate held at the display's cannot show (docs/14
-/// §14.7). Never for judging smoothness: unpaced frames tear and the
+/// left, which a frame rate held at the display's cannot show. Never for judging smoothness: unpaced frames tear and the
 /// profiler's "late" means nothing then.
 fn vsync() -> bool {
     #[cfg(debug_assertions)]
@@ -326,7 +318,7 @@ fn keep_previous_log(log_dir: &Path) {
 ///
 /// Everything goes through a writer thread: a log line written from the UI
 /// thread is otherwise a disk write (and a write to whatever stderr is
-/// attached to) made from the UI thread, once per line (ADR-0006). The
+/// attached to) made from the UI thread, once per line. The
 /// returned guards flush those threads' queues when dropped — keep them
 /// alive for the whole run.
 fn init_tracing(log_dir: &Path, run_log_dir: Option<&Path>) -> Vec<WorkerGuard> {

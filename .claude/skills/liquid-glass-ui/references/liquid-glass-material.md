@@ -1,15 +1,14 @@
 # Liquid Glass material — shader math, constants, interaction model
 
-Implemented in `crates/ui/src/widgets/glass.rs` (ADR-0005, features/0003). This
-file is the "why" and "what's sourced vs. not" behind that code — read the code
-itself for the actual current implementation; this won't be kept byte-for-byte in
-sync with it forever.
+Implemented in `crates/ui/src/widgets/glass.rs`. This file is the "why" and
+"what's sourced vs. not" behind that code. Read the code itself for the current
+implementation.
 
-> **Corrected 2026-11-27 — read [docs/17](../../../../docs/17-LIQUID-GLASS-RESEARCH-2026-11-26.md) first.** Parts of this file are out of date:
-> - **The numbers are ours, not Apple's.** The structure (distance field, bend along the edge, face colour adjustment, two highlights, bleed) follows what was read out of Apple's system; the constants below called "reverse-engineered" (`MaxLuma`, the highlight clamp, the min-side/200pt scaling, the face values, the Clear column) appear in no source (docs/17 §17.5).
-> - **Steps 2, 3, 4 and 6 of the pipeline were replaced** (docs/17 §17.10): the edge's exact direction is used for both the bend and the highlight (no smoothed gradient, no separate radial one); there is one refraction band (the outer one never ran); colours part at the edge on every pane, blue bent furthest (`tokens::liquid::DISPERSION`); frost is nine weighted reads, not one mip read.
-> - The exact direction is safe only because the band is never wider than the corner radius. Keep that limit if you touch the profile (docs/13 L-0005).
-> - **"What it actually is" below describes per-panel capture, which is gone** (ADR-0010, docs/17 §17.11): all glass reads one window-sized picture of the frame (`widgets/glass/backdrop.rs`), copied into once per group of panels that have nothing drawn under them in between (`widgets/glass/plan.rs`), with blur levels drawn by a dual-filter downsample rather than `glGenerateMipmap`. The chrome's darkening and the edge hairline are in the shader. Never read that picture outside the area copied for the panel.
+> **Where the code has moved past this file:**
+> - **The numbers are ours, not Apple's.** The structure (distance field, bend along the edge, face colour adjustment, two highlights, bleed) follows what was read out of Apple's system; the constants below called "reverse-engineered" (`MaxLuma`, the highlight clamp, the min-side/200pt scaling, the face values, the Clear column) appear in no source.
+> - **Steps 2, 3, 4 and 6 of the pipeline were replaced:** the edge's exact direction is used for both the bend and the highlight (no smoothed gradient, no separate radial one); there is one refraction band (the outer one never ran); colours part at the edge on every pane, blue bent furthest (`tokens::liquid::DISPERSION`); frost is nine weighted reads, not one mip read.
+> - The exact direction is safe only because the band is never wider than the corner radius. Keep that limit if you touch the profile (see the medial-axis crease below).
+> - **"What it actually is" below describes per-panel capture, which is gone:** all glass reads one window-sized picture of the frame (`widgets/glass/backdrop.rs`), copied into once per group of panels that have nothing drawn under them in between (`widgets/glass/plan.rs`), with blur levels drawn by a dual-filter downsample rather than `glGenerateMipmap`. The chrome's darkening and the edge hairline are in the shader. Never read that picture outside the area copied for the panel.
 
 ## What it actually is
 
@@ -40,7 +39,7 @@ a flat translucent tint with a blur filter slapped on.
    the *opposite* sign, is active just outside the rim (this is what produces the
    bright "corner hook" highlight real Liquid Glass has — a single inner-only band
    can't reproduce it). **Both bands must be explicitly gated to their actual
-   valid side of the edge** — see Bug L-0006 below; this is the single highest-value
+   valid side of the edge** — see the flat-centre bug below; this is the single highest-value
    lesson here.
 4. **Chromatic dispersion**: `uvR/uvG/uvB` sampled with slightly different offset
    scales. Apple's plain glass **panels** ship with dispersion effectively off —
@@ -54,8 +53,8 @@ a flat translucent tint with a blur filter slapped on.
    reading as "near-transparent."
 6. **Two-sided specular**: key + fill highlight from two opposite light
    directions, using a **separate, purely radial gradient** — not the box-SDF
-   gradient used for refraction. See Bug L-0005 below for why they must be
-   decoupled.
+   gradient used for refraction. See the medial-axis crease below for why they
+   must be decoupled.
 7. **Bleed glow**: a heavily blurred (high mip LOD), very low-intensity sample of
    the whole captured region, added back in — Apple's own description: "light
    from colorful content nearby... bleeds into the shadow as well."
@@ -115,7 +114,7 @@ actually looks on *this* app's content, the same way this decision was made.
 
 ## Bugs found building this (read before debugging a similar symptom)
 
-- **L-0005 — a crease/triangle artifact at the shape's medial axis.** Two
+- **A crease/triangle artifact at the shape's medial axis.** Two
   compounding causes: (1) the *exact* analytic SDF gradient has a genuine
   discontinuity there — blending it with a second field that's *also* singular at
   the same point (e.g. a naive radial gradient) does not fix this, since both
@@ -129,7 +128,7 @@ actually looks on *this* app's content, the same way this decision was made.
   suspect that blending them won't fix either — isolate each shader term
   independently (toggle it off) before concluding "the gradient" generically is
   wrong.**
-- **L-0006 — the material looking "flat," the center clearly visible (not a subtle
+- **The material looking "flat," the center clearly visible (not a subtle
   bug — looks structurally wrong).** The outer refraction band's weight was
   computed from `outsideDist = max(sdEdge, 0.0)`, which is `0.0` for **every**
   point *inside* the shape, not just points "near" the boundary. Since
@@ -141,15 +140,12 @@ actually looks on *this* app's content, the same way this decision was made.
   a boundary reading as exactly `0` does not mean "at the boundary" — it means
   "anywhere on the clamped side," a much larger set than intended. Any future
   SDF-derived profile term needs the same scrutiny.**
-- **L-0007 — a stray color seam right at a window's true edge.** New GL texture
+- **A stray color seam right at a window's true edge.** New GL texture
   memory was left uninitialized (`PixelUnpackData::Slice(None)`); wherever a
   panel's capture region didn't *exactly* cover the allocated size (viewport/
   framebuffer rounding at a window's true edge from DPI scaling), that garbage
   memory showed through. Fixed by always allocating capture textures with a
   defined fill (opaque black), never `Slice(None)`.
-
-(Full lesson entries with dates: `docs/13-LESSONS-LEARNED.md` L-0005/L-0006/L-0007
-in the Koi repo.)
 
 ## Sources
 

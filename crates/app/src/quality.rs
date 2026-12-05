@@ -1,4 +1,4 @@
-//! Picture quality (features/0009): a resolution, then how good it should
+//! Picture quality: a resolution, then how good it should
 //! look at that resolution (Low, Medium, High), never a bare bit rate.
 //! **Original** plays the file as it is; **Auto** picks from the measured
 //! speed of the connection to the server; a fixed choice asks the server to

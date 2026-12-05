@@ -1,4 +1,4 @@
-//! Timing hooks for the frame profiler (the app's `dev_perf`, docs/14 §14.7).
+//! Timing hooks for the frame profiler (the app's `dev_perf`).
 //!
 //! The libraries under the app — the UI (`koi-ui`) and the player
 //! (`koi-player`) — time their own work with [`scope`] and [`add`], without

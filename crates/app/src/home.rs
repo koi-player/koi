@@ -1,4 +1,4 @@
-//! The home screen (features/0014), one page that scrolls down:
+//! The home screen, one page that scrolls down:
 //!
 //! - **The hero** ([`hero`]): the newest films by release date, a slide
 //!   each — the backdrop across the window, the title logo, a line of

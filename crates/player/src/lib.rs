@@ -1,8 +1,7 @@
 //! Koi's video player: libmpv driven through its render API into the app's
-//! own OpenGL context (docs/05, features/0005). Commands go to a control
-//! thread and mpv's events come back from an events thread, so the UI thread
-//! never calls mpv's client API (ADR-0006, docs/13 L-0010). All of mpv's
-//! `unsafe` lives here.
+//! own OpenGL context. Commands go to a control thread and mpv's events come
+//! back from an events thread, so the UI thread never calls mpv's client API.
+//! All of mpv's `unsafe` lives here.
 //!
 //! The player's screen — its controls, chapters, episodes — is the app's
 //! (`player_screen`); this crate is only the engine.

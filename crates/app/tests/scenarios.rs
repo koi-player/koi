@@ -10,7 +10,7 @@
 //! Both are `#[ignore]`d, so a plain `cargo test` never runs them: they
 //! open the app's window (not activated, but real), need a GPU, and the
 //! second one needs the saved login and the real server — none of which a
-//! default test run may assume (docs/12 §12.8).
+//! default test run may assume.
 //!
 //! Results land where `cargo run -- --scenario <name>` puts them:
 //! `target/scenario-runs/<name>/`.

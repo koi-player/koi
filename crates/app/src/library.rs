@@ -1,4 +1,4 @@
-//! A library's page (features/0026): its name and how many things it has,
+//! A library's page: its name and how many things it has,
 //! the filters (Jellyfin web's: [`filters`]), and every poster in a grid as
 //! wide as the window that scrolls without end — the next page is asked
 //! for as the end comes near, new posters fade in, and only the rows in

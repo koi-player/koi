@@ -3,7 +3,7 @@
 //! The value of a spring at time `t` is a pure function of where it started,
 //! how fast it was moving, and `t` — nothing is stepped frame by frame, so the
 //! same animation is the same curve at 30, 60 or 144 Hz, and a test can ask for
-//! the value at any instant (ADR-0008).
+//! the value at any instant.
 //!
 //! Parameters follow Apple's `Spring`: a perceptual `duration` and a `bounce`
 //! (0 = no overshoot). The conversion is Apple's own — mass 1, stiffness

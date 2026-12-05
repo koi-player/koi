@@ -1,4 +1,4 @@
-//! Koi's logo, drawn by the app itself (features/0018): **KOI**, the K a
+//! Koi's logo, drawn by the app itself: **KOI**, the K a
 //! letter whose open arms are a projector, the O a lens of the app's
 //! clearest glass with a play on it, the I the screen the beam lands on —
 //! the beam's edges curving into the I so the two read as one shape.
@@ -10,8 +10,6 @@
 //! is a stored picture. The shipped pictures — the app icon at 16–1024 px,
 //! `koi.ico`, the wordmark — are made from this by
 //! `cargo test -p koi export_logo -- --ignored` (into `assets/brand/`).
-//!
-//! Chosen on 2026-11-27, from candidates rendered the same way.
 
 use std::f32::consts::TAU;
 
@@ -107,7 +105,7 @@ pub(crate) fn lens_in(ui: &egui::Ui, rect: Rect) -> Rect {
 }
 
 /// The wordmark being built, `progress` of the way (`0.0..=1.0`): the
-/// setup's progress (features/0023). A faint outline of the whole mark
+/// setup's progress. A faint outline of the whole mark
 /// first; then the K, the lens and the I come up in turn; last the lamp in
 /// the K lights and the beam reaches across to the I — the screen turning
 /// on.
@@ -383,7 +381,7 @@ fn ink(ui: &egui::Ui, ch: char, family: &str, size: f32) -> (std::sync::Arc<egui
 }
 
 /// The logo where anyone can fetch it — for the server's device list
-/// (features/0010) and Discord (features/0020). It is the `koi` art asset
+/// and Discord. It is the `koi` art asset
 /// of Koi's Discord application, served by Discord's CDN: the repository
 /// is private, so there is no other public copy. Re-uploading the asset
 /// gives it a new id; update it here.

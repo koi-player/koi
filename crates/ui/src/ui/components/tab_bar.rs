@@ -57,8 +57,7 @@ use crate::widgets::icon::{self, lucide};
 /// The bar shows at most [`tab_bar::MOST_TABS`] places, fewer when the
 /// window is narrow, the current one always among them; the sidebar lists
 /// them all. There is no overflow button: Apple advises against one, and
-/// the sidebar button at the bar's start already opens the full list
-/// (features/0034).
+/// the sidebar button at the bar's start already opens the full list.
 #[must_use = "a TabBar does nothing until it is shown"]
 pub struct TabBar<'a> {
     selected: &'a mut usize,

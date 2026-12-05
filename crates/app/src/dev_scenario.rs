@@ -1,5 +1,4 @@
-//! Scenarios — tier two of the agent test harness (features/0007, docs/14
-//! §14.7): the app is started with a scenario file, runs it against its own
+//! Scenarios — tier two of the agent test harness: the app is started with a scenario file, runs it against its own
 //! real window, writes what happened to one directory and exits with a
 //! pass/fail exit code. One command, no script, nothing to drive it from
 //! outside:
@@ -32,7 +31,7 @@
 //! timeout_s = 120                  # the whole run's limit (default 300)
 //! dev_overlays = false             # profiler readout + glass panel in the picture? (default false)
 //!
-//! expect.ui_thread_violations = 0  # default 0 (ADR-0006)
+//! expect.ui_thread_violations = 0  # default 0
 //! expect.errors = 0                # error-level log lines allowed (default 0)
 //! expect.allow_errors = ["HTTP 403"]         # ...not counting lines containing these
 //! expect.late_frames = 0           # most late frames of the app's own doing in any one
@@ -85,15 +84,15 @@
 //! # What "late" is held against
 //!
 //! A late frame counts against a limit only when the app's own measured
-//! work in it was over the 4 ms budget (ADR-0006) — `ours` in the summary.
+//! work in it was over the 4 ms budget — `ours` in the summary.
 //! The machine this runs on is in use, and a frame can be late because the
 //! compositor or the GPU was busy with something else; those are reported,
 //! not counted, or the same build would pass and fail by the minute.
 //!
 //! # What the runner costs
 //!
-//! It runs on the UI thread at the start of each frame, and never waits
-//! (ADR-0006): it polls. Its own time is the profiler's `scenario` slice;
+//! It runs on the UI thread at the start of each frame, and never waits:
+//! it polls. Its own time is the profiler's `scenario` slice;
 //! a screenshot's readback is the `screenshot` slice, and late frames that
 //! carry one are reported separately instead of counted against a limit.
 //! The accessibility tree is only built while a step is looking for a

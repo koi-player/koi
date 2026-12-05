@@ -4,7 +4,7 @@
 //! screenshots — and an exit code.
 //!
 //! Nothing here runs on the UI thread except handing a job to the writer
-//! thread (ADR-0006): encoding PNGs and touching the disk happen there, and
+//! thread: encoding PNGs and touching the disk happen there, and
 //! `main` waits for it once the window has closed.
 
 use std::fmt::Write as _;
@@ -32,8 +32,8 @@ pub(crate) const LOG_FILE: &str = "app.log";
 /// How every summary starts — also how a results directory is recognised
 /// as ours before anything in it is replaced.
 const SUMMARY_HEADING: &str = "Koi scenario";
-/// How summaries started before the app was renamed (features/0018): a
-/// results directory from then is ours too, and may be replaced.
+/// How summaries started before the app was renamed: a results directory
+/// from then is ours too, and may be replaced.
 const OLD_SUMMARY_HEADING: &str = "JellyRS scenario";
 
 /// How long past a step's own time limit the watchdog waits before deciding
@@ -276,7 +276,7 @@ fn watchdog(shared: &Shared) {
             "{SUMMARY_HEADING}: HUNG (exit code {EXIT_HUNG})\n\n\
              The app stopped producing frames: the step marked `...` below was still running \
              {}s after its own time limit, so the watchdog ended the process. The UI thread \
-             was most likely blocked (ADR-0006) or the app deadlocked. The last lines of \
+             was most likely blocked or the app deadlocked. The last lines of \
              {LOG_FILE} in this directory say what it was doing. {stacks}\n\n{}",
             HUNG_GRACE.as_secs(),
             shared.progress(),
@@ -288,7 +288,7 @@ fn watchdog(shared: &Shared) {
 }
 
 /// Where a hung app's threads were stuck: `gdb` (MinGW's, on `PATH` with
-/// the toolchain — docs/14) attaches to this process and writes every
+/// the toolchain) attaches to this process and writes every
 /// thread's stack to [`STACKS_FILE`]. Returns a sentence for the summary.
 #[expect(
     clippy::disallowed_methods,
@@ -652,8 +652,8 @@ pub(super) fn one_line(fields: &str) -> String {
     format!("{cut} […]")
 }
 
-/// Which build this is, in the terms docs/14 §14.7 uses — because a number
-/// from anything but `perf` is not a performance measurement.
+/// Which build this is: a number from anything but `perf` is not a
+/// performance measurement.
 fn build_description() -> String {
     match env!("KOI_PROFILE") {
         "perf" => "perf (optimized, dev tools kept) — performance numbers count".to_owned(),

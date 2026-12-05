@@ -1,11 +1,11 @@
-//! An item's detail page (features/0013): the page that search opens, and
+//! An item's detail page: the page that search opens, and
 //! that the detail card will enlarge into. A first version, for films:
 //! the backdrop over the whole window, and down its left side the logo (or
 //! the title), a line of facts, how far it has been watched, the synopsis,
 //! and Play or Resume — and Trailer, which opens the trailer in the user's
 //! browser (the in-app trailer preview went with yt-dlp).
 //!
-//! Built from the shared components (features/0008). The item is fetched
+//! The item is fetched
 //! by the app (`tasks::load_item`); this module only draws it.
 
 use eframe::egui::{self, Align, Color32, Layout, Mesh, Rect, UiBuilder, Vec2, pos2};
@@ -236,7 +236,7 @@ fn column_for(ui: &mut egui::Ui, detail: &Detail, images: &ImageStore) -> Option
         ui.add_space(space::XS);
         label::show(ui, &card.overview, text::body(), color::on_picture::PRIMARY);
     }
-    // Where the welcome tour points (features/0023): what the film is,
+    // Where the welcome tour points: what the film is,
     // then its buttons.
     let about = Rect::from_x_y_ranges(ui.min_rect().x_range(), top..=ui.cursor().top());
     crate::welcome::spot(ui.ctx(), crate::welcome::Spot::FilmAbout, about);

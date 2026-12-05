@@ -1,4 +1,4 @@
-//! Watch together on screen (features/0010): the group's popover — opened
+//! Watch together on screen: the group's popover — opened
 //! from the bar's button beside search and from the player's — and the row
 //! of members' pictures at the player's bottom left, each with its state.
 //!

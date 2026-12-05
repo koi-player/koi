@@ -1,5 +1,5 @@
 //! Each saved account's picture, for the account menu and Settings →
-//! Servers (features/0021): read from the shared cache as accounts appear.
+//! Servers: read from the shared cache as accounts appear.
 //! None is fetched for an account not signed in in this window.
 
 use std::collections::HashMap;

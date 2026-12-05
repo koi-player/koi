@@ -1,9 +1,9 @@
-//! Koi Enhanced on this server (features/0025): whether the companion
+//! Koi Enhanced on this server: whether the companion
 //! plugin is installed, which of its features are on, and whether the
 //! signed-in user administers the server. Asked once per server, after
 //! signing in, and kept for the session. The plugin and its features are
 //! described in its own repository (`koi-enhanced-plugin/docs/SPEC.md`);
-//! the words here are that spec's §4.
+//! the words here follow that spec.
 
 use api::koi_enhanced::{FeatureState, Info};
 
@@ -38,7 +38,7 @@ pub(crate) struct Feature {
     pub(crate) what: &'static str,
 }
 
-/// The features of the spec's §3, in its order.
+/// The spec's features, in its order.
 pub(crate) const FEATURES: [Feature; 7] = [
     Feature {
         id: "syncplay-members",
@@ -109,7 +109,7 @@ impl Status {
         }
     }
 
-    /// What it means, after the spec's words (§4), said actively as the
+    /// What it means, after the spec's words, said actively as the
     /// rest of Settings is; `None` when On or unknown.
     pub(crate) fn explained(self) -> Option<&'static str> {
         match self {

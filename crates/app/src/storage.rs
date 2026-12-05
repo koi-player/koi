@@ -1,5 +1,5 @@
-//! What Koi keeps on the disk, and clearing it (Settings → Storage,
-//! features/0027): the pictures it caches, its log files, its settings and
+//! What Koi keeps on the disk, and clearing it (Settings → Storage):
+//! the pictures it caches, its log files, its settings and
 //! accounts, and downloads. Measured and cleared on the blocking pool; the
 //! page only shows the numbers.
 

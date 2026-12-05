@@ -1,4 +1,4 @@
-//! Drawing the setup screen (features/0011): the splash's grey wall, a dim
+//! Drawing the setup screen: the splash's grey wall, a dim
 //! pool behind a centred column, and in it one step at a time — a round
 //! glass badge, a title, a line of explanation, the fields, the main
 //! action, and a status line that only appears once a wait has lasted long

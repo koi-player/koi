@@ -19,7 +19,7 @@ const KEYCAP: char = '\u{20E3}';
 /// `text` in `font`, on one line unless `wrap` is given, with each symbol
 /// marked as an emoji (❤️) taken from Twemoji. egui picks a font a
 /// character at a time and the text font has a flat ❤ of its own, so the
-/// mark alone would be ignored (features/0039). Laid out without a colour:
+/// mark alone would be ignored. Laid out without a colour:
 /// see [`draw`].
 #[must_use]
 pub fn job(text: &str, font: FontId, wrap: Option<f32>) -> LayoutJob {

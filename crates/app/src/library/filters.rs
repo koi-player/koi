@@ -1,5 +1,5 @@
-//! A library page's filters, as Jellyfin's web client has them
-//! (features/0026): a **Filters** button opening a panel of titled groups —
+//! A library page's filters, as Jellyfin's web client has them:
+//! a **Filters** button opening a panel of titled groups —
 //! Status, Features, Genres, Year, Parental rating, Tags, Video, Series —
 //! a **Sort by** choice, and under them what is applied, each as a chip
 //! that takes itself off. Nothing here moves as filters are set: the

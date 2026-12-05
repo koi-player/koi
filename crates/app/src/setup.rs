@@ -1,5 +1,5 @@
 //! Setup: the first-launch screen — the server's address first, then signing
-//! in with a password or with Quick Connect (features/0011).
+//! in with a password or with Quick Connect.
 //!
 //! This module is the state machine and nothing else: no drawing, no I/O, no
 //! clock. The view ([`view`]) changes it through its methods, and what has
@@ -75,7 +75,7 @@ pub(crate) enum Command {
     /// Stop waiting for a Quick Connect approval.
     StopQuickConnect,
     /// Leave the setup for the account the user came from (adding an
-    /// account, features/0021).
+    /// account).
     Cancel,
 }
 
@@ -132,7 +132,7 @@ pub(crate) struct Setup {
     /// before), which only changes the words on the first step.
     first_launch: bool,
     /// Whether the first step has a way back: adding an account, while
-    /// signed in to another (features/0021).
+    /// signed in to another.
     cancellable: bool,
     /// The setup began by looking up an address it was given (adding an
     /// account on a known server, a session to restore): its first step is
@@ -162,7 +162,7 @@ impl Setup {
     }
 
     /// Adding another account: the first step has a way back to the
-    /// account the user is on (features/0021).
+    /// account the user is on.
     pub(crate) fn adding() -> Self {
         Self {
             first_launch: false,

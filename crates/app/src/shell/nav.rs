@@ -194,7 +194,7 @@ impl History {
 pub(crate) enum Route {
     /// An item's detail page. `title` is shown while the item loads.
     Item { id: String, title: String },
-    /// The search page (features/0013) — the shell draws it itself.
+    /// The search page — the shell draws it itself.
     Search,
     /// The settings, at one section, or (`None`) at the list of sections
     /// a narrow window shows. Choosing another section is a step in the

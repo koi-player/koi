@@ -1,5 +1,5 @@
 //! A library's contents, a page at a time, with the filters of `GET /Items`
-//! (features/0026): what the collection pages scroll through.
+//! — what the collection pages scroll through.
 
 use reqwest::Method;
 

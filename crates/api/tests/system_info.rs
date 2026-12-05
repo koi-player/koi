@@ -1,10 +1,9 @@
 //! Integration tests for server discovery / `GET /System/Info/Public`, exercised
 //! against a mock HTTP server (`wiremock`) with a representative fixture
-//! (`docs/12 §12.4`). These hit the crate's public API only.
+//! These hit the crate's public API only.
 //!
 //! NOTE: `fixtures/public_system_info.json` is shaped from the 10.11.11 spec;
-//! replace it with a response captured from a real server during manual M0
-//! verification.
+//! replace it with a response captured from a real server.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

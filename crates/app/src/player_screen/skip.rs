@@ -1,5 +1,5 @@
 //! The button over the video that skips an intro, a recap or the credits,
-//! or goes on to the next episode (features/0017) — bottom right, above the
+//! or goes on to the next episode — bottom right, above the
 //! bar while the controls show and in the corner while they don't, so a
 //! skip never first needs the controls woken.
 //!
@@ -34,7 +34,7 @@ const RISE: f32 = 14.0;
 /// The draining fill: how light, of 255.
 const TIMER_FILL: u8 = 26;
 
-/// With `quiet` (the credits view is up, features/0024) nothing is drawn,
+/// With `quiet` (the credits view is up) nothing is drawn,
 /// but what is automatic still happens: the next episode's countdown.
 pub(super) fn show(
     ui: &mut egui::Ui,
@@ -311,7 +311,7 @@ fn go(offer: Offer, shown: &Shown<'_>, acts: &mut Vec<Act>) {
 
 /// Whether `offer` (at `mark`, see [`mark_of`]) happens by itself: a
 /// segment with Automatic, the first time it plays; the next episode after
-/// a countdown when Settings → Playback says so (features/0023), whatever
+/// a countdown when Settings → Playback says so, whatever
 /// the skipping. A season's first intro and last credits play.
 fn is_auto(
     ctx: &egui::Context,

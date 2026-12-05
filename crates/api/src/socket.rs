@@ -1,6 +1,5 @@
 //! The server's WebSocket: what the server pushes — watched state and
 //! library changes, SyncPlay commands, restarts — instead of being asked
-//! (features/0010, `docs/04`).
 //!
 //! What the server does, read from its source (v12 = master):
 //! - Any WebSocket upgrade with valid auth is accepted; `/socket` is the
@@ -59,7 +58,7 @@ pub enum ServerMessage {
         /// How long to show it, if the sender said.
         timeout_ms: Option<u64>,
     },
-    /// Another session asking this one to play, pause, seek… (features/0030).
+    /// Another session asking this one to play, pause, seek…
     Remote(crate::remote::RemoteCommand),
     /// Anything else (admin events …), by its type name.
     Other(String),
@@ -141,7 +140,7 @@ pub fn parse(text: &str) -> Option<ServerMessage> {
                 timeout_ms: argument("TimeoutMs").parse().ok(),
             }
         }
-        // Another session driving this one (features/0030).
+        // Another session driving this one.
         "Play" => match crate::remote::RemoteCommand::parse_play(&data) {
             Some(command) => ServerMessage::Remote(command),
             None => ServerMessage::Other("Play (unreadable)".to_owned()),
@@ -227,7 +226,7 @@ impl Client {
             .await
             .map_err(|error| match error {
                 // 403 too: the token's session was ended — signed out
-                // elsewhere (features/0021). Retrying can't help.
+                // elsewhere. Retrying can't help.
                 tungstenite::Error::Http(response)
                     if matches!(response.status().as_u16(), 401 | 403) =>
                 {

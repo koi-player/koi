@@ -16,7 +16,7 @@
 //! merged buttons don't have individual hover effects on iOS, they're sort
 //! of one group). The player's pills, glass of their own, are groups too.
 //!
-//! Apple's documentation (checked 2026-11-29) says grouped glass is merged
+//! Apple's documentation says grouped glass is merged
 //! into one shape (`GlassEffectContainer`, `glassEffectUnion`) and that
 //! interactive glass reacts to touch and pointer "in real time", but not
 //! whether a group's controls get feedback of their own; the HIG and the

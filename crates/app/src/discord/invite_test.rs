@@ -1,9 +1,9 @@
-//! A test of Discord's invite flow over the local IPC (features/0020,
-//! "Invite test"): does Discord offer Join and Ask to Join for a Koi
-//! presence, and does a join reach the friend's Koi? Nothing is joined:
+//! A test of Discord's invite flow over the local IPC: does Discord offer
+//! Join and Ask to Join for a Koi presence, and does a join reach the
+//! friend's Koi? Nothing is joined:
 //! the secret is a dummy, and every event is only written to the log.
-//! Joining for real waits on watch-together groups (features/0010), whose
-//! group the secret will carry.
+//! Joining for real needs a watch-together group, which the secret will
+//! carry.
 //!
 //! On with `KOI_DISCORD_INVITE_TEST=1`. Then:
 //! - the presence gets a party ("1 of 4") and a dummy join secret;
@@ -40,14 +40,13 @@ pub(super) fn subscriptions() -> Vec<Value> {
 
 /// Adds the party and the dummy secret to an activity, keeping it
 /// "Watching". With `KOI_DISCORD_INVITE_PLAYING=1` it
-/// becomes "Playing" instead, to compare: the first try (2026-11-27, as
-/// Watching) showed "supports game invites" but offered no invite from the
-/// chat's + menu, and invites are a game feature in Discord. Ask to Join
-/// was not tried then. `instance` is what Discord's own SDK sent for a
-/// joinable session.
+/// becomes "Playing" instead, to compare: as Watching it showed "supports
+/// game invites" but offered no invite from the chat's + menu, and invites
+/// are a game feature in Discord. `instance` is what Discord's own SDK
+/// sent for a joinable session.
 ///
-/// The second try adds what apps with working invites send (research,
-/// 2026-11-27: osu! over the same IPC, Lachee's `discord-rpc-csharp`):
+/// It also adds what apps with working invites send (osu! over the same
+/// IPC, Lachee's `discord-rpc-csharp`):
 /// `party.privacy` — `1` public ("Join" for friends), `0` private ("Ask to
 /// Join"); without it Discord kept the party invite-only (`flags` 3, no
 /// privacy flag) — and `supported_platforms`, which decides where the join

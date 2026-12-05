@@ -1,4 +1,4 @@
-//! What is watched, as every card shows it (features/0025).
+//! What is watched, as every card shows it.
 //!
 //! A card carries what the server said when it was loaded (`played`). This
 //! is what has happened since: a mark the user just put on, optimistically,

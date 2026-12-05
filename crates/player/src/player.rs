@@ -1,4 +1,4 @@
-//! The video engine (docs/05). Loads, plays, seeks and switches tracks;
+//! The video engine. Loads, plays, seeks and switches tracks;
 //! the player's screen (controls, chapters, tracks) and the playback reports
 //! to the server are the app's (`player_screen`, `playstate.rs`).
 //!
@@ -12,8 +12,7 @@
 //! texture as a quad (`surface.rs`).
 //!
 //! Two rules keep the UI thread from ever waiting on mpv. Both were learned
-//! the hard way (docs/13 L-0009, L-0010); do not relax either without
-//! measuring (docs/14 §14.7).
+//! the hard way; do not relax either without measuring.
 //!
 //! **1. Rendering is on the UI thread, and must not block there.** That is
 //! only viable because of one mpv option set in [`PlayerState::new`]:
@@ -23,9 +22,8 @@
 //! thread: at 24fps that is ~40ms inside every `render()` call, pinning the
 //! whole app to the video's frame rate. With the offset at 0 mpv hands the
 //! frame over when it is due and `render()` costs only its real GPU work.
-//! (This replaced a background render thread with a second WGL context,
-//! features/0006 "Round 6", built to hide that wait without understanding
-//! it.)
+//! (A background render thread with a second WGL context once hid that wait
+//! without understanding it.)
 //!
 //! **2. The UI thread never calls mpv's client API** (`loadfile`, `stop`,
 //! properties); `control.rs` does, on its own threads. Those calls are
@@ -190,7 +188,7 @@ impl PlayerState {
     fn new(gl: &glow::Context, ctx: &egui::Context) -> Result<Self, PlayerError> {
         let mpv = Mpv::with_initializer(|init| {
             // Route frames through the render API instead of letting mpv
-            // open its own platform window (docs/05 §5.2(a)).
+            // open its own platform window.
             init.set_option("vo", "libmpv")?;
             // `hwdec=no` (software decode) was tried as a lag-investigation
             // experiment and confirmed, twice, with a single clean isolated
@@ -217,7 +215,7 @@ impl PlayerState {
             // went black and every seek after was refused ("command error")
             // — the player looked broken. A jump near the end can reach the
             // end at once: an episode of The Nanny whose index sends a seek
-            // to 1491 s of 1611 s to the file's last bytes (docs/13 L-0032).
+            // to 1491 s of 1611 s to the file's last bytes.
             init.set_option("keep-open", "yes")?;
             // …without pausing there: the app's own paused state would no
             // longer match mpv's, and a seek back plays on by itself.
@@ -500,7 +498,7 @@ fn with_player(gl: &glow::Context, ctx: &egui::Context, f: impl FnOnce(&mut Play
     }
 }
 
-/// How to play an item, in mpv's terms (features/0014: chosen on the
+/// How to play an item, in mpv's terms (chosen on the
 /// detail card) — its tracks and where to start. mpv numbers each kind of
 /// track from 1 in the file's order, then the external files it was given
 /// after them.
@@ -645,7 +643,7 @@ pub fn force_mute(mute: bool) {
 }
 
 /// Pauses (`true`) or plays the loaded item — for watch together, which
-/// says which (features/0010), where the controls only toggle.
+/// says which, where the controls only toggle.
 pub fn set_paused(paused: bool) {
     let mut guard = lock_player();
     let Some(PlayerStateCell(state)) = guard.as_mut() else {
@@ -662,7 +660,7 @@ pub fn set_paused(paused: bool) {
 }
 
 /// Lets the loaded item be heard without starting it — a group's film
-/// waits, paused, for the group's start (features/0010).
+/// waits, paused, for the group's start.
 pub fn unmute_paused() {
     with_control(|control| control.send(Command::SetMute(FORCE_MUTE.load(Ordering::Relaxed))));
 }

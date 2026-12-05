@@ -2,7 +2,7 @@
 //!
 //! Jellyfin 10.11 expects the session credentials in the standard `Authorization`
 //! header using the custom `MediaBrowser` scheme — never `X-Emby-Authorization`,
-//! which 10.11.x rejects (`docs/04 §4.1`). Every request routes through
+//! which 10.11.x rejects. Every request routes through
 //! [`AuthContext::header_value`].
 
 use std::fmt::{self, Write as _};
@@ -30,7 +30,7 @@ const HEADER_VALUE_ENCODE_SET: &AsciiSet = &NON_ALPHANUMERIC
 /// A Jellyfin user access token.
 ///
 /// The `Debug` impl redacts the value so tokens never leak into logs or error
-/// dumps (`docs/06 §6.8`). Read the raw value only to build a request header or
+/// dumps. Read the raw value only to build a request header or
 /// to persist it to the OS keychain, via [`AccessToken::expose_secret`].
 ///
 /// As a serde newtype it deserializes transparently from a JSON string (e.g. the
@@ -58,7 +58,7 @@ impl fmt::Debug for AccessToken {
     }
 }
 
-/// The per-session identity sent on every Jellyfin request (`docs/04 §4.1`).
+/// The per-session identity sent on every Jellyfin request.
 ///
 /// `client`, `device`, `device_id`, and `version` are sent on *every* request;
 /// the server builds the session from them and the dashboard displays them.

@@ -1,4 +1,4 @@
-//! The quick switcher (features/0013): the search button at the top of the
+//! The quick switcher: the search button at the top of the
 //! window grows into a search field near the top of the middle of it, and
 //! under the field — a separate piece of glass, never glass on glass — the
 //! results in **rows: Series, Films, Music**, each a row of posters — square covers for music, which is

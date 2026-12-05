@@ -1,4 +1,4 @@
-//! `GET /MediaSegments/{id}` against a mock server (features/0017).
+//! `GET /MediaSegments/{id}` against a mock server.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

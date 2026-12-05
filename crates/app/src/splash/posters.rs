@@ -9,8 +9,8 @@
 //! cache** — otherwise one person's library would be on the next person's
 //! sign-in screen.
 //!
-//! Nothing here touches the disk or the network on the UI thread
-//! (ADR-0006). Saving is a background task; reading is a background task
+//! Nothing here touches the disk or the network on the UI thread.
+//! Saving is a background task; reading is a background task
 //! that hands decoded pictures over a channel, and the UI thread takes one
 //! a frame from it.
 
@@ -357,7 +357,7 @@ impl Posters {
     }
 
     /// Fetches posters straight from the server — the user's newest films —
-    /// for the wall behind signing in (features/0011): all at once, each
+    /// for the wall behind signing in: all at once, each
     /// handed over as soon as it is decoded. One that fails is taken off
     /// the total, so the wall still fills.
     pub(crate) fn fetch(runtime: &Handle, client: &Client, user_id: &str, ctx: &Context) -> Self {

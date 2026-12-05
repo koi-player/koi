@@ -1,4 +1,4 @@
-//! How big the cover art is (Settings → Appearance, features/0026): small,
+//! How big the cover art is (Settings → Appearance): small,
 //! medium, large or extra large. It scales every poster and still the app
 //! shows — Home's rows, the collection pages, the search results.
 //!

@@ -1,7 +1,7 @@
 //! The gallery's registry: one [`Specimen`] per component in
 //! `ui/components/`. The page is drawn from this list, and a test checks
 //! that every component file has an entry — a component is not done until
-//! it is here (ADR-0009).
+//! it is here.
 
 mod controls;
 mod panels;
@@ -217,7 +217,7 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "poster_card",
         title: "Poster card",
-        note: "A poster with its title under it and a second line under that, pressed as a whole to open the thing. Until the picture arrives (or when there is none) the poster's place shows an icon for the kind of thing. Not glass. The quick switcher's results are these (features/0013).",
+        note: "A poster with its title under it and a second line under that, pressed as a whole to open the thing. Until the picture arrives (or when there is none) the poster's place shows an icon for the kind of thing. Not glass. The quick switcher's results are these.",
         motion: "hover and press lighten the poster a little; nothing moves",
         live: poster_card_live,
         variants: &[
@@ -242,7 +242,7 @@ pub(super) const SPECIMENS: &[Specimen] = &[
     Specimen {
         name: "avatar_button",
         title: "Avatar button",
-        note: "A round glass button showing a person: their picture inside the glass's rim, or the first letter of their name until it arrives (or when they have none). Opens what belongs to them — the account menu at the top of the app shell (features/0012). Here with initials; the picture is the splash's cached avatar.",
+        note: "A round glass button showing a person: their picture inside the glass's rim, or the first letter of their name until it arrives (or when they have none). Opens what belongs to them — the account menu at the top of the app shell. Here with initials; the picture is the splash's cached avatar.",
         motion: "press · hover · hold — as Icon button",
         live: avatar_button_live,
         variants: &[

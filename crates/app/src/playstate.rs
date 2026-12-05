@@ -1,14 +1,13 @@
-//! Tells the server what this window plays (docs/04 §4.5 step 4, docs/05
-//! §5.4): started, where it is every ten seconds and at once on a pause, a
-//! play or a jump, and stopped — the stop being where it resumes from next
-//! time. The server shows it on its dashboard and in Continue watching, and
-//! the Koi server plugin tells a watch-together group from it who is still
-//! watching (ADR-0011).
+//! Tells the server what this window plays: started, where it is every ten
+//! seconds and at once on a pause, a play or a jump, and stopped — the stop
+//! being where it resumes from next time. The server shows it on its
+//! dashboard and in Continue watching, and the Koi server plugin tells a
+//! watch-together group from it who is still watching.
 //!
 //! [`Tracker`] decides, from what the player shows each frame, what to
 //! report: pure and quick, on the UI thread. [`Sender`] sends the reports,
-//! in order, from one task on the runtime (ADR-0006: the UI thread never
-//! waits on the network).
+//! in order, from one task on the runtime, so the UI thread never waits on
+//! the network.
 
 use api::playstate::{PlayState, ProgressEvent};
 use tokio::sync::mpsc;

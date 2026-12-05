@@ -1,4 +1,4 @@
-//! Watch together (features/0010): Jellyfin's SyncPlay, done properly.
+//! Watch together: Jellyfin's SyncPlay.
 //!
 //! - [`clock`] — the server's time, as seen from here.
 //! - [`machine`] — the group as a pure state machine: what to do about each

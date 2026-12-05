@@ -1,13 +1,12 @@
 //! The rating sites' marks — IMDb's, and Rotten Tomatoes' fresh tomato and
 //! rotten splat — bundled with the app (`assets/ratings/`, see its
-//! `SOURCES.md`) and shown beside the scores (features/0014).
+//! `SOURCES.md`) and shown beside the scores.
 //!
 //! The bundled pictures are 5–6× larger than they are drawn. Squeezed by
 //! the GPU (linear sampling, no mipmaps) that reads as jagged, so each mark
 //! is resampled once (Lanczos) to exactly the pixels it covers and drawn
 //! one texel to one pixel. Made the first time a size is drawn and kept per
-//! size; a fraction of a millisecond on the UI thread, once — not a wait
-//! (ADR-0006).
+//! size; a fraction of a millisecond on the UI thread, once — not a wait.
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions, Vec2};
 use image::imageops::{self, FilterType};

@@ -1,4 +1,4 @@
-//! The user's own profile (features/0036): their picture and password, as
+//! The user's own profile: their picture and password, as
 //! Jellyfin reads them, against a mock HTTP server (`wiremock`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]

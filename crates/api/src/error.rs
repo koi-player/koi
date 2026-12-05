@@ -1,4 +1,4 @@
-//! The `api` crate's typed error (`docs/06 §6.3`).
+//! The `api` crate's typed error.
 //!
 //! Variants are meaningful so callers can `match` and react — most importantly
 //! [`Error::Unauthorized`], which the app turns into a re-login prompt.

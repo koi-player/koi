@@ -1,4 +1,4 @@
-//! A series as its detail card shows it (features/0014): its seasons, every
+//! A series as its detail card shows it: its seasons, every
 //! episode in them, and which one to watch next — fetched when a series'
 //! card opens (`tasks::load_series`).
 

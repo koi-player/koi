@@ -9,7 +9,7 @@
 //! from a neighbour that is being pressed.
 //!
 //! The gallery and tests can [`force`] a state, which is how every state of
-//! a component can be drawn side by side without a pointer (ADR-0009).
+//! a component can be drawn side by side without a pointer.
 
 use eframe::egui::{self, CursorIcon, EventFilter, Id, Key, Rect, Response, Vec2};
 

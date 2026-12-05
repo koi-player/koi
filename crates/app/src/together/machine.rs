@@ -1,13 +1,13 @@
-//! The watch-together group, as a pure state machine (features/0010).
+//! The watch-together group, as a pure state machine.
 //!
 //! [`Machine::step`] takes one [`Input`] — something the server said,
 //! something the player saw, something the user wants, or just time passing
 //! — with the current **server** time, and returns what to do: player
 //! commands and server requests. No I/O, no clock reads, no threads: the
-//! owner task (phase 3) feeds it and carries its orders out. That is what
-//! lets every timing case be a test (`machine/tests.rs`).
+//! driver feeds it and carries its orders out. That is what lets every
+//! timing case be a test (`machine/tests.rs`).
 //!
-//! The rules it keeps (features/0010 "The rules"):
+//! The rules it keeps:
 //! 1. **Ready only when it's true** — after the player's own "seek N
 //!    finished at X", with X; never because play/pause changed.
 //! 2. **Every wait recovers**: a seek that hasn't finished in
@@ -500,7 +500,7 @@ impl Machine {
                     group.state_since = now;
                 }
                 // Playing again with no command for us (the server's way
-                // after someone's stall, seen 2026-11-28): go with it.
+                // after someone's stall): go with it.
                 self.play_with_group(now, out);
             }
             GroupUpdate::Queue(queue) => self.on_queue(now, &queue, out),
@@ -637,7 +637,7 @@ impl Machine {
             return;
         }
         // Nobody else in the group: nobody to keep it going for (who else is
-        // still watching can't be known without the server plugin, ADR-0011).
+        // still watching can't be known without the server plugin).
         if group.members.len() <= 1 {
             out.push(Output::Server(Request::Stop));
             return;
@@ -762,9 +762,9 @@ impl Machine {
             // word — it starts the others to match us, and sends us no
             // Unpause unless we are ahead of them (then it sends one to
             // everyone, which puts us right). So we play on from here at
-            // once, and this is the group's position from now on. (Seen
-            // 2026-11-28: jumping to where the group would have been
-            // without its pause left the one who stalled ~3 s ahead.)
+            // once, and this is the group's position from now on. (Jumping
+            // to where the group would have been without its pause left the
+            // one who stalled ~3 s ahead.)
             let position = local.map_or(0, |local| local.at(now));
             if let Some(current) = &group.current {
                 out.push(Output::Server(Request::Ready(report(

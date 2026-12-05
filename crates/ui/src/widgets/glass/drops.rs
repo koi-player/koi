@@ -25,13 +25,13 @@
 //! drops' own: it is taken earlier in the frame, before what the glass
 //! should bend (the splash's grey wall, its words) is drawn.
 //!
-//! Cost (2026-11-26): the shader runs only over the part of the area the
+//! Cost: the shader runs only over the part of the area the
 //! beads, their merging and their shadow can reach ([`bounds`]), works out
 //! each bead's distance once per pixel for both the shape and its
 //! thickness, and finds the slope with two more looks at the shape, not
 //! four — 24 bead distances for a pixel of glass instead of 56.
 //!
-//! Same mechanism, same scoped `unsafe`, as the parent module (ADR-0005).
+//! Same mechanism, same scoped `unsafe`, as the parent module.
 
 use std::sync::{Arc, Mutex, OnceLock};
 

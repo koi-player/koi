@@ -1,11 +1,10 @@
 //! Discord Rich Presence: "Watching *Dune*" on the user's Discord profile,
-//! with the time left counting down (features/0020).
+//! with the time left counting down.
 //!
 //! Spoken to the Discord desktop app over its local IPC socket
 //! ([`ipc`]); nothing goes over the network from here, and nothing happens
 //! when Discord isn't running. One task on the tokio runtime owns the
-//! connection (ADR-0006: the UI thread never waits): the UI only hands it
-//! the latest [`Watching`] through a `watch` channel, which keeps the newest
+//! connection, so the UI thread never waits: the UI only hands it the latest [`Watching`] through a `watch` channel, which keeps the newest
 //! value and drops the ones in between.
 
 mod activity;

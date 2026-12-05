@@ -1,7 +1,7 @@
-//! Koi's design system: what every screen is built from (features/0008,
-//! ADR-0009) — tokens, motion (ADR-0008), the Liquid Glass material and its
-//! shader (ADR-0010), fonts, icons and the components. It knows nothing about
-//! Jellyfin, the player or the app's screens: those build on it.
+//! Koi's design system: what every screen is built from — tokens, motion, the
+//! Liquid Glass material and its shader, fonts, icons and the components. It
+//! knows nothing about Jellyfin, the player or the app's screens: those build
+//! on it.
 //!
 //! - [`ui`]: tokens, motion, material, layout, popups and the components.
 //! - [`widgets`]: the glass shader, continuous corners, icons.

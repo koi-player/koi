@@ -1,6 +1,6 @@
 //! The player's screen: the video, and the controls over it — the bar with
 //! its chapters and trickplay, play, skip, volume, subtitles, audio,
-//! quality, speed and full screen (features/0015).
+//! quality, speed and full screen.
 //!
 //! The layout is `cinema.rs` (the bar the window's width, the chapters a
 //! strip of their own), built from the pieces in `parts.rs`. (Two others —
@@ -61,8 +61,7 @@ pub(crate) fn forget_playing(ctx: &egui::Context, item_id: &str) {
 /// Something done with the controls, for the app to carry out.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
-    /// Something asked of watch together, from its popover
-    /// (features/0010).
+    /// Something asked of watch together, from its popover.
     Group(crate::together_ui::Ask),
     Close,
     Pause,
@@ -82,12 +81,11 @@ pub(crate) enum Act {
     /// [`Series::episodes`]).
     Episode(usize),
     /// Play this item instead: a pick from a film's credits
-    /// (features/0024) — its id and title.
+    /// — its id and title.
     Play(String, String),
     /// Send what plays to another device, or drive the one it was sent to
-    /// (features/0030).
     Cast(Cast),
-    /// Play it at this quality from now on (features/0009).
+    /// Play it at this quality from now on.
     Quality(crate::quality::Quality),
     /// Measure the line to the server.
     SpeedTest,
@@ -123,7 +121,7 @@ pub(crate) enum Cast {
 }
 
 /// What the player shows besides the item itself: what can be skipped, and
-/// — for an episode — its series (features/0017).
+/// — for an episode — its series.
 #[derive(Clone, Copy)]
 #[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
 pub(crate) struct Extras<'a> {
@@ -143,12 +141,11 @@ pub(crate) struct Extras<'a> {
     pub(crate) casting: Option<&'a str>,
     /// The quality chosen, and what it is made from.
     pub(crate) quality: QualityState,
-    /// Watch together, for its button and the members' row
-    /// (features/0010).
+    /// Watch together, for its button and the members' row.
     pub(crate) group: &'a crate::together_ui::GroupView,
-    /// The controls never hide (the setup's demo, features/0023).
+    /// The controls never hide (the setup's demo).
     pub(crate) keep_controls: bool,
-    /// What to watch next, shown over a film's credits (features/0024).
+    /// What to watch next, shown over a film's credits.
     pub(crate) picks: &'a [crate::media::MediaCard],
     /// The credits view is on (Settings → Playback).
     pub(crate) credits_view: bool,
@@ -295,7 +292,7 @@ pub(crate) fn show(
             .map(|(n, _)| n)
     });
     // A marked credits segment: the picture shrinks and what to watch
-    // next comes beside it (features/0024).
+    // next comes beside it.
     let chapters = detail.and_then(|d| {
         crate::segments::credits_from_chapters(
             d.about.scenes.iter().map(|s| (s.start, s.name.as_str())),
@@ -505,7 +502,7 @@ pub(crate) fn show(
     extras::info_hud(ui, rect, &shown);
     // The credits view put away: the way back to it.
     credits::reopen(ui, &mut column, credits, &playing.item_id, seen);
-    // Who is watching (features/0010).
+    // Who is watching.
     crate::together_ui::player_row(ui, &mut column, shown.group, shown.seen);
     // The subtitles move above the controls in one step as they begin to
     // come, and back down once they have gone. Not along with the fade:
@@ -798,8 +795,8 @@ fn keys(ui: &egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
 
 #[cfg(test)]
 mod tests {
-    //! A click on the picture (see `video_click`), and the credits view
-    //! (features/0024), through the player screen with no mpv behind it.
+    //! A click on the picture (see `video_click`), and the credits view,
+    //! through the player screen with no mpv behind it.
 
     use super::*;
     use crate::ui_test::{Queryable as _, Role};

@@ -8,12 +8,12 @@
 //! the [`Body`] the control ended up with, so the component can place its
 //! label on it.
 //!
-//! **Two glasses, one setting** (features/0032; Apple's Regular and Clear
-//! variants). Glass is only for what floats above the content; content
-//! itself sits on the page with plain fills. There is one app-wide glass
-//! setting ([`set_glassiness`], `0.0` = Clear — the default — to `1.0` =
-//! Tinted; Settings has the slider), matched to iPadOS 26's own slider
-//! measured at each step from screenshots (docs/19 §19.4):
+//! **Two glasses, one setting** (Apple's Regular and Clear variants). Glass
+//! is only for what floats above the content; content itself sits on the
+//! page with plain fills. There is one app-wide glass setting
+//! ([`set_glassiness`], `0.0` = Clear — the default — to `1.0` = Tinted;
+//! Settings has the slider), matched to iPadOS 26's own slider measured at
+//! each step from screenshots:
 //!
 //! | Glass | Frost | Held at (grey, of 255) | What it is for |
 //! | --- | --- | --- | --- |
@@ -40,7 +40,7 @@
 //! press changes the shape.
 //!
 //! Components choose a material by role ([`Glass`]); a screen never passes a
-//! glass style (ADR-0009).
+//! glass style.
 
 pub mod system;
 
@@ -537,9 +537,8 @@ impl Liquid {
     }
 
     /// Draws the surface for the control `id` occupying `rect`, answering
-    /// `ix`, and returns where its body is. (`id` named the control's own
-    /// capture of what is behind it; glass now shares one picture of the
-    /// frame, ADR-0010, and the name is not used.)
+    /// `ix`, and returns where its body is. (`id` is unused: all glass
+    /// shares one picture of the frame.)
     pub fn paint(self, ui: &mut egui::Ui, _id: Id, rect: Rect, ix: &Interaction) -> Body {
         let ctx = ui.ctx().clone();
         let body_rect = deform(rect, ix, motion::elasticity(&ctx));
@@ -834,7 +833,7 @@ mod tests {
         }
     }
 
-    /// The glass setting as iPadOS 26 measured it (docs/19 §19.4): Regular
+    /// The glass setting as iPadOS 26 measured it: Regular
     /// is part-frosted at Clear and frosted at Tinted, held at grey 125
     /// then 80; Clear glass frosts half way and stays at 125. Nothing about
     /// a surface's glass is set anywhere but from that.
@@ -860,7 +859,7 @@ mod tests {
         assert!(near(style.tint.3, same.tint.3));
     }
 
-    /// The rule for anyone adding a component (docs/15 §15.5): glass is
+    /// The rule for anyone adding a component: glass is
     /// drawn by the material, by role. Nothing else calls the shader or
     /// makes up a glass style.
     #[test]

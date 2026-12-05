@@ -1,4 +1,4 @@
-//! Keyboard shortcuts (features/0038): what each command is bound to, kept
+//! Keyboard shortcuts: what each command is bound to, kept
 //! in the config, and the one check every handler makes ([`pressed`]).
 //!
 //! Some keys are not anyone's to bind ([`reserved`]): Escape (back, close,

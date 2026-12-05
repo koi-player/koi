@@ -1,5 +1,5 @@
 //! What the operating system says about see-through surfaces, which the
-//! glass follows (docs/17 §17.4, "what is not there at all"):
+//! glass follows:
 //!
 //! - **Transparency effects off** (Windows: Settings → Personalisation →
 //!   Colours, or Accessibility → Visual effects): the standard glass is
@@ -37,7 +37,7 @@ pub fn contrast() -> bool {
 /// false, remembers that nothing is asked of the glass.
 ///
 /// Two calls into the OS: make them before the first frame, never from the
-/// UI thread mid-frame (ADR-0006).
+/// UI thread mid-frame.
 pub fn refresh(follow: bool) {
     let (transparency, contrast) = if follow {
         (
@@ -74,8 +74,7 @@ mod os {
     #[allow(
         unsafe_code,
         reason = "one Win32 registry read with no safe wrapper in our dependency \
-                  set; the same scoped exception as the motion policy's query \
-                  (ADR-0008), recorded in ADR-0010"
+                  set; the same scoped exception as the motion policy's query"
     )]
     pub(super) fn transparency_enabled() -> Option<bool> {
         let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
@@ -104,8 +103,7 @@ mod os {
     #[allow(
         unsafe_code,
         reason = "one Win32 query with no safe wrapper in our dependency set; \
-                  the same scoped exception as the motion policy's query \
-                  (ADR-0008), recorded in ADR-0010"
+                  the same scoped exception as the motion policy's query"
     )]
     pub(super) fn contrast_theme() -> Option<bool> {
         let size = u32::try_from(size_of::<HIGHCONTRASTW>()).ok()?;

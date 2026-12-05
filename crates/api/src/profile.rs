@@ -1,4 +1,4 @@
-//! The signed-in user's own profile (features/0036): their picture, their
+//! The signed-in user's own profile: their picture, their
 //! password, signing another device in with its Quick Connect code, and
 //! signing a device out. Jellyfin 10.9's routes, which take the user as a
 //! query parameter; a user may change their own without being an

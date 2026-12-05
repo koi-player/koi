@@ -67,7 +67,7 @@ pub(crate) struct Window {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Expect {
-    /// Most times blocking work may have run on the UI thread (ADR-0006).
+    /// Most times blocking work may have run on the UI thread.
     #[serde(default)]
     pub(crate) ui_thread_violations: u32,
     /// Most error-level log lines.

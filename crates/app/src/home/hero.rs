@@ -60,7 +60,7 @@ pub(super) fn show(
     // The slide's clock runs unless the pointer is on the hero, a detail
     // card is open (it may close back into this very slide), or the window
     // isn't the one in use — then the app draws nothing for it at all, and
-    // leaves the graphics card to whatever is (docs/13 L-0025).
+    // leaves the graphics card to whatever is.
     let focused = ctx.input(|i| i.focused);
     let running = !hovered && !zoomed && focused && slides.len() > 1;
     if running {
@@ -121,7 +121,7 @@ pub(super) fn show(
         // The current dot fills as the time runs, at the display's own rate
         // like every other motion, so it is as smooth as the glass. That
         // redraws the window for as long as the slide shows — so only while
-        // the window is in use (`running`), never behind a game (L-0025).
+        // the window is in use (`running`), never behind a game.
         ctx.request_repaint();
     }
     ui.data_mut(|d| d.insert_temp(id, state));

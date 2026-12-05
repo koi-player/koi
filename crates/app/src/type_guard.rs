@@ -1,4 +1,4 @@
-//! The guard on the type rules (docs/19): text is set by role, at a step
+//! The guard on the type rules: text is set by role, at a step
 //! of the scale. A font made by hand slips past the scale and the text
 //! size setting, so only the few places that need their own type may make
 //! one.

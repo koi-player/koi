@@ -1,4 +1,4 @@
-//! The app shell (features/0012, 0013): the frame the browsable pages live
+//! The app shell: the frame the browsable pages live
 //! in.
 //!
 //! - **The menu** — the tab bar that opens into a sidebar
@@ -44,7 +44,7 @@ pub(crate) const MENU_LABEL: &str = "Main";
 /// Leaving the signed-in account, as the account menu asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Leave {
-    /// Signing out of this account only (features/0021).
+    /// Signing out of this account only.
     SignOut,
 }
 
@@ -59,7 +59,7 @@ pub(crate) enum Mark {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Leave(Leave),
-    /// Switch to, sign out or add an account (features/0021).
+    /// Switch to, sign out or add an account.
     Account(account::Ask),
     /// Read the shared list of accounts again: another window may have
     /// changed it.
@@ -69,8 +69,7 @@ pub(crate) enum Action {
         server: String,
         prefs: crate::config::ServerPrefs,
     },
-    /// Something asked of watch together, from its popover
-    /// (features/0010).
+    /// Something asked of watch together, from its popover.
     Group(crate::together_ui::Ask),
     /// Open another Koi window, as another account (dev builds).
     NewWindow,
@@ -82,12 +81,11 @@ pub(crate) enum Action {
     NavOrder(Vec<String>),
     /// Measure or clear what Koi keeps on the disk (Settings → Storage).
     Storage(crate::storage::Ask),
-    /// Change the user's picture or password (Settings → Profile,
-    /// features/0036).
+    /// Change the user's picture or password (Settings → Profile).
     Profile(settings::profile::Ask),
     /// The libraries left out of the top navigation changed: keep them.
     HiddenLibraries(Vec<String>),
-    /// Show the welcome tour again (Settings → About, features/0023).
+    /// Show the welcome tour again (Settings → About).
     Tour,
     /// Run the first-run setup again (Settings → About).
     Setup,
@@ -205,7 +203,7 @@ pub(crate) struct Shell {
     enhanced: crate::enhanced::Enhanced,
     /// What Koi keeps on the disk (Settings → Storage).
     storage: crate::storage::Usage,
-    /// Watch together, as the popover shows it (features/0010).
+    /// Watch together, as the popover shows it.
     group: crate::together_ui::GroupView,
 }
 
@@ -260,8 +258,7 @@ impl Shell {
     }
 
     /// The signed-in user's picture, handed over — to the splash, when
-    /// switching accounts, so it can show the face being left
-    /// (features/0021).
+    /// switching accounts, so it can show the face being left.
     pub(crate) fn take_avatar(&mut self) -> Avatar {
         std::mem::take(&mut self.avatar)
     }
@@ -561,7 +558,7 @@ impl Shell {
     }
 
     /// To Home, from wherever the user is — a step in the history (the
-    /// welcome tour starts there, features/0023).
+    /// welcome tour starts there).
     pub(crate) fn go_home(&mut self) {
         let to = nav::Location {
             place: 0,
@@ -754,7 +751,7 @@ impl Shell {
 
     /// The search button, plain and white on its own round glass just after
     /// the tab bar (or in the sidebar's trailing top corner), where the bar
-    /// kept room for it (features/0034). The switcher draws the glass too,
+    /// kept room for it. The switcher draws the glass too,
     /// so it is the one piece that grows into the field. What it asked.
     fn search_button(
         &mut self,
@@ -784,7 +781,6 @@ impl Shell {
     }
 
     /// Watch together as it is now, for the bar's button and its popover
-    /// (features/0010).
     pub(crate) fn set_group(&mut self, group: crate::together_ui::GroupView) {
         self.group = group;
     }
@@ -898,7 +894,7 @@ impl Shell {
             // glass, flying.
             .action()
             // Only a page that belongs to no place marks no tab; an item
-            // opened from a library keeps its library marked (features/0034).
+            // opened from a library keeps its library marked.
             .away(matches!(current, Page::Settings(_) | Page::Search))
             .show(ui, area, |ui| {
                 let mut free = ui.max_rect();
@@ -1020,7 +1016,7 @@ impl Shell {
     }
 }
 
-/// The Watch together button's name (features/0010).
+/// The Watch together button's name.
 pub(crate) const TOGETHER_LABEL: &str = crate::together_ui::LABEL;
 
 /// The Watch together button, beside search, its right edge at `right`;
@@ -1070,7 +1066,7 @@ pub(crate) fn toolbar_button(right: egui::Pos2) -> egui::Rect {
     egui::Rect::from_min_size(right - Vec2::new(side, side * 0.5), Vec2::splat(side))
 }
 
-/// Where the welcome tour points (features/0023): the library bar, and the
+/// Where the welcome tour points: the library bar, and the
 /// toolbar's buttons — watch together, the account — whose right edges'
 /// middles are `rights`, each a little taller than the button so the ring
 /// sits on the toolbar's glass. Search is pointed at where it is drawn

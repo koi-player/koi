@@ -1,5 +1,5 @@
 //! Saving things — the config file, tokens in the OS credential store —
-//! without making the UI wait for the disk or the OS (ADR-0006).
+//! without making the UI wait for the disk or the OS.
 //!
 //! One thread does all of it, in the order asked. That order matters (log
 //! out, then log in again: the second save must land last), which is why
@@ -31,7 +31,7 @@ enum Job {
     DeleteToken {
         account_id: String,
     },
-    /// A change to the accounts all windows share (features/0021).
+    /// A change to the accounts all windows share.
     Account {
         path: PathBuf,
         change: crate::accounts::Change,

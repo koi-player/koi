@@ -1,5 +1,5 @@
 //! An item's audio and subtitle tracks and its picture quality, as the
-//! detail card shows them and lets them be chosen (features/0014).
+//! detail card shows them and lets them be chosen.
 //!
 //! Read from the item's first file (`MediaSources[0]`). The choice is kept
 //! per item in egui's memory for the session; the server's own pick (the
@@ -230,7 +230,7 @@ impl Streams {
     }
 
     /// The chosen tracks of `item_id`; or the server's pick, with the
-    /// subtitles Settings asks for (features/0023).
+    /// subtitles Settings asks for.
     pub(crate) fn chosen(&self, ctx: &egui::Context, item_id: &str) -> Choice {
         let choice = ctx
             .data(|d| d.get_temp::<Choice>(key(item_id)))

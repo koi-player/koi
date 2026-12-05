@@ -1,7 +1,7 @@
 //! Slider: pick a value by dragging a thumb along a track.
 //!
-//! Built to match Apple's adoption-guide video of the 26 slider
-//! (features/0008 Appendix E): a thin capsule track filled with the accent
+//! Built to match Apple's adoption-guide video of the 26 slider: a thin
+//! capsule track filled with the accent
 //! colour up to the thumb's centre; a capsule thumb that is solid at rest
 //! and, the moment it is pressed, swells into a clear glass lens with a
 //! bright edge and a soft shadow — the track showing through it, magnified

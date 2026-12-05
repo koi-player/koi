@@ -1,5 +1,5 @@
 //! Koi Enhanced, the companion server plugin (its own repository,
-//! `koi-enhanced-plugin`; its `docs/SPEC.md` is the one description of it).
+//! `koi-enhanced-plugin`).
 //! A client asks once per server, after signing in: `GET /KoiEnhanced/Info`.
 //! A `404` means the plugin is not installed ([`Client::koi_enhanced`]
 //! answers `None`); otherwise the answer says which features are on.

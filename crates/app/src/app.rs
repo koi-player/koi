@@ -1,6 +1,6 @@
 //! The eframe application: app state, the UI↔runtime bridge, rendering, and
-//! persistence. egui code here stays synchronous and only *polls* for results
-//! (`docs/02 §2.4`, `docs/06 §6.4`); all I/O happens in [`crate::tasks`].
+//! persistence. egui code here stays synchronous and only *polls* for results;
+//! all I/O happens in [`crate::tasks`].
 
 use std::future::Future;
 use std::sync::mpsc::{Receiver, Sender};
@@ -58,7 +58,7 @@ fn glassiness(configured: f32) -> f32 {
 
 /// Sets the motion policy up before the first frame: reads the operating
 /// system's animation setting, and applies the user's choice — the config
-/// file's, unless `KOI_MOTION` overrides it for this run (ADR-0008).
+/// file's, unless `KOI_MOTION` overrides it for this run.
 fn start_motion(ctx: &egui::Context, configured: crate::ui::motion::Setting) {
     use crate::ui::motion;
     motion::policy::refresh_system_setting();
@@ -112,37 +112,36 @@ pub(crate) struct KoiApp {
     client: Option<api::Client>,
     /// Decoded-texture cache shared with the background art-loading tasks.
     images: ImageStore,
-    /// Koi Enhanced on this server, asked once after signing in
-    /// (features/0025).
+    /// Koi Enhanced on this server, asked once after signing in.
     enhanced: crate::enhanced::Enhanced,
     /// The server's Jellyfin version, once it answered (Settings → Server).
     server_version: crate::shell::settings::Jellyfin,
     /// What Koi keeps on the disk, once measured (Settings → Storage).
     storage: crate::storage::Usage,
     /// What each library's page has loaded and how it is filtered, by
-    /// library id (features/0026).
+    /// library id.
     library_pages: std::collections::HashMap<String, crate::library::State>,
     /// The loaded home screen (empty until the rows arrive).
     home: HomeData,
     /// Whether a home load is in flight (drives the loading state).
     home_loading: bool,
     /// The shell round the signed-in pages: the library menu, search and
-    /// the account menu (features/0012).
+    /// the account menu.
     shell: crate::shell::Shell,
     /// Signing out, or switching server or user, waiting on the user's
     /// answer — and whether the dialog asking it is open.
     leaving: Option<Leave>,
     asking: bool,
-    /// Items fetched for their detail pages, by id (features/0013).
+    /// Items fetched for their detail pages, by id.
     details: std::collections::HashMap<String, crate::detail::State>,
     /// Series' seasons and episodes, by series id, for their detail cards;
     /// `None` while loading or when they could not be had.
     series: std::collections::HashMap<String, Option<crate::series::Series>>,
-    /// What of each item played can be skipped, by item id (features/0017);
+    /// What of each item played can be skipped, by item id;
     /// `None` while loading.
     segments: std::collections::HashMap<String, Option<Vec<crate::segments::Segment>>>,
     /// What to watch after each film, for its credits — `None` while on
-    /// its way (features/0024).
+    /// its way.
     similar: std::collections::HashMap<String, Option<Vec<crate::media::MediaCard>>>,
     /// A search result to open as a detail card once its item is here: its
     /// id, title, and where it was on screen.
@@ -154,11 +153,11 @@ pub(crate) struct KoiApp {
     /// details are here (`play`).
     waiting_to_play: Option<String>,
     /// The Quick Connect request being waited on, if any — aborted when the
-    /// user leaves that step (features/0011).
+    /// user leaves that step.
     quick_connect: Option<tokio::task::JoinHandle<()>>,
     /// The signed-in screen, set aside while another account is added: Back
     /// returns to it as it was, and only a sign-in to the new account lets
-    /// it go (features/0021).
+    /// it go.
     parked: Option<ConnectedView>,
     /// Debug-only frame profiler — per-frame history, late-frame detection,
     /// the on-screen readout and the JSON report (see `dev_perf`'s module
@@ -174,7 +173,7 @@ pub(crate) struct KoiApp {
     /// closes the window — see `dev_scenario`'s module doc.
     #[cfg(debug_assertions)]
     scenario: Option<crate::dev_scenario::Runner>,
-    /// Debug-only component and motion gallery (F2) — features/0008 §1.
+    /// Debug-only component and motion gallery (F2).
     #[cfg(debug_assertions)]
     gallery: crate::dev_gallery::Gallery,
     /// Debug-only dev menu (F1): glass, art loading, the frame readout —
@@ -183,22 +182,21 @@ pub(crate) struct KoiApp {
     dev_menu: crate::dev_menu::DevMenu,
     /// What the window shows while the app starts (`splash`).
     splash: crate::splash::Splash,
-    /// "Watching …" on the user's Discord profile (features/0020).
+    /// "Watching …" on the user's Discord profile.
     presence: crate::discord::Presence,
-    /// Koi's own updates from GitHub (`update`, features/0019).
+    /// Koi's own updates from GitHub (`update`).
     updater: crate::update::Updater,
     /// Each saved account's picture (the account menu, Settings →
-    /// Servers; features/0021).
+    /// Servers).
     account_pictures: crate::account_pictures::Pictures,
     /// A profile picture just chosen, while its square is picked
     /// (Settings → Profile's crop dialog).
     chosen_picture: Option<std::sync::Arc<image::RgbaImage>>,
-    /// The welcome tour, the first time someone is signed in
-    /// (features/0023).
+    /// The welcome tour, the first time someone is signed in.
     welcome: crate::welcome::Welcome,
-    /// The setup after it (features/0023).
+    /// The setup after it.
     first_setup: crate::first_setup::FirstSetup,
-    /// What's new in this version (features/0035).
+    /// What's new in this version.
     whats_new: crate::whats_new::WhatsNew,
     /// The player on a sample film, for the tour's player steps.
     demo: crate::demo::Demo,
@@ -208,7 +206,7 @@ pub(crate) struct KoiApp {
     /// The release the notice last announced, so a found update is said
     /// once, not every frame.
     update_announced: Option<String>,
-    /// Watch together (features/0010): the group machine, the server's
+    /// Watch together: the group machine, the server's
     /// groups for the popover, and the members' pictures — by user name,
     /// from the server's users (looked up once).
     together: crate::together::driver::Together,
@@ -250,7 +248,7 @@ pub(crate) struct KoiApp {
     /// A short message showing at the top (`notice.rs`): one of the app's
     /// own ("Picture changed") or from the server's dashboard.
     message: Option<Message>,
-    /// The live connection to the server while signed in (features/0010).
+    /// The live connection to the server while signed in.
     server_events: Option<crate::server_events::ServerEvents>,
     /// When to reload Home because the server said something changed;
     /// changes arriving before then fold into the same reload.
@@ -435,7 +433,7 @@ impl KoiApp {
     }
 
     /// What Discord should show the user watching: the item in the player,
-    /// if it is open (features/0020).
+    /// if it is open.
     fn watching(&self) -> Option<crate::discord::Watching> {
         use crate::discord::{Clock, Watching};
         let Screen::Connected(view) = &self.screen else {
@@ -447,8 +445,8 @@ impl KoiApp {
             _ => None,
         };
         // Not for the kinds switched off in Settings → Discord
-        // (features/0023). Until the item's details are here its kind is
-        // not known, and nothing is shown.
+        // Until the item's details are here its kind is not known, and
+        // nothing is shown.
         let discord = &self.config.discord;
         let shown = match found.map(|found| found.kind) {
             Some("Episode") => discord.shows,
@@ -481,7 +479,7 @@ impl KoiApp {
                     &card.art_id,
                     api::ImageType::Primary,
                     card.image_tag.as_deref(),
-                    // 512 looked pixelated in Discord (2026-11-27),
+                    // 512 looked pixelated in Discord,
                     // though the server sent a sharp 512×768: Discord fits
                     // the poster into a square and resizes it itself.
                     1024,
@@ -514,7 +512,7 @@ impl KoiApp {
     /// no subtitles when it didn't wait for them.
     fn play(&mut self, item_id: String, title: String) {
         // In a group, it plays for the whole group: the server's queue
-        // update loads it everywhere, here too (features/0010). The card
+        // update loads it everywhere, here too. The card
         // it grew from waits, full window, for that.
         if self.group_play(&item_id) {
             crate::home::zoom::wait_for_player(&self.egui_ctx);
@@ -672,7 +670,7 @@ impl KoiApp {
         if let Some(client) = &self.client {
             let url = client.direct_stream_url(&item_id);
             // The tracks chosen on the detail card, or the server's
-            // pick (features/0014); mpv's own if the item isn't here.
+            // pick; mpv's own if the item isn't here.
             let found = match self.details.get(&item_id) {
                 Some(detail::State::Ready(found)) => Some(found),
                 _ => None,
@@ -698,7 +696,7 @@ impl KoiApp {
                 },
             );
             // Where to start: a scene or Start over asked for, or
-            // where it was left off (features/0014).
+            // where it was left off.
             let start = crate::about::take_start(&self.egui_ctx, &item_id)
                 .or_else(|| found.and_then(|found| found.about.resume));
             pick.start = start.filter(|s| *s > 0.0).map(|s| format!("{s:.3}"));
@@ -766,7 +764,7 @@ impl KoiApp {
         crate::player::awake::set(playing, playing && crate::player::video_ready());
     }
 
-    /// What the player needs besides the item (features/0017): what of it
+    /// What the player needs besides the item: what of it
     /// can be skipped, and — for an episode — its series, for the episode
     /// list and Next episode. Each fetched once.
     fn load_player_extras(&mut self) {
@@ -788,7 +786,7 @@ impl KoiApp {
             }
         }
         // A film whose credits are marked: what to watch after it, for the
-        // credits (features/0024).
+        // credits.
         let found = match self.details.get(&item_id) {
             Some(detail::State::Ready(found)) => Some(found.as_ref()),
             _ => None,
@@ -946,7 +944,7 @@ impl KoiApp {
                     });
                     let number = crate::player::set_tracks(&pick);
                     // In a group, the others wait while the player takes
-                    // them up (features/0010).
+                    // them up.
                     let out = self.together.tracks_changed(number);
                     self.group_run(out);
                 }
@@ -979,7 +977,7 @@ impl KoiApp {
         } else if self.config.accounts.is_empty() {
             self.screen = Screen::Setup(Box::new(Setup::new()));
         } else {
-            // Saved accounts, none chosen (a new window, features/0021):
+            // Saved accounts, none chosen (a new window):
             // signing in again, not a first welcome.
             self.screen = Screen::Setup(Box::new(Setup::signed_out()));
         }
@@ -1079,7 +1077,7 @@ impl KoiApp {
     }
 
     /// Run `future` on the runtime, deliver its [`AppEvent`] to the UI thread, and
-    /// wake the UI (`docs/02 §2.4`).
+    /// wake the UI.
     fn spawn(&self, future: impl Future<Output = AppEvent> + Send + 'static) {
         let tx = self.events_tx.clone();
         let ctx = self.egui_ctx.clone();
@@ -1107,7 +1105,7 @@ impl KoiApp {
                 .save_config(&self.config, &self.paths.config_file);
         }
         // Ends the session on the server as well, so the token stops working
-        // there too (docs/16 §16.3). Best-effort, off this thread: signing
+        // there too. Best-effort, off this thread: signing
         // out here never waits on the network.
         if let Some(client) = self.client.clone() {
             drop(self.runtime.spawn(async move {
@@ -1167,7 +1165,7 @@ impl KoiApp {
 
     /// Signs in as the active account with its saved token, as at start-up
     /// — after switching, signing out of another, or backing out of adding
-    /// one (features/0021).
+    /// one.
     fn restore_active(&mut self) {
         let Some(account) = self.config.active_account() else {
             self.screen = Screen::Setup(Box::new(Setup::signed_out()));
@@ -1179,7 +1177,7 @@ impl KoiApp {
         self.spawn(tasks::restore(server, id, self.base_auth()));
     }
 
-    /// Switches this window to the saved account `id` (features/0021).
+    /// Switches this window to the saved account `id`.
     fn switch_account(&mut self, id: &str) {
         let already = self.config.active.as_deref() == Some(id);
         let Some(to) = self
@@ -1229,7 +1227,7 @@ impl KoiApp {
     }
 
     /// Signs in to another account, keeping this one: the setup, whose Back
-    /// returns here (features/0021).
+    /// returns here.
     /// The session stays as it is until the new account has signed in
     /// (`on_connected`), so Back from the setup goes straight back to it,
     /// not through a shell emptied and loaded again.
@@ -1253,8 +1251,7 @@ impl KoiApp {
         }
     }
 
-    /// Opens another Koi window, signed in as the next saved account
-    /// (features/0021).
+    /// Opens another Koi window, signed in as the next saved account.
     fn new_window(&mut self) {
         let next = crate::config::next_window(self.paths.window);
         let active = self.config.active.as_deref();
@@ -1408,7 +1405,7 @@ impl KoiApp {
         self.refresh_home_when_due(ctx);
     }
 
-    /// What the live connection brought (features/0010). Changes reload
+    /// What the live connection brought. Changes reload
     /// Home a moment later, folded together; so does coming back after a
     /// drop, when changes may have been missed.
     fn on_server_event(&mut self, event: crate::server_events::Event) {
@@ -1418,7 +1415,7 @@ impl KoiApp {
         match event {
             Event::UserDataChanged(items) => {
                 tracing::info!(?items, "server: watched state changed");
-                // Every card of those items shows it now (features/0025).
+                // Every card of those items shows it now.
                 for (id, played) in &items {
                     crate::watched::set(&self.egui_ctx, id, *played);
                 }
@@ -1513,7 +1510,7 @@ impl KoiApp {
         #[cfg(debug_assertions)]
         {
             // Only the first time: Home is reloaded when the server reports
-            // changes (features/0010).
+            // changes.
             let first = !self.home_arrived;
             self.home_arrived = true;
             // `KOI_DEV_PLAY=<item id>`: play that item once Home is here
@@ -1559,7 +1556,7 @@ impl KoiApp {
     ) {
         self.stop_quick_connect();
         // Signed in from the setup screen, not a session restored at start:
-        // the splash comes back over the setup's wall (features/0011).
+        // the splash comes back over the setup's wall.
         let from_setup = matches!(self.screen, Screen::Setup(_));
         // Signed in to an added account: the one set aside goes now.
         if self.parked.take().is_some() {
@@ -1592,7 +1589,7 @@ impl KoiApp {
         }
     }
 
-    /// The splash after signing in (features/0011). From the setup screen it
+    /// The splash after signing in. From the setup screen it
     /// comes back — over the setup's wall, filling with the user's posters
     /// from the server — and opens onto the library once that has loaded and
     /// the wall is full. A session restored at start has it up already (and
@@ -1638,7 +1635,7 @@ impl KoiApp {
         match api::Client::new(&account.server_url, self.base_auth().with_token(token)) {
             Ok(client) => {
                 // The account menu's picture: the splash's cached avatar,
-                // or fetched (features/0012).
+                // or fetched.
                 self.shell.set_prefs(self.config.prefs());
                 // Which account this window is, when there are several.
                 self.egui_ctx
@@ -1720,7 +1717,7 @@ impl KoiApp {
         }
     }
 
-    /// What's new (features/0035): opened once for each set of notes, after
+    /// What's new: opened once for each set of notes, after
     /// the welcome tour and the setup have been seen — someone new has just
     /// had the tour, so it is marked seen with them.
     fn whats_new(&mut self, ctx: &egui::Context) {
@@ -1753,7 +1750,7 @@ impl KoiApp {
         }
     }
 
-    /// The welcome tour (features/0023): opened the first time someone is
+    /// The welcome tour: opened the first time someone is
     /// signed in, once the splash has gone — never for a scenario run, whose
     /// screenshots it would cover — and what is chosen in it.
     fn welcome_tour(&mut self, ctx: &egui::Context) {
@@ -1832,7 +1829,7 @@ impl KoiApp {
         }
     }
 
-    /// What the first-run setup chose (features/0023).
+    /// What the first-run setup chose.
     fn setup_outcomes(&mut self, outcomes: Vec<crate::first_setup::Outcome>) {
         for outcome in outcomes {
             match outcome {
@@ -1894,7 +1891,7 @@ impl KoiApp {
     }
 
     /// Reads the shared list of accounts again: another window may have
-    /// added or signed out an account (features/0021).
+    /// added or signed out an account.
     fn refresh_accounts(&self) {
         let path = self.paths.accounts_file.clone();
         let (tx, ctx) = (self.events_tx.clone(), self.egui_ctx.clone());
@@ -2034,14 +2031,14 @@ impl KoiApp {
     }
 }
 
-/// Signing an account out, once asked (features/0021): `None` is the one in
+/// Signing an account out, once asked: `None` is the one in
 /// this window; another is signed out without switching to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Leave {
     account: Option<String>,
 }
 
-/// The film the welcome tour opens (features/0023): one part watched,
+/// The film the welcome tour opens: one part watched,
 /// else the newest in a films library, else the hero's first that isn't a
 /// series' episode.
 fn tour_film(home: &HomeData) -> Option<&crate::media::MediaCard> {
@@ -2059,10 +2056,10 @@ fn tour_film(home: &HomeData) -> Option<&crate::media::MediaCard> {
         .or_else(|| home.featured.iter().find(film))
 }
 
-/// Discord presence (features/0020), if it is on and has an application.
+/// Discord presence, if it is on and has an application.
 /// Not for a scenario run: it would tell the user's friends they are
 /// watching whatever the test opened. Not in a second window either: one
-/// Discord status per computer, the main window's (features/0021).
+/// Discord status per computer, the main window's.
 fn start_presence(
     config: &Config,
     paths: &AppPaths,
@@ -2078,7 +2075,7 @@ fn start_presence(
 }
 
 /// The window's title: which account it is, and which window if it isn't
-/// the first (features/0021).
+/// the first.
 fn window_title(user_name: &str, window: Option<u32>) -> String {
     match window {
         Some(n) => format!("{} ({n}) — {user_name}", crate::config::APP_NAME),
@@ -2141,8 +2138,8 @@ impl KoiApp {
 }
 
 impl KoiApp {
-    /// The signed-in pages, in the shell (features/0012–0014): Home; an
-    /// item's detail page; a library's page of posters (features/0026).
+    /// The signed-in pages, in the shell: Home; an item's detail page; a
+    /// library's page of posters.
     #[allow(clippy::too_many_lines, reason = "one frame's pages and their answers")]
     fn signed_in_screen(&mut self, ui: &mut egui::Ui, user_name: &str) -> UiAction {
         let mut action = UiAction::None;
@@ -2384,7 +2381,7 @@ impl KoiApp {
     }
 
     /// Measures what Koi keeps on the disk, or clears one kind and measures
-    /// again — on the blocking pool (features/0027).
+    /// again — on the blocking pool.
     fn storage_ask(&mut self, ask: crate::storage::Ask) {
         use crate::storage::{Ask, Kind, Usage};
         let dirs = crate::storage::Dirs::of(&self.paths);
@@ -2413,7 +2410,7 @@ impl KoiApp {
         }));
     }
 
-    /// Carries out what library `id`'s page asked for (features/0026).
+    /// Carries out what library `id`'s page asked for.
     fn library_ask(&mut self, id: &str, ask: crate::library::Ask) {
         use crate::library::Ask;
         let Some((client, user_id)) = self.signed_in() else {
@@ -2536,7 +2533,7 @@ impl KoiApp {
     /// Fetches the item whose page is showing, the first time it shows.
     fn load_item_showing(&mut self) {
         // The page's item — or the detail card's on Home, for its tracks
-        // and quality (features/0014).
+        // and quality.
         // While playing, the item playing: the player's chapters, tracks
         // and trickplay come from it.
         let playing = match &self.screen {
@@ -2625,7 +2622,7 @@ impl KoiApp {
         }
     }
 
-    /// Fetches series `id`'s seasons and episodes (features/0014).
+    /// Fetches series `id`'s seasons and episodes.
     fn load_series(&mut self, id: String) {
         // The dev preview's made-up series has made-up episodes.
         #[cfg(debug_assertions)]
@@ -2656,7 +2653,7 @@ impl KoiApp {
                     }
                 }
                 // Playing already with no title — a group's film, started
-                // before its details were here (features/0010): name it now.
+                // before its details were here: name it now.
                 if let Screen::Connected(view) = &mut self.screen
                     && let Some(playing) = &mut view.playing
                     && playing.item_id == id
@@ -2722,7 +2719,7 @@ impl eframe::App for KoiApp {
     #[allow(clippy::too_many_lines, reason = "the frame, in the order it is drawn")]
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         crate::player::fullscreen::remember_window(frame);
-        // From here on this thread is "the UI thread" (ADR-0006).
+        // From here on this thread is "the UI thread".
         crate::ui_thread::claim();
         #[cfg(debug_assertions)]
         self.perf.begin_frame(ui);
@@ -2932,7 +2929,7 @@ impl eframe::App for KoiApp {
     }
 }
 
-/// The player's extras for `item_id` (features/0017): what of it can be
+/// The player's extras for `item_id`: what of it can be
 /// skipped, and the series it is an episode of, once each is here.
 #[allow(clippy::type_complexity, reason = "the app's three stores, borrowed")]
 fn player_extras<'a>(

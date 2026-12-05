@@ -1,5 +1,5 @@
 //! Integration tests for one item (`GET /Items/{id}`) and search
-//! (`GET /Items?searchTerm=`) against a mock server (features/0013).
+//! (`GET /Items?searchTerm=`) against a mock server.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

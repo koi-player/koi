@@ -1,9 +1,8 @@
-//! SyncPlay, Jellyfin's watch-together (features/0010): the requests
+//! SyncPlay, Jellyfin's watch-together: the requests
 //! (`/SyncPlay/…`), the clock (`/GetUtcTime`) and the messages that come
 //! back over the server's WebSocket (`socket.rs`), typed.
 //!
-//! Read from the v12 server source (features/0010 "The protocol"). Things
-//! worth knowing:
+//! Read from the v12 server source. Things worth knowing:
 //! - Every request answers 204 at once; the outcome arrives on the socket
 //!   (a command for the whole group, or an error such as `NotInGroup`).
 //! - Positions are in ticks (100 ns) on the wire and milliseconds here.
