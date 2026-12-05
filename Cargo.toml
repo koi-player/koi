@@ -74,7 +74,7 @@ koi-glass = { git = "https://github.com/koi-player/koi-glass", rev = "ad110f4576
 # Koi's logo, drawn live with the glass: the same code renders the logo's
 # pictures (the icons in `crates/app/assets/brand`), so the two never drift.
 # Pinned like the glass, and to the same glass commit.
-koi-brand = { git = "https://github.com/koi-player/koi-logos", rev = "25d67508d09b6be95bd6135beb498c67513951f3" }
+koi-brand = { git = "https://github.com/koi-player/koi-logos", rev = "216d9d8c85cbf80f642e02e8a2d94899c0b81aff" }
 # Raw access to eframe's glow (OpenGL) context from inside egui's own render
 # pass, via `egui::PaintCallback` — what the Liquid Glass material
 # (`koi-glass`) and the video use to draw with their own shaders. `glow` is pinned to

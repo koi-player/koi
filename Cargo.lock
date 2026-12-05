@@ -2072,7 +2072,7 @@ dependencies = [
 [[package]]
 name = "koi-brand"
 version = "0.1.0"
-source = "git+https://github.com/koi-player/koi-logos?rev=25d67508d09b6be95bd6135beb498c67513951f3#25d67508d09b6be95bd6135beb498c67513951f3"
+source = "git+https://github.com/koi-player/koi-logos?rev=216d9d8c85cbf80f642e02e8a2d94899c0b81aff#216d9d8c85cbf80f642e02e8a2d94899c0b81aff"
 dependencies = [
  "egui",
  "koi-glass",
