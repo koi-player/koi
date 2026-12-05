@@ -731,13 +731,19 @@ impl KoiApp {
     }
 
     /// Fetches the pictures a screen asked for while it was drawn (the
-    /// detail card's episodes, the player's trickplay).
+    /// detail card's episodes, the player's trickplay), and those it may
+    /// soon show (the detail card of the card under the pointer).
     fn fetch_wanted_images(&self) {
         let wanted = crate::images::ImageStore::take_wanted(&self.egui_ctx);
+        let previews = crate::images::ImageStore::take_previews(&self.egui_ctx);
         if let Some(client) = &self.client {
             for (key, tag) in wanted {
                 self.images
                     .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
+            }
+            for (key, tag) in previews {
+                self.images
+                    .preview(&self.egui_ctx, &self.runtime, client, key, tag);
             }
         }
     }
@@ -2098,7 +2104,14 @@ fn prefetch_home(
     client: &api::Client,
     data: &HomeData,
 ) {
-    for (key, tag) in crate::home::wanted(data) {
+    let wanted = crate::home::wanted(data);
+    // A Continue watching card whose still fails shows its poster instead.
+    let fallbacks = data
+        .continue_watching
+        .iter()
+        .map(|card| crate::home::poster_key(&card.art_id));
+    images.keep_home(wanted.iter().map(|(key, _)| key.clone()).chain(fallbacks));
+    for (key, tag) in wanted {
         images.prefetch(ctx, runtime, client, key, tag);
     }
 }

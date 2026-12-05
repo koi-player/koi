@@ -99,7 +99,7 @@ Behind `cfg(debug_assertions)`: in `dev` and `perf`, never in `release`.
 
 | Key | What it does | Code |
 | --- | --- | --- |
-| **F1** | **The dev menu**: every dev setting, remembered in `dev-tools.toml` in the cache folder (a scenario starts from defaults and saves nothing). *Glass*: off (flat, to see what the shader costs), colour fringes and corner smoothing. *Art loading*: hold art (placeholders only), placeholders on/off, slow fetch, reload art, with counts. *Frame readout*: what it shows; drag it anywhere. | `dev_menu.rs` |
+| **F1** | **The dev menu**: every dev setting, remembered in `dev-tools.toml` in the cache folder (a scenario starts from defaults and saves nothing). *Glass*: off (flat, to see what the shader costs), colour fringes and corner smoothing. *Art loading*: hold art (placeholders only), placeholders on/off, slow fetch, reload art, with counts; a picture memory readout (what the artwork holds on the graphics card against what is kept before the longest undrawn are let go, `dev_memory.rs`). *Frame readout*: what it shows; drag it anywhere. | `dev_menu.rs` |
 | **F2** | **The gallery**: every shared component in every state and every motion preset; no server needed. Its bar acts on the whole app (motion policy, slow motion, pause and step, glass), so set it there and press F2 again to see real screens that way. | `dev_gallery.rs` |
 | **F3** | **The frame readout**: graph → text → off. | `dev_perf.rs` |
 | **F4** | Shows the splash screen, to stay, and sends it away again. | `app.rs`, `splash.rs` |

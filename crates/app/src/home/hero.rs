@@ -173,17 +173,29 @@ fn backdrop(
         return;
     };
     let tint = Color32::WHITE.gamma_multiply(alpha);
-    if let Some(picture) = images.texture(&art_key(&slide.item_id, art, tokens::BACKDROP_PX)) {
-        let uv = cover(full, picture.aspect_ratio());
-        painter.add(fading(full, uv, tint, picture.id()));
-    } else if let Some(blur) = art
-        .blur
-        .as_deref()
-        .and_then(|hash| images.placeholder(ui.ctx(), hash))
+    let picture = images.texture(&art_key(&slide.item_id, art, tokens::BACKDROP_PX));
+    // The picture fades in over its likeness when it arrives, rather than
+    // replacing it in one frame; one already here is seen at once.
+    let arrived = motion::animate(
+        ui.ctx(),
+        egui::Id::unique(("hero-backdrop", &slide.item_id)),
+        if picture.is_some() { 1.0 } else { 0.0 },
+        Preset::Fade,
+    );
+    if arrived < 1.0
+        && let Some(blur) = art
+            .blur
+            .as_deref()
+            .and_then(|hash| images.placeholder(ui.ctx(), hash))
     {
         // A likeness is stretched, not cropped.
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         painter.add(fading(full, uv, tint, blur.id()));
+    }
+    if let Some(picture) = picture {
+        let uv = cover(full, picture.aspect_ratio());
+        let tint = Color32::WHITE.gamma_multiply(alpha * arrived);
+        painter.add(fading(full, uv, tint, picture.id()));
     }
 }
 

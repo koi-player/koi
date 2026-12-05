@@ -34,6 +34,7 @@ mod dev_art;
 mod dev_chrome;
 mod dev_gallery;
 mod dev_loading;
+mod dev_memory;
 mod dev_menu;
 mod dev_net;
 mod dev_perf;
