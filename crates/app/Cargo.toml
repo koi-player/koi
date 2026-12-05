@@ -14,6 +14,7 @@ workspace = true
 api = { path = "../api" }
 koi-config = { path = "../config" }
 koi-glass.workspace = true
+koi-brand.workspace = true
 koi-perf = { path = "../perf" }
 koi-player = { path = "../player" }
 koi-ui = { path = "../ui" }

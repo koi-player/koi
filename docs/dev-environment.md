@@ -245,3 +245,7 @@ koi-glass = { path = "C:/Users/<you>/Projects/koi-glass" }
 ```
 
 Cargo still fetches the pinned commit once to resolve it. When the change is done: commit and push it in `koi-glass`, move Koi's `rev` to it, and drop the patch.
+
+## Changing the logo
+
+The logo is `koi-brand`, in `koi-player/koi-logos`, pinned the same way (patch it with `[patch."https://github.com/koi-player/koi-logos"]`). It pins the same `koi-glass` commit as Koi. The pictures in `crates/app/assets/brand` are a copy of a koi-logos release's `koi.zip`, so a change to the logo is: change and release koi-logos, move Koi's `rev` to that commit, and unzip the release's `koi.zip` over `crates/app/assets/brand`.

@@ -287,8 +287,8 @@ fn main() -> Result<()> {
     ran
 }
 
-/// The app icon (`assets/brand/icon-256.png`, made by `brand.rs`'s
-/// `export_logo`), for the window. `None` if it can't be read — the window
+/// The app icon (`assets/brand/icon-256.png`, from the logo's package),
+/// for the window. `None` if it can't be read — the window
 /// then has the system's default icon.
 fn window_icon() -> Option<std::sync::Arc<eframe::egui::IconData>> {
     let png = include_bytes!("../assets/brand/icon-256.png");

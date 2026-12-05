@@ -6,9 +6,10 @@ are `include_bytes!`'d into the binary by `crates/app/src/ui/fonts.rs`.
 | File | Family / role | License | Source |
 | --- | --- | --- | --- |
 | `Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-SemiBold.ttf`, `Inter-Bold.ttf` | Inter **4.1**, static files — the single UI family. All four come from the same release, so their vertical metrics are identical (2048 units per em, ascender 1984, descender −494) | SIL Open Font License 1.1 (`Inter-OFL.txt`) | The `Inter-4.1.zip` release of the upstream [rsms/inter](https://github.com/rsms/inter) project |
-| `Nunito-Bold.ttf` | Nunito Bold (700), the Latin subset — **the logo only**: the K and the I of the KOI wordmark (`src/brand.rs`), picked for its rounded ends. Not a UI font | SIL Open Font License 1.1 (`Nunito-OFL.txt`) | [googlefonts/nunito](https://github.com/googlefonts/nunito), via Fontsource's static files |
 | `lucide.ttf` | Lucide — icons | ISC | <https://lucide.dev> |
 | `Twemoji.Mozilla.ttf` | Twemoji as a colour (COLR) font, release v0.7.0 (Emoji 14): emoji in colour, behind every text family. egui draws it in colour because epaint's `color_fonts` is on | CC-BY 4.0 (graphics © Twitter, Inc. and other contributors); credited in Settings → About → Acknowledgements and in `THIRD-PARTY-NOTICES.txt` | <https://github.com/mozilla/twemoji-colr/releases/tag/v0.7.0> |
+
+**The logo's typeface is not here:** Nunito Bold, for the K and the I, comes with the `koi-brand` crate that draws the logo (from `koi-player/koi-logos`), with its licence.
 
 **Not in this folder, on purpose:** Segoe UI, which the labels on buttons and other controls are drawn in. It is Microsoft's and may not be redistributed, so `ui/fonts.rs` reads it from the PC's own font folder when the app starts; where it is missing, controls use Inter.
 | `JetBrainsMono-Medium.ttf` | JetBrains Mono — technical readouts, and egui's monospace. egui's own fonts (Ubuntu Light, Hack, egui-icons) are not built in: eframe's `default_fonts` is off, because their flat symbols came before Twemoji's | OFL-1.1 | <https://github.com/JetBrains/JetBrainsMono> |

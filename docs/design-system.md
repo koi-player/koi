@@ -139,7 +139,7 @@ settings come on top (`ui/material/system.rs`). Everything has to work in
 
 **The glass rules.** `material.rs`'s module doc is the reference, and tests in it enforce the first three.
 
-1. **Only the material draws glass.** A surface is `ui::material::Liquid`, usually through a component. Nothing else calls `widgets::glass`, builds a `GlassStyle` or writes a blur. The splash's drops (`widgets::glass::drops`) are the one other glass, used only for the splash, the loader and the logo's lens (`brand.rs`).
+1. **Only the material draws glass.** A surface is `ui::material::Liquid`, usually through a component. Nothing else calls `widgets::glass`, builds a `GlassStyle` or writes a blur. The splash's drops (`widgets::glass::drops`) are the one other glass, used only for the splash, the loader and the logo's lens (drawn by `koi-brand`).
 2. **Choose glass by what the surface is for, never by how you want it to look.** `Glass::Regular` carries words; `Glass::Clear` is only for symbols over a picture or video. Glass is only for what floats above the content; content is on the page.
 3. **How frosted and how dim a surface is comes from its glass and the setting** (`Glass::frost_at`, `Glass::held_at`; numbers in `tokens::liquid::{REGULAR,CLEAR}_*`). Blur, tint, colour adjustment, bleed and the adaptive dim all follow from them. Never set any of them for one surface. If something is hard to read, it has the wrong glass.
 4. **The user's setting is theirs:** Settings → Glass (config `glass_intensity`, `material::set_glassiness`). The system's settings come on top (`ui/material/system.rs`): transparency effects off makes glass frosted, and a contrast theme makes it flat. Never branch a layout on any of them.
@@ -167,9 +167,10 @@ already knows.
 - **Segoe UI Regular for control labels** (`fonts::use_system_for_controls`):
   read from Windows' font folder at start-up, never bundled — it is
   Microsoft's. Without it, labels fall back to Inter.
-- The logo has its own face: Nunito Bold, bundled and registered by
-  `ui::fonts` (`LOGO_FAMILY`), drawn by `crates/app/src/brand.rs`.
-  Nothing else uses it.
+- The logo has its own face: Nunito Bold, which comes with `koi-brand`
+  (the logo's drawing, from `koi-player/koi-logos`); the app keeps its
+  families through font changes with `fonts::add_families`. Nothing else
+  uses it.
 
 **Icons are Lucide** (`crates/ui/assets/fonts/lucide.ttf`, registered as its
 own font family so text can never pick up icon glyphs). Use

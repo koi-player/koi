@@ -2050,6 +2050,7 @@ dependencies = [
  "glow",
  "image",
  "keyring",
+ "koi-brand",
  "koi-config",
  "koi-glass",
  "koi-perf",
@@ -2066,6 +2067,15 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "koi-brand"
+version = "0.1.0"
+source = "git+https://github.com/koi-player/koi-logos?rev=ef0fd6fa9d4e239b4ee205d7dff5503f88ec5acb#ef0fd6fa9d4e239b4ee205d7dff5503f88ec5acb"
+dependencies = [
+ "egui",
+ "koi-glass",
 ]
 
 [[package]]

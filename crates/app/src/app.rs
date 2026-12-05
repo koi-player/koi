@@ -44,6 +44,9 @@ pub(crate) fn prepare_context(ctx: &egui::Context) {
     // Everything of ours goes through `ui::motion`.
     ctx.all_styles_mut(|style| style.animation_time = crate::ui::tokens::scroll::FADE);
     crate::ui::fonts::install(ctx);
+    // The logo's letters are drawn in its own families; egui panics on a
+    // family it was never given.
+    crate::ui::fonts::add_families(ctx, koi_brand::fonts::add);
     crate::ui::fonts::use_system_for_controls(ctx);
 }
 

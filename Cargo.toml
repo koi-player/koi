@@ -3,7 +3,8 @@
 # Layout: `app` on top of `api`, `koi-ui` (the design system) and
 # `koi-player` (the video engine), which share `koi-perf` (timing hooks), and
 # `koi-config` (the settings files, their versions and migrations). The
-# Liquid Glass itself is `koi-glass`, from its own repository.
+# Liquid Glass itself is `koi-glass`, and the logo `koi-brand`, each from its
+# own repository.
 #
 # Dependencies are single-sourced here in [workspace.dependencies]; members opt
 # in with `dep.workspace = true`. Lints are single-sourced in [workspace.lints];
@@ -70,6 +71,10 @@ eframe = { version = "0.37.0", default-features = false, features = ["glow", "cl
 # local checkout, patch it in the checkout's own `.cargo/config.toml`
 # (docs/dev-environment.md).
 koi-glass = { git = "https://github.com/koi-player/koi-glass", rev = "bc987be8d1a6b3319e91ccf55b643e0f8a902d8b" }
+# Koi's logo, drawn live with the glass: the same code renders the logo's
+# pictures (the icons in `crates/app/assets/brand`), so the two never drift.
+# Pinned like the glass, and to the same glass commit.
+koi-brand = { git = "https://github.com/koi-player/koi-logos", rev = "ef0fd6fa9d4e239b4ee205d7dff5503f88ec5acb" }
 # Raw access to eframe's glow (OpenGL) context from inside egui's own render
 # pass, via `egui::PaintCallback` — what the Liquid Glass material
 # (`koi-glass`) and the video use to draw with their own shaders. `glow` is pinned to
