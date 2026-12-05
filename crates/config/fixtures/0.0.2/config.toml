@@ -1,0 +1,40 @@
+# A window's config as Koi 0.0.2 wrote it (no `version`: format 0). Frozen:
+# it stands for every file that release left on people's disks.
+device_id = "0b7c1a52-3f0e-4d8a-9a51-6c2f0e9d1b44"
+active = "5d1e2f30-8a4b-4c6d-9e7f-102132435465"
+glass_intensity = 0.35
+glass_ignores_system = false
+motion = "reduced"
+search_button = "page"
+item_view = "card"
+skip = "auto"
+update_channel = "beta"
+check_updates = true
+autoplay_next = false
+autoplay_seconds = 15
+quality = "1080p-medium"
+bitrate_bps = 48000000
+bitrate_at = 1764590000
+credits_view = true
+show_ends_at = true
+show_rating = false
+subtitles = "language"
+subtitle_language = "dut"
+subtitle_size = "large"
+poster_size = "large"
+setup_seen = true
+welcome_seen = true
+volume = 80.0
+
+[discord]
+enabled = true
+posters = true
+invites = true
+movies = true
+shows = false
+music = true
+while_paused = false
+
+[libraries."https://jellyfin.example.net"]
+hidden = ["a1b2c3"]
+order = ["d4e5f6", "a1b2c3"]

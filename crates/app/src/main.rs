@@ -1,7 +1,7 @@
 //! Koi — a native Rust desktop Jellyfin client. Process entry point and setup.
 //!
 //! Wiring only: initialise logging, load config, build the tokio runtime, and run
-//! the eframe app, which lives in [`app`].
+//! the eframe app. The app itself lives in [`app`].
 //!
 //! A dev-tools build also takes `--scenario <file>`: run that scenario
 //! against the app and exit with its verdict (see `dev_scenario`).
@@ -15,8 +15,8 @@
 // Don't pop a console window alongside the GUI on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// The design system and the video engine are crates of their own; their
-// paths stay `crate::ui`, `crate::widgets`, `crate::player`.
+// The design system and the video engine are crates of their own
+// (koi-ui, koi-player): their paths stay `crate::ui`, `crate::widgets`, `crate::player`.
 use koi_player::player;
 use koi_ui::{ui, widgets};
 
@@ -55,6 +55,7 @@ mod player_screen;
 mod playstate;
 mod poster_size;
 mod quality;
+mod reset;
 mod secrets;
 mod segments;
 mod series;
@@ -95,6 +96,65 @@ use crate::config::{AppPaths, Config};
 /// The app's log, in the cache dir's `logs` folder.
 pub(crate) const LOG_FILE_NAME: &str = "koi.log";
 
+/// This window's config, with the accounts every window shares
+/// Before the window exists: it waits on the disk.
+fn load_config(paths: &AppPaths) -> Result<Config> {
+    let mut config = Config::load_or_init(&paths.config_file, &paths.accounts_file)?;
+    // A copy of the installed Koi's settings signs in as a device of its own.
+    // Only the main window: each window Koi opens has its own device id, or
+    // its sign-in would end the main window's.
+    if paths.window.is_none()
+        && let Some(id) = paths
+            .device_id
+            .as_ref()
+            .filter(|id| **id != config.device.id)
+    {
+        config.device.id.clone_from(id);
+        config.save(&paths.config_file)?;
+    }
+    // Every shortcut in the file, defaults too: what the config crate can't
+    // fill in, since the commands are the app's.
+    let keys = keys::Keymap::from_config(&config.keys).to_config();
+    if keys != config.keys {
+        config.keys = keys;
+        config.save(&paths.config_file)?;
+    }
+    match accounts::load(&paths.accounts_file) {
+        Ok(shared) => config.take_shared_accounts(shared, &paths.accounts_file),
+        Err(error) => tracing::warn!(%error, "couldn't read the saved accounts"),
+    }
+    // A window Koi opened: its own folder, and the account it was opened for.
+    if paths.window.is_some() {
+        let account = std::env::var(config::ACCOUNT_VAR).ok();
+        config = config.for_window(account.as_deref());
+        config.save(&paths.config_file)?;
+        tracing::info!(window = ?paths.window, "Koi window with its own folder");
+    }
+    Ok(config)
+}
+
+/// Where this Koi keeps its things. A dev build runs on a fresh copy of the
+/// installed Koi's settings, one per build name, so it is tried on real
+/// accounts and choices without touching them. A portable build, a scenario
+/// (`scripted`, which needs the same state every run), the Koi started by
+/// Reset Koi and a dev build with no installed Koi beside it use their own
+/// folders.
+fn discover_paths(scripted: bool) -> Result<AppPaths> {
+    // Read here, before the window exists, for the tag to show it later.
+    let name = dev_tag::name().unwrap_or_default();
+    let portable = config::portable_data();
+    // Just reset: start empty, not on a fresh copy of the installed Koi's.
+    let fresh = std::env::var_os(reset::FRESH_VAR).is_some();
+    if portable.is_none()
+        && !scripted
+        && !fresh
+        && let Some(paths) = AppPaths::discover_live_copy(name)?
+    {
+        return Ok(paths);
+    }
+    Ok(AppPaths::discover(portable)?)
+}
+
 fn main() -> Result<()> {
     // The UI and the player time their work through `koi_perf`; the frame
     // profiler (a dev tool) collects it. A release build has no sink.
@@ -119,7 +179,11 @@ fn main() -> Result<()> {
         std::process::exit(2);
     }
 
-    let paths = AppPaths::discover()?;
+    #[cfg(debug_assertions)]
+    let scripted = scenario.is_some();
+    #[cfg(not(debug_assertions))]
+    let scripted = false;
+    let paths = discover_paths(scripted)?;
     std::fs::create_dir_all(&paths.log_dir)
         .with_context(|| format!("creating log dir {}", paths.log_dir.display()))?;
     #[cfg(debug_assertions)]
@@ -134,20 +198,14 @@ fn main() -> Result<()> {
         build = env!("KOI_PROFILE"),
         "Koi starting"
     );
+    if paths.device_id.is_some() {
+        tracing::info!(
+            config = %paths.config_file.display(),
+            "on a fresh copy of the installed Koi's settings"
+        );
+    }
 
-    let mut config = Config::load_or_init(&paths.config_file)?;
-    // The accounts every window shares.
-    match accounts::load(&paths.accounts_file) {
-        Ok(shared) => config.take_shared_accounts(shared, &paths.accounts_file),
-        Err(error) => tracing::warn!(%error, "couldn't read the saved accounts"),
-    }
-    // A window Koi opened: its own folder, and the account it was opened for.
-    if paths.window.is_some() {
-        let account = std::env::var(config::ACCOUNT_VAR).ok();
-        config = config.for_window(account.as_deref());
-        config.save(&paths.config_file)?;
-        tracing::info!(window = ?paths.window, "Koi window with its own folder");
-    }
+    let config = load_config(&paths)?;
     #[cfg(debug_assertions)]
     let dev_settings = dev_menu::DevSettings::load(&paths.cache_dir.join(dev_menu::FILE));
 
@@ -156,8 +214,9 @@ fn main() -> Result<()> {
         .build()
         .context("building the tokio runtime")?;
 
-    // Decorated with the plain OS titlebar: there is no custom chrome yet, so
-    // the window needs a real one to be movable/closable at all.
+    // Decorated with the plain OS titlebar for now — the custom glass
+    // titlebar/toolbar chrome isn't built yet; until then the window needs
+    // a real titlebar to be movable/closable at all.
     // Starts maximized — the whole screen with the taskbar and the title
     // bar still there.
     let mut viewport = eframe::egui::ViewportBuilder::default().with_min_inner_size([480.0, 360.0]);
@@ -166,8 +225,6 @@ fn main() -> Result<()> {
     if let Some(icon) = window_icon() {
         viewport = viewport.with_icon(icon);
     }
-    #[cfg(debug_assertions)]
-    let viewport = dev_window_overrides(viewport);
     // A scenario sets its own window size instead.
     #[cfg(debug_assertions)]
     let viewport = match &scenario {
@@ -193,6 +250,7 @@ fn main() -> Result<()> {
         ..Default::default()
     };
     let handle = runtime.handle().clone();
+    let reset_paths = paths.clone();
     let ran = eframe::run_native(
         config::APP_NAME,
         native_options,
@@ -211,10 +269,8 @@ fn main() -> Result<()> {
     )
     .map_err(|e| anyhow::anyhow!("eframe failed: {e}"));
 
-    // The window is closed: end without waiting for background work. A
-    // plain drop of the runtime waits for every blocking task, on the UI
-    // thread as the window closes, which Windows reports as the app hanging.
-    runtime.shutdown_background();
+    // The window is closed: end without waiting for background work.
+    reset::stop_runtime(runtime);
 
     // A scenario run ends with the scenario's verdict as the exit code, once
     // its results are on disk and the log has been flushed.
@@ -227,7 +283,7 @@ fn main() -> Result<()> {
         drop(log_guards);
         std::process::exit(exit_code);
     }
-    drop(log_guards);
+    reset::after_window(&reset_paths, log_guards);
     ran
 }
 
@@ -243,37 +299,6 @@ fn window_icon() -> Option<std::sync::Arc<eframe::egui::IconData>> {
         width,
         height,
     }))
-}
-
-/// Debug-only launch overrides for automated testing, so a test driver can
-/// start the app without it taking OS focus from whatever the user is doing
-/// (the standing "never steal focus" rule). Both are opt-in via environment
-/// variables; unset, the window opens exactly as it always has. A scenario
-/// (`--scenario`) needs neither: it never activates its window, and says in
-/// its own file where the window goes.
-///
-/// - `KOI_DEV_NO_ACTIVATE=1` — create the window *without* activating
-///   it. This has to happen at creation: winit otherwise force-activates a
-///   new window itself (with a synthetic Alt key press, to get around
-///   Windows' foreground lock), so moving it away or handing focus back
-///   afterwards is already too late.
-/// - `KOI_DEV_WINDOW_POS=x,y` — initial outer position in physical-ish
-///   screen points (e.g. `-2400,100` for a monitor to the left of the
-///   primary one).
-#[cfg(debug_assertions)]
-fn dev_window_overrides(
-    mut viewport: eframe::egui::ViewportBuilder,
-) -> eframe::egui::ViewportBuilder {
-    if std::env::var_os("KOI_DEV_NO_ACTIVATE").is_some() {
-        viewport = viewport.with_active(false);
-    }
-    if let Ok(pos) = std::env::var("KOI_DEV_WINDOW_POS")
-        && let Some((x, y)) = pos.split_once(',')
-        && let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>())
-    {
-        viewport = viewport.with_position([x, y]);
-    }
-    viewport
 }
 
 /// Whether frames are paced to the display. Always, in a release build. A

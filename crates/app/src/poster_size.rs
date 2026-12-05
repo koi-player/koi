@@ -7,33 +7,8 @@
 //! [`scaled`], so none of them needs the settings handed down.
 
 use eframe::egui;
-use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum PosterSize {
-    Small,
-    #[default]
-    Medium,
-    Large,
-    #[serde(rename = "extra-large")]
-    ExtraLarge,
-}
-
-impl PosterSize {
-    pub(crate) const ALL: [Self; 4] = [Self::Small, Self::Medium, Self::Large, Self::ExtraLarge];
-
-    /// What a card's width is multiplied by (medium is the size the app
-    /// was designed at).
-    pub(crate) fn scale(self) -> f32 {
-        match self {
-            Self::Small => 0.8,
-            Self::Medium => 1.0,
-            Self::Large => 1.25,
-            Self::ExtraLarge => 1.55,
-        }
-    }
-}
+pub(crate) use koi_config::PosterSize;
 
 fn key() -> egui::Id {
     egui::Id::unique("poster-size")

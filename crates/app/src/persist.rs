@@ -48,6 +48,7 @@ impl Job {
     fn run(self) {
         match self {
             Self::SaveConfig { config, path } => {
+                crate::ui_thread::must_not_block("writing the config file");
                 if let Err(error) = config.save(&path) {
                     tracing::error!(%error, "failed to save config");
                 }
@@ -72,18 +73,10 @@ impl Job {
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "runs on the persist thread, whose whole job is to wait on the disk"
-)]
+/// Runs on the persist thread, whose whole job is to wait on the disk.
 fn write_file(path: &Path, contents: &str) {
-    if let Some(dir) = path.parent()
-        && let Err(error) = std::fs::create_dir_all(dir)
-    {
-        tracing::warn!(%error, path = %path.display(), "couldn't make the folder for a file");
-        return;
-    }
-    if let Err(error) = std::fs::write(path, contents) {
+    crate::ui_thread::must_not_block("writing a file");
+    if let Err(error) = koi_config::store::write(path, contents.as_bytes()) {
         tracing::warn!(%error, path = %path.display(), "couldn't write a file");
     }
 }
@@ -197,7 +190,7 @@ mod tests {
 
         let persist = Persist::start();
         for device_id in ["first", "second", "last"] {
-            config.device_id = device_id.to_owned();
+            config.device.id = device_id.to_owned();
             persist.save_config(&config, &path);
         }
         drop(persist);

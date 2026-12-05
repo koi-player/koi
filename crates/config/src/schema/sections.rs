@@ -1,0 +1,347 @@
+//! The tables of `config.toml`, one per part of the app. Each is written
+//! whole, defaults included, so a default changed in a later Koi doesn't
+//! change what a user already has; a field missing from the file (a new
+//! setting) takes the default here.
+//!
+//! **Names** are `snake_case`, and never start with a group's name:
+//! settings that would share a prefix are a table of their own
+//! (`[playback.autoplay] countdown`, not `autoplay_countdown`).
+
+use serde::{Deserialize, Serialize};
+
+use crate::quality::Quality;
+use crate::settings::{
+    ItemView, Motion, PosterSize, SearchButton, SkipMode, SubtitleColour, SubtitleEdge,
+    SubtitleMode, SubtitleSize, TextSize, Theme, UpdateChannel,
+};
+
+/// The countdown when none was chosen, in seconds.
+pub const AUTOPLAY_DEFAULT: u32 = 10;
+
+/// This window as the server sees it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Device {
+    /// Stable device id (a UUID), generated once on first run.
+    pub id: String,
+    /// The account this window is on ([`crate::Account::id`]), if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active_account: Option<String>,
+}
+
+/// How the app looks.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    /// Dark, light, or Windows' app mode.
+    pub theme: Theme,
+    /// How large text is.
+    pub text_size: TextSize,
+    /// How big the cover art is.
+    pub poster_size: PosterSize,
+    /// How much the app animates. `KOI_MOTION` overrides it for
+    /// one run.
+    pub motion: Motion,
+    pub glass: Glass,
+}
+
+/// The glass.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Glass {
+    /// How frosted it is, `0.0` (Clear) to `1.0` (Regular): between the
+    /// design system's two glass presets.
+    pub intensity: f32,
+    /// `true` stops it following the operating system: frosted when its
+    /// transparency effects are off, flat when a contrast theme is on.
+    pub ignores_system: bool,
+}
+
+impl Default for Glass {
+    fn default() -> Self {
+        Self {
+            intensity: 0.0,
+            ignores_system: false,
+        }
+    }
+}
+
+/// Finding things.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Browsing {
+    /// What the search button opens; a right-click opens the other.
+    pub search_button: SearchButton,
+    /// What a poster on Home opens.
+    pub item_view: ItemView,
+}
+
+/// Watching.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
+pub struct Playback {
+    /// The picture quality.
+    pub quality: Quality,
+    /// What the player does at an intro, recap or credits.
+    pub skip: SkipMode,
+    /// At a marked credits segment, the picture shrinks and what to watch
+    /// next shows beside it.
+    pub credits_view: bool,
+    /// The time the video ends at, on a pill between the player's two
+    /// groups of controls, and the IMDb and Rotten Tomatoes scores beside it.
+    pub show_ends_at: bool,
+    pub show_rating: bool,
+    /// The player's volume, 0–100, as last set.
+    pub volume: f64,
+    pub autoplay: Autoplay,
+}
+
+impl Default for Playback {
+    fn default() -> Self {
+        Self {
+            quality: Quality::default(),
+            skip: SkipMode::default(),
+            credits_view: true,
+            show_ends_at: true,
+            show_rating: true,
+            volume: 100.0,
+            autoplay: Autoplay::default(),
+        }
+    }
+}
+
+/// The next episode starting by itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Autoplay {
+    pub enabled: bool,
+    /// The countdown before it, in seconds, [`crate::AUTOPLAY_MAX`] at
+    /// most; `0` starts it at once.
+    pub countdown: u32,
+}
+
+impl Default for Autoplay {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            countdown: AUTOPLAY_DEFAULT,
+        }
+    }
+}
+
+/// Which subtitles a film starts with, and how plain-text ones look.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Subtitles {
+    /// Which subtitles a film starts with.
+    pub mode: SubtitleMode,
+    /// The language for [`SubtitleMode::Language`]: its ISO 639-2 code.
+    pub language: String,
+    pub size: SubtitleSize,
+    /// Closed captions (SDH: subtitles that describe sounds too) first, in
+    /// that language.
+    pub sdh: bool,
+    /// Plain-text subtitles' colour, and whether they are bold.
+    pub colour: SubtitleColour,
+    pub bold: bool,
+    pub edge: Edge,
+}
+
+impl Default for Subtitles {
+    fn default() -> Self {
+        Self {
+            mode: SubtitleMode::default(),
+            language: "eng".to_owned(),
+            size: SubtitleSize::default(),
+            sdh: false,
+            colour: SubtitleColour::White,
+            bold: false,
+            edge: Edge::default(),
+        }
+    }
+}
+
+/// What sets plain-text subtitles off the picture.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Edge {
+    pub style: SubtitleEdge,
+    pub colour: SubtitleColour,
+}
+
+impl Default for Edge {
+    fn default() -> Self {
+        Self {
+            style: SubtitleEdge::Outline,
+            colour: SubtitleColour::Black,
+        }
+    }
+}
+
+/// Koi's own updates.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Updates {
+    /// Which releases Koi updates to.
+    pub channel: UpdateChannel,
+    /// Koi asks GitHub for an update when it starts.
+    pub check: bool,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self {
+            channel: UpdateChannel::default(),
+            check: true,
+        }
+    }
+}
+
+/// The line to the server, as last measured: what Auto quality goes by.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Connection {
+    /// Bits per second; `0` if never measured.
+    pub bitrate: i64,
+    /// When, in seconds since 1970.
+    pub measured_at: u64,
+}
+
+/// What has been shown once and shouldn't be again.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Seen {
+    /// The first-run setup was done or skipped.
+    pub setup: bool,
+    /// The welcome tour was shown, finished or skipped.
+    pub welcome: bool,
+    /// The id of the What's new notes last shown, so each set shows once.
+    pub whats_new: String,
+}
+
+/// What one account chose, `[account."<id>"]`: two people on one server
+/// see different libraries and choose for themselves.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccountPrefs {
+    /// The top bar's libraries.
+    pub libraries: Libraries,
+    pub discord: AccountDiscord,
+}
+
+/// Discord, as one account has it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccountDiscord {
+    /// Discord shows the item's poster rather than Koi's icon. Discord
+    /// loads it from the server itself, so the server's address goes to
+    /// Discord: off until chosen.
+    pub posters: bool,
+}
+
+/// The top bar's libraries, as one account has them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Libraries {
+    /// Libraries left out of the top bar (their ids).
+    pub hidden: Vec<String>,
+    /// Their order in the top bar (ids); any not listed come after, in the
+    /// server's order.
+    pub order: Vec<String>,
+}
+
+/// Discord Rich Presence: "Watching *Dune*" on the user's Discord profile
+/// while the player is open.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+#[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
+pub struct Discord {
+    pub enabled: bool,
+    /// The Discord application to show as (its "Application ID"); empty
+    /// for the built-in one. `KOI_DISCORD_CLIENT_ID` overrides it for one
+    /// run.
+    pub client_id: String,
+    /// Friends may ask to join a watch-together group from Discord.
+    pub invites: bool,
+    /// Shown for films, episodes and music.
+    pub movies: bool,
+    pub shows: bool,
+    pub music: bool,
+    /// Still shown while paused.
+    pub while_paused: bool,
+}
+
+impl Default for Discord {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            client_id: String::new(),
+            invites: true,
+            movies: true,
+            shows: true,
+            music: true,
+            while_paused: true,
+        }
+    }
+}
+
+/// The Discord choices Settings shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
+pub struct DiscordPrefs {
+    /// The integration at all. (Whether it shows posters is each account's
+    /// own choice: [`AccountPrefs`].)
+    pub on: bool,
+    pub invites: bool,
+    pub movies: bool,
+    pub shows: bool,
+    pub music: bool,
+    /// Still shown while paused (otherwise cleared until playing again).
+    pub paused: bool,
+}
+
+impl Default for DiscordPrefs {
+    fn default() -> Self {
+        Discord::default().prefs()
+    }
+}
+
+/// Koi's own Discord application. Its name is what Discord shows when the
+/// details line is not: "Watching Koi".
+const DISCORD_CLIENT_ID: &str = "1575144366723309588";
+
+impl Discord {
+    /// The choices Settings shows.
+    pub fn prefs(&self) -> DiscordPrefs {
+        DiscordPrefs {
+            on: self.enabled,
+            invites: self.invites,
+            movies: self.movies,
+            shows: self.shows,
+            music: self.music,
+            paused: self.while_paused,
+        }
+    }
+
+    pub fn set_prefs(&mut self, prefs: DiscordPrefs) {
+        self.enabled = prefs.on;
+        self.invites = prefs.invites;
+        self.movies = prefs.movies;
+        self.shows = prefs.shows;
+        self.music = prefs.music;
+        self.while_paused = prefs.paused;
+    }
+
+    /// The application to show as, if presence is on and there is one.
+    pub fn client_id(&self) -> Option<String> {
+        if !self.enabled {
+            return None;
+        }
+        std::env::var("KOI_DISCORD_CLIENT_ID")
+            .ok()
+            .or_else(|| Some(self.client_id.clone()))
+            .filter(|id| !id.trim().is_empty())
+            .or_else(|| Some(DISCORD_CLIENT_ID.to_owned()).filter(|id| !id.is_empty()))
+    }
+}

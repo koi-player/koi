@@ -323,7 +323,7 @@ impl KoiApp {
     /// under its tag; there is no gap with the initial while it would be
     /// fetched back.
     fn picture_changed(&mut self, tag: Option<String>, sent: Option<(egui::ColorImage, Vec<u8>)>) {
-        let Some(id) = self.config.active.clone() else {
+        let Some(id) = self.config.active().map(str::to_owned) else {
             return;
         };
         let Some(account) = self.config.accounts.iter_mut().find(|a| a.id == id) else {

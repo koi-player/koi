@@ -2052,6 +2052,7 @@ dependencies = [
  "glutin-winit",
  "image",
  "keyring",
+ "koi-config",
  "koi-perf",
  "koi-player",
  "koi-ui",
@@ -2067,6 +2068,18 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "winit",
+]
+
+[[package]]
+name = "koi-config"
+version = "0.0.1"
+dependencies = [
+ "directories",
+ "serde",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

@@ -9,29 +9,16 @@
 //! white on dark in both modes.
 
 use eframe::egui;
-use serde::{Deserialize, Serialize};
 
 use crate::ui::tokens::color::{self, Appearance};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum Mode {
-    #[default]
-    Dark,
-    Light,
-    /// Whatever Windows' app mode is, changing when it does.
-    System,
-}
+pub(crate) use koi_config::Theme as Mode;
 
-impl Mode {
-    pub(crate) const ALL: [Self; 3] = [Self::Dark, Self::Light, Self::System];
-
-    /// What it comes to now, given what Windows says (`None`: unknown).
-    fn resolve(self, system: Option<egui::Theme>) -> Appearance {
-        match (self, system) {
-            (Self::Light, _) | (Self::System, Some(egui::Theme::Light)) => Appearance::Light,
-            _ => Appearance::Dark,
-        }
+/// What `mode` comes to now, given what Windows says (`None`: unknown).
+fn resolve(mode: Mode, system: Option<egui::Theme>) -> Appearance {
+    match (mode, system) {
+        (Mode::Light, _) | (Mode::System, Some(egui::Theme::Light)) => Appearance::Light,
+        _ => Appearance::Dark,
     }
 }
 
@@ -39,7 +26,7 @@ impl Mode {
 /// changed: called every frame, so following Windows takes effect as soon
 /// as its mode changes.
 pub(crate) fn apply(ctx: &egui::Context, mode: Mode) {
-    let appearance = dev_override().unwrap_or_else(|| mode.resolve(ctx.system_theme()));
+    let appearance = dev_override().unwrap_or_else(|| resolve(mode, ctx.system_theme()));
     if color::appearance() != appearance {
         color::set_appearance(appearance);
         set_visuals(ctx);
@@ -94,14 +81,14 @@ mod tests {
     fn dark_unless_chosen() {
         assert_eq!(Mode::default(), Mode::Dark);
         assert_eq!(
-            Mode::Dark.resolve(Some(egui::Theme::Light)),
+            resolve(Mode::Dark, Some(egui::Theme::Light)),
             Appearance::Dark
         );
-        assert_eq!(Mode::Light.resolve(None), Appearance::Light);
+        assert_eq!(resolve(Mode::Light, None), Appearance::Light);
         assert_eq!(
-            Mode::System.resolve(Some(egui::Theme::Light)),
+            resolve(Mode::System, Some(egui::Theme::Light)),
             Appearance::Light
         );
-        assert_eq!(Mode::System.resolve(None), Appearance::Dark);
+        assert_eq!(resolve(Mode::System, None), Appearance::Dark);
     }
 }

@@ -43,6 +43,8 @@ desktop.ini
 # ─── Local env / secrets / tooling ───────────────────────────────
 .env
 .env.*
+# What a checkout's `.env.worktree` holds (docs/14 §14.7); the file itself is each checkout's own.
+!.env.worktree.example
 # Claude Code local (machine-specific) settings; the shared .claude/settings.json IS committed.
 .claude/settings.local.json
 # RustRover MCP config — machine-specific (absolute install path + port). Recreate from docs/14 §14.3.

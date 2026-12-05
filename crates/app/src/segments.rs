@@ -10,7 +10,7 @@
 
 use api::time::ticks_to_seconds as seconds;
 use api::{MediaSegmentDto, SegmentKind};
-use serde::{Deserialize, Serialize};
+pub(crate) use koi_config::SkipMode;
 
 /// A segment this close to its end is over: its button goes, and a skip
 /// that would land a moment later is not worth making.
@@ -22,19 +22,6 @@ const SHORTEST: f64 = 3.0;
 const RUNS_TO_END: f64 = 15.0;
 /// With no credits marked, "Next episode" shows this long before the end.
 const LAST_SECONDS: f64 = 30.0;
-
-/// What the player does when a segment begins (a setting).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum SkipMode {
-    /// Shows a button to skip it.
-    #[default]
-    Ask,
-    /// Skips it on its own — once: going back into it plays it.
-    Auto,
-    /// Neither.
-    Off,
-}
 
 /// A part of a video, in seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -13,8 +13,11 @@ use std::path::{Path, PathBuf};
 /// Folders never looked in: build output, downloads, git, other worktrees.
 const SKIP_DIRS: &[&str] = &["target", "vendor", ".git", "worktrees", "node_modules"];
 
-/// Files looked in.
-const EXTENSIONS: &[&str] = &["rs", "toml", "md", "yml", "yaml", "iss"];
+/// Files looked in: everything a person or an agent reads before changing
+/// something, scripts and examples included.
+const EXTENSIONS: &[&str] = &[
+    "rs", "toml", "md", "yml", "yaml", "iss", "sh", "ps1", "json", "example",
+];
 
 /// This file names the pointers it looks for, so it is left out.
 const ITSELF: &str = "check_docs.rs";
@@ -43,8 +46,11 @@ pub(crate) fn check(root: &Path) -> Vec<Problem> {
             continue;
         };
         let shown = file.strip_prefix(root).unwrap_or(file).to_path_buf();
+        // A Markdown doc may number its own sections; anything else that
+        // says `§` points into a doc somewhere else.
+        let markdown = file.extension().is_some_and(|e| e == "md");
         for (index, line) in text.lines().enumerate() {
-            if let Some(what) = stale_pointer(line) {
+            if let Some(what) = stale_pointer(line, markdown) {
                 problems.push(Problem {
                     path: shown.clone(),
                     line: index + 1,
@@ -52,8 +58,8 @@ pub(crate) fn check(root: &Path) -> Vec<Problem> {
                 });
             }
         }
-        if file.extension().is_some_and(|e| e == "md") {
-            check_links(file, &shown, &text, &mut problems);
+        if markdown {
+            check_links(root, file, &shown, &text, &mut problems);
         }
     }
     problems
@@ -85,16 +91,27 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
 /// A marker, what must follow it, and what it points at.
 type Kind = (&'static str, fn(&str) -> bool, &'static str);
 
-/// What kind of stale pointer `line` holds, if any.
-fn stale_pointer(line: &str) -> Option<&'static str> {
-    let kinds: [Kind; 5] = [
+/// What kind of stale pointer `line` holds, if any. `markdown`: the line is
+/// from a Markdown doc, where `§` may be the doc's own section.
+fn stale_pointer(line: &str, markdown: bool) -> Option<&'static str> {
+    let kinds: [Kind; 8] = [
         ("features/", starts_with_digit, "a feature file"),
         ("ADR-", starts_with_digit, "a decision record"),
         ("docs/decisions", |_| true, "a decision record"),
         ("docs/", two_digits, "a numbered doc"),
+        ("doc ", two_digits, "a numbered doc"),
+        ("docs ", two_digits, "a numbered doc"),
         ("L-0", three_digits, "a lessons-log entry"),
+        (
+            "§",
+            |s| starts_with_digit(s.trim_start()),
+            "a doc's section",
+        ),
     ];
     for (marker, then, what) in kinds {
+        if markdown && marker == "§" {
+            continue;
+        }
         let mut rest = line;
         while let Some(at) = rest.find(marker) {
             let after = &rest[at + marker.len()..];
@@ -121,39 +138,80 @@ fn three_digits(s: &str) -> bool {
     s.len() >= 3 && s.as_bytes()[..3].iter().all(u8::is_ascii_digit)
 }
 
-/// Checks every inline link in a Markdown file outside code blocks.
-fn check_links(file: &Path, shown: &Path, text: &str, problems: &mut Vec<Problem>) {
-    let dir = file.parent().unwrap_or(Path::new("."));
+/// Whether `line` opens or closes a fenced code block.
+fn is_fence(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("```") || line.starts_with("~~~")
+}
+
+/// `line` with its inline code spans blanked out, so a link shown as code
+/// isn't taken for a link.
+fn without_code(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut in_code = false;
+    for c in line.chars() {
+        if c == '`' {
+            in_code = !in_code;
+            out.push(' ');
+        } else {
+            out.push(if in_code { ' ' } else { c });
+        }
+    }
+    out
+}
+
+/// The target of a link whose text after `](` is `after`: up to the `)`
+/// that closes it, counting parentheses inside, or inside `<…>`.
+fn link_target(after: &str) -> Option<&str> {
+    if let Some(inner) = after.strip_prefix('<') {
+        return inner.find('>').map(|end| &inner[..end]);
+    }
+    let mut depth = 0usize;
+    for (at, c) in after.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' if depth == 0 => {
+                return after[..at].split_whitespace().next();
+            }
+            ')' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Checks every inline link in a Markdown file outside code.
+fn check_links(root: &Path, file: &Path, shown: &Path, text: &str, problems: &mut Vec<Problem>) {
     let mut fenced = false;
     for (index, line) in text.lines().enumerate() {
-        if line.trim_start().starts_with("```") {
+        if is_fence(line) {
             fenced = !fenced;
             continue;
         }
         if fenced {
             continue;
         }
-        let mut rest = line;
+        let line = without_code(line);
+        let mut rest = line.as_str();
         while let Some(at) = rest.find("](") {
             let after = &rest[at + 2..];
-            let Some(end) = after.find(')') else {
+            let Some(target) = link_target(after) else {
                 break;
             };
-            let target = after[..end].split_whitespace().next().unwrap_or("");
-            if let Some(message) = broken(dir, file, target) {
+            if let Some(message) = broken(root, file, target) {
                 problems.push(Problem {
                     path: shown.to_path_buf(),
                     line: index + 1,
                     message,
                 });
             }
-            rest = &after[end..];
+            rest = after;
         }
     }
 }
 
 /// Why `target`, linked from `file`, leads nowhere, if it does.
-fn broken(dir: &Path, file: &Path, target: &str) -> Option<String> {
+fn broken(root: &Path, file: &Path, target: &str) -> Option<String> {
     if target.is_empty() || target.contains("://") || target.starts_with("mailto:") {
         return None;
     }
@@ -163,8 +221,11 @@ fn broken(dir: &Path, file: &Path, target: &str) -> Option<String> {
     };
     let linked = if path.is_empty() {
         file.to_path_buf()
+    } else if let Some(from_root) = path.strip_prefix('/') {
+        // GitHub reads a leading `/` as the repository's root.
+        root.join(from_root)
     } else {
-        dir.join(path)
+        file.parent().unwrap_or(root).join(path)
     };
     if !linked.exists() {
         return Some(format!("link to {target}: no such file"));
@@ -186,17 +247,31 @@ fn headings(text: &str) -> Vec<String> {
     let mut slugs: Vec<String> = Vec::new();
     let mut fenced = false;
     for line in text.lines() {
-        if line.trim_start().starts_with("```") {
+        if is_fence(line) {
             fenced = !fenced;
             continue;
         }
-        if fenced || !line.starts_with('#') {
+        if fenced {
+            continue;
+        }
+        // An anchor set by hand: `<a id="name">`.
+        let mut rest = line;
+        while let Some(at) = rest.find("id=\"") {
+            let after = &rest[at + 4..];
+            if let Some(end) = after.find('"') {
+                slugs.push(after[..end].to_string());
+            }
+            rest = after;
+        }
+        if !line.starts_with('#') {
             continue;
         }
         let title = line.trim_start_matches('#');
         if !title.starts_with(' ') {
             continue;
         }
+        // A closing run of `#` is not part of the title.
+        let title = title.trim().trim_end_matches('#');
         let slug = slug(title.trim());
         let seen = slugs.iter().filter(|s| **s == slug).count();
         slugs.push(slug.clone());
@@ -222,15 +297,27 @@ fn slug(title: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{slug, stale_pointer};
+    use super::{headings, link_target, slug, stale_pointer, without_code};
 
     #[test]
     fn it_finds_pointers_to_deleted_docs() {
-        assert!(stale_pointer("see features/0021 for why").is_some());
-        assert!(stale_pointer("(ADR-0006)").is_some());
-        assert!(stale_pointer("docs/13 L-0046").is_some());
-        assert!(stale_pointer("the lesson L-0010").is_some());
-        assert!(stale_pointer("docs/design-system.md and features/ in general").is_none());
+        assert!(stale_pointer("see features/0021 for why", false).is_some());
+        assert!(stale_pointer("(ADR-0006)", false).is_some());
+        assert!(stale_pointer("docs/13 L-0046", false).is_some());
+        assert!(stale_pointer("the lesson L-0010", false).is_some());
+        assert!(stale_pointer("(doc 02, the crates)", false).is_some());
+        assert!(stale_pointer("// see §14.7", false).is_some());
+        assert!(stale_pointer("as in §3 above", true).is_none());
+        assert!(stale_pointer("docs/design-system.md and features/ in general", false).is_none());
+    }
+
+    #[test]
+    fn links_are_read_as_github_reads_them() {
+        assert_eq!(link_target("a_(b).md) text"), Some("a_(b).md"));
+        assert_eq!(link_target("<a b.md>)"), Some("a b.md"));
+        assert!(!without_code("`[a](b)` and").contains("]("));
+        let slugs = headings("## Setup ##\n~~~\n# Not one\n~~~\n<a id=\"here\"></a>");
+        assert_eq!(slugs, ["setup", "here"]);
     }
 
     #[test]

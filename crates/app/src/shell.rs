@@ -64,11 +64,9 @@ pub(crate) enum Action {
     /// Read the shared list of accounts again: another window may have
     /// changed it.
     RefreshAccounts,
-    /// A server's own choices changed: keep them (Settings → Servers).
-    ServerPrefs {
-        server: String,
-        prefs: crate::config::ServerPrefs,
-    },
+    /// Whether Discord shows posters, for the account in this window, was
+    /// switched: keep it.
+    Posters(bool),
     /// Something asked of watch together, from its popover.
     Group(crate::together_ui::Ask),
     /// Open another Koi window, as another account (dev builds).
@@ -101,6 +99,9 @@ pub(crate) enum Action {
     OpenLink(String),
     /// Open the folder of Koi's log (Settings → About).
     OpenLogs,
+    /// Forget every sign-in, erase everything Koi keeps and start again
+    /// (Settings → About, confirmed there; `reset.rs`).
+    Reset,
     /// Ask the server what this kind can be filtered by, and hand the
     /// answer to [`Shell::search_options`].
     SearchOptions(results::Filter),
@@ -197,8 +198,8 @@ pub(crate) struct Shell {
     server: settings::Server,
     /// Every saved account (the account menu, Settings → Servers).
     accounts: Vec<account::Saved>,
-    /// Each server's own choices, by its address.
-    server_prefs: std::collections::BTreeMap<String, crate::config::ServerPrefs>,
+    /// Discord shows posters, for the account in this window.
+    posters: bool,
     /// Koi Enhanced on this server (Settings → Koi Enhanced).
     enhanced: crate::enhanced::Enhanced,
     /// What Koi keeps on the disk (Settings → Storage).
@@ -333,9 +334,9 @@ impl Shell {
             }
             return Some(Action::Profile(ask));
         }
-        if let Some((server, prefs)) = shown.server_prefs {
-            self.server_prefs.insert(server.clone(), prefs.clone());
-            return Some(Action::ServerPrefs { server, prefs });
+        if let Some(on) = shown.posters {
+            self.posters = on;
+            return Some(Action::Posters(on));
         }
         if let Some(ask) = shown.storage {
             return Some(Action::Storage(ask));
@@ -359,6 +360,7 @@ impl Shell {
             (shown.check_updates, Action::CheckUpdates),
             (shown.install_update, Action::InstallUpdate),
             (shown.open_logs, Action::OpenLogs),
+            (shown.reset, Action::Reset),
         ]
         .into_iter()
         .find_map(|(asked, action)| asked.then_some(action))
@@ -501,14 +503,9 @@ impl Shell {
         }
     }
 
-    /// Each server's own choices, by its address.
-    pub(crate) fn set_server_prefs(
-        &mut self,
-        prefs: &std::collections::BTreeMap<String, crate::config::ServerPrefs>,
-    ) {
-        if self.server_prefs != *prefs {
-            self.server_prefs.clone_from(prefs);
-        }
+    /// Whether Discord shows posters, for the account in this window.
+    pub(crate) fn set_posters(&mut self, on: bool) {
+        self.posters = on;
     }
 
     /// What the server has said about Koi Enhanced.
@@ -780,7 +777,7 @@ impl Shell {
         2.0 * TOOLBAR_BUTTON.height() + toolbar::GAP + 2.0 * toolbar::PAD
     }
 
-    /// Watch together as it is now, for the bar's button and its popover
+    /// Watch together as it is now, for the bar's button and its popover.
     pub(crate) fn set_group(&mut self, group: crate::together_ui::GroupView) {
         self.group = group;
     }
@@ -873,7 +870,7 @@ impl Shell {
             storage: &self.storage,
             server: &self.server,
             accounts: &self.accounts,
-            server_prefs: &self.server_prefs,
+            posters: self.posters,
             images,
             last: self.settings_section,
             profile: &self.profile,

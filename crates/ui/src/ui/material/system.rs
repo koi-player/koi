@@ -11,8 +11,8 @@
 //!   makes glass "predominantly black or white, with a contrasting border".
 //!
 //! Read once, before the first frame ([`refresh`]); a change made while the
-//! app is running is picked up the next time it starts. `glass_ignores_system
-//! = true` in the config file switches both off.
+//! app is running is picked up the next time it starts. `ignores_system =
+//! true` under `[appearance.glass]` in the config file switches both off.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 

@@ -9,7 +9,7 @@ use eframe::egui;
 
 use api::{AccessToken, AuthContext};
 
-use crate::config::{self, Account, AppPaths, Config, Prefs};
+use crate::config::{self, Account, AppPaths, Config, ConfigPrefs as _, Prefs};
 use crate::detail;
 use crate::images::ImageStore;
 use crate::media::HomeData;
@@ -272,9 +272,10 @@ impl KoiApp {
         #[cfg(debug_assertions)] dev_settings: crate::dev_menu::DevSettings,
     ) -> Self {
         prepare_context(&cc.egui_ctx);
-        start_motion(&cc.egui_ctx, config.motion);
-        crate::ui::material::system::refresh(!config.glass_ignores_system);
-        crate::ui::material::set_glassiness(&cc.egui_ctx, glassiness(config.glass_intensity));
+        start_motion(&cc.egui_ctx, config::motion(config.appearance.motion));
+        let glass = &config.appearance.glass;
+        crate::ui::material::system::refresh(!glass.ignores_system);
+        crate::ui::material::set_glassiness(&cc.egui_ctx, glassiness(glass.intensity));
         crate::tracks::set_preference(&cc.egui_ctx, config.prefs().subtitle_preference());
         crate::keys::install(&cc.egui_ctx, config.prefs().keys);
         // A scenario starts without the splash unless `KOI_SPLASH` asks
@@ -321,8 +322,8 @@ impl KoiApp {
         let updater = crate::update::Updater::start(
             &runtime,
             &cc.egui_ctx,
-            config.update_channel,
-            config.check_updates.0,
+            config::channel(config.updates.channel),
+            config.updates.check,
         );
         // The dev menu's settings, remembered from the last run — not for a
         // scenario, which starts from the defaults and saves nothing.
@@ -462,13 +463,10 @@ impl KoiApp {
             || (playing.title.clone(), String::new()),
             |card| (card.title.clone(), card.subtitle.clone()),
         );
-        // The poster (a series' for an episode), if this server's posters
-        // are chosen and Discord can fetch it: only from a server on the
+        // The poster (a series' for an episode), if this account chose
+        // posters and Discord can fetch it: only from a server on the
         // internet, so only over https.
-        let posters = self
-            .config
-            .active_server()
-            .is_some_and(|s| s.discord_posters);
+        let posters = self.config.account_prefs().discord.posters;
         let poster = self
             .client
             .as_ref()
@@ -893,7 +891,7 @@ impl KoiApp {
             Act::Volume(volume) => {
                 let volume = volume.clamp(0.0, 100.0);
                 crate::player::set_volume(volume);
-                self.config.volume = Some(volume);
+                self.config.playback.volume = volume;
                 self.volume_unsaved = true;
             }
             Act::Mute(mute) => crate::player::set_mute(mute),
@@ -1013,7 +1011,7 @@ impl KoiApp {
         AuthContext::new(
             CLIENT_NAME,
             config::device_name(),
-            self.config.device_id.clone(),
+            self.config.device.id.clone(),
             VERSION,
         )
     }
@@ -1179,7 +1177,7 @@ impl KoiApp {
 
     /// Switches this window to the saved account `id`.
     fn switch_account(&mut self, id: &str) {
-        let already = self.config.active.as_deref() == Some(id);
+        let already = self.config.active() == Some(id);
         let Some(to) = self
             .config
             .accounts
@@ -1254,7 +1252,7 @@ impl KoiApp {
     /// Opens another Koi window, signed in as the next saved account.
     fn new_window(&mut self) {
         let next = crate::config::next_window(self.paths.window);
-        let active = self.config.active.as_deref();
+        let active = self.config.active();
         let account = self
             .config
             .accounts
@@ -1528,12 +1526,8 @@ impl KoiApp {
             // And keep a few posters for the next start's splash.
             crate::splash::posters::save(&self.runtime, client, &data, &self.paths.cache_dir);
         }
-        // This server's choices: another server has libraries of its own.
-        let libraries = self
-            .active_server()
-            .map_or_else(Default::default, |server| {
-                self.config.libraries_for(&server)
-            });
+        // This account's choices: each has libraries of its own.
+        let libraries = self.config.account_prefs().libraries.clone();
         self.shell.set_hidden(libraries.hidden);
         self.shell.set_order(libraries.order);
         self.shell.set_libraries(data.views.clone());
@@ -1727,9 +1721,9 @@ impl KoiApp {
         let testing = false;
         let latest = crate::whats_new::releases::latest().map(|release| release.id);
         if let Some(id) = latest
-            && id != self.config.whats_new_seen
-            && self.config.welcome_seen
-            && self.config.setup_seen
+            && id != self.config.seen.whats_new
+            && self.config.seen.welcome
+            && self.config.seen.setup
             && !testing
             && !self.whats_new.is_open()
             && !self.welcome.is_open()
@@ -1742,9 +1736,9 @@ impl KoiApp {
         }
         if self.whats_new.show(ctx)
             && let Some(id) = latest
-            && id != self.config.whats_new_seen
+            && id != self.config.seen.whats_new
         {
-            id.clone_into(&mut self.config.whats_new_seen);
+            id.clone_into(&mut self.config.seen.whats_new);
             self.persist
                 .save_config(&self.config, &self.paths.config_file);
         }
@@ -1758,7 +1752,7 @@ impl KoiApp {
         let testing = self.scenario.is_some();
         #[cfg(not(debug_assertions))]
         let testing = false;
-        if !self.config.welcome_seen
+        if !self.config.seen.welcome
             && !testing
             && !self.welcome.is_open()
             && !self.first_setup.is_open()
@@ -1780,7 +1774,7 @@ impl KoiApp {
             }
         }
         let film = tour_film(&self.home).cloned();
-        let card = self.config.item_view == crate::config::ItemView::Card;
+        let card = self.config.browsing.item_view == crate::config::ItemView::Card;
         for outcome in self.welcome.show(ctx, film.as_ref(), card) {
             match outcome {
                 // Opened as the user's setting opens things: the detail
@@ -1816,11 +1810,11 @@ impl KoiApp {
                     if !testing {
                         self.first_setup.open();
                     }
-                    self.config.welcome_seen = true;
+                    self.config.seen.welcome = true;
                     // The tour is newer than any notes: someone new needs
                     // no What's new.
                     if let Some(release) = crate::whats_new::releases::latest() {
-                        release.id.clone_into(&mut self.config.whats_new_seen);
+                        release.id.clone_into(&mut self.config.seen.whats_new);
                     }
                     self.persist
                         .save_config(&self.config, &self.paths.config_file);
@@ -1835,7 +1829,7 @@ impl KoiApp {
             match outcome {
                 crate::first_setup::Outcome::Prefs(prefs) => self.apply_prefs(prefs),
                 crate::first_setup::Outcome::Done => {
-                    self.config.setup_seen = true;
+                    self.config.seen.setup = true;
                     self.persist
                         .save_config(&self.config, &self.paths.config_file);
                 }
@@ -1922,7 +1916,7 @@ impl KoiApp {
     /// The saved accounts as the account menu and Settings → Servers show
     /// them: the one in this window first, then the most recently used.
     fn saved_accounts(&self) -> Vec<shell::account::Saved> {
-        let active = self.config.active.as_deref();
+        let active = self.config.active();
         let now = crate::config::now();
         let mut accounts: Vec<&crate::config::Account> = self.config.accounts.iter().collect();
         accounts.sort_by_key(|account| {
@@ -1990,7 +1984,7 @@ impl KoiApp {
         let Some(leave) = self.leaving.clone() else {
             return;
         };
-        let active = self.config.active.clone();
+        let active = self.config.active().map(str::to_owned);
         let id = leave.account.or(active.clone());
         let account = self
             .config
@@ -2152,7 +2146,7 @@ impl KoiApp {
             &self.series,
             &mut self.library_pages,
         );
-        let zoom = self.config.item_view == crate::config::ItemView::Card;
+        let zoom = self.config.browsing.item_view == crate::config::ItemView::Card;
         self.shell.set_quiet(self.asking || self.welcome.is_open());
 
         let asked = self
@@ -2246,8 +2240,9 @@ impl KoiApp {
                 self.refresh_accounts();
                 UiAction::None
             }
-            Some(shell::Action::ServerPrefs { server, prefs }) => {
-                self.config.servers.insert(server, prefs);
+            Some(shell::Action::Posters(on)) => {
+                self.config
+                    .set_account_prefs(|prefs| prefs.discord.posters = on);
                 self.persist
                     .save_config(&self.config, &self.paths.config_file);
                 UiAction::None
@@ -2266,23 +2261,19 @@ impl KoiApp {
                 self.profile_ask(ask);
                 UiAction::None
             }
-            // Kept for the server signed in to: each has its own libraries.
+            // Kept for the account signed in: each has its own libraries.
             Some(shell::Action::NavOrder(order)) => {
-                if let Some(server) = self.active_server() {
-                    self.config
-                        .set_libraries_for(&server, |libraries| libraries.order = order);
-                    self.persist
-                        .save_config(&self.config, &self.paths.config_file);
-                }
+                self.config
+                    .set_account_prefs(|prefs| prefs.libraries.order = order);
+                self.persist
+                    .save_config(&self.config, &self.paths.config_file);
                 UiAction::None
             }
             Some(shell::Action::HiddenLibraries(hidden)) => {
-                if let Some(server) = self.active_server() {
-                    self.config
-                        .set_libraries_for(&server, |libraries| libraries.hidden = hidden);
-                    self.persist
-                        .save_config(&self.config, &self.paths.config_file);
-                }
+                self.config
+                    .set_account_prefs(|prefs| prefs.libraries.hidden = hidden);
+                self.persist
+                    .save_config(&self.config, &self.paths.config_file);
                 UiAction::None
             }
             Some(shell::Action::Tour) => {
@@ -2297,9 +2288,17 @@ impl KoiApp {
                 self.first_setup.open();
                 UiAction::None
             }
+            Some(shell::Action::Reset) => {
+                // Done once the window has closed (`reset.rs`).
+                let accounts = self.config.accounts.iter().map(|a| a.id.clone()).collect();
+                crate::reset::ask(accounts);
+                self.egui_ctx
+                    .send_viewport_cmd(egui::ViewportCommand::Close);
+                UiAction::None
+            }
             Some(shell::Action::CheckUpdates) => {
                 self.updater
-                    .check_now(&self.egui_ctx, self.config.update_channel);
+                    .check_now(&self.egui_ctx, config::channel(self.config.updates.channel));
                 self.update_notice = Some((self.egui_ctx.input(|i| i.time), None));
                 UiAction::None
             }
@@ -2515,14 +2514,6 @@ impl KoiApp {
         self.perf.set_overlay_layout(self.dev_menu.readout());
     }
 
-    /// The address of the server signed in to — what per-server choices
-    /// are kept under.
-    fn active_server(&self) -> Option<String> {
-        self.config
-            .active_account()
-            .map(|account| account.server_url.clone())
-    }
-
     /// The client and the signed-in user's id, if there is one.
     fn signed_in(&self) -> Option<(api::Client, String)> {
         let client = self.client.clone()?;
@@ -2726,8 +2717,8 @@ impl eframe::App for KoiApp {
         // First, so every screen (the splash, setup, the dev gallery too)
         // is drawn at the chosen text size and appearance from its first
         // frame.
-        crate::text_size::apply(ui.ctx(), self.config.text_size);
-        crate::appearance::apply(ui.ctx(), self.config.appearance);
+        crate::text_size::apply(ui.ctx(), self.config.appearance.text_size);
+        crate::appearance::apply(ui.ctx(), self.config.appearance.theme);
 
         // Hand egui this frame's share of the images that finished decoding.
         self.images.upload_ready(ui.ctx());
@@ -2785,11 +2776,14 @@ impl eframe::App for KoiApp {
                     let (found, mut extras) = player_extras(
                         known,
                         (
-                            self.config.skip,
-                            self.config.autoplay_next.0,
-                            self.config.credits_view.0,
+                            self.config.playback.skip,
+                            self.config.playback.autoplay.enabled,
+                            self.config.playback.credits_view,
                             self.config.autoplay_secs(),
-                            (self.config.show_ends_at.0, self.config.show_rating.0),
+                            (
+                                self.config.playback.show_ends_at,
+                                self.config.playback.show_rating,
+                            ),
                         ),
                         &now.item_id,
                         &self.group_view,
@@ -2876,7 +2870,8 @@ impl eframe::App for KoiApp {
             &self.egui_ctx,
         );
         self.shell.set_accounts(self.saved_accounts());
-        self.shell.set_server_prefs(&self.config.servers);
+        self.shell
+            .set_posters(self.config.account_prefs().discord.posters);
         if let Some(account) = self.config.active_account() {
             self.shell.set_server(&shell::settings::Server {
                 name: account.server_name.clone().unwrap_or_default(),
@@ -2885,7 +2880,7 @@ impl eframe::App for KoiApp {
                 version: self.server_version.clone(),
             });
         }
-        crate::poster_size::set(&self.egui_ctx, self.config.poster_size);
+        crate::poster_size::set(&self.egui_ctx, self.config.appearance.poster_size);
         if let Some((_, answered @ None)) = &mut self.update_notice
             && status != crate::update::Status::Checking
         {

@@ -2,7 +2,9 @@
 //! corner saying "Development build: <name> · <version>", so builds of
 //! different branches running side by side can be told apart.
 //!
-//! The name is what `KOI_BUILD_NAME` held when the build was compiled:
+//! The name is `KOI_BUILD_NAME` in the `.env.worktree` of the checkout the
+//! program was built in, read when it starts ([`name`]), or what
+//! `KOI_BUILD_NAME` held when it was compiled, which wins:
 //!
 //! ```text
 //! $env:KOI_BUILD_NAME = "Toolbar redesign"; cargo run --release -p koi
@@ -17,9 +19,52 @@ use eframe::egui::{self, Color32, LayerId, Order, Rect, Vec2, pos2};
 use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::{color, text};
 
-/// The name given to this build, if any.
-const NAME: Option<&str> = option_env!("KOI_BUILD_NAME");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The name given to this build, if any. It also names the build's copy of
+/// the installed Koi's settings (`main.rs`). Read once: first in `main`,
+/// before the window exists.
+pub(crate) fn name() -> Option<&'static str> {
+    static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        let named = |name: &str| Some(name.trim().to_owned()).filter(|name| !name.is_empty());
+        option_env!("KOI_BUILD_NAME")
+            .and_then(named)
+            .or_else(|| (!crate::config::OFFICIAL).then(from_worktree).flatten())
+    })
+    .as_deref()
+}
+
+/// `KOI_BUILD_NAME` in the `.env.worktree` of the checkout this program is
+/// in: the first folder above it that has one (`target\<profile>\koi.exe`
+/// is two below the checkout). `KEY=value` lines, `#` for a comment.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "read once, at start-up, before the window exists (`name`)"
+)]
+fn from_worktree() -> Option<String> {
+    crate::ui_thread::must_not_block("reading the checkout's .env.worktree");
+    let exe = std::env::current_exe().ok()?;
+    let text = exe
+        .ancestors()
+        .skip(1)
+        .take(5)
+        .find_map(|dir| std::fs::read_to_string(dir.join(".env.worktree")).ok())?;
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once('='))
+        .find(|(key, _)| key.trim() == "KOI_BUILD_NAME")
+        .map(|(_, value)| {
+            let value = value.trim();
+            value
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .unwrap_or(value)
+                .to_owned()
+        })
+        .filter(|value| !value.is_empty())
+}
 
 /// How far from the window's corner, and around the words.
 const MARGIN: f32 = 8.0;
@@ -27,7 +72,7 @@ const PAD: Vec2 = Vec2::new(8.0, 4.0);
 
 /// What the tag says.
 fn words() -> String {
-    match NAME.map(str::trim).filter(|name| !name.is_empty()) {
+    match name() {
         Some(name) => format!("Development build: {name} · {VERSION}"),
         None => format!("Development build: unnamed (set KOI_BUILD_NAME) · {VERSION}"),
     }
