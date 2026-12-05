@@ -25,6 +25,7 @@
 
 mod clean;
 
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -287,10 +288,11 @@ fn licenses() -> Result<usize, String> {
         })
         .collect();
 
-    let tsv: String = rows
-        .iter()
-        .map(|(name, version, license, link)| format!("{name}\t{version}\t{license}\t{link}\n"))
-        .collect();
+    // Writing to a `String` can't fail.
+    let mut tsv = String::new();
+    for (name, version, license, link) in &rows {
+        let _ = writeln!(tsv, "{name}\t{version}\t{license}\t{link}");
+    }
     let tsv_path = root.join("crates/app/assets/third-party.tsv");
     fs::write(&tsv_path, tsv)
         .map_err(|error| format!("can't write {} ({error})", tsv_path.display()))?;
@@ -305,7 +307,7 @@ fn licenses() -> Result<usize, String> {
         "{head}{CRATES_HEADING}\n  Koi is built from these open-source Rust crates, each under its own\n  licence (written by `cargo run -p xtask -- licenses`).\n\n"
     );
     for (name, version, license, link) in &rows {
-        list.push_str(&format!("  {name} {version} - {license} - {link}\n"));
+        let _ = writeln!(list, "  {name} {version} - {license} - {link}");
     }
     fs::write(&notices_path, list)
         .map_err(|error| format!("can't write {} ({error})", notices_path.display()))?;
