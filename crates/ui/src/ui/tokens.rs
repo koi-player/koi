@@ -595,14 +595,15 @@ pub mod menu {
     pub const ROW: f32 = 30.0;
     pub const INSET: f32 = 6.0;
 
-    /// The least a floating panel's glass (a list, a popover, a tooltip) is
-    /// frosted, whatever the glass setting. It lies over words — often
+    /// How frosted a floating panel's glass (a list, a popover, a tooltip)
+    /// is at the clear end of the glass setting; the setting frosts it on
+    /// from there (`material::floored`). It lies over words — often
     /// another control's — and its own rows must win: at the clear end the
     /// words behind read as sharply as its own and the two collide. Apple's
     /// menus are thick regular glass for the same reason. Compared over a
     /// page of selects: at 0.25 the words behind still read, at 0.5 they
     /// are smudges that still compete with the rows, at 0.75 only their
-    /// light is left. The setting still frosts it further, up to 1.
+    /// light is left.
     pub const MIN_FROST: f32 = 0.75;
 
     /// A row's height, grown with the text size.
@@ -1605,9 +1606,10 @@ pub mod dialog {
     pub const INNER: f32 = WIDTH - 2.0 * PAD;
     /// How dark the page behind goes.
     pub const SCRIM: f32 = 0.45;
-    /// The least a dialog's glass is frosted, whatever the glass setting:
-    /// it sits over the page's content, and its words must read on it.
-    pub const MIN_FROST: f32 = 0.25;
+    /// How frosted a dialog's glass is at the clear end of the glass
+    /// setting, as a floating panel's (`menu::MIN_FROST`): it sits over the
+    /// page's content, and the scrim dims those words but leaves them sharp.
+    pub const MIN_FROST: f32 = super::menu::MIN_FROST;
     /// How big the panel is when it starts to arrive, as a part of its
     /// full size.
     pub const ARRIVE_SCALE: f32 = 0.94;
