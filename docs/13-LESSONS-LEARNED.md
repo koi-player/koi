@@ -35,6 +35,14 @@ Copy this block, increment the id (`L-NNNN`), newest at the top of the log.
 
 ## Log
 
+### L-0055 — The shared build folder filled the disk, twice
+- **Date:** 2026-12-04 · **Type:** anti-pattern · **Severity:** med
+- **What happened:** The checkout reached ~89 GB on 2026-11-29 and, after a `cargo clean`, 113 GB five days later. 94 GB of it was `target/shared-build/debug`: 207 builds of `koi` and 447 of `api`, a few hundred MB each.
+- **Root cause:** Cargo never deletes a build it no longer needs. Each worktree, branch and feature set compiles our crates under a new hash, so sharing one build folder saves the dependencies but piles up copies of our own crates. `cargo clean` by hand only reset the count.
+- **Fix:** `cargo run -p xtask -- clean` (`xtask/src/clean.rs`) keeps the 8 newest builds per crate and removes the `target/` of worktrees idle for 7 days. Its first run removed 1,963 folders, taking `target/` from 95 GB to 14 GB in 32 s. **Applied retroactively?** yes: the main checkout and every worktree.
+- **Guard against recurrence:** a SessionStart hook in `.claude/settings.json` runs it in the background at the start of every session. It has a test in `clean.rs`.
+- **Refs:** [docs/14 §14.8](14-DEV-ENVIRONMENT.md#148-worktrees-and-the-shared-build-directory).
+
 ### L-0054 — Uploading a profile picture moved everything under the header up
 - **Date:** 2026-12-03 · **Type:** bug · **Severity:** low (the page jumped for as long as the upload took)
 - **What happened:** While a new picture was sent, the devices, password and the rest of Settings → Profile moved up under the header, and came back once it was done.

@@ -11,6 +11,9 @@
 //!   `crates/app/assets/third-party.tsv` (Settings → About →
 //!   Acknowledgements) and `packaging/windows/THIRD-PARTY-NOTICES.txt`. Run
 //!   it after changing dependencies.
+//! - `clean` — removes old builds from the shared build folder and the
+//!   `target/` of idle worktrees (`clean.rs`). A Claude Code hook runs it
+//!   when a session starts.
 //!
 //! A Rust program rather than a script, so it runs the same everywhere
 //! (ADR-0007: no scripts).
@@ -19,6 +22,8 @@
     clippy::disallowed_methods,
     reason = "a command-line tool: it waits on the network and the disk by design"
 )]
+
+mod clean;
 
 use std::fs;
 use std::io::Read as _;
@@ -55,8 +60,22 @@ fn main() -> ExitCode {
                 }
             };
         }
+        Some("clean") => {
+            return match clean::run() {
+                Ok(removed) => {
+                    println!("✓ {removed} old build folders removed");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("! clean: {error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         _ => {
-            eprintln!("usage: cargo run -p xtask -- setup [--arch x86_64|aarch64] | licenses");
+            eprintln!(
+                "usage: cargo run -p xtask -- setup [--arch x86_64|aarch64] | licenses | clean"
+            );
             return ExitCode::FAILURE;
         }
     }
