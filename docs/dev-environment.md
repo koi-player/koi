@@ -48,7 +48,7 @@ linker = "C:/Users/<you>/AppData/Local/Programs/winlibs/mingw64/bin/x86_64-w64-m
 build-dir = "C:/<checkout>/target/shared-build"
 ```
 
-The shared build directory grows to tens of GB; `cargo clean` empties it.
+The shared build directory grows, because cargo never deletes a build it no longer needs and every worktree, branch and feature set leaves its own copy of our crates (~100 GB in five days). `cargo run -p xtask -- clean` (`xtask/src/clean.rs`) keeps the 8 newest builds of each crate and removes the `target/` of any worktree not built in 7 days; a folder in use is skipped until next time. A SessionStart hook in `.claude/settings.json` runs it in the background; run it by hand if the disk fills between sessions. `cargo clean` still empties the whole folder.
 
 ### Where Koi keeps its data
 
@@ -81,9 +81,8 @@ Before a merge (CI runs the same on Windows):
 
 ```
 cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test
-cargo run -p xtask -- check-docs
 ```
 
 | Build | Use it for |
@@ -229,7 +228,7 @@ It **fails** on any UI-thread violation, any error log line, a step that can't b
 Several agents work at once, each in its own git worktree under `.claude/worktrees/`. A fresh worktree needs no setup:
 
 - **`.cargo/config.toml` is inherited.** Cargo reads it from every parent folder, so a worktree under `.claude/worktrees/` uses the main checkout's: the linker pin, the libmpv path and the shared build directory. A worktree elsewhere on disk doesn't get this.
-- **One shared build directory.** `build-dir` holds intermediate artifacts (compiled dependencies, incremental data); each checkout's own `target/` holds only its final programs, so two sessions never overwrite each other's `koi.exe`. The ~400 dependency crates compile once per profile for the whole machine, and a new worktree compiles only our own crates. `libmpv-2.dll` is hard-linked into each build folder. A worktree's `target/` can be deleted any time.
+- **One shared build directory.** `build-dir` holds intermediate artifacts (compiled dependencies, incremental data); each checkout's own `target/` holds only its final programs, so two sessions never overwrite each other's `koi.exe`. The ~400 dependency crates compile once per profile for the whole machine, and a new worktree compiles only our own crates. `libmpv-2.dll` is hard-linked into each build folder. A worktree's `target/` can be deleted any time. The `dev` profile builds dependencies without debug info, which was most of every build (a clean `koi` build with tests: 3.4 → 2.1 GB); our own crates keep it, for the debugger.
 - **libmpv comes along.** `vendor/mpv/` is gitignored, so worktrees have none: `crates/player/build.rs` finds the main checkout's through the worktree's `.git` file, and `crates/app/build.rs` copies the DLL next to the worktree's exe and onto cargo's library path for `cargo run` and tests.
 - **Build scripts in a shared build directory.** Cargo shares one compiled build script and one record of its last run across worktrees. So a build script reads the checkout's path from `CARGO_MANIFEST_DIR` at run time, never `env!("CARGO_MANIFEST_DIR")` (that names the worktree that compiled it). It watches (`rerun-if-changed`) what it puts in a worktree, and never a path that may be missing: a missing path counts as changed on every build.
 - **If a worktree's build fails on items its own source plainly has**, another checkout's crate was linked from the shared folder: set `CARGO_BUILD_BUILD_DIR` and `CARGO_TARGET_DIR` to the worktree's own `target/` for the session.

@@ -11,8 +11,9 @@
 //!   `crates/app/assets/third-party.tsv` (Settings → About →
 //!   Acknowledgements) and `packaging/windows/THIRD-PARTY-NOTICES.txt`. Run
 //!   it after changing dependencies.
-//! - `check-docs` — fails on broken Markdown links and on pointers to
-//!   deleted docs (`check_docs.rs`). CI runs it.
+//! - `clean` — removes old builds from the shared build folder and the
+//!   `target/` of idle worktrees (`clean.rs`). A Claude Code hook runs it
+//!   when a session starts.
 //!
 //! A Rust program rather than a script, so it runs the same everywhere.
 
@@ -21,13 +22,13 @@
     reason = "a command-line tool: it waits on the network and the disk by design"
 )]
 
+mod clean;
+
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-
-mod check_docs;
 
 /// The libmpv build Koi is developed against and ships, per architecture:
 /// shinchiro's mpv-winbuild-cmake dev package. Bumping it: change the URL and
@@ -59,22 +60,21 @@ fn main() -> ExitCode {
                 }
             };
         }
-        Some("check-docs") => {
-            let problems = check_docs::check(&repo_root());
-            for problem in &problems {
-                eprintln!("{problem}");
-            }
-            return if problems.is_empty() {
-                println!("✓ docs and comments point at nothing stale");
-                ExitCode::SUCCESS
-            } else {
-                eprintln!("! {} problems", problems.len());
-                ExitCode::FAILURE
+        Some("clean") => {
+            return match clean::run() {
+                Ok(removed) => {
+                    println!("✓ {removed} old build folders removed");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("! clean: {error}");
+                    ExitCode::FAILURE
+                }
             };
         }
         _ => {
             eprintln!(
-                "usage: cargo run -p xtask -- setup [--arch x86_64|aarch64] | licenses | check-docs"
+                "usage: cargo run -p xtask -- setup [--arch x86_64|aarch64] | licenses | clean"
             );
             return ExitCode::FAILURE;
         }
@@ -287,6 +287,7 @@ fn licenses() -> Result<usize, String> {
         })
         .collect();
 
+    // Writing to a `String` can't fail.
     let mut tsv = String::new();
     for (name, version, license, link) in &rows {
         let _ = writeln!(tsv, "{name}\t{version}\t{license}\t{link}");

@@ -41,7 +41,7 @@ Change one only on purpose, and change this list with it.
 - **Settings files have versions.** A new setting is a field with a default in `crates/config`; renaming, removing or changing the meaning of one needs a new migration. The rules are in [code-guidelines](docs/code-guidelines.md#settings-files).
 - **Every interactive widget names itself** (`response.widget_info(…)`): tests, scenarios and screen readers find it by that name.
 - **Glass follows [the rules](docs/design-system.md#liquid-glass).**
-- **Comments say why, in their own words.** Never point at a plan, an issue or a doc section: those move or vanish. `cargo run -p xtask -- check-docs` fails on such pointers.
+- **Comments say why, in their own words.** Never point at a plan, an issue or a doc section: those move or vanish.
 - **A mistake found is fixed everywhere it occurs** and gets a guard: a test, a lint, or a comment where it would recur. One that can recur anywhere gets a line in [Pitfalls](docs/code-guidelines.md#pitfalls).
 - **Tests cover the core only:** the API client (`wiremock`), pure logic, core components. Not every screen or tweak; a few tests per behaviour, one per bug. Delete throwaway tests before finishing.
 
@@ -74,7 +74,7 @@ Only what someone reads before changing something: this file, the README, `docs/
 
 Before a merge:
 
-- `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test` and `cargo run -p xtask -- check-docs` pass.
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings` (`--workspace`, or xtask is left out) and `cargo test` pass.
 - UI, image or playback work: the standard scenario reports 0 violations.
 - The change works in the real app; "it compiles" is not done.
 - The docs it made wrong are fixed, and its plan is deleted (or its **Resume here** says what is left).

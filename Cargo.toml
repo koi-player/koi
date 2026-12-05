@@ -164,8 +164,13 @@ mod_module_files = "warn"             # enforce `module.rs` + `module/` dir styl
 # 10-25x slower — measured: 45-75ms to build the grid's placeholder art and
 # ~85ms to open a card in a plain debug build, against 3ms and 7ms optimized.
 # Costs one slower first build; incremental builds are unaffected.
+# No debug info for dependencies: nobody steps through egui's locals, and it
+# was most of every build. Measured on a clean `koi` build with tests: the
+# build folder went from 3.4 to 2.1 GB and koi.exe from 555 to 232 MB.
+# Panics still name our own lines.
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
 
 # The everyday build too (see `profile.perf.package.egui_glow` below for
 # why): without this, every mesh and every glass callback ends in a

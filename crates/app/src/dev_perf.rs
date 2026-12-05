@@ -90,23 +90,25 @@ const WORK_BUDGET: Duration = Duration::from_millis(4);
 const MAX_JANK_LOGS_PER_WINDOW: u32 = 6;
 const MAX_JANK_LOGS_PER_MINUTE: u32 = 12;
 
-// Clippy 1.100 flags these although every initializer is already `const`.
 thread_local! {
     /// Slices recorded on this thread since the current frame began.
     /// Thread-local on purpose: only the UI thread's time is the frame's
     /// time, and it keeps recording free of locks.
-    #[allow(clippy::missing_const_for_thread_local, reason = "already const")]
+    #[expect(
+        clippy::missing_const_for_thread_local,
+        reason = "already `const { … }`; clippy 1.100 flags it anyway"
+    )]
     static SLICES: RefCell<Vec<Slice>> = const { RefCell::new(Vec::new()) };
     /// When `App::ui` returned for the frame being produced — the start of
     /// the `egui_pre_paint` slice (see [`paint_started`]).
-    #[allow(clippy::missing_const_for_thread_local, reason = "already const")]
+    #[expect(clippy::missing_const_for_thread_local, reason = "as `SLICES`")]
     static UI_ENDED: Cell<Option<Instant>> = const { Cell::new(None) };
     /// Whether this thread is inside `App::ui` right now, and the time
     /// recorded in slices while it was not — the paint callbacks' share of
     /// the frame's work (see [`Frame::work`]).
-    #[allow(clippy::missing_const_for_thread_local, reason = "already const")]
+    #[expect(clippy::missing_const_for_thread_local, reason = "as `SLICES`")]
     static IN_UI: Cell<bool> = const { Cell::new(false) };
-    #[allow(clippy::missing_const_for_thread_local, reason = "already const")]
+    #[expect(clippy::missing_const_for_thread_local, reason = "as `SLICES`")]
     static OUTSIDE_UI: Cell<Duration> = const { Cell::new(Duration::ZERO) };
 }
 

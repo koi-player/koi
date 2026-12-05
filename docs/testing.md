@@ -20,7 +20,7 @@ Read this before writing a test or a scenario. It covers what Koi tests, how, an
 
 **Tests an agent writes to check its own work are fine — and are deleted before it finishes** unless they test the core as above. A test stays only if it protects something that matters and could break.
 
-**When to run the full checks:** `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test` and accepting screenshots are for when a change is **about to be merged** ([AGENTS.md](../AGENTS.md#7-done)). While iterating, `cargo check` and launching the build is enough.
+**When to run the full checks:** `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test` and accepting screenshots are for when a change is **about to be merged** ([AGENTS.md](../AGENTS.md#7-done)). While iterating, `cargo check` and launching the build is enough.
 
 When fixing a bug in core logic, write the failing test first.
 

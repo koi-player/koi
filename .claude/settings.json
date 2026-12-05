@@ -6,6 +6,12 @@
         "hooks": [
           {
             "type": "command",
+            "command": "cargo run -q -p xtask -- clean",
+            "async": true,
+            "timeout": 600
+          },
+          {
+            "type": "command",
             "command": "sh .claude/hooks/worktree-env.sh",
             "timeout": 10
           }

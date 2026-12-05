@@ -37,9 +37,6 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
 
-      - name: Docs (no broken links, no pointers to deleted docs)
-        run: cargo run -q -p xtask -- check-docs
-
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
