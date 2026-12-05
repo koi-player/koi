@@ -248,4 +248,4 @@ Cargo still fetches the pinned commit once to resolve it. When the change is don
 
 ## Changing the logo
 
-The logo is `koi-brand`, in `koi-player/koi-logos`, pinned the same way (patch it with `[patch."https://github.com/koi-player/koi-logos"]`). It pins the same `koi-glass` commit as Koi. The pictures in `crates/app/assets/brand` are a copy of a koi-logos release's `koi.zip`, so a change to the logo is: change and release koi-logos, move Koi's `rev` to that commit, and unzip the release's `koi.zip` over `crates/app/assets/brand`.
+The logo is `koi-brand`, in `koi-player/koi-logos`, pinned the same way (patch it with `[patch."https://github.com/koi-player/koi-logos"]`). It pins the same `koi-glass` commit as Koi. The pictures in `crates/app/assets/brand` are a copy of one koi-logos version's Koi pictures, so a change to the logo is: change and publish koi-logos, move Koi's `rev` to that commit, and copy its `docs/vX.Y.Z/koi/` (served at `https://logos.koi-player.app/vX.Y.Z/koi/`) over `crates/app/assets/brand`.
