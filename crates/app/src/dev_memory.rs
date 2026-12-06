@@ -93,6 +93,7 @@ fn details(memory: &ArtMemory, all_textures: usize) -> Vec<(String, Color32)> {
         (pair("home", memory.home), DIM),
         (pair("on screen", memory.on_screen), DIM),
         (pair("previews", memory.previews), DIM),
+        (pair("covered", memory.covered), DIM),
         (pair("blurs", memory.placeholders), DIM),
         (
             format!(

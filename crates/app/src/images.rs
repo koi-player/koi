@@ -175,6 +175,9 @@ struct Inner {
     /// Home's pictures: kept [`HOME_AWAY_SECS`] unseen, where any other
     /// page's go after [`AWAY_SECS`].
     home: HashSet<ImageKey>,
+    /// While the pages are covered: the pictures they were showing, or
+    /// loading, as they were covered — kept until they show again.
+    covered: Option<HashSet<ImageKey>>,
     /// How many pictures have been let go, and when the last was: for the
     /// dev tools' readout.
     let_go: u64,
@@ -228,6 +231,8 @@ pub(crate) struct ArtMemory {
     pub(crate) on_screen: (usize, usize),
     /// Of those, the ones loaded ahead of need and not drawn yet.
     pub(crate) previews: (usize, usize),
+    /// Of those, the ones kept for the pages under the player.
+    pub(crate) covered: (usize, usize),
     pub(crate) placeholders: (usize, usize),
     /// What is kept before the longest undrawn are let go.
     pub(crate) keep_bytes: usize,
@@ -466,7 +471,11 @@ impl ImageStore {
         });
         // Pictures out of sight for a while: another page's sooner than
         // Home's.
+        let covered = |key: &ImageKey| inner.covered.as_ref().is_some_and(|c| c.contains(key));
         for (key, slot) in &mut inner.slots {
+            if covered(key) {
+                continue;
+            }
             if let Slot::Ready { drawn, .. } = slot {
                 let away = if inner.home.contains(key) {
                     HOME_AWAY_SECS
@@ -485,7 +494,7 @@ impl ImageStore {
                 let bytes = texture.byte_size();
                 held += bytes;
                 let age = now - drawn;
-                if age > ON_SCREEN_SECS {
+                if age > ON_SCREEN_SECS && !covered(key) {
                     let home = inner.home.contains(key);
                     let later = !(bytes >= LARGE_BYTES && age > LARGE_GRACE_SECS);
                     spare.push(((home, later), *drawn, bytes, key.clone()));
@@ -535,6 +544,44 @@ impl ImageStore {
                 d.get_temp_mut_or_default::<Vec<(ImageKey, Option<String>)>>(wanted_id()),
             )
         })
+    }
+
+    /// Whether the pages are covered this frame — by the player, or
+    /// anything else drawn in their place. Call once a frame, after
+    /// [`upload_ready`](Self::upload_ready) and before drawing.
+    ///
+    /// As they are covered, what they show (or are loading) is kept, out
+    /// of reach of the time and memory limits: it is one screenful, and
+    /// what the user comes back to. As they show again, those pictures
+    /// count as just seen, so a long film doesn't make them old.
+    pub(crate) fn set_covered(&self, covered: bool) {
+        let mut guard = self.lock();
+        let inner = &mut *guard;
+        let now = inner.now;
+        match (covered, inner.covered.take()) {
+            (true, None) => {
+                let showing = inner
+                    .slots
+                    .iter()
+                    .filter(|(key, slot)| match slot {
+                        Slot::Ready { drawn, .. } => now - drawn <= ON_SCREEN_SECS,
+                        Slot::Loading => !inner.previews.contains_key(*key),
+                        Slot::Gone(_) | Slot::Failed => false,
+                    })
+                    .map(|(key, _)| key.clone())
+                    .collect();
+                inner.covered = Some(showing);
+            }
+            (true, kept @ Some(_)) => inner.covered = kept,
+            (false, Some(kept)) => {
+                for key in kept {
+                    if let Some(Slot::Ready { drawn, .. }) = inner.slots.get_mut(&key) {
+                        *drawn = drawn.max(now);
+                    }
+                }
+            }
+            (false, None) => {}
+        }
     }
 
     /// Says which pictures are Home's ([`AWAY_SECS`]), in place of those
@@ -746,6 +793,10 @@ impl ImageStore {
                     if inner.previews.contains_key(key) {
                         memory.previews.0 += 1;
                         memory.previews.1 += bytes;
+                    }
+                    if inner.covered.as_ref().is_some_and(|c| c.contains(key)) {
+                        memory.covered.0 += 1;
+                        memory.covered.1 += bytes;
                     }
                 }
                 Slot::Loading => memory.loading += 1,
@@ -1001,6 +1052,30 @@ mod tests {
 
         assert!(gone(&store, &passed));
         assert!(!gone(&store, &opened));
+    }
+
+    /// What showed as the player covered the page stays through a long
+    /// film and over the limit, and is not old when the page shows again;
+    /// what didn't show goes as usual.
+    #[test]
+    fn a_covered_page_keeps_its_pictures() {
+        let ctx = Context::default();
+        let store = ImageStore::new();
+        let (shown, left) = (queue(&store, "shown", 4), queue(&store, "left", 4));
+        store.upload_ready(&ctx);
+        let _ = store.sweep(10.0);
+        assert!(store.texture(&shown).is_some());
+        store.set_covered(true);
+
+        store.lock().keep_bytes = 0;
+        let _ = store.sweep(10.0 + 2.0 * 3600.0);
+        assert!(!gone(&store, &shown));
+        assert!(gone(&store, &left));
+
+        store.lock().keep_bytes = KEEP_BYTES;
+        store.set_covered(false);
+        let _ = store.sweep(10.0 + 2.0 * 3600.0 + SWEEP_EVERY_SECS);
+        assert!(!gone(&store, &shown));
     }
 
     #[test]

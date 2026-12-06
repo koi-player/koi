@@ -2886,6 +2886,14 @@ impl eframe::App for KoiApp {
             _ => None,
         }
         .unwrap_or_default();
+        // Anything drawn in the signed-in pages' place covers them: their
+        // pictures wait for them (`ImageStore::set_covered`).
+        let covered = matches!(&self.screen, Screen::Connected(view)
+            if gallery_open
+                || view.playing.is_some()
+                || self.demo.is_open()
+                || self.first_setup.is_open());
+        self.images.set_covered(covered);
         let action = match (gallery_open, &mut self.screen) {
             (true, _) => {
                 #[cfg(debug_assertions)]
