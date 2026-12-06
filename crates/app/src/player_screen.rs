@@ -136,7 +136,6 @@ pub(crate) struct Extras<'a> {
     /// The time it ends at, and the ratings, on the controls (Settings →
     /// Playback).
     pub(crate) show_ends_at: bool,
-    pub(crate) show_rating: bool,
     /// The devices it can be sent to (id, name), and the one it was sent to.
     pub(crate) devices: &'a [(String, String)],
     pub(crate) casting: Option<&'a str>,
@@ -201,7 +200,6 @@ pub(super) struct Shown<'a> {
     pub(super) scores: Vec<crate::ratings::Score>,
     /// What Settings → Playback asks to show on the controls.
     pub(super) show_ends_at: bool,
-    pub(super) show_rating: bool,
     /// For the Cast button: where it can go, and where it went.
     pub(super) devices: &'a [(String, String)],
     pub(super) casting: Option<&'a str>,
@@ -451,10 +449,9 @@ pub(crate) fn show(
         next,
         previous,
         scores: detail.map_or_else(Vec::new, |d| {
-            crate::ratings::scores(&ctx, &d.card, crate::ratings::Place::Player)
+            crate::ratings::scores(&ctx, &d.card, crate::ratings::Place::Controls)
         }),
         show_ends_at: extras.show_ends_at,
-        show_rating: extras.show_rating,
         devices: extras.devices,
         casting: extras.casting,
         quality: extras.quality,
@@ -869,7 +866,6 @@ mod tests {
                 autoplay_next: false,
                 autoplay_secs: 10.0,
                 show_ends_at: false,
-                show_rating: false,
                 devices: &[],
                 casting: None,
                 quality: QualityState::default(),

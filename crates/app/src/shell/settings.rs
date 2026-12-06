@@ -68,7 +68,6 @@ pub(crate) const AUTOPLAY: &str = "Autoplay";
 pub(crate) const COUNTDOWN: &str = "Countdown";
 pub(crate) const CREDITS_VIEW: &str = "Credits view";
 pub(crate) const ENDS_AT: &str = "End time";
-pub(crate) const RATING: &str = "Show in the player";
 pub(crate) const RATINGS: &str = "Ratings";
 pub(crate) const QUALITY: &str = "Streaming quality";
 pub(crate) const SUBTITLES: &str = "Subtitles";

@@ -1,7 +1,7 @@
 //! A glass pill between the two pills of the controls with the scores and
 //! "Ends at 21:47", the time the video finishes if it plays on from here.
-//! The scores are the sites chosen for the main screens (Settings →
-//! Browsing). Each part is a switch in Settings → Playback.
+//! The scores are the first two the title has of the sites chosen in
+//! Settings → Ratings; "Ends at" is a switch in Settings → Playback.
 
 use eframe::egui::{self, Align2, Rect, Vec2, pos2};
 
@@ -40,10 +40,8 @@ fn ends_at(shown: &Shown<'_>) -> Option<String> {
 /// What to show, in order.
 fn parts_of(shown: &Shown<'_>) -> Vec<Part> {
     let mut parts = Vec::new();
-    if shown.show_rating {
-        for score in &shown.scores {
-            parts.push(Part::Score(score.badge, score.words.clone()));
-        }
+    for score in &shown.scores {
+        parts.push(Part::Score(score.badge, score.words.clone()));
     }
     if shown.show_ends_at
         && let Some(words) = ends_at(shown)

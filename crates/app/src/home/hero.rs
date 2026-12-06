@@ -437,7 +437,7 @@ pub(super) fn rated_line(
     } else {
         String::new()
     };
-    let scores = crate::ratings::scores(ui.ctx(), card, crate::ratings::Place::Home);
+    let scores = crate::ratings::scores(ui.ctx(), card, crate::ratings::Place::Full);
     if facts.is_empty() && scores.is_empty() {
         return;
     }

@@ -82,7 +82,6 @@ impl Demo {
             autoplay_next: false,
             autoplay_secs: 10.0,
             show_ends_at: false,
-            show_rating: false,
             devices: &[],
             casting: None,
             quality: crate::player_screen::QualityState::default(),

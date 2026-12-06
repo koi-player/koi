@@ -35,6 +35,8 @@ use crate::Kind;
 
 #[path = "migrations/0001.rs"]
 mod m0001;
+#[path = "migrations/0002.rs"]
+mod m0002;
 
 /// One change to a file. A key is a path: `"subtitles.size"` is `size` in
 /// the `[subtitles]` table.
@@ -48,7 +50,6 @@ pub(crate) enum Operation {
         to: &'static str,
     },
     /// The key goes.
-    #[cfg_attr(not(test), expect(dead_code, reason = "ready for the next migration"))]
     Remove { file: Kind, key: &'static str },
     /// Anything else, in code, which may read the other files.
     Run {
@@ -76,7 +77,7 @@ pub(crate) trait Migration: Sync {
 }
 
 /// Every migration, in order: `ALL[0]` is `0001.rs`.
-const ALL: &[&dyn Migration] = &[&m0001::Migration];
+const ALL: &[&dyn Migration] = &[&m0001::Migration, &m0002::Migration];
 
 /// The format this build writes: the number of migrations there are.
 #[expect(clippy::cast_possible_truncation, reason = "a handful of migrations")]
@@ -217,7 +218,6 @@ mod tests {
         assert_eq!(old.autoplay_secs(), 15);
         assert!(!old.playback.autoplay.enabled);
         assert!((old.appearance.glass.intensity - 0.35).abs() < f32::EPSILON);
-        assert!(!old.playback.show_rating);
         assert!((old.playback.volume - 80.0).abs() < f64::EPSILON);
         assert_eq!(old.subtitles.language, "dut");
         assert_eq!(old.subtitles.mode, crate::SubtitleMode::Language);

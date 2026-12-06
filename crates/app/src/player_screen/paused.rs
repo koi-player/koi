@@ -130,7 +130,7 @@ pub(super) fn show(
     );
     painter.add(mesh);
 
-    let scores = ratings::scores(ui.ctx(), card, Place::Detail);
+    let scores = ratings::scores(ui.ctx(), card, Place::Full);
     let left = rect.left() + super::cinema::MARGIN * 2.0;
     let width = WIDTH
         .min(rect.width() - super::cinema::MARGIN * 4.0)

@@ -24,14 +24,12 @@ use crate::widgets::icon::{self, lucide};
 /// The feature's id in the plugin.
 pub(crate) const FEATURE: &str = "ratings";
 
-/// Which sites show where: as the Settings screen holds it (`Copy`, like
-/// the rest of its choices).
+/// Which sites show: as the Settings screen holds it (`Copy`, like the rest
+/// of its choices).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Choice {
-    /// Each place's sites, in order.
-    home: [Option<RatingSource>; koi_config::Ratings::HOME_MOST],
-    detail: [Option<RatingSource>; koi_config::Ratings::DETAIL_MOST],
-    player: [Option<RatingSource>; koi_config::Ratings::PLAYER_MOST],
+    /// The sites, in order, for every place.
+    shown: [Option<RatingSource>; RatingSource::ALL.len()],
     /// The sites Jellyfin's community and critic ratings are from, as
     /// the user says (Jellyfin doesn't).
     pub(crate) community: RatingSource,
@@ -47,9 +45,7 @@ impl Default for Choice {
 impl Choice {
     pub(crate) fn from_config(kept: &koi_config::Ratings) -> Self {
         Self {
-            home: slots(&kept.home),
-            detail: slots(&kept.detail),
-            player: slots(&kept.player),
+            shown: slots(&kept.shown),
             community: kept.community,
             critic: kept.critic,
         }
@@ -57,9 +53,7 @@ impl Choice {
 
     pub(crate) fn to_config(self) -> koi_config::Ratings {
         koi_config::Ratings {
-            home: self.home.into_iter().flatten().collect(),
-            detail: self.detail.into_iter().flatten().collect(),
-            player: self.player.into_iter().flatten().collect(),
+            shown: self.shown(),
             community: self.community,
             critic: self.critic,
         }
@@ -71,41 +65,25 @@ impl Choice {
         extended || source == self.community || source == self.critic
     }
 
-    /// The sites for `place`, in order, each once.
-    pub(crate) fn sources(self, place: Place) -> Vec<RatingSource> {
-        let slots: &[Option<RatingSource>] = match place {
-            Place::Home => &self.home,
-            Place::Detail => &self.detail,
-            Place::Player => &self.player,
-        };
-        let mut seen = Vec::new();
-        for source in slots.iter().flatten() {
-            if !seen.contains(source) {
-                seen.push(*source);
-            }
-        }
-        seen
+    /// Every site switched on, in order.
+    pub(crate) fn shown(self) -> Vec<RatingSource> {
+        self.shown.into_iter().flatten().collect()
     }
 
-    /// Switches `source` on or off at `place`: on at the end, while there
-    /// is room.
-    pub(crate) fn toggle(&mut self, place: Place, source: RatingSource) {
-        let mut list = self.sources(place);
+    /// Switches `source` on (at the end) or off.
+    pub(crate) fn toggle(&mut self, source: RatingSource) {
+        let mut list = self.shown();
         if let Some(at) = list.iter().position(|s| *s == source) {
             list.remove(at);
-        } else if list.len() < place.most() {
+        } else {
             list.push(source);
         }
-        self.set(place, &list);
+        self.set(&list);
     }
 
-    /// The sites for `place`, in this order; past the most it shows, cut.
-    pub(crate) fn set(&mut self, place: Place, list: &[RatingSource]) {
-        match place {
-            Place::Home => self.home = slots(list),
-            Place::Detail => self.detail = slots(list),
-            Place::Player => self.player = slots(list),
-        }
+    /// The sites switched on, in this order, each once.
+    pub(crate) fn set(&mut self, list: &[RatingSource]) {
+        self.shown = slots(list);
     }
 }
 
@@ -122,24 +100,22 @@ fn slots<const N: usize>(list: &[RatingSource]) -> [Option<RatingSource>; N] {
     out
 }
 
-/// Where ratings are drawn: each place shows the sites chosen for it.
+/// Where ratings are drawn, each from the top of the one list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Place {
-    /// Home's featured films: a short line over a picture.
-    Home,
-    /// A film's or show's card or page.
-    Detail,
-    /// Over the film, with the player's controls.
-    Player,
+    /// Home's featured films, a card or page, the player's pause screen:
+    /// their lines wrap, so they have room for every site.
+    Full,
+    /// The pill beside the player's controls, over the film: kept short.
+    Controls,
 }
 
 impl Place {
     /// How many sites it shows at most.
     pub(crate) const fn most(self) -> usize {
         match self {
-            Self::Home => koi_config::Ratings::HOME_MOST,
-            Self::Detail => koi_config::Ratings::DETAIL_MOST,
-            Self::Player => koi_config::Ratings::PLAYER_MOST,
+            Self::Full => RatingSource::ALL.len(),
+            Self::Controls => 2,
         }
     }
 }
@@ -265,8 +241,8 @@ pub(crate) fn scores(ctx: &egui::Context, card: &MediaCard, place: Place) -> Vec
     let view = view(ctx);
     let extended = view.known.get(&card.item_id).map(AsRef::as_ref);
     let choice = view.choice;
-    scores_of(
-        &choice.sources(place),
+    let mut found = scores_of(
+        &choice.shown(),
         extended,
         Jellyfin {
             community: card.community_rating,
@@ -274,7 +250,11 @@ pub(crate) fn scores(ctx: &egui::Context, card: &MediaCard, place: Place) -> Vec
             critic: card.critic_rating,
             critic_from: choice.critic,
         },
-    )
+    );
+    // Cut once the title's own are known, so a site it has no rating from
+    // leaves its room to the next.
+    found.truncate(place.most());
+    found
 }
 
 /// Jellyfin's own two ratings of an item, and the sites they are from.
@@ -532,19 +512,14 @@ mod tests {
     }
 
     #[test]
-    fn the_player_takes_at_most_its_share_each_once() {
+    fn a_site_switched_on_goes_last_each_once() {
         let mut choice = Choice::default();
-        let before = choice.sources(Place::Player);
-        assert_eq!(before.len(), koi_config::Ratings::PLAYER_MOST);
-        // Full: one more doesn't fit until one goes.
-        choice.toggle(Place::Player, RatingSource::Letterboxd);
-        assert_eq!(choice.sources(Place::Player), before);
-        choice.toggle(Place::Player, RatingSource::Tmdb);
-        choice.toggle(Place::Player, RatingSource::Letterboxd);
+        choice.set(&[RatingSource::Tmdb, RatingSource::Imdb, RatingSource::Tmdb]);
+        choice.toggle(RatingSource::Letterboxd);
+        choice.toggle(RatingSource::Imdb);
         assert_eq!(
-            choice.sources(Place::Player).last(),
-            Some(&RatingSource::Letterboxd)
+            choice.shown(),
+            [RatingSource::Tmdb, RatingSource::Letterboxd]
         );
-        assert!(!choice.sources(Place::Player).contains(&RatingSource::Tmdb));
     }
 }

@@ -1,7 +1,7 @@
-//! Settings → Ratings: which sites' ratings show, for each place on its
-//! own: Home's featured films, a card or page, the player. Each place is a
-//! list of every site, as the top bar's libraries are: switch one on to
-//! show it, drag it to change the order. Without Koi Enhanced's `ratings`
+//! Settings → Ratings: which sites' ratings show, one list for Home's
+//! featured films, a card or page and the player. It lists every site, as
+//! the top bar's libraries are: switch one on to show it, drag it to change
+//! the order. Without Koi Enhanced's `ratings`
 //! feature only Jellyfin's own two can be switched on, as the sites the user
 //! says they are from; the rest stay in the list, dimmed, under a banner
 //! saying what the plugin would add.
@@ -9,19 +9,17 @@
 use eframe::egui::{self, Rect, Sense, Stroke, Vec2};
 
 use super::reorder;
-use super::rows::{select, toggle};
-use super::{RATING, Section, Seen, Shown, group, note, separator};
+use super::rows::select;
+use super::{Section, Seen, Shown, group, note, separator};
 use crate::config::Prefs;
 use crate::enhanced::Status;
-use crate::ratings::{self, Choice, Place, RatingSource};
+use crate::ratings::{self, Choice, RatingSource};
 use crate::ui::components::Button;
 use crate::ui::tokens::{color, radius, settings as tokens, text};
 use crate::widgets::icon::{self, lucide};
 
 /// The groups' headings, which the search finds them by.
-pub(crate) const HOME: &str = "On Home";
-pub(crate) const DETAIL: &str = "On cards and pages";
-const PLAYER: &str = "In the player";
+pub(crate) const SITES: &str = "Sites";
 pub(crate) const COMMUNITY: &str = "Community rating";
 pub(crate) const CRITIC: &str = "Critic rating";
 /// The banner's button, to the plugin's own page.
@@ -34,38 +32,26 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, seen: &Seen<'_>, shown:
         banner(ui, status, prefs.ratings, shown);
         jellyfin(ui, &mut prefs.ratings);
     }
-    for (place, heading) in [(Place::Home, HOME), (Place::Detail, DETAIL)] {
-        group(ui, Some(heading), |ui| {
-            sites(ui, &mut prefs.ratings, place, extended);
-        });
-        note(ui, &limit(place));
-    }
-    group(ui, Some(PLAYER), |ui| {
-        let _ = toggle(
-            ui,
-            RATING,
-            "Over the film, with its controls",
-            lucide::STAR,
-            &mut prefs.show_rating,
-        );
-        separator(ui);
-        crate::ui::state::enabled(ui, prefs.show_rating, |ui| {
-            sites(ui, &mut prefs.ratings, Place::Player, extended);
-        });
+    group(ui, Some(SITES), |ui| {
+        sites(ui, &mut prefs.ratings, extended);
     });
-    note(ui, &limit(Place::Player));
+    note(
+        ui,
+        "Drag them into the order they show in. Home, cards and pages, and \
+         the player's pause screen show every one the title has; the \
+         player's controls the first two.",
+    );
 }
 
-/// Every site for `place` as a list: those switched on first, in their
-/// order, then the rest; those this server can't show at the end, dimmed.
-fn sites(ui: &mut egui::Ui, choice: &mut Choice, place: Place, extended: bool) {
+/// Every site as a list: those switched on first, in their order, then
+/// the rest; those this server can't show at the end, dimmed.
+fn sites(ui: &mut egui::Ui, choice: &mut Choice, extended: bool) {
     let fixed = *choice;
     let can = |source: RatingSource| fixed.offered(source, extended);
     // A site switched on while the server had the plugin is kept for when
-    // it has it again; meanwhile it is off, and takes no room.
-    let kept = choice.sources(place);
+    // it has it again; meanwhile it is off.
+    let kept = choice.shown();
     let on: Vec<RatingSource> = kept.iter().copied().filter(|s| can(*s)).collect();
-    let full = on.len() >= place.most();
     let mut order = on.clone();
     order.extend(
         RatingSource::ALL
@@ -74,10 +60,9 @@ fn sites(ui: &mut egui::Ui, choice: &mut Choice, place: Place, extended: bool) {
     );
     order.extend(RatingSource::ALL.into_iter().filter(|s| !can(*s)));
 
-    // Named with the place, as each place lists the same sites.
     let ids: Vec<String> = order
         .iter()
-        .map(|s| format!("{}:{}", place_name(place), ratings::name(*s)))
+        .map(|s| format!("rating:{}", ratings::name(*s)))
         .collect();
     let draws: Vec<Draw> = order.iter().map(|source| logo(*source)).collect();
     let rows: Vec<reorder::Row<'_>> = order
@@ -91,8 +76,7 @@ fn sites(ui: &mut egui::Ui, choice: &mut Choice, place: Place, extended: bool) {
                 name: ratings::name(*source),
                 icon: reorder::Icon::Drawn(LOGO_BOX, draw.as_ref()),
                 on: is_on,
-                // Full: the rest wait until one is switched off.
-                open: is_on || !full,
+                open: true,
                 enabled: can(*source),
             }
         })
@@ -107,20 +91,12 @@ fn sites(ui: &mut egui::Ui, choice: &mut Choice, place: Place, extended: bool) {
             .filter(|s| on.contains(s))
             .collect();
         now.extend(kept.iter().copied().filter(|s| !can(*s)));
-        choice.set(place, &now);
+        choice.set(&now);
     }
-    if let Some((id, switched_on)) = done.switched
+    if let Some((id, _)) = done.switched
         && let Some(source) = at(&id)
     {
-        // Sites kept from the plugin can fill the list unseen: a new one
-        // takes the place of the first of them.
-        if switched_on
-            && kept.len() >= place.most()
-            && let Some(hidden) = kept.iter().find(|s| !can(**s))
-        {
-            choice.toggle(place, *hidden);
-        }
-        choice.toggle(place, source);
+        choice.toggle(source);
     }
 }
 
@@ -279,21 +255,4 @@ fn jellyfin(ui: &mut egui::Ui, choice: &mut Choice) {
          site each is from: your server's admin decides. Out of the box they \
          are TMDB and Rotten Tomatoes' critics.",
     );
-}
-
-fn limit(place: Place) -> String {
-    const ORDER: &str = "Drag them into the order they show in.";
-    if place.most() < RatingSource::ALL.len() {
-        format!("Up to {} on. {ORDER}", place.most())
-    } else {
-        ORDER.to_owned()
-    }
-}
-
-fn place_name(place: Place) -> &'static str {
-    match place {
-        Place::Home => HOME,
-        Place::Detail => DETAIL,
-        Place::Player => PLAYER,
-    }
 }

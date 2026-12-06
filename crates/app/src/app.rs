@@ -2847,10 +2847,7 @@ impl eframe::App for KoiApp {
                             self.config.playback.autoplay.enabled,
                             self.config.playback.credits_view,
                             self.config.autoplay_secs(),
-                            (
-                                self.config.playback.show_ends_at,
-                                self.config.playback.show_rating,
-                            ),
+                            self.config.playback.show_ends_at,
                         ),
                         &now.item_id,
                         &self.group_view,
@@ -3004,12 +3001,12 @@ fn player_extras<'a>(
         &'a std::collections::HashMap<String, Option<Vec<crate::segments::Segment>>>,
         &'a std::collections::HashMap<String, Option<Vec<crate::media::MediaCard>>>,
     ),
-    (skip, autoplay_next, credits_view, autoplay_secs, (show_ends_at, show_rating)): (
+    (skip, autoplay_next, credits_view, autoplay_secs, show_ends_at): (
         crate::segments::SkipMode,
         bool,
         bool,
         u32,
-        (bool, bool),
+        bool,
     ),
     item_id: &str,
     group: &'a crate::together_ui::GroupView,
@@ -3034,7 +3031,6 @@ fn player_extras<'a>(
         autoplay_next,
         autoplay_secs: f64::from(autoplay_secs),
         show_ends_at,
-        show_rating,
         // Filled in by the caller, which has them.
         devices: &[],
         casting: None,

@@ -33,7 +33,7 @@ pub(super) fn title(ui: &mut egui::Ui, shown: &Shown<'_>) {
 /// once, nothing between them but room.
 pub(super) fn facts(ui: &mut egui::Ui, shown: &Shown<'_>) {
     let card = shown.card;
-    let scores = crate::ratings::scores(ui.ctx(), card, crate::ratings::Place::Detail);
+    let scores = crate::ratings::scores(ui.ctx(), card, crate::ratings::Place::Full);
     if !scores.is_empty() {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(tokens::CARD_META, space::S);

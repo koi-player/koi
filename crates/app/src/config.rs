@@ -104,7 +104,6 @@ pub(crate) struct Prefs {
     /// "Ends at 21:47" and the scores, on a pill between the player's
     /// two groups of controls.
     pub(crate) show_ends_at: bool,
-    pub(crate) show_rating: bool,
     /// Which subtitles, in which language (an index into [`LANGUAGES`]),
     /// how large.
     pub(crate) subtitles: SubtitleMode,
@@ -211,7 +210,6 @@ impl ConfigPrefs for Config {
             autoplay_seconds: self.autoplay_secs(),
             credits_view: playback.credits_view,
             show_ends_at: playback.show_ends_at,
-            show_rating: playback.show_rating,
             subtitles: subtitles.mode,
             subtitle_language: crate::languages::position(&subtitles.language)
                 .unwrap_or_else(crate::languages::english),
@@ -248,7 +246,6 @@ impl ConfigPrefs for Config {
         playback.autoplay.countdown = prefs.autoplay_seconds;
         playback.credits_view = prefs.credits_view;
         playback.show_ends_at = prefs.show_ends_at;
-        playback.show_rating = prefs.show_rating;
 
         let subtitles = &mut self.subtitles;
         subtitles.mode = prefs.subtitles;

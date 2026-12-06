@@ -8,8 +8,8 @@ use eframe::egui;
 use super::{
     APPEARANCE, AUTOPLAY, BOLD, CHANNEL, CHECK_ON_START, COLOUR, COUNTDOWN, CREDITS_VIEW, DISCORD,
     EDGE, EDGE_COLOUR, ENDS_AT, GLASS, INVITES, ITEM_VIEW, LANGUAGE, LICENSE_KEY, LOGS, MOTION,
-    NAV_LIBRARIES, PAUSED, POSTER_SIZE, POSTERS, QUALITY, RATING, RESET_STYLE, SDH, SEARCH_BUTTON,
-    SETUP, SKIP, Section, Shown, TEXT_SIZE, TOUR, WHATS_NEW, group, separator,
+    NAV_LIBRARIES, PAUSED, POSTER_SIZE, POSTERS, QUALITY, RESET_STYLE, SDH, SEARCH_BUTTON, SETUP,
+    SKIP, Section, Shown, TEXT_SIZE, TOUR, WHATS_NEW, group, separator,
 };
 
 /// The field's hint, which also names it.
@@ -52,16 +52,10 @@ const SETTINGS: &[(&str, Section, &str)] = &[
     (SEARCH_BUTTON, Section::Browsing, "quick"),
     (POSTER_SIZE, Section::Browsing, "cards"),
     (
-        super::ratings::HOME,
+        super::ratings::SITES,
         Section::Ratings,
-        "ratings imdb rotten tomatoes metacritic letterboxd score",
+        "ratings imdb rotten tomatoes metacritic letterboxd score home card page player",
     ),
-    (
-        super::ratings::DETAIL,
-        Section::Ratings,
-        "ratings score card page",
-    ),
-    (RATING, Section::Ratings, "ratings score player"),
     (
         super::ratings::COMMUNITY,
         Section::Ratings,

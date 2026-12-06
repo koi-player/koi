@@ -81,13 +81,9 @@ pub struct Browsing {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Ratings {
-    /// On Home's featured films: at most [`Ratings::HOME_MOST`].
-    pub home: Vec<RatingSource>,
-    /// On a film's or show's card and page: at most
-    /// [`Ratings::DETAIL_MOST`].
-    pub detail: Vec<RatingSource>,
-    /// Over the film in the player: at most [`Ratings::PLAYER_MOST`].
-    pub player: Vec<RatingSource>,
+    /// One list for every place: Home, a card or page and the player each
+    /// show as many from its top as they have room for.
+    pub shown: Vec<RatingSource>,
     /// Which sites Jellyfin's own two ratings are from. Jellyfin doesn't
     /// say: the server's metadata sources decide, out of the box TMDB for
     /// the community rating and Rotten Tomatoes' critics for the critic
@@ -96,30 +92,17 @@ pub struct Ratings {
     pub critic: RatingSource,
 }
 
-impl Ratings {
-    /// Home's featured film and a card or page have room for every site:
-    /// their line wraps.
-    pub const HOME_MOST: usize = RatingSource::ALL.len();
-    pub const DETAIL_MOST: usize = RatingSource::ALL.len();
-    /// The player's line sits over the film, beside its controls, so it
-    /// stays short.
-    pub const PLAYER_MOST: usize = 2;
-}
-
 impl Default for Ratings {
     fn default() -> Self {
-        // Jellyfin's own two out of the box, so they show with or without
-        // the plugin.
-        let jellyfin = vec![RatingSource::Tmdb, RatingSource::Tomatoes];
         Self {
-            home: jellyfin.clone(),
-            detail: vec![
+            // With Jellyfin's own two among them, so some show without the
+            // plugin too.
+            shown: vec![
                 RatingSource::Imdb,
                 RatingSource::Tomatoes,
                 RatingSource::TomatoesAudience,
                 RatingSource::Tmdb,
             ],
-            player: jellyfin,
             community: RatingSource::Tmdb,
             critic: RatingSource::Tomatoes,
         }
@@ -139,9 +122,8 @@ pub struct Playback {
     /// next shows beside it.
     pub credits_view: bool,
     /// The time the video ends at, on a pill between the player's two
-    /// groups of controls, and the IMDb and Rotten Tomatoes scores beside it.
+    /// groups of controls, beside the first of the chosen ratings.
     pub show_ends_at: bool,
-    pub show_rating: bool,
     /// The player's volume, 0–100, as last set.
     pub volume: f64,
     pub autoplay: Autoplay,
@@ -154,7 +136,6 @@ impl Default for Playback {
             skip: SkipMode::default(),
             credits_view: true,
             show_ends_at: true,
-            show_rating: true,
             volume: 100.0,
             autoplay: Autoplay::default(),
         }
