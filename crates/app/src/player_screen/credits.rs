@@ -42,6 +42,9 @@ pub(super) struct Credits {
     /// The view was put away during the credits, at this time: "What's
     /// next" brings it back.
     put_away: Option<f64>,
+    /// The credits began and the view comes in a moment: until then the
+    /// skip button stays away, so its countdown doesn't start and vanish.
+    pub(super) coming: bool,
 }
 
 fn dismissed_id(item_id: &str) -> Id {
@@ -60,12 +63,26 @@ pub(super) fn place(
 ) -> Credits {
     // A credits segment from the server; else the last chapter, if it is
     // named and timed like the credits (`segments::credits_from_chapters`).
-    let in_credits = crate::segments::credits_running(extras.segments, now.position).is_some()
-        || chapters.is_some_and(|start| now.position >= start);
+    let credits = crate::segments::credits_running(extras.segments, now.position)
+        .map(|s| (s.start, s.end))
+        .or_else(|| {
+            chapters
+                .filter(|start| now.position >= *start)
+                .map(|start| (start, now.duration))
+        });
+    // The view comes a few seconds into them, not the moment they start.
+    let wait = credits
+        .map(|(start, end)| tokens::OPEN_AFTER.min((end - start) / 2.0) - (now.position - start));
+    let in_credits = wait.is_some_and(|wait| wait <= 0.0);
     let something = !extras.picks.is_empty() || next.is_some();
     let dismissed = ctx.data(|d| d.get_temp::<f64>(dismissed_id(item_id)));
     let could = extras.credits_view && in_credits && something && !going_on;
     let wanted = could && dismissed.is_none();
+    let coming = extras.credits_view
+        && wait.is_some_and(|wait| wait > 0.0)
+        && something
+        && !going_on
+        && dismissed.is_none();
     let shown = motion::animate(
         ctx,
         Id::unique(("player-credits", item_id)),
@@ -83,6 +100,7 @@ pub(super) fn place(
         video,
         next,
         put_away: dismissed.filter(|_| could),
+        coming,
     }
 }
 

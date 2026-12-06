@@ -1400,6 +1400,9 @@ pub mod credits {
     /// column over the picture.
     pub const REOPEN_SHOWN: f64 = 5.0;
     pub const REOPEN_ROOM: f32 = 200.0;
+    /// How long the credits play before the view comes, in seconds (at
+    /// most half of short credits): at once is abrupt.
+    pub const OPEN_AFTER: f64 = 5.0;
 }
 
 /// The settings page. Ours.

@@ -501,10 +501,10 @@ pub(crate) fn show(
             // While the end screen is up its own countdown plays the next
             // episode, not the skip button's.
             Extras {
-                autoplay_next: extras.autoplay_next && credits.shown <= 0.01,
+                autoplay_next: extras.autoplay_next && credits.shown <= 0.01 && !credits.coming,
                 ..extras
             },
-            credits.shown > 0.01,
+            credits.shown > 0.01 || credits.coming,
             &mut acts,
         );
     }
@@ -905,9 +905,10 @@ mod tests {
     /// What's next brings the view back.
     #[test]
     fn the_credits_show_what_to_watch_next() {
+        // Begun a while ago: the view waits a few seconds into them.
         let credits = Segment {
             kind: api::SegmentKind::Outro,
-            start: 0.0,
+            start: -30.0,
             end: 600.0,
         };
         let picks = [
@@ -957,6 +958,26 @@ mod tests {
                 .query_by_role_and_label(Role::Button, credits::WATCH_CREDITS)
                 .is_some(),
             "the view is back"
+        );
+    }
+
+    /// Credits that have only just begun play on their own for a few
+    /// seconds before the view comes.
+    #[test]
+    fn the_credits_view_waits_a_moment() {
+        let credits = Segment {
+            kind: api::SegmentKind::Outro,
+            start: -2.0,
+            end: 600.0,
+        };
+        let picks = vec![crate::media::MediaCard::bare("pick-0", "Arrival")];
+        let mut harness = player_with(vec![credits], picks);
+        harness.run_steps(60);
+        assert!(
+            harness
+                .query_by_role_and_label(Role::Button, credits::WATCH_CREDITS)
+                .is_none(),
+            "not yet"
         );
     }
 }
