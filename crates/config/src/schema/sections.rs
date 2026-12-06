@@ -81,9 +81,13 @@ pub struct Browsing {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Ratings {
-    /// One list for every place: Home, a card or page and the player each
-    /// show as many from its top as they have room for.
-    pub shown: Vec<RatingSource>,
+    /// Every site in the order they show in, those switched off among them:
+    /// switching one on leaves it where it is. A site missing here (one
+    /// added since) goes at the end.
+    pub order: Vec<RatingSource>,
+    /// Those switched on, shown on Home, a card or page and the player's
+    /// pause screen.
+    pub on: Vec<RatingSource>,
     /// Which sites Jellyfin's own two ratings are from. Jellyfin doesn't
     /// say: the server's metadata sources decide, out of the box TMDB for
     /// the community rating and Rotten Tomatoes' critics for the critic
@@ -95,9 +99,10 @@ pub struct Ratings {
 impl Default for Ratings {
     fn default() -> Self {
         Self {
+            order: RatingSource::ALL.to_vec(),
             // With Jellyfin's own two among them, so some show without the
             // plugin too.
-            shown: vec![
+            on: vec![
                 RatingSource::Imdb,
                 RatingSource::Tomatoes,
                 RatingSource::TomatoesAudience,
@@ -122,7 +127,7 @@ pub struct Playback {
     /// next shows beside it.
     pub credits_view: bool,
     /// The time the video ends at, on a pill between the player's two
-    /// groups of controls, beside the first of the chosen ratings.
+    /// groups of controls.
     pub show_ends_at: bool,
     /// The player's volume, 0–100, as last set.
     pub volume: f64,

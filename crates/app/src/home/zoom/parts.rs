@@ -33,7 +33,7 @@ pub(super) fn title(ui: &mut egui::Ui, shown: &Shown<'_>) {
 /// once, nothing between them but room.
 pub(super) fn facts(ui: &mut egui::Ui, shown: &Shown<'_>) {
     let card = shown.card;
-    let scores = crate::ratings::scores(ui.ctx(), card, crate::ratings::Place::Full);
+    let scores = crate::ratings::scores(ui.ctx(), card);
     if !scores.is_empty() {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(tokens::CARD_META, space::S);
@@ -107,8 +107,13 @@ fn rating(ui: &mut egui::Ui, score: &crate::ratings::Score) {
     let font = text::body();
     let ctx = ui.ctx().clone();
     let mark_width = crate::ratings::badge_width(&ctx, score.badge, tokens::RATING_MARK);
-    let gap = space::XS + 2.0;
-    let score_size = label::measure(ui, &score.words, font.clone());
+    let drawn = score.drawn_words();
+    let gap = if drawn.is_empty() {
+        0.0
+    } else {
+        space::XS + 2.0
+    };
+    let score_size = label::measure(ui, drawn, font.clone());
     let height = tokens::RATING_MARK.max(text::line_height(font.size));
     let (place, response) = ui.allocate_exact_size(
         Vec2::new(mark_width + gap + score_size.x, height),
@@ -131,7 +136,7 @@ fn rating(ui: &mut egui::Ui, score: &crate::ratings::Score) {
         ui.painter(),
         pos2(place.left() + mark_width + gap, place.center().y),
         Align2::LEFT_CENTER,
-        &score.words,
+        drawn,
         font,
         on_picture::PRIMARY,
     );

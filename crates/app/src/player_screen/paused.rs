@@ -14,7 +14,7 @@ use eframe::egui::{self, Align2, Color32, Id, Mesh, Rect, Sense, Vec2, pos2};
 
 use super::Now;
 use crate::media::MediaCard;
-use crate::ratings::{self, Place, Score};
+use crate::ratings::{self, Score};
 use crate::ui::label;
 use crate::ui::tokens::{color::on_picture, space, text};
 
@@ -130,7 +130,7 @@ pub(super) fn show(
     );
     painter.add(mesh);
 
-    let scores = ratings::scores(ui.ctx(), card, Place::Full);
+    let scores = ratings::scores(ui.ctx(), card);
     let left = rect.left() + super::cinema::MARGIN * 2.0;
     let width = WIDTH
         .min(rect.width() - super::cinema::MARGIN * 4.0)
@@ -233,8 +233,9 @@ fn rating(ui: &mut egui::Ui, score: &Score) {
     let font = text::headline();
     let ctx = ui.ctx().clone();
     let mark_width = ratings::badge_width(&ctx, score.badge, MARK);
-    let gap = space::S;
-    let words = label::measure(ui, &score.words, font.clone());
+    let drawn = score.drawn_words();
+    let gap = if drawn.is_empty() { 0.0 } else { space::S };
+    let words = label::measure(ui, drawn, font.clone());
     let height = MARK.max(text::line_height(font.size));
     let (place, response) = ui.allocate_exact_size(
         Vec2::new(mark_width + gap + words.x, height),
@@ -257,7 +258,7 @@ fn rating(ui: &mut egui::Ui, score: &Score) {
         ui.painter(),
         pos2(place.left() + mark_width + gap, place.center().y),
         Align2::LEFT_CENTER,
-        &score.words,
+        drawn,
         font,
         on_picture::PRIMARY,
     );

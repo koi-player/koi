@@ -35,30 +35,16 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, seen: &Seen<'_>, shown:
     group(ui, Some(SITES), |ui| {
         sites(ui, &mut prefs.ratings, extended);
     });
-    note(
-        ui,
-        "Drag them into the order they show in. Home, cards and pages, and \
-         the player's pause screen show every one the title has; the \
-         player's controls the first two.",
-    );
 }
 
-/// Every site as a list: those switched on first, in their order, then
-/// the rest; those this server can't show at the end, dimmed.
+/// Every site as a list, in its order, those switched off among the rest:
+/// switching one on leaves it in its place. Those this server can't show
+/// go at the end, dimmed.
 fn sites(ui: &mut egui::Ui, choice: &mut Choice, extended: bool) {
     let fixed = *choice;
     let can = |source: RatingSource| fixed.offered(source, extended);
-    // A site switched on while the server had the plugin is kept for when
-    // it has it again; meanwhile it is off.
-    let kept = choice.shown();
-    let on: Vec<RatingSource> = kept.iter().copied().filter(|s| can(*s)).collect();
-    let mut order = on.clone();
-    order.extend(
-        RatingSource::ALL
-            .into_iter()
-            .filter(|s| can(*s) && !on.contains(s)),
-    );
-    order.extend(RatingSource::ALL.into_iter().filter(|s| !can(*s)));
+    let mut order: Vec<RatingSource> = fixed.order().into_iter().filter(|s| can(*s)).collect();
+    order.extend(fixed.order().into_iter().filter(|s| !can(*s)));
 
     let ids: Vec<String> = order
         .iter()
@@ -70,12 +56,13 @@ fn sites(ui: &mut egui::Ui, choice: &mut Choice, extended: bool) {
         .zip(&ids)
         .zip(&draws)
         .map(|((source, id), draw)| {
-            let is_on = on.contains(source);
             reorder::Row {
                 id,
                 name: ratings::name(*source),
                 icon: reorder::Icon::Drawn(LOGO_BOX, draw.as_ref()),
-                on: is_on,
+                // A site switched on while the server had the plugin is
+                // kept for when it has it again; meanwhile it shows off.
+                on: fixed.is_on(*source) && can(*source),
                 open: true,
                 enabled: can(*source),
             }
@@ -84,14 +71,8 @@ fn sites(ui: &mut egui::Ui, choice: &mut Choice, extended: bool) {
     let done = reorder::show(ui, &rows);
     let at = |id: &str| ids.iter().position(|i| i == id).map(|n| order[n]);
     if let Some(moved) = done.order {
-        // Only the order of those switched on is kept.
-        let mut now: Vec<RatingSource> = moved
-            .iter()
-            .filter_map(|id| at(id))
-            .filter(|s| on.contains(s))
-            .collect();
-        now.extend(kept.iter().copied().filter(|s| !can(*s)));
-        choice.set(&now);
+        let now: Vec<RatingSource> = moved.iter().filter_map(|id| at(id)).collect();
+        choice.set_order(&now);
     }
     if let Some((id, _)) = done.switched
         && let Some(source) = at(&id)

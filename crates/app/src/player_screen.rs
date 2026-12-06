@@ -195,9 +195,6 @@ pub(super) struct Shown<'a> {
     pub(super) next: Option<usize>,
     /// The episode before this one, by its place in the series.
     pub(super) previous: Option<usize>,
-    /// The ratings chosen for the player (Settings → Browsing) that the
-    /// item has.
-    pub(super) scores: Vec<crate::ratings::Score>,
     /// What Settings → Playback asks to show on the controls.
     pub(super) show_ends_at: bool,
     /// For the Cast button: where it can go, and where it went.
@@ -448,9 +445,6 @@ pub(crate) fn show(
         episode,
         next,
         previous,
-        scores: detail.map_or_else(Vec::new, |d| {
-            crate::ratings::scores(&ctx, &d.card, crate::ratings::Place::Controls)
-        }),
         show_ends_at: extras.show_ends_at,
         devices: extras.devices,
         casting: extras.casting,

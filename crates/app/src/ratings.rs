@@ -28,8 +28,11 @@ pub(crate) const FEATURE: &str = "ratings";
 /// of its choices).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Choice {
-    /// The sites, in order, for every place.
-    shown: [Option<RatingSource>; RatingSource::ALL.len()],
+    /// Every site, each once, in the order they show in.
+    order: [RatingSource; RatingSource::ALL.len()],
+    /// Whether each site is switched on, by its place in
+    /// [`RatingSource::ALL`].
+    on: [bool; RatingSource::ALL.len()],
     /// The sites Jellyfin's community and critic ratings are from, as
     /// the user says (Jellyfin doesn't).
     pub(crate) community: RatingSource,
@@ -42,18 +45,34 @@ impl Default for Choice {
     }
 }
 
+/// `source`'s place in [`RatingSource::ALL`].
+fn index(source: RatingSource) -> usize {
+    RatingSource::ALL
+        .iter()
+        .position(|s| *s == source)
+        .unwrap_or_default()
+}
+
 impl Choice {
     pub(crate) fn from_config(kept: &koi_config::Ratings) -> Self {
-        Self {
-            shown: slots(&kept.shown),
+        let mut on = [false; RatingSource::ALL.len()];
+        for source in &kept.on {
+            on[index(*source)] = true;
+        }
+        let mut choice = Self {
+            order: RatingSource::ALL,
+            on,
             community: kept.community,
             critic: kept.critic,
-        }
+        };
+        choice.set_order(&kept.order);
+        choice
     }
 
     pub(crate) fn to_config(self) -> koi_config::Ratings {
         koi_config::Ratings {
-            shown: self.shown(),
+            order: self.order.to_vec(),
+            on: self.shown(),
             community: self.community,
             critic: self.critic,
         }
@@ -65,57 +84,37 @@ impl Choice {
         extended || source == self.community || source == self.critic
     }
 
+    /// Every site, in order.
+    pub(crate) const fn order(self) -> [RatingSource; RatingSource::ALL.len()] {
+        self.order
+    }
+
+    pub(crate) fn is_on(self, source: RatingSource) -> bool {
+        self.on[index(source)]
+    }
+
     /// Every site switched on, in order.
     pub(crate) fn shown(self) -> Vec<RatingSource> {
-        self.shown.into_iter().flatten().collect()
+        self.order.into_iter().filter(|s| self.is_on(*s)).collect()
     }
 
-    /// Switches `source` on (at the end) or off.
+    /// Switches `source` on or off, where it is in the order.
     pub(crate) fn toggle(&mut self, source: RatingSource) {
-        let mut list = self.shown();
-        if let Some(at) = list.iter().position(|s| *s == source) {
-            list.remove(at);
-        } else {
-            list.push(source);
+        let at = index(source);
+        self.on[at] = !self.on[at];
+    }
+
+    /// The sites in this order, each once; those `list` leaves out follow,
+    /// in the order they had.
+    pub(crate) fn set_order(&mut self, list: &[RatingSource]) {
+        let mut order = Vec::with_capacity(RatingSource::ALL.len());
+        for source in list.iter().chain(&self.order) {
+            if !order.contains(source) {
+                order.push(*source);
+            }
         }
-        self.set(&list);
-    }
-
-    /// The sites switched on, in this order, each once.
-    pub(crate) fn set(&mut self, list: &[RatingSource]) {
-        self.shown = slots(list);
-    }
-}
-
-/// The first `N` sites of `list`, each once.
-fn slots<const N: usize>(list: &[RatingSource]) -> [Option<RatingSource>; N] {
-    let mut out = [None; N];
-    let mut n = 0;
-    for source in list {
-        if n < N && !out.contains(&Some(*source)) {
-            out[n] = Some(*source);
-            n += 1;
-        }
-    }
-    out
-}
-
-/// Where ratings are drawn, each from the top of the one list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Place {
-    /// Home's featured films, a card or page, the player's pause screen:
-    /// their lines wrap, so they have room for every site.
-    Full,
-    /// The pill beside the player's controls, over the film: kept short.
-    Controls,
-}
-
-impl Place {
-    /// How many sites it shows at most.
-    pub(crate) const fn most(self) -> usize {
-        match self {
-            Self::Full => RatingSource::ALL.len(),
-            Self::Controls => 2,
+        for (slot, source) in self.order.iter_mut().zip(order) {
+            *slot = source;
         }
     }
 }
@@ -182,6 +181,34 @@ pub(crate) fn words(source: RatingSource, score: u8) -> String {
 pub(crate) enum Badge {
     Mark(Mark),
     Chip(Chip),
+    /// Metacritic's own way: the score itself, in a box coloured by it
+    /// (users' out of 10, in a rounder one). It says the score, so no
+    /// words follow it.
+    Metascore {
+        score: u8,
+        users: bool,
+    },
+}
+
+/// Metacritic's colours: favourable from 61, mixed from 40, else
+/// unfavourable. Users' scores out of 10 split the same way.
+fn metascore_fill(score: u8) -> Color32 {
+    match score {
+        61.. => Color32::from_rgb(0x00, 0xce, 0x7a),
+        40..=60 => Color32::from_rgb(0xff, 0xbd, 0x3f),
+        _ => Color32::from_rgb(0xff, 0x68, 0x74),
+    }
+}
+
+impl Score {
+    /// The words drawn after the badge: none where the badge says the
+    /// score itself.
+    pub(crate) fn drawn_words(&self) -> &str {
+        match self.badge {
+            Badge::Metascore { .. } => "",
+            _ => &self.words,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,13 +219,20 @@ pub(crate) struct Chip {
 }
 
 /// The site's badge as Settings shows it, to pick it by: in its good
-/// form (Rotten Tomatoes' fresh tomato, the full popcorn bucket).
+/// form (Rotten Tomatoes' fresh tomato, the full popcorn bucket), and
+/// Metacritic's mark rather than a score.
 pub(crate) fn logo(source: RatingSource) -> Badge {
-    badge(source, 90)
+    match source {
+        // Critics and users share Metacritic's mark; the name beside it
+        // tells them apart.
+        RatingSource::Metacritic | RatingSource::MetacriticUsers => Badge::Mark(Mark::Metacritic),
+        _ => badge(source, 90),
+    }
 }
 
-/// The site's badge for `score`: Rotten Tomatoes' marks change with it,
-/// fresh or rotten, full bucket or spilled.
+/// The site's badge for `score`, which changes with it as on the site:
+/// Rotten Tomatoes' fresh tomato or rotten splat, full bucket or spilled;
+/// Metacritic's score in a green, yellow or red box.
 fn badge(source: RatingSource, score: u8) -> Badge {
     let fresh = f32::from(score) >= tokens::FRESH_FROM;
     match source {
@@ -207,9 +241,11 @@ fn badge(source: RatingSource, score: u8) -> Badge {
         RatingSource::TomatoesAudience => {
             Badge::Mark(if fresh { Mark::Popcorn } else { Mark::Spilled })
         }
-        // Critics and users share Metacritic's mark; the name beside it
-        // in Settings and on hover tells them apart.
-        RatingSource::Metacritic | RatingSource::MetacriticUsers => Badge::Mark(Mark::Metacritic),
+        RatingSource::Metacritic => Badge::Metascore {
+            score,
+            users: false,
+        },
+        RatingSource::MetacriticUsers => Badge::Metascore { score, users: true },
         RatingSource::Letterboxd => Badge::Mark(Mark::Letterboxd),
         RatingSource::Trakt => Badge::Mark(Mark::Trakt),
         RatingSource::Tmdb => Badge::Mark(Mark::Tmdb),
@@ -233,15 +269,15 @@ pub(crate) struct Score {
     pub(crate) url: Option<String>,
 }
 
-/// The ratings to show for a card at `place`: each chosen site the card
-/// has a rating from, in the chosen order. The server's `MDBList` ratings
-/// first; Jellyfin's own two stand in for the sites the user says they are
-/// from when there are none.
-pub(crate) fn scores(ctx: &egui::Context, card: &MediaCard, place: Place) -> Vec<Score> {
+/// The ratings to show for a card (on Home, a card or page, the player's
+/// pause screen): each chosen site the card has a rating from, in the
+/// chosen order. The server's `MDBList` ratings first; Jellyfin's own two
+/// stand in for the sites the user says they are from when there are none.
+pub(crate) fn scores(ctx: &egui::Context, card: &MediaCard) -> Vec<Score> {
     let view = view(ctx);
     let extended = view.known.get(&card.item_id).map(AsRef::as_ref);
     let choice = view.choice;
-    let mut found = scores_of(
+    scores_of(
         &choice.shown(),
         extended,
         Jellyfin {
@@ -250,11 +286,7 @@ pub(crate) fn scores(ctx: &egui::Context, card: &MediaCard, place: Place) -> Vec
             critic: card.critic_rating,
             critic_from: choice.critic,
         },
-    );
-    // Cut once the title's own are known, so a site it has no rating from
-    // leaves its room to the next.
-    found.truncate(place.most());
-    found
+    )
 }
 
 /// Jellyfin's own two ratings of an item, and the sites they are from.
@@ -345,7 +377,27 @@ pub(crate) fn badge_width(ctx: &egui::Context, badge: Badge, tall: f32) -> f32 {
         Badge::Mark(mark) => fitted(ctx, mark, tall).map_or(0.0, |(_, size)| size.x),
         // A chip is a square: one glyph on it.
         Badge::Chip(_) => tall,
+        Badge::Metascore { score, users } => metascore_width(ctx, score, users, tall),
     }
+}
+
+/// The text in a Metacritic box, and its font.
+fn metascore_text(score: u8, users: bool, tall: f32) -> (String, egui::FontId) {
+    let words = if users {
+        format!("{:.1}", f32::from(score) / 10.0)
+    } else {
+        score.to_string()
+    };
+    // The control face, at the box's own size: the box is a mark, drawn
+    // as tall as the others beside it, not text on the type scale.
+    (words, crate::ui::tokens::text::control(tall * 0.62))
+}
+
+/// A Metacritic box: square for two digits, wider for more.
+fn metascore_width(ctx: &egui::Context, score: u8, users: bool, tall: f32) -> f32 {
+    let (words, font) = metascore_text(score, users, tall);
+    let wide = ctx.fonts_mut(|f| f.layout_no_wrap(words, font, Color32::WHITE).size().x);
+    (wide + tall * 0.36).max(tall)
 }
 
 /// How much wider than high a mark may be. Every mark fills the same box, so
@@ -397,6 +449,19 @@ pub(crate) fn paint_badge(
                 painter.layout_no_wrap(chip.glyph.to_string(), icon::font(tall * 0.7), chip.ink);
             let at = place.center() - galley.size() * 0.5;
             painter.galley(pos2(snap(at.x), snap(at.y)), galley, chip.ink);
+            size.x
+        }
+        Badge::Metascore { score, users } => {
+            let size = Vec2::new(metascore_width(ctx, score, users, tall), tall);
+            let place = Rect::from_min_size(pos2(snap(left), snap(middle - size.y * 0.5)), size);
+            // Critics' in a box, users' in a rounder one, as the site has.
+            let round = if users { 0.5 } else { 0.18 };
+            painter.rect_filled(place, size.y * round, metascore_fill(score));
+            let (words, font) = metascore_text(score, users, tall);
+            let ink = Color32::from_rgb(0x26, 0x26, 0x26);
+            let galley = painter.layout_no_wrap(words, font, ink);
+            let at = place.center() - galley.size() * 0.5;
+            painter.galley(pos2(snap(at.x), snap(at.y)), galley, ink);
             size.x
         }
     }
@@ -512,14 +577,33 @@ mod tests {
     }
 
     #[test]
-    fn a_site_switched_on_goes_last_each_once() {
-        let mut choice = Choice::default();
-        choice.set(&[RatingSource::Tmdb, RatingSource::Imdb, RatingSource::Tmdb]);
+    fn a_site_switched_on_stays_where_it_is() {
+        let kept = koi_config::Ratings {
+            // Repeated, and missing sites: each once, the rest after.
+            order: vec![
+                RatingSource::Tmdb,
+                RatingSource::Letterboxd,
+                RatingSource::Tmdb,
+            ],
+            on: vec![RatingSource::Tmdb, RatingSource::Imdb],
+            ..koi_config::Ratings::default()
+        };
+        let mut choice = Choice::from_config(&kept);
+        assert_eq!(choice.order().len(), RatingSource::ALL.len());
+        assert_eq!(
+            choice.order()[..3],
+            [
+                RatingSource::Tmdb,
+                RatingSource::Letterboxd,
+                RatingSource::Imdb
+            ]
+        );
         choice.toggle(RatingSource::Letterboxd);
         choice.toggle(RatingSource::Imdb);
         assert_eq!(
             choice.shown(),
             [RatingSource::Tmdb, RatingSource::Letterboxd]
         );
+        assert_eq!(Choice::from_config(&choice.to_config()), choice);
     }
 }

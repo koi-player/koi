@@ -437,7 +437,7 @@ pub(super) fn rated_line(
     } else {
         String::new()
     };
-    let scores = crate::ratings::scores(ui.ctx(), card, crate::ratings::Place::Full);
+    let scores = crate::ratings::scores(ui.ctx(), card);
     if facts.is_empty() && scores.is_empty() {
         return;
     }
@@ -458,7 +458,7 @@ pub(super) fn rated_line(
         .map(|score| {
             (
                 Some(score.badge),
-                layout(&score.words, color::on_picture::PRIMARY),
+                layout(score.drawn_words(), color::on_picture::PRIMARY),
             )
         })
         .collect();
@@ -467,8 +467,10 @@ pub(super) fn rated_line(
     }
     let width_of =
         |(badge, galley): &(Option<crate::ratings::Badge>, std::sync::Arc<egui::Galley>)| {
+            // No room after a badge that says the score itself.
+            let after = if galley.size().x > 0.0 { pad } else { 0.0 };
             badge.map_or(0.0, |badge| {
-                crate::ratings::badge_width(&ctx, badge, tall) + pad
+                crate::ratings::badge_width(&ctx, badge, tall) + after
             }) + galley.size().x
         };
     let room = ui.available_width();

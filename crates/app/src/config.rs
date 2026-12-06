@@ -101,8 +101,8 @@ pub(crate) struct Prefs {
     pub(crate) autoplay_seconds: u32,
     /// What to watch next over the credits.
     pub(crate) credits_view: bool,
-    /// "Ends at 21:47" and the scores, on a pill between the player's
-    /// two groups of controls.
+    /// "Ends at 21:47", on a pill between the player's two groups of
+    /// controls.
     pub(crate) show_ends_at: bool,
     /// Which subtitles, in which language (an index into [`LANGUAGES`]),
     /// how large.
