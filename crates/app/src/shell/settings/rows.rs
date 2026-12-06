@@ -13,8 +13,9 @@ use crate::ui::label;
 use crate::ui::material;
 use crate::ui::tokens::{Size, color, list, settings as tokens, text};
 use crate::widgets::icon::lucide;
+use koi_config::NextEpisode;
 
-use super::{GLASS, SKIP};
+use super::{GLASS, NEXT_EPISODE, SKIP};
 
 /// The glass slider's stops, clear to frosted.
 pub(crate) const STOPS: [&str; 5] = ["Clear", "Light", "Balanced", "Strong", "Frosted"];
@@ -133,6 +134,25 @@ pub(super) fn skip_row(ui: &mut egui::Ui, skip: &mut SkipMode) -> bool {
     );
     if changed {
         *skip = MODES.get(chosen).copied().unwrap_or_default();
+    }
+    changed
+}
+
+/// When the next episode starts: when the credits begin (after the
+/// countdown), when this one has ended, or never. Whether it changed.
+pub(crate) fn next_episode_row(ui: &mut egui::Ui, next: &mut NextEpisode) -> bool {
+    const MODES: [NextEpisode; 3] = [NextEpisode::Credits, NextEpisode::End, NextEpisode::Off];
+    let mut chosen = MODES.iter().position(|m| m == next).unwrap_or(1);
+    let changed = select(
+        ui,
+        NEXT_EPISODE,
+        "When to play the next one",
+        lucide::SKIP_FORWARD,
+        &["When credits start", "After the episode", "Off"],
+        &mut chosen,
+    );
+    if changed {
+        *next = MODES.get(chosen).copied().unwrap_or_default();
     }
     changed
 }

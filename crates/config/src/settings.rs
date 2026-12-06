@@ -41,6 +41,19 @@ pub enum SkipMode {
     Off,
 }
 
+/// When the next episode starts by itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NextEpisode {
+    /// When the credits begin, after a countdown.
+    Credits,
+    /// When the episode has played to its end.
+    #[default]
+    End,
+    /// Never: the player stays on the episode's last picture.
+    Off,
+}
+
 /// Which releases Koi updates to. The app's updater has
 /// its own type for it (`api::releases::Channel`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

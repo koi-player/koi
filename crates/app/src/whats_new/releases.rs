@@ -58,8 +58,8 @@ pub(crate) const RELEASES: &[Release] = &[Release {
         },
         Highlight {
             icon: lucide::CHEVRONS_RIGHT,
-            title: "Let Koi skip intros",
-            line: "Choose Skip under Intros and credits, and Koi skips them for you after a heads-up.",
+            title: "Skip intros, play on",
+            line: "Koi skips intros after a heads-up, and Next episode picks when the next one plays.",
             demo: Demo::Skips,
         },
     ],

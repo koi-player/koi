@@ -6,10 +6,10 @@
 use eframe::egui;
 
 use super::{
-    APPEARANCE, AUTOPLAY, BOLD, CHANNEL, CHECK_ON_START, COLOUR, COUNTDOWN, CREDITS_VIEW, DISCORD,
-    EDGE, EDGE_COLOUR, ENDS_AT, GLASS, INVITES, ITEM_VIEW, LANGUAGE, LICENSE_KEY, LOGS, MOTION,
-    NAV_LIBRARIES, PAUSED, POSTER_SIZE, POSTERS, QUALITY, RESET_STYLE, SDH, SEARCH_BUTTON, SETUP,
-    SKIP, Section, Shown, TEXT_SIZE, TOUR, WHATS_NEW, group, separator,
+    APPEARANCE, BOLD, CHANNEL, CHECK_ON_START, COLOUR, COUNTDOWN, CREDITS_VIEW, DISCORD, EDGE,
+    EDGE_COLOUR, ENDS_AT, GLASS, INVITES, ITEM_VIEW, LANGUAGE, LICENSE_KEY, LOGS, MOTION,
+    NAV_LIBRARIES, NEXT_EPISODE, PAUSED, POSTER_SIZE, POSTERS, QUALITY, RESET_STYLE, SDH,
+    SEARCH_BUTTON, SETUP, SKIP, Section, Shown, TEXT_SIZE, TOUR, WHATS_NEW, group, separator,
 };
 
 /// The field's hint, which also names it.
@@ -34,7 +34,7 @@ const SETTINGS: &[(&str, Section, &str)] = &[
     (NAV_LIBRARIES, Section::Browsing, "top bar hide order"),
     (POSTERS, Section::Discord, "discord"),
     (SKIP, Section::Playback, "intro skip outro"),
-    (AUTOPLAY, Section::Playback, "next episode"),
+    (NEXT_EPISODE, Section::Playback, "autoplay credits end"),
     (COUNTDOWN, Section::Playback, "next episode seconds"),
     (CREDITS_VIEW, Section::Playback, "end"),
     (ENDS_AT, Section::Playback, "clock finish"),

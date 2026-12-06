@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::quality::Quality;
 use crate::settings::{
-    ItemView, Motion, PosterSize, RatingSource, SearchButton, SkipMode, SubtitleColour,
-    SubtitleEdge, SubtitleMode, SubtitleSize, TextSize, Theme, UpdateChannel,
+    ItemView, Motion, NextEpisode, PosterSize, RatingSource, SearchButton, SkipMode,
+    SubtitleColour, SubtitleEdge, SubtitleMode, SubtitleSize, TextSize, Theme, UpdateChannel,
 };
 
 /// The countdown when none was chosen, in seconds.
@@ -178,8 +178,8 @@ impl Default for Playback {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Autoplay {
-    pub enabled: bool,
-    /// The countdown before it, in seconds, [`crate::AUTOPLAY_MAX`] at
+    pub start: NextEpisode,
+    /// The countdown before it when it starts with the credits, in seconds, [`crate::AUTOPLAY_MAX`] at
     /// most; `0` starts it at once.
     pub countdown: u32,
 }
@@ -187,7 +187,7 @@ pub struct Autoplay {
 impl Default for Autoplay {
     fn default() -> Self {
         Self {
-            enabled: true,
+            start: NextEpisode::default(),
             countdown: AUTOPLAY_DEFAULT,
         }
     }

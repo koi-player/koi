@@ -95,9 +95,9 @@ pub(crate) struct Prefs {
     pub(crate) discord: DiscordPrefs,
     /// How much the app animates.
     pub(crate) motion: crate::ui::motion::Setting,
-    /// The next episode starts by itself after a countdown.
-    pub(crate) autoplay_next: bool,
-    /// How many seconds that countdown is, 0 to [`AUTOPLAY_MAX`].
+    /// When the next episode starts by itself.
+    pub(crate) next_episode: koi_config::NextEpisode,
+    /// How many seconds the countdown over the credits is, 0 to [`AUTOPLAY_MAX`].
     pub(crate) autoplay_seconds: u32,
     /// What to watch next over the credits.
     pub(crate) credits_view: bool,
@@ -238,7 +238,7 @@ impl ConfigPrefs for Config {
             quality: playback.quality,
             discord: self.discord.prefs(),
             motion: motion(look.motion),
-            autoplay_next: playback.autoplay.enabled,
+            next_episode: playback.autoplay.start,
             autoplay_seconds: self.autoplay_secs(),
             credits_view: playback.credits_view,
             show_ends_at: playback.show_ends_at,
@@ -274,7 +274,7 @@ impl ConfigPrefs for Config {
         let playback = &mut self.playback;
         playback.skip = prefs.skip;
         playback.quality = prefs.quality;
-        playback.autoplay.enabled = prefs.autoplay_next;
+        playback.autoplay.start = prefs.next_episode;
         playback.autoplay.countdown = prefs.autoplay_seconds;
         playback.credits_view = prefs.credits_view;
         playback.show_ends_at = prefs.show_ends_at;

@@ -80,6 +80,7 @@ impl Demo {
             // A button to point at, whatever the setting.
             skip: SkipMode::Ask,
             autoplay_next: false,
+            play_on: false,
             autoplay_secs: 10.0,
             show_ends_at: false,
             devices: &[],

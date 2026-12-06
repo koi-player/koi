@@ -129,8 +129,11 @@ pub(crate) struct Extras<'a> {
     pub(crate) segments: &'a [Segment],
     pub(crate) series: Option<&'a Series>,
     pub(crate) skip: SkipMode,
-    /// The next episode starts by itself after a countdown.
+    /// The next episode starts by itself after a countdown, when the
+    /// credits begin.
     pub(crate) autoplay_next: bool,
+    /// The next episode starts at the end of this one's file.
+    pub(crate) play_on: bool,
     /// How many seconds that countdown is.
     pub(crate) autoplay_secs: f64,
     /// The time it ends at, and the ratings, on the controls (Settings →
@@ -274,8 +277,8 @@ pub(crate) fn show(
     let fullscreen = crate::player::fullscreen::is_on(&ctx);
     // A cancelled countdown stays cancelled, in the end screen and the
     // skip button both.
-    // (The end of the file goes on whatever was cancelled: `autoplay`.)
-    let autoplay = extras.autoplay_next;
+    // (The end of the file goes on whatever was cancelled: `play_on`.)
+    let autoplay = extras.play_on;
     let extras = Extras {
         autoplay_next: extras.autoplay_next && !skip::cancelled(&ctx, &playing.item_id),
         ..extras
@@ -849,6 +852,7 @@ mod tests {
                 series: None,
                 skip: SkipMode::Ask,
                 autoplay_next: false,
+                play_on: false,
                 autoplay_secs: 10.0,
                 show_ends_at: false,
                 devices: &[],

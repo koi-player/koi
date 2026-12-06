@@ -2890,7 +2890,7 @@ impl eframe::App for KoiApp {
                         known,
                         (
                             self.config.playback.skip,
-                            self.config.playback.autoplay.enabled,
+                            self.config.playback.autoplay.start,
                             self.config.playback.credits_view,
                             self.config.autoplay_secs(),
                             self.config.playback.show_ends_at,
@@ -3047,9 +3047,9 @@ fn player_extras<'a>(
         &'a std::collections::HashMap<String, Option<Vec<crate::segments::Segment>>>,
         &'a std::collections::HashMap<String, Option<Vec<crate::media::MediaCard>>>,
     ),
-    (skip, autoplay_next, credits_view, autoplay_secs, show_ends_at): (
+    (skip, next_episode, credits_view, autoplay_secs, show_ends_at): (
         crate::segments::SkipMode,
-        bool,
+        koi_config::NextEpisode,
         bool,
         u32,
         bool,
@@ -3074,7 +3074,8 @@ fn player_extras<'a>(
             .unwrap_or(&[]),
         series,
         skip,
-        autoplay_next,
+        autoplay_next: next_episode == koi_config::NextEpisode::Credits,
+        play_on: next_episode != koi_config::NextEpisode::Off,
         autoplay_secs: f64::from(autoplay_secs),
         show_ends_at,
         // Filled in by the caller, which has them.

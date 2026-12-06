@@ -125,7 +125,11 @@ mod tests {
         assert_eq!(config.subtitles.size, SubtitleSize::Large);
         assert!(!config.subtitles.bold);
         assert!((config.playback.volume - 40.0).abs() < f64::EPSILON);
-        assert!(config.playback.autoplay.enabled, "missing: the default");
+        assert_eq!(
+            config.playback.autoplay.start,
+            crate::NextEpisode::End,
+            "missing: the default"
+        );
     }
 
     /// One broken account doesn't take the others with it.

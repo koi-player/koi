@@ -546,13 +546,7 @@ fn footer(ui: &mut egui::Ui, step: usize) -> Asked {
 
 fn playback_rows(ui: &mut egui::Ui, prefs: &mut Prefs) {
     skip_cards(ui, &mut prefs.skip);
-    let _ = settings::toggle(
-        ui,
-        settings::AUTOPLAY,
-        "Start the next one after a short countdown",
-        lucide::SKIP_FORWARD,
-        &mut prefs.autoplay_next,
-    );
+    let _ = settings::next_episode_row(ui, &mut prefs.next_episode);
 }
 
 /// Intros and credits as three cards: the setup walks through one choice

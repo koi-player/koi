@@ -1,11 +1,11 @@
-//! Settings → Playback: skipping, Autoplay (the next episode, its
-//! countdown, the credits view), what shows while you watch, and the
+//! Settings → Playback: skipping, Autoplay (when the next episode starts,
+//! its countdown, the credits view), what shows while you watch, and the
 //! quality to stream at.
 
 use eframe::egui;
 
 use super::rows::{select, skip_row, toggle};
-use super::{AUTOPLAY, COUNTDOWN, CREDITS_VIEW, ENDS_AT, QUALITY, group, separator};
+use super::{COUNTDOWN, CREDITS_VIEW, ENDS_AT, QUALITY, group, next_episode_row, separator};
 use crate::config::Prefs;
 use crate::quality::{Quality, Resolution, Tier};
 use crate::ui::components::Stepper;
@@ -28,21 +28,17 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs) {
     quality(ui, prefs);
 }
 
-/// What happens when an episode ends: the next one after a countdown, and
-/// what to watch next over the credits. A group of Playback's own.
+/// What happens when an episode ends: when the next one starts (with a
+/// countdown over the credits), and what to watch next over them. A group of Playback's own.
 fn autoplay(ui: &mut egui::Ui, prefs: &mut Prefs) {
     group(ui, Some("Autoplay"), |ui| {
-        let _ = toggle(
-            ui,
-            AUTOPLAY,
-            "Play the next episode",
-            lucide::SKIP_FORWARD,
-            &mut prefs.autoplay_next,
-        );
+        let _ = next_episode_row(ui, &mut prefs.next_episode);
         separator(ui);
-        crate::ui::state::enabled(ui, prefs.autoplay_next, |ui| {
+        // The countdown is the credits' own.
+        let counts = prefs.next_episode == koi_config::NextEpisode::Credits;
+        crate::ui::state::enabled(ui, counts, |ui| {
             let _ = super::row(COUNTDOWN)
-                .subtitle("Wait before it starts")
+                .subtitle("Wait once the credits start")
                 .icon(lucide::TIMER)
                 .show_with(ui, |ui| {
                     ui.add(

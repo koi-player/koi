@@ -39,8 +39,8 @@ pub use schema::sections::{
 };
 pub use schema::{AUTOPLAY_MAX, AUTOPLAY_STEP, Config};
 pub use settings::{
-    ItemView, Motion, PosterSize, RatingSource, SearchButton, SkipMode, SubtitleColour,
-    SubtitleEdge, SubtitleMode, SubtitleSize, TextSize, Theme, UpdateChannel,
+    ItemView, Motion, NextEpisode, PosterSize, RatingSource, SearchButton, SkipMode,
+    SubtitleColour, SubtitleEdge, SubtitleMode, SubtitleSize, TextSize, Theme, UpdateChannel,
 };
 
 /// Which of Koi's files: each has its own fields, so its own migrations.

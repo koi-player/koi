@@ -50,7 +50,7 @@ use crate::ui::layout;
 use crate::ui::tokens::{color, list, radius, settings as tokens, text};
 use crate::widgets::icon::lucide;
 
-pub(crate) use rows::{cards, discord_row, glass_row, toggle};
+pub(crate) use rows::{cards, discord_row, glass_row, next_episode_row, toggle};
 
 /// The settings' names — what the tests and a screen reader find them by.
 pub(crate) const NAV: &str = "Settings sections";
@@ -66,7 +66,7 @@ pub(crate) const APPEARANCE: &str = "Theme";
 pub(crate) const CLEAR: &str = "Clear";
 pub(crate) const NAV_LIBRARIES: &str = "Top bar libraries";
 pub(crate) const SKIP: &str = "Intros and credits";
-pub(crate) const AUTOPLAY: &str = "Autoplay";
+pub(crate) const NEXT_EPISODE: &str = "Next episode";
 pub(crate) const COUNTDOWN: &str = "Countdown";
 pub(crate) const CREDITS_VIEW: &str = "Credits view";
 pub(crate) const ENDS_AT: &str = "End time";

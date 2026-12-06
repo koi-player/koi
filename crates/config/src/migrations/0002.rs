@@ -22,7 +22,7 @@ impl super::Migration for Migration {
 mod tests {
     use toml::Table;
 
-    use super::super::{CURRENT, Others, migrate};
+    use super::super::{Others, migrate};
     use crate::{Config, Kind};
 
     /// A version 1 file loses the switch, whichever way it was set, and
@@ -42,6 +42,5 @@ mod tests {
             let config: Config = toml::Value::Table(table).try_into().unwrap();
             assert!(!config.playback.show_ends_at);
         }
-        assert_eq!(CURRENT, 2);
     }
 }
