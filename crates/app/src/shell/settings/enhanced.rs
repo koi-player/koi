@@ -210,9 +210,9 @@ fn upsell(ui: &mut egui::Ui) {
     );
     let cards: [(&str, &str, Option<&str>, Preview); 4] = [
         (
-            "Every site's rating",
-            "IMDb, Rotten Tomatoes' audience, Metacritic, Letterboxd and more, \
-             each opening its page.",
+            "More ratings",
+            "Pick ratings from your favourite sites, like IMDb, Letterboxd and \
+             Metacritic, and open any of them with a click.",
             None,
             preview_ratings,
         ),
@@ -575,7 +575,7 @@ fn repository(ui: &mut egui::Ui) {
 fn message() -> String {
     format!(
         "Could you add the Koi Enhanced plugin to our Jellyfin server? It's free, and \
-         adds every site's ratings, better watch parties, and Trakt and Letterboxd \
+         adds ratings from more sites, better watch parties, and Trakt and Letterboxd \
          syncing. In the Dashboard, add {REPOSITORY} under Plugins → Repositories, \
          then install Koi Enhanced from the Catalog and restart the server."
     )
