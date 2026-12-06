@@ -159,7 +159,7 @@ impl WhatsNew {
                     );
                 });
                 content.add_space(space::XS);
-                asked = footer(&mut content, self.step, count);
+                asked = footer(&mut content, moving.with("dots"), self.step, count);
                 let used = content.min_rect().height() + 2.0 * tokens::PAD;
                 if (used - height).abs() > 0.5 {
                     ctx.data_mut(|d| d.insert_temp(measured, used));
@@ -266,7 +266,11 @@ fn heading(ui: &mut egui::Ui, glyph: char, title: &str) {
 
 /// The step dots at the left; Skip, Back and Next (Done on the last) at
 /// the right.
-fn footer(ui: &mut egui::Ui, step: usize, count: usize) -> Asked {
+///
+/// The dots get `dots_id`, which stays from step to step: under the card's
+/// content, whose id changes with the step, they would start afresh at each
+/// one and never glide.
+fn footer(ui: &mut egui::Ui, dots_id: Id, step: usize, count: usize) -> Asked {
     let mut asked = Asked::default();
     let (row, _) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), Size::Small.height()),
@@ -274,6 +278,7 @@ fn footer(ui: &mut egui::Ui, step: usize, count: usize) -> Asked {
     );
     let mut dots = ui.new_child(
         UiBuilder::new()
+            .scope_id(dots_id)
             .max_rect(row)
             .layout(Layout::left_to_right(Align::Center)),
     );

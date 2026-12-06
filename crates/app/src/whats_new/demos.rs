@@ -12,9 +12,12 @@ use eframe::egui::{
 };
 
 use crate::ratings::{self, Badge};
-use crate::ui::components::{Button, IconButton, KeyCombo, ListRow, avatar_button::face};
+use crate::ui::components::{
+    Button, IconButton, KeyCombo, ListRow, Segmented, avatar_button::face,
+};
 use crate::ui::label;
 use crate::ui::marks::Mark;
+use crate::ui::material::{Glass, Liquid};
 use crate::ui::tokens::{Size, color, radius, text};
 use crate::widgets::icon::{self, lucide};
 
@@ -23,9 +26,9 @@ use crate::widgets::icon::{self, lucide};
 pub(crate) enum Demo {
     /// A film's scores from several sites, each opening its page.
     Ratings,
-    /// Posters that stay when you leave and come back, and a film's art
-    /// loading while you point at it.
-    Pictures,
+    /// A menu frosted enough to read over a busy page, then and now, under
+    /// the tab bar and search on their own glass.
+    Glass,
     /// Windows' media flyout playing and pausing a film.
     MediaControls,
     /// Settings' new sections: profile, servers, shortcuts.
@@ -39,10 +42,8 @@ pub(crate) enum Demo {
 pub(crate) struct State {
     /// The rating chosen, as an index into [`SITES`].
     rating: Option<usize>,
-    /// The poster pointed at last, as an index into [`POSTERS`], and when.
-    pointed: Option<(usize, f64)>,
-    /// When the pictures example last came back to Home.
-    returned: Option<f64>,
+    /// The glass example's switch: 0 now, 1 before.
+    glass_now: usize,
     playing: bool,
     /// How far the film in the media flyout is, 0 to 1.
     played: f32,
@@ -58,8 +59,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             rating: None,
-            pointed: None,
-            returned: None,
+            glass_now: 0,
             playing: true,
             played: 0.35,
             section: 0,
@@ -76,7 +76,7 @@ const INSET: f32 = 22.0;
 pub(crate) fn show(ui: &mut egui::Ui, rect: Rect, demo: Demo, state: &mut State) {
     match demo {
         Demo::Ratings => ratings_demo(ui, rect, state),
-        Demo::Pictures => pictures(ui, rect, state),
+        Demo::Glass => glass(ui, rect, state),
         Demo::MediaControls => media_controls(ui, rect, state),
         Demo::Settings => settings(ui, rect, state),
         Demo::Skips => skips(ui, rect, state),
@@ -219,145 +219,143 @@ fn ratings_demo(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
     }
 }
 
-/// The posters on the example's Home: a title and a colour standing in for
-/// its art.
-const POSTERS: [(&str, egui::Color32); 3] = [
-    ("Dune: Part Two", egui::Color32::from_rgb(196, 118, 64)),
-    ("Arrival", egui::Color32::from_rgb(70, 98, 164)),
-    ("Severance", egui::Color32::from_rgb(118, 78, 150)),
+/// What the glass example's switch is called.
+pub(crate) const GLASS_SWITCH: &str = "Example glass";
+
+/// Words behind the example's glass: a busy page, as a menu often opens
+/// over.
+const BEHIND: [&str; 6] = [
+    "Continue watching · Severance · Arrival · Dune: Part Two",
+    "Recently added · The Bear · Shōgun · Past Lives · Andor",
+    "Because you watched Arrival · Contact · Interstellar",
+    "Severance · S2E4 · Woe's Hollow · 52 min left",
+    "Top rated · Parasite · Spirited Away · Whiplash",
+    "Movies · Shows · Collections · Favourites · Watchlist",
 ];
 
-/// The button that leaves the example's Home and comes back.
-pub(crate) const COME_BACK: &str = "Leave and come back";
-
-/// How long the art takes to fade in once pointed at, in seconds.
-const FADE_IN: f64 = 0.35;
-
-/// The art of the poster `pointed` at (and since when), fading in as it
-/// arrives: loaded while the pointer rested on it.
-fn art_panel(
-    ctx: &egui::Context,
-    painter: &egui::Painter,
-    art: Rect,
-    pointed: Option<(usize, f64)>,
-    now: f64,
-) {
-    painter.rect_filled(art, radius::FIELD, color::page());
-    let Some(((title, tone), at)) =
-        pointed.and_then(|(n, at)| POSTERS.get(n).map(|poster| (poster, at)))
-    else {
+/// The page behind the glass example: colour and words, so the glass has
+/// something to frost.
+fn busy_page(painter: &egui::Painter, rect: Rect, inner: Rect) {
+    for (n, (from, to)) in [
+        (color::ACCENT, egui::Color32::from_rgb(196, 118, 64)),
+        (egui::Color32::from_rgb(118, 78, 150), color::POSITIVE),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        #[allow(clippy::cast_precision_loss, reason = "two blocks")]
+        let x = rect.left() + 60.0 + n as f32 * 230.0;
+        painter.circle_filled(pos2(x, rect.center().y), 70.0, from.gamma_multiply(0.55));
+        painter.circle_filled(
+            pos2(x + 80.0, rect.center().y + 40.0),
+            50.0,
+            to.gamma_multiply(0.5),
+        );
+    }
+    for (n, line) in BEHIND.into_iter().enumerate() {
+        #[allow(clippy::cast_precision_loss, reason = "six lines")]
+        let y = inner.top() + 44.0 + n as f32 * 22.0;
         let _ = label::draw(
             painter,
-            art.center(),
-            Align2::CENTER_CENTER,
-            "Point at a poster",
-            text::callout(),
-            color::tertiary(),
+            pos2(inner.left(), y),
+            Align2::LEFT_TOP,
+            line,
+            text::callout_medium(),
+            color::primary(),
         );
-        return;
-    };
-    #[allow(clippy::cast_possible_truncation, reason = "an opacity")]
-    let shown = ((now - at) / FADE_IN).clamp(0.0, 1.0) as f32;
-    if shown < 1.0 {
-        ctx.request_repaint();
     }
-    painter.rect_filled(art, radius::FIELD, tone.gamma_multiply(0.75 * shown));
-    let _ = label::draw(
-        painter,
-        art.left_bottom() + Vec2::new(10.0, -8.0),
-        Align2::LEFT_BOTTOM,
-        title,
-        text::callout_medium(),
-        egui::Color32::WHITE.gamma_multiply(shown),
-    );
-    let _ = label::draw(
-        painter,
-        art.center_bottom() + Vec2::new(0.0, 6.0),
-        Align2::CENTER_TOP,
-        "Ready before you open it",
-        text::caption(),
-        color::secondary(),
-    );
 }
 
-/// Three posters: point at one and its art is there to the right; leave
-/// and come back and they are all still there, at once.
-fn pictures(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
-    let now = ui.input(|i| i.time);
-    let inner = rect.shrink(INSET);
+/// A menu over a busy page, and the tab bar with search on its own glass:
+/// switched between before and now, the menu's words win over the page's
+/// only now.
+fn glass(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
+    let inner = rect.shrink(16.0);
     let painter = ui.painter().with_clip_rect(rect);
-    // Back on Home, the posters are there in the next frame: a blink, not
-    // a reload.
-    #[allow(clippy::cast_possible_truncation, reason = "an opacity")]
-    let back = state
-        .returned
-        .map_or(1.0, |at| ((now - at) / 0.12).clamp(0.0, 1.0) as f32);
-    let size = Vec2::new(80.0, 120.0);
-    for (n, (title, tone)) in POSTERS.into_iter().enumerate() {
-        #[allow(clippy::cast_precision_loss, reason = "three posters")]
-        let poster =
-            Rect::from_min_size(inner.min + Vec2::new(n as f32 * (size.x + 12.0), 0.0), size);
-        let response = ui.interact(poster, ui.scope_id().with(("poster", n)), Sense::hover());
-        response.widget_info(|| {
-            WidgetInfo::labeled(egui::Role::Image, true, format!("Example poster: {title}"))
-        });
-        if response.hovered() && state.pointed.is_none_or(|(was, _)| was != n) {
-            state.pointed = Some((n, now));
-        }
-        painter.rect_filled(poster, radius::FIELD, tone.gamma_multiply(back));
-        if state.pointed.is_some_and(|(was, _)| was == n) {
-            painter.rect_stroke(
-                poster,
-                radius::FIELD,
-                egui::Stroke::new(2.0, color::ACCENT),
-                egui::StrokeKind::Outside,
-            );
-        }
+    busy_page(&painter, rect, inner);
+    let ix = crate::ui::state::Interaction::rest();
+    // Now, a floating panel starts from its floor; before, it was as clear
+    // as any glass.
+    let floor = if state.glass_now == 0 {
+        crate::ui::tokens::menu::MIN_FROST
+    } else {
+        0.0
+    };
+    // The tab bar, and search beside it on its own glass.
+    let bar = Rect::from_center_size(
+        pos2(rect.center().x - 22.0, inner.top() + 16.0),
+        Vec2::new(220.0, 34.0),
+    );
+    let search =
+        Rect::from_center_size(pos2(bar.right() + 24.0, bar.center().y), Vec2::splat(34.0));
+    for (n, place) in [bar, search].into_iter().enumerate() {
+        let _ = Liquid::new(Glass::Regular)
+            .radius(place.height() * 0.5)
+            .shadow(crate::ui::tokens::menu::SHADOW)
+            .paint(ui, ui.scope_id().with(("bar", n)), place, &ix);
+    }
+    for (n, tab) in ["Home", "Movies", "Shows"].into_iter().enumerate() {
+        #[allow(clippy::cast_precision_loss, reason = "three tabs")]
+        let x = bar.left() + bar.width() * (n as f32 + 0.5) / 3.0;
         let _ = label::draw(
             &painter,
-            poster.center_bottom() + Vec2::new(0.0, 6.0),
-            Align2::CENTER_TOP,
-            title,
-            text::caption(),
-            color::secondary(),
+            pos2(x, bar.center().y),
+            Align2::CENTER_CENTER,
+            tab,
+            text::callout_medium(),
+            if n == 0 {
+                color::ACCENT
+            } else {
+                color::primary()
+            },
         );
     }
-    let art = Rect::from_min_max(
-        pos2(inner.left() + 3.0 * (size.x + 12.0) + 6.0, inner.top()),
-        pos2(inner.right(), inner.top() + size.y),
+    let _ = label::draw(
+        &painter,
+        search.center(),
+        Align2::CENTER_CENTER,
+        &lucide::SEARCH.to_string(),
+        icon::font(16.0),
+        color::primary(),
     );
-    art_panel(ui.ctx(), &painter, art, state.pointed, now);
+    // The menu, over the busiest of the page.
+    let menu = Rect::from_min_size(
+        pos2(inner.right() - 190.0, inner.top() + 58.0),
+        Vec2::new(190.0, 104.0),
+    );
+    let _ = Liquid::new(Glass::Regular)
+        .radius(radius::CARD)
+        .shadow(crate::ui::tokens::menu::SHADOW)
+        .min_frost(floor)
+        .paint(ui, ui.scope_id().with("menu"), menu, &ix);
+    for (n, (glyph, words)) in [
+        (lucide::PLAY, "Play from the start"),
+        (lucide::BOOKMARK_CHECK, "Add to watchlist"),
+        (lucide::CHECK, "Mark as watched"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        #[allow(clippy::cast_precision_loss, reason = "three rows")]
+        let y = menu.top() + 20.0 + n as f32 * 32.0;
+        let _ = icon_line(
+            &painter,
+            menu.left() + 14.0,
+            y,
+            glyph,
+            words,
+            text::callout_medium(),
+            color::primary(),
+        );
+    }
     let foot = Rect::from_min_max(
         pos2(inner.left(), inner.bottom() - Size::Small.height()),
         inner.max,
     );
     let mut row = within(ui, foot, Layout::left_to_right(Align::Center));
-    row.spacing_mut().item_spacing.x = 12.0;
-    if row
-        .add(
-            Button::glass(COME_BACK)
-                .icon(lucide::UNDO_2)
-                .size(Size::Small),
-        )
-        .clicked()
-    {
-        state.returned = Some(now);
-    }
-    if let Some(at) = state.returned {
-        if now - at < 0.2 {
-            ui.ctx().request_repaint();
-        }
-        let left = row.cursor().left();
-        let _ = icon_line(
-            &painter,
-            left,
-            foot.center().y,
-            lucide::CHECK,
-            "Every poster is still here",
-            text::callout_medium(),
-            color::POSITIVE,
-        );
-    }
+    let _ = row.add(
+        Segmented::new(&mut state.glass_now, &["Now", "Before"], GLASS_SWITCH).size(Size::Small),
+    );
 }
 
 /// Windows' media flyout beside the film it plays: play and pause it

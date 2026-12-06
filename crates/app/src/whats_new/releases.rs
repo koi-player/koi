@@ -39,10 +39,10 @@ pub(crate) const RELEASES: &[Release] = &[Release {
             demo: Demo::Ratings,
         },
         Highlight {
-            icon: lucide::IMAGE,
-            title: "Keep your pictures",
-            line: "Koi keeps your posters loaded, and fetches a film's art while you point at it.",
-            demo: Demo::Pictures,
+            icon: lucide::SPARKLES,
+            title: "Improve Liquid Glass",
+            line: "Koi frosts menus and dialogs so you can read them over anything, with a new tab bar and toolbars.",
+            demo: Demo::Glass,
         },
         Highlight {
             icon: lucide::MONITOR_PLAY,
