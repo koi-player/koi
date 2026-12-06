@@ -25,6 +25,13 @@ const REPOSITORY: &str = "https://koi-player.app/repository.json";
 /// never listed as on.
 const COMING: [&str; 2] = ["requests", "upcoming"];
 
+/// The plugin's features Koi already uses. The rest are on their way: the
+/// page offers them as soon, so nobody goes looking for them.
+const IN_KOI: [&str; 1] = ["ratings"];
+
+/// The tag on a feature Koi doesn't use yet.
+const SOON: &str = "Soon";
+
 /// The button that asks the server again.
 pub(super) const CHECK_AGAIN: &str = "Check again";
 
@@ -213,20 +220,20 @@ fn upsell(ui: &mut egui::Ui) {
             "Improved watch parties",
             "Watch together and see who's ready and who's still loading, \
              so everyone starts at the same moment.",
-            None,
+            Some(SOON),
             preview_group,
         ),
         (
             "Control where your views sync",
             "Link Trakt and Letterboxd, and choose what gets logged where.",
-            None,
+            Some(SOON),
             preview_linked,
         ),
         (
             "Integration with Seerr",
             "Request what isn't on the server yet, right from Koi, and follow it \
              until it's ready to watch.",
-            Some("Coming to Koi"),
+            Some(SOON),
             preview_request,
         ),
     ];
@@ -588,11 +595,6 @@ fn place(id: &str) -> Option<(Section, &'static str, &'static str)> {
             super::ratings::SITES,
             "Choose which sites show, in Ratings",
         )),
-        "trakt" | "letterboxd" => Some((
-            Section::Profile,
-            super::profile::LINKED_ACCOUNTS,
-            "Link your account, in Profile",
-        )),
         _ => None,
     }
 }
@@ -601,10 +603,10 @@ fn place(id: &str) -> Option<(Section, &'static str, &'static str)> {
 /// what isn't and why; for an admin, the way to the plugin's own settings.
 fn installed(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
     let enhanced: &Enhanced = seen.enhanced;
-    let listed: Vec<&Feature> = FEATURES
+    let (listed, soon): (Vec<&Feature>, Vec<&Feature>) = FEATURES
         .iter()
         .filter(|feature| !COMING.contains(&feature.id))
-        .collect();
+        .partition(|feature| IN_KOI.contains(&feature.id));
     let (on, off): (Vec<&Feature>, Vec<&Feature>) = listed
         .into_iter()
         .partition(|feature| enhanced.status(feature.id) == Status::On);
@@ -651,6 +653,20 @@ fn installed(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
                 if ui.add(row).clicked() && fixable {
                     shown.link = Some(dashboard(&seen.server.address));
                 }
+            }
+        });
+    }
+    if !soon.is_empty() {
+        group(ui, Some("Soon in Koi"), |ui| {
+            for (n, feature) in soon.iter().enumerate() {
+                if n > 0 {
+                    separator(ui);
+                }
+                let row = super::row(feature.name)
+                    .subtitle(feature.what)
+                    .icon(feature.icon)
+                    .value(SOON);
+                let _ = ui.add(row);
             }
         });
     }
