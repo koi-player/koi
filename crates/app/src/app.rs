@@ -114,6 +114,8 @@ pub(crate) struct KoiApp {
     images: ImageStore,
     /// Koi Enhanced on this server, asked once after signing in.
     enhanced: crate::enhanced::Enhanced,
+    /// The ratings Koi Enhanced has given, by item.
+    ratings: crate::ratings::Ratings,
     /// The server's Jellyfin version, once it answered (Settings → Server).
     server_version: crate::shell::settings::Jellyfin,
     /// What Koi keeps on the disk, once measured (Settings → Storage).
@@ -357,6 +359,7 @@ impl KoiApp {
             persist: crate::persist::Persist::start(),
             images,
             enhanced: crate::enhanced::Enhanced::default(),
+            ratings: crate::ratings::Ratings::default(),
             server_version: crate::shell::settings::Jellyfin::Asking,
             storage: crate::storage::Usage::default(),
             library_pages: std::collections::HashMap::new(),
@@ -1146,6 +1149,7 @@ impl KoiApp {
         self.refresh_home_at = None;
         crate::watched::forget_all(&self.egui_ctx);
         self.enhanced = crate::enhanced::Enhanced::default();
+        self.ratings.clear();
         self.server_version = crate::shell::settings::Jellyfin::Asking;
         self.library_pages.clear();
         self.home = HomeData::default();
@@ -1349,6 +1353,12 @@ impl KoiApp {
             AppEvent::Enhanced(enhanced) => {
                 tracing::info!(?enhanced, "koi enhanced: asked");
                 self.enhanced = enhanced;
+                // Home may have come first.
+                self.ask_ratings(&home_rated_ids(&self.home));
+            }
+            AppEvent::Ratings(found) => {
+                tracing::debug!(items = found.len(), "ratings: from the server");
+                self.ratings.add(found);
             }
             AppEvent::ServerVersion(version) => {
                 tracing::info!(?version, "server: jellyfin version");
@@ -1536,7 +1546,24 @@ impl KoiApp {
                 .iter()
                 .map(|library| (&library.id, &library.image_tag)),
         );
+        self.ask_ratings(&home_rated_ids(&data));
         self.home = data;
+    }
+
+    /// Asks Koi Enhanced for the ratings of `ids` it hasn't been asked
+    /// about, when this server has the feature.
+    fn ask_ratings(&mut self, ids: &[String]) {
+        if !self.enhanced.is_on(crate::ratings::FEATURE) {
+            return;
+        }
+        let Some(client) = &self.client else {
+            return;
+        };
+        let ask = self.ratings.unasked(ids.iter().map(String::as_str));
+        if !ask.is_empty() {
+            let task = tasks::load_ratings(client.clone(), ask);
+            self.spawn(task);
+        }
     }
 
     fn on_connected(
@@ -2030,6 +2057,19 @@ impl KoiApp {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Leave {
     account: Option<String>,
+}
+
+/// The items on Home whose ratings can show: each card's own, and the
+/// series of an episode's card, which its detail card is about.
+fn home_rated_ids(home: &HomeData) -> Vec<String> {
+    home.featured
+        .iter()
+        .chain(&home.continue_watching)
+        .chain(home.shelves.iter().flat_map(|shelf| &shelf.items))
+        .flat_map(|card| [Some(&card.item_id), card.series_id.as_ref()])
+        .flatten()
+        .cloned()
+        .collect()
 }
 
 /// The film the welcome tour opens: one part watched,
@@ -2652,6 +2692,13 @@ impl KoiApp {
                 {
                     playing.title.clone_from(&found.card.title);
                 }
+                // A card or page opened from search or a library: its
+                // ratings weren't asked for with Home's.
+                let rated = [
+                    Some(found.card.item_id.clone()),
+                    found.card.series_id.clone(),
+                ];
+                self.ask_ratings(&rated.into_iter().flatten().collect::<Vec<_>>());
                 detail::State::Ready(Box::new(found))
             }
             None => detail::State::Failed,
@@ -2724,6 +2771,10 @@ impl eframe::App for KoiApp {
         self.images.upload_ready(ui.ctx());
 
         self.drain_events(ui.ctx());
+        self.ratings.publish(
+            ui.ctx(),
+            crate::ratings::Choice::from_config(&self.config.browsing.ratings),
+        );
         self.group_frame(ui.ctx());
         self.fill_playing_title();
         self.refresh_cast_devices();
@@ -2810,6 +2861,9 @@ impl eframe::App for KoiApp {
             }
         };
         self.fetch_wanted_images();
+        if let Some(url) = crate::external::take_asked(ui.ctx()) {
+            let _ = crate::external::open_in_browser(&self.runtime, &url);
+        }
 
         #[cfg(debug_assertions)]
         drop(screen_scope);

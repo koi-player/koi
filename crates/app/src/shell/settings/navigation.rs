@@ -20,7 +20,12 @@ const GROUPS: [(Option<&str>, &[Section]); 5] = [
     (None, &[Section::Servers]),
     (
         Some("Watching"),
-        &[Section::Playback, Section::Subtitles, Section::Browsing],
+        &[
+            Section::Playback,
+            Section::Subtitles,
+            Section::Browsing,
+            Section::Ratings,
+        ],
     ),
     (
         Some("Customization"),

@@ -86,7 +86,86 @@ impl From<InfoDto> for Info {
     }
 }
 
+/// One site's rating of a title, from the `ratings` feature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rating {
+    /// The site, in `MDBList`'s words (`imdb`, `tomatoes`, `popcorn`, …).
+    pub source: String,
+    /// On a 0–100 scale, whatever the site's own (IMDb's 8.1 is 81).
+    pub score: u8,
+    pub votes: Option<u32>,
+    /// The title's page on the site.
+    pub url: Option<String>,
+}
+
+/// How many items one `GET /KoiEnhanced/Ratings` may ask for.
+pub const RATINGS_AT_ONCE: usize = 100;
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "PascalCase", default)]
+struct RatingsDto {
+    items: Vec<ItemRatingsDto>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "PascalCase", default)]
+struct ItemRatingsDto {
+    id: String,
+    ratings: Vec<RatingDto>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "PascalCase", default)]
+struct RatingDto {
+    source: String,
+    score: f64,
+    votes: Option<u32>,
+    url: Option<String>,
+}
+
+impl RatingDto {
+    fn into_rating(self) -> Option<Rating> {
+        // Outside 0–100 isn't a score this client can show.
+        let score = (self.score > 0.0 && self.score <= 100.0).then(|| self.score.round())?;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let score = score as u8;
+        Some(Rating {
+            source: self.source,
+            score,
+            votes: self.votes,
+            url: self.url.filter(|url| url.starts_with("https://")),
+        })
+    }
+}
+
 impl Client {
+    /// `GET /KoiEnhanced/Ratings`: the ratings of films and series `ids`
+    /// (at most [`RATINGS_AT_ONCE`]), each as `(id, ratings)`. Items
+    /// without ratings, or that aren't films or series, are left out.
+    ///
+    /// # Errors
+    /// The usual network, HTTP and decode errors.
+    pub async fn koi_enhanced_ratings(&self, ids: &[String]) -> Result<Vec<(String, Vec<Rating>)>> {
+        let joined = ids.join(",");
+        let response = self
+            .request_with_query(Method::GET, "/KoiEnhanced/Ratings", &[("ids", &joined)])
+            .send()
+            .await?;
+        let dto: RatingsDto = read_json(response).await?;
+        Ok(dto
+            .items
+            .into_iter()
+            .map(|item| {
+                let ratings = item
+                    .ratings
+                    .into_iter()
+                    .filter_map(RatingDto::into_rating)
+                    .collect();
+                (item.id, ratings)
+            })
+            .collect())
+    }
+
     /// `GET /KoiEnhanced/Info`: `Ok(None)` when the plugin is not installed
     /// (`404`), else its version and features.
     ///

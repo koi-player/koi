@@ -74,6 +74,8 @@ pub(crate) enum AppEvent {
     Storage(crate::storage::Usage),
     /// Whether Koi Enhanced is on this server.
     Enhanced(crate::enhanced::Enhanced),
+    /// Ratings from Koi Enhanced, by item.
+    Ratings(Vec<(String, Vec<api::koi_enhanced::Rating>)>),
     /// The Jellyfin version the server reports, if it said (Settings →
     /// Server).
     ServerVersion(Option<String>),

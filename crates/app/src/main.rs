@@ -55,6 +55,7 @@ mod player_screen;
 mod playstate;
 mod poster_size;
 mod quality;
+mod ratings;
 mod reset;
 mod secrets;
 mod segments;

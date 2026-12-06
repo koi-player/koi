@@ -29,6 +29,11 @@ pub struct Tooltip<'a> {
 #[derive(Clone, Copy, Debug, Default)]
 struct Resting(Option<f64>);
 
+/// When any tooltip was last showing, in seconds of app time.
+fn last_shown_key() -> egui::Id {
+    egui::Id::unique("tooltip-last-shown")
+}
+
 /// How much longer the pointer has to rest before the tooltip is due, given
 /// when it came to rest and the time now; `None` once it is due.
 #[must_use]
@@ -60,7 +65,16 @@ impl<'a> Tooltip<'a> {
 
         let mut since = ctx.data(|d| d.get_temp::<Resting>(id)).unwrap_or_default();
         let before = since.0;
-        since.0 = if resting { since.0.or(Some(now)) } else { None };
+        // Straight from another control's tooltip: this one's shows at once.
+        let warm = ctx
+            .data(|d| d.get_temp::<f64>(last_shown_key()))
+            .is_some_and(|at| now - at < tooltip::WARM);
+        let start = if warm { now - tooltip::DELAY } else { now };
+        since.0 = if resting {
+            since.0.or(Some(start))
+        } else {
+            None
+        };
         if since.0 != before {
             ctx.data_mut(|d| d.insert_temp(id, since));
         }
@@ -73,6 +87,9 @@ impl<'a> Tooltip<'a> {
             Some(None) => true,
             None => false,
         };
+        if due {
+            ctx.data_mut(|d| d.insert_temp(last_shown_key(), now));
+        }
 
         let presence = motion::presence(&ctx, id.with("presence"), due, Preset::FadeQuick);
         if !presence.visible {

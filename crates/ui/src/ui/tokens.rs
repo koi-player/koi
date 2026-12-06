@@ -1082,6 +1082,9 @@ pub mod tooltip {
     /// How long the pointer rests on a control before its tooltip shows,
     /// in seconds.
     pub const DELAY: f64 = 0.35;
+    /// How soon after one tooltip goes the next shows at once, without the
+    /// wait, in seconds: moving along a row of controls reads each in turn.
+    pub const WARM: f64 = 0.5;
     /// The room between the control and the tooltip above it.
     pub const GAP: f32 = 6.0;
     pub const PAD_X: f32 = 9.0;
@@ -1381,6 +1384,7 @@ pub mod credits {
 /// The settings page. Ours.
 pub mod settings {
     use super::Color32;
+    use eframe::egui::Vec2;
     /// The column's width at most, and the gap under the title.
     pub const WIDTH: f32 = 640.0;
     pub const GAP: f32 = 24.0;
@@ -1429,6 +1433,11 @@ pub mod settings {
     pub const NARROW: f32 = 760.0;
     /// The gap under the way back to that list.
     pub const BACK_GAP: f32 = 4.0;
+    /// Settings → Ratings: a site's tile (its logo over its name), how
+    /// tall the logo is drawn, and the gap between tiles.
+    pub const RATING_TILE: Vec2 = Vec2::new(104.0, 66.0);
+    pub const RATING_LOGO: f32 = 20.0;
+    pub const RATING_GAP: f32 = 8.0;
     /// How far a section rises as it comes in.
     pub const ENTER_RISE: f32 = 12.0;
     /// A group of rows on glass: the gap between groups, the room inside,

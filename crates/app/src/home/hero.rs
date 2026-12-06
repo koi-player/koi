@@ -15,7 +15,6 @@ use super::{Action, art_key, logo_key};
 use crate::images::ImageStore;
 use crate::media::MediaCard;
 use crate::ui::components::Button;
-use crate::ui::marks::{self, Mark};
 use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::{Size, color, home as tokens, space, text};
 use crate::widgets::icon::lucide;
@@ -407,9 +406,9 @@ pub(super) fn facts(slide: &MediaCard) -> String {
     parts.join(" · ")
 }
 
-/// One line: the ratings the server has — IMDb's mark and its score out of
-/// 10, Rotten Tomatoes' (a red dot fresh, green rotten) and its percentage —
-/// then the facts ([`facts`]). Nothing if there is none of it.
+/// One line: the ratings chosen for Home (`ratings`), each site's mark
+/// and its score, then the facts ([`facts`]). Nothing if there is none of
+/// it.
 pub(super) fn facts_line(ui: &mut egui::Ui, card: &MediaCard) {
     rated_line(ui, card, &text::caption(), true);
 }
@@ -426,67 +425,89 @@ pub(super) fn rated_line(
     } else {
         String::new()
     };
-    if facts.is_empty() && card.community_rating.is_none() && card.critic_rating.is_none() {
+    let scores = crate::ratings::scores(ui.ctx(), card, crate::ratings::Place::Home);
+    if facts.is_empty() && scores.is_empty() {
         return;
     }
     let font = font.clone();
     let pad = tokens::MARK_PAD * font.size / text::caption().size;
     let height = text::line_height(font.size) + 2.0 * pad;
-    let (row, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
-    let painter = ui.painter().with_clip_rect(row);
-    let middle = row.center().y;
-    let mut x = row.left();
-    let words = |painter: &egui::Painter, x: &mut f32, words: &str, ink: Color32| {
-        let galley = painter.layout_no_wrap(words.to_owned(), font.clone(), ink);
-        let size = galley.size();
-        painter.galley(pos2(*x, middle - size.y * 0.5), galley, ink);
-        *x += size.x;
-    };
-    // A site's mark, `tall` points high, at `x` — its own proportions, on a
-    // pixel edge so each texel is one pixel (`ui::marks`).
+    let tall = height - pad;
     let ctx = ui.ctx().clone();
-    let ppp = ctx.pixels_per_point();
-    let snap = |v: f32| (v * ppp).round() / ppp;
-    let mark = |x: &mut f32, which: Mark, tall: f32| {
-        let Some((texture, size)) = marks::texture(&ctx, which, tall) else {
-            return;
-        };
-        let place = Rect::from_min_size(pos2(snap(*x), snap(middle - size.y * 0.5)), size);
-        painter.image(
-            texture.id(),
-            place,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
-        *x += size.x + pad;
+    let layout = |words: &str, ink: Color32| {
+        ui.painter()
+            .layout_no_wrap(words.to_owned(), font.clone(), ink)
     };
-    if let Some(score) = card.community_rating.filter(|score| *score > 0.0) {
-        mark(&mut x, Mark::Imdb, height - pad);
-        words(
-            &painter,
-            &mut x,
-            &format!("{score:.1}"),
-            color::on_picture::PRIMARY,
-        );
-        x += tokens::RATING_GAP;
-    }
-    if let Some(score) = card.critic_rating.filter(|score| *score > 0.0) {
-        let which = if score >= tokens::FRESH_FROM {
-            Mark::Fresh
-        } else {
-            Mark::Rotten
-        };
-        mark(&mut x, which, height - pad);
-        words(
-            &painter,
-            &mut x,
-            &format!("{score:.0}%"),
-            color::on_picture::PRIMARY,
-        );
-        x += tokens::RATING_GAP;
-    }
+    // Each score (its badge, then its words), then the facts: placed in
+    // turn, onto a new line where the next doesn't fit, as many scores as
+    // the user switched on may take more than one.
+    let mut pieces: Vec<(Option<crate::ratings::Badge>, std::sync::Arc<egui::Galley>)> = scores
+        .iter()
+        .map(|score| {
+            (
+                Some(score.badge),
+                layout(&score.words, color::on_picture::PRIMARY),
+            )
+        })
+        .collect();
     if !facts.is_empty() {
-        words(&painter, &mut x, &facts, color::on_picture::SECONDARY);
+        pieces.push((None, layout(&facts, color::on_picture::SECONDARY)));
+    }
+    let width_of =
+        |(badge, galley): &(Option<crate::ratings::Badge>, std::sync::Arc<egui::Galley>)| {
+            badge.map_or(0.0, |badge| {
+                crate::ratings::badge_width(&ctx, badge, tall) + pad
+            }) + galley.size().x
+        };
+    let room = ui.available_width();
+    let mut places = Vec::with_capacity(pieces.len());
+    let (mut x, mut line) = (0.0_f32, 0_u16);
+    for piece in &pieces {
+        let wide = width_of(piece);
+        if x > 0.0 && x + wide > room {
+            x = 0.0;
+            line += 1;
+        }
+        places.push((x, line));
+        x += wide + tokens::RATING_GAP;
+    }
+    let lines = f32::from(line + 1);
+    let (area, _) = ui.allocate_exact_size(
+        Vec2::new(room, height * lines + space::XS * (lines - 1.0)),
+        Sense::hover(),
+    );
+    let painter = ui.painter().with_clip_rect(area);
+    for (n, ((badge, galley), (x, line))) in pieces.into_iter().zip(places).enumerate() {
+        let middle = area.top() + (height + space::XS) * f32::from(line) + height * 0.5;
+        let mut x = area.left() + x;
+        // The scores come first: each its own widget, a link to the title's
+        // page on its site when the server knows it.
+        if let Some(score) = scores.get(n) {
+            let place = Rect::from_min_size(
+                pos2(x, middle - height * 0.5),
+                Vec2::new(width_of(&(badge, galley.clone())), height),
+            );
+            let sense = if score.url.is_some() {
+                Sense::click()
+            } else {
+                Sense::hover()
+            };
+            let response = ui.interact(
+                place,
+                ui.scope_id().with(("rating", &card.item_id, n)),
+                sense,
+            );
+            crate::ratings::linked(ui, score, &response, place);
+        }
+        if let Some(badge) = badge {
+            x += crate::ratings::paint_badge(&ctx, &painter, badge, x, middle, tall) + pad;
+        }
+        // The words keep the ink they were laid out in.
+        painter.galley(
+            pos2(x, middle - galley.size().y * 0.5),
+            galley,
+            color::on_picture::PRIMARY,
+        );
     }
 }
 

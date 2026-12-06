@@ -27,6 +27,7 @@ mod navigation;
 mod playback;
 mod preview;
 pub(crate) mod profile;
+mod ratings;
 mod reorder;
 mod reset;
 mod rows;
@@ -67,7 +68,8 @@ pub(crate) const AUTOPLAY: &str = "Autoplay";
 pub(crate) const COUNTDOWN: &str = "Countdown";
 pub(crate) const CREDITS_VIEW: &str = "Credits view";
 pub(crate) const ENDS_AT: &str = "End time";
-pub(crate) const RATING: &str = "Ratings";
+pub(crate) const RATING: &str = "Show in the player";
+pub(crate) const RATINGS: &str = "Ratings";
 pub(crate) const QUALITY: &str = "Streaming quality";
 pub(crate) const SUBTITLES: &str = "Subtitles";
 pub(crate) const LANGUAGE: &str = "Language";
@@ -112,6 +114,8 @@ pub(crate) enum Section {
     /// Finding things: the top bar's libraries, how items open, the search
     /// button, poster size.
     Browsing,
+    /// Which sites' ratings show on Home, on cards and in the player.
+    Ratings,
     Appearance,
     Discord,
     /// The keyboard shortcuts, each changeable.
@@ -130,12 +134,13 @@ pub(crate) enum Section {
 }
 
 impl Section {
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::Profile,
         Self::Servers,
         Self::Playback,
         Self::Subtitles,
         Self::Browsing,
+        Self::Ratings,
         Self::Appearance,
         Self::Discord,
         Self::Shortcuts,
@@ -152,6 +157,7 @@ impl Section {
             Self::Subtitles => SUBTITLES,
             Self::Profile => "Profile",
             Self::Browsing => "Browsing",
+            Self::Ratings => RATINGS,
             Self::Appearance => "Appearance",
             Self::Discord => "Discord",
             Self::Shortcuts => "Shortcuts",
@@ -170,6 +176,7 @@ impl Section {
             Self::Subtitles => lucide::CAPTIONS,
             Self::Profile => lucide::CIRCLE_USER,
             Self::Browsing => lucide::LAYOUT_GRID,
+            Self::Ratings => lucide::STAR,
             Self::Appearance => lucide::PALETTE,
             Self::Discord => lucide::GAMEPAD_2,
             Self::Shortcuts => lucide::KEYBOARD,
@@ -448,25 +455,7 @@ pub(crate) fn show(
                     if section != Section::Profile {
                         navigation::title(ui, section.name());
                     }
-                    match section {
-                        Section::Playback => playback::show(ui, &mut changed),
-                        Section::Subtitles => subtitles::show(ui, &mut changed),
-                        Section::Profile => profile::show(ui, seen, &mut shown),
-                        Section::Browsing => sections::browsing(ui, &mut changed, seen),
-                        Section::Appearance => sections::appearance(ui, &mut changed),
-                        Section::Discord => {
-                            sections::discord(ui, &mut changed.discord, seen, &mut shown);
-                        }
-                        Section::Shortcuts => shortcuts::show(ui, &mut changed.keys),
-                        Section::Servers => servers::list(ui, seen, &mut shown),
-                        Section::Enhanced => sections::enhanced(ui, seen.enhanced),
-                        Section::Storage => storage::show(ui, seen.storage, &mut shown),
-                        Section::Updates => {
-                            updates::show(ui, &mut changed, seen.update, &mut shown);
-                        }
-                        Section::About => sections::about(ui, seen.prefs, &mut shown),
-                        Section::License => sections::license(ui),
-                    }
+                    section_page(ui, section, seen, &mut changed, &mut shown);
                     ui.add_space(tokens::BOTTOM);
                 });
             });
@@ -476,6 +465,32 @@ pub(crate) fn show(
         shown.prefs = Some(changed);
     }
     shown
+}
+
+/// A section's own rows, under its title.
+fn section_page(
+    ui: &mut egui::Ui,
+    section: Section,
+    seen: &Seen<'_>,
+    changed: &mut Prefs,
+    shown: &mut Shown,
+) {
+    match section {
+        Section::Playback => playback::show(ui, changed),
+        Section::Subtitles => subtitles::show(ui, changed),
+        Section::Profile => profile::show(ui, seen, shown),
+        Section::Browsing => sections::browsing(ui, changed, seen),
+        Section::Ratings => ratings::show(ui, changed, seen, shown),
+        Section::Appearance => sections::appearance(ui, changed),
+        Section::Discord => sections::discord(ui, &mut changed.discord, seen, shown),
+        Section::Shortcuts => shortcuts::show(ui, &mut changed.keys),
+        Section::Servers => servers::list(ui, seen, shown),
+        Section::Enhanced => sections::enhanced(ui, seen.enhanced, shown),
+        Section::Storage => storage::show(ui, seen.storage, shown),
+        Section::Updates => updates::show(ui, changed, seen.update, shown),
+        Section::About => sections::about(ui, seen.prefs, shown),
+        Section::License => sections::license(ui),
+    }
 }
 
 /// A group of settings on a flat fill, with an optional heading over

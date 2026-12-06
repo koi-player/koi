@@ -6,7 +6,7 @@
 use api::koi_enhanced::FeatureState;
 use api::{AccessToken, AuthContext, Client};
 use serde_json::json;
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn client(server: &MockServer) -> Client {
@@ -56,4 +56,35 @@ async fn a_version_alone_is_a_plugin_with_no_features_and_a_404_is_no_plugin() {
 
     let bare = MockServer::start().await;
     assert!(client(&bare).koi_enhanced().await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn ratings_are_asked_for_in_one_call_and_bad_scores_are_dropped() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/KoiEnhanced/Ratings"))
+        .and(query_param("ids", "aa,bb"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "Items": [
+                { "Id": "aa", "Ratings": [
+                    { "Source": "imdb", "Score": 81, "Votes": 1200, "Url": "https://www.imdb.com/title/tt1/" },
+                    { "Source": "popcorn", "Score": 93, "Votes": null, "Url": "javascript:alert(1)" },
+                    { "Source": "trakt", "Score": 0 },
+                    { "Source": "tmdb", "Score": 140 }
+                ] }
+            ]
+        })))
+        .mount(&server)
+        .await;
+
+    let ids = ["aa".to_owned(), "bb".to_owned()];
+    let found = client(&server).koi_enhanced_ratings(&ids).await.unwrap();
+    assert_eq!(found.len(), 1);
+    let (id, ratings) = &found[0];
+    assert_eq!(id, "aa");
+    let seen: Vec<_> = ratings
+        .iter()
+        .map(|r| (r.source.as_str(), r.score, r.url.is_some()))
+        .collect();
+    assert_eq!(seen, [("imdb", 81, true), ("popcorn", 93, false)]);
 }

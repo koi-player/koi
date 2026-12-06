@@ -78,6 +78,8 @@ impl SubtitleLook {
 pub(crate) struct Prefs {
     pub(crate) search_button: SearchButton,
     pub(crate) item_view: ItemView,
+    /// Which sites' ratings show, on Home and the player and on a card.
+    pub(crate) ratings: crate::ratings::Choice,
     /// How frosted the glass is, of 100: `0` clear, `100` frosted.
     pub(crate) glass: u8,
     /// What the player does at an intro, recap or credits.
@@ -197,6 +199,7 @@ impl ConfigPrefs for Config {
         Prefs {
             search_button: self.browsing.search_button,
             item_view: self.browsing.item_view,
+            ratings: crate::ratings::Choice::from_config(&self.browsing.ratings),
             glass: crate::ui::material::to_u8(look.glass.intensity.clamp(0.0, 1.0) * 100.0),
             skip: playback.skip,
             updates: channel(self.updates.channel),
@@ -225,6 +228,7 @@ impl ConfigPrefs for Config {
     fn set_prefs(&mut self, prefs: Prefs) {
         self.browsing.search_button = prefs.search_button;
         self.browsing.item_view = prefs.item_view;
+        self.browsing.ratings = prefs.ratings.to_config();
         self.updates.channel = kept_channel(prefs.updates);
         self.updates.check = prefs.check_updates;
         self.discord.set_prefs(prefs.discord);

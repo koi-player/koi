@@ -5,7 +5,23 @@
 //! comes from the server's metadata, so only a plain `http(s)` address is
 //! passed on — never a file, a program, or another scheme.
 
+use eframe::egui;
 use tokio::runtime::Handle;
+
+fn asked_key() -> egui::Id {
+    egui::Id::unique("open-link")
+}
+
+/// Asks for `url` to be opened, from deep in a screen that has no way to
+/// the runtime (a rating's site): the app opens it after the frame.
+pub(crate) fn ask_to_open(ctx: &egui::Context, url: &str) {
+    ctx.data_mut(|d| d.insert_temp(asked_key(), url.to_owned()));
+}
+
+/// The link asked for this frame, once.
+pub(crate) fn take_asked(ctx: &egui::Context) -> Option<String> {
+    ctx.data_mut(|d| d.remove_temp::<String>(asked_key()))
+}
 
 /// Whether `url` is a plain web address that is safe to hand to the
 /// system: `http://` or `https://`, with no spaces or control characters.

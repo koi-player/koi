@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::quality::Quality;
 use crate::settings::{
-    ItemView, Motion, PosterSize, SearchButton, SkipMode, SubtitleColour, SubtitleEdge,
-    SubtitleMode, SubtitleSize, TextSize, Theme, UpdateChannel,
+    ItemView, Motion, PosterSize, RatingSource, SearchButton, SkipMode, SubtitleColour,
+    SubtitleEdge, SubtitleMode, SubtitleSize, TextSize, Theme, UpdateChannel,
 };
 
 /// The countdown when none was chosen, in seconds.
@@ -74,6 +74,56 @@ pub struct Browsing {
     pub search_button: SearchButton,
     /// What a poster on Home opens.
     pub item_view: ItemView,
+    pub ratings: Ratings,
+}
+
+/// Which sites' ratings show, in this order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ratings {
+    /// On Home's featured films: at most [`Ratings::HOME_MOST`].
+    pub home: Vec<RatingSource>,
+    /// On a film's or show's card and page: at most
+    /// [`Ratings::DETAIL_MOST`].
+    pub detail: Vec<RatingSource>,
+    /// Over the film in the player: at most [`Ratings::PLAYER_MOST`].
+    pub player: Vec<RatingSource>,
+    /// Which sites Jellyfin's own two ratings are from. Jellyfin doesn't
+    /// say: the server's metadata sources decide, out of the box TMDB for
+    /// the community rating and Rotten Tomatoes' critics for the critic
+    /// rating. Used without Koi Enhanced.
+    pub community: RatingSource,
+    pub critic: RatingSource,
+}
+
+impl Ratings {
+    /// Home's featured film and a card or page have room for every site:
+    /// their line wraps.
+    pub const HOME_MOST: usize = RatingSource::ALL.len();
+    pub const DETAIL_MOST: usize = RatingSource::ALL.len();
+    /// The player's line sits over the film, beside its controls, so it
+    /// stays short.
+    pub const PLAYER_MOST: usize = 2;
+}
+
+impl Default for Ratings {
+    fn default() -> Self {
+        // Jellyfin's own two out of the box, so they show with or without
+        // the plugin.
+        let jellyfin = vec![RatingSource::Tmdb, RatingSource::Tomatoes];
+        Self {
+            home: jellyfin.clone(),
+            detail: vec![
+                RatingSource::Imdb,
+                RatingSource::Tomatoes,
+                RatingSource::TomatoesAudience,
+                RatingSource::Tmdb,
+            ],
+            player: jellyfin,
+            community: RatingSource::Tmdb,
+            critic: RatingSource::Tomatoes,
+        }
+    }
 }
 
 /// Watching.

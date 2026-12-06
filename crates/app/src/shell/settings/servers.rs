@@ -183,12 +183,12 @@ fn account_row(ui: &mut egui::Ui, account: &Saved, shown: &mut Shown) {
             }
             if account.current {
                 ui.add(Badge::new("Current"));
-            } else if ui
-                .add(Button::plain("Switch").size(Size::Medium))
-                .on_hover_text(&switch)
-                .clicked()
-            {
-                shown.account = Some(Ask::Switch(account.id.clone()));
+            } else {
+                let pressed = ui.add(Button::plain("Switch").size(Size::Medium));
+                crate::ui::components::Tooltip::new(&switch).show(ui, &pressed);
+                if pressed.clicked() {
+                    shown.account = Some(Ask::Switch(account.id.clone()));
+                }
             }
         });
 }
@@ -209,8 +209,10 @@ fn libraries(
         .map(|library| super::reorder::Row {
             id: &library.id,
             name: &library.name,
-            icon: library.kind.icon(),
+            icon: super::reorder::Icon::Glyph(library.kind.icon()),
             on: !hidden.contains(&library.id),
+            open: true,
+            enabled: true,
         })
         .collect();
     let mut done = super::reorder::Done::default();

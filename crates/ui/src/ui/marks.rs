@@ -1,5 +1,6 @@
-//! The rating sites' marks — IMDb's, and Rotten Tomatoes' fresh tomato and
-//! rotten splat — bundled with the app (`assets/ratings/`, see its
+//! The rating sites' marks (IMDb's, Rotten Tomatoes' tomato and popcorn in
+//! their good and bad forms, Metacritic's, Letterboxd's and the rest),
+//! bundled with the app (`assets/ratings/`, see its
 //! `SOURCES.md`) and shown beside the scores.
 //!
 //! The bundled pictures are 5–6× larger than they are drawn. Squeezed by
@@ -19,6 +20,15 @@ pub enum Mark {
     Fresh,
     /// Rotten Tomatoes, under 60%.
     Rotten,
+    /// Rotten Tomatoes' audience, 60% and up: the full popcorn bucket.
+    Popcorn,
+    /// Rotten Tomatoes' audience, under 60%: the tipped bucket.
+    Spilled,
+    Metacritic,
+    Letterboxd,
+    Trakt,
+    Tmdb,
+    MyAnimeList,
 }
 
 impl Mark {
@@ -27,6 +37,13 @@ impl Mark {
             Self::Imdb => include_bytes!("../../assets/ratings/imdb.png"),
             Self::Fresh => include_bytes!("../../assets/ratings/fresh.png"),
             Self::Rotten => include_bytes!("../../assets/ratings/rotten.png"),
+            Self::Popcorn => include_bytes!("../../assets/ratings/popcorn.png"),
+            Self::Spilled => include_bytes!("../../assets/ratings/spilled.png"),
+            Self::Metacritic => include_bytes!("../../assets/ratings/metacritic.png"),
+            Self::Letterboxd => include_bytes!("../../assets/ratings/letterboxd.png"),
+            Self::Trakt => include_bytes!("../../assets/ratings/trakt.png"),
+            Self::Tmdb => include_bytes!("../../assets/ratings/tmdb.png"),
+            Self::MyAnimeList => include_bytes!("../../assets/ratings/myanimelist.png"),
         }
     }
 
@@ -35,6 +52,13 @@ impl Mark {
             Self::Imdb => "mark:imdb",
             Self::Fresh => "mark:fresh",
             Self::Rotten => "mark:rotten",
+            Self::Popcorn => "mark:popcorn",
+            Self::Spilled => "mark:spilled",
+            Self::Metacritic => "mark:metacritic",
+            Self::Letterboxd => "mark:letterboxd",
+            Self::Trakt => "mark:trakt",
+            Self::Tmdb => "mark:tmdb",
+            Self::MyAnimeList => "mark:myanimelist",
         }
     }
 }

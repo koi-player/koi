@@ -392,6 +392,19 @@ pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
     AppEvent::Enhanced(Enhanced { answer, admin })
 }
 
+/// Koi Enhanced's ratings of items `ids`, as many at a time as it takes.
+/// A failed batch is logged and left out: those items show Jellyfin's own.
+pub(crate) async fn load_ratings(client: Client, ids: Vec<String>) -> AppEvent {
+    let mut found = Vec::new();
+    for batch in ids.chunks(api::koi_enhanced::RATINGS_AT_ONCE) {
+        match client.koi_enhanced_ratings(batch).await {
+            Ok(mut answered) => found.append(&mut answered),
+            Err(error) => tracing::warn!(%error, "couldn't load ratings from Koi Enhanced"),
+        }
+    }
+    AppEvent::Ratings(found)
+}
+
 /// One item, for its detail page. A failure — gone, no
 /// access, unreachable — is logged and comes back as `None`.
 pub(crate) async fn load_item(client: Client, user_id: String, item_id: String) -> AppEvent {

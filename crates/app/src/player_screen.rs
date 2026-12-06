@@ -20,6 +20,7 @@ mod episodes;
 mod extras;
 mod facts;
 mod parts;
+mod paused;
 mod quality;
 mod skip;
 mod stats;
@@ -195,10 +196,9 @@ pub(super) struct Shown<'a> {
     pub(super) next: Option<usize>,
     /// The episode before this one, by its place in the series.
     pub(super) previous: Option<usize>,
-    /// The community score (IMDb) and the critics' (Rotten Tomatoes, of
-    /// 100), if the server has them.
-    pub(super) community: Option<f32>,
-    pub(super) critic: Option<f32>,
+    /// The ratings chosen for the player (Settings → Browsing) that the
+    /// item has.
+    pub(super) scores: Vec<crate::ratings::Score>,
     /// What Settings → Playback asks to show on the controls.
     pub(super) show_ends_at: bool,
     pub(super) show_rating: bool,
@@ -406,11 +406,26 @@ pub(crate) fn show(
         &mut acts,
     );
 
+    // Paused and left alone: the pause screen, with the controls gone
+    // until the pointer moves.
+    let stirred_at = last_stir(&ctx, &playing.item_id);
+    let resting = paused::up(
+        &ctx,
+        &playing.item_id,
+        now.paused
+            && ready
+            && !now.ended
+            && credits.shown <= 0.01
+            && !extras.keep_controls
+            && detail.is_some(),
+        stirred_at,
+    );
+    let rest_seen = paused::seen(&ctx, &playing.item_id, resting);
     // The controls give way to the credits view.
     let seen = visibility(
         ui,
-        &playing.item_id,
-        now.paused || !ready || extras.keep_controls,
+        (now.paused && !resting) || !ready || extras.keep_controls,
+        stirred_at,
     ) * (1.0 - credits.shown);
     let shown = Shown {
         title: &playing.title,
@@ -433,12 +448,9 @@ pub(crate) fn show(
         episode,
         next,
         previous,
-        community: detail
-            .and_then(|d| d.card.community_rating)
-            .filter(|s| *s > 0.0),
-        critic: detail
-            .and_then(|d| d.card.critic_rating)
-            .filter(|s| *s > 0.0),
+        scores: detail.map_or_else(Vec::new, |d| {
+            crate::ratings::scores(&ctx, &d.card, crate::ratings::Place::Player)
+        }),
         show_ends_at: extras.show_ends_at,
         show_rating: extras.show_rating,
         devices: extras.devices,
@@ -454,6 +466,17 @@ pub(crate) fn show(
     }
     // Before the controls: a key is the player's, not the focused button's.
     keys(ui, &shown, &mut acts);
+    // Under the controls, which come back over it when the pointer moves.
+    if let Some(d) = detail {
+        paused::show(
+            ui,
+            rect,
+            (shown.title, shown.subtitle),
+            &d.card,
+            now,
+            rest_seen,
+        );
+    }
     let mut floor = cinema::floor(rect, 0.0);
     if seen > 0.0 && credits.shown <= 0.01 {
         let mut over = ui.new_child(
@@ -662,11 +685,9 @@ fn loading(ui: &mut egui::Ui, rect: Rect) {
     );
 }
 
-/// How far the controls are shown (0–1), and the pointer hidden with them.
-/// They stay while `keep` (paused, or nothing to watch yet), while the
-/// pointer moves or is over them, and for [`LINGER`] seconds after.
-fn visibility(ui: &egui::Ui, item_id: &str, keep: bool) -> f32 {
-    let ctx = ui.ctx();
+/// When the pointer last moved or pressed, or a key was pressed, noting
+/// this frame's.
+fn last_stir(ctx: &egui::Context, item_id: &str) -> f64 {
     // Per item: the tour's demo film must not hand its last stir to the
     // next film.
     let id = egui::Id::unique(("player-last-stir", item_id));
@@ -684,7 +705,16 @@ fn visibility(ui: &egui::Ui, item_id: &str, keep: bool) -> f32 {
     // Remembered from the first frame: without a stir (the pointer still
     // since the film opened) "last" was "now" every frame, and the
     // controls never went until the pointer moved or clicked.
-    let last = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || time));
+    ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || time))
+}
+
+/// How far the controls are shown (0–1), and the pointer hidden with them.
+/// They stay while `keep` (paused, or nothing to watch yet), while the
+/// pointer moves or is over them, and for [`LINGER`] seconds after the
+/// `last` stir.
+fn visibility(ui: &egui::Ui, keep: bool, last: f64) -> f32 {
+    let ctx = ui.ctx();
+    let time = ctx.input(|i| i.time);
     let menu_open = parts::menu_open(ctx);
     let showing = keep || menu_open || time - last < LINGER;
     if !showing {

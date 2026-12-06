@@ -11,7 +11,6 @@ use crate::home::hero;
 use crate::tracks::{self, Choice, Streams};
 use crate::ui::components::{Badge, Button, IconButton, Select};
 use crate::ui::label;
-use crate::ui::marks::{self, Mark};
 use crate::ui::tokens::color::on_picture;
 use crate::ui::tokens::{Size, color, home as tokens, space, text};
 use crate::widgets::icon::lucide;
@@ -29,24 +28,23 @@ pub(super) fn title(ui: &mut egui::Ui, shown: &Shown<'_>) {
     hero::title(ui, shown.card, shown.images);
 }
 
-/// The line of facts: the scores, the year, the length, then the badges —
-/// the age rating and the quality. Each fact once, nothing between them
-/// but room.
+/// The scores on a line of their own, then the line of facts: the year, the
+/// length, then the badges — the age rating and the quality. Each fact
+/// once, nothing between them but room.
 pub(super) fn facts(ui: &mut egui::Ui, shown: &Shown<'_>) {
     let card = shown.card;
+    let scores = crate::ratings::scores(ui.ctx(), card, crate::ratings::Place::Detail);
+    if !scores.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(tokens::CARD_META, space::S);
+            for score in &scores {
+                rating(ui, score);
+            }
+        });
+        ui.add_space(space::S);
+    }
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(tokens::CARD_META, space::S);
-        if let Some(score) = card.community_rating.filter(|s| *s > 0.0) {
-            rating(ui, Mark::Imdb, &format!("{score:.1}"));
-        }
-        if let Some(score) = card.critic_rating.filter(|s| *s > 0.0) {
-            let mark = if score >= tokens::FRESH_FROM {
-                Mark::Fresh
-            } else {
-                Mark::Rotten
-            };
-            rating(ui, mark, &format!("{score:.0}%"));
-        }
         if let Some(year) = card.year {
             words(ui, &year.to_string(), &text::body(), on_picture::PRIMARY);
         }
@@ -103,35 +101,37 @@ fn badge_words(ctx: &egui::Context, shown: &Shown<'_>) -> Vec<String> {
     out
 }
 
-/// A site's mark and its score.
-fn rating(ui: &mut egui::Ui, mark: Mark, score: &str) {
+/// A site's mark and its score; hovered, the site's name. With the title's
+/// page on the site, pressing it opens that page.
+fn rating(ui: &mut egui::Ui, score: &crate::ratings::Score) {
     let font = text::body();
     let ctx = ui.ctx().clone();
-    let Some((texture, size)) = marks::texture(&ctx, mark, tokens::RATING_MARK) else {
-        words(ui, score, &font, on_picture::PRIMARY);
-        return;
-    };
+    let mark_width = crate::ratings::badge_width(&ctx, score.badge, tokens::RATING_MARK);
     let gap = space::XS + 2.0;
-    let score_size = label::measure(ui, score, font.clone());
-    let height = size.y.max(text::line_height(font.size));
-    let (place, _) = ui.allocate_exact_size(
-        Vec2::new(size.x + gap + score_size.x, height),
-        Sense::hover(),
+    let score_size = label::measure(ui, &score.words, font.clone());
+    let height = tokens::RATING_MARK.max(text::line_height(font.size));
+    let (place, response) = ui.allocate_exact_size(
+        Vec2::new(mark_width + gap + score_size.x, height),
+        if score.url.is_some() {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
     );
-    let ppp = ctx.pixels_per_point();
-    let snap = |v: f32| (v * ppp).round() / ppp;
-    let at = pos2(snap(place.left()), snap(place.center().y - size.y * 0.5));
-    ui.painter().image(
-        texture.id(),
-        Rect::from_min_size(at, size),
-        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-        Color32::WHITE,
+    crate::ratings::linked(ui, score, &response, place);
+    crate::ratings::paint_badge(
+        &ctx,
+        ui.painter(),
+        score.badge,
+        place.left(),
+        place.center().y,
+        tokens::RATING_MARK,
     );
     label::draw(
         ui.painter(),
-        pos2(place.left() + size.x + gap, place.center().y),
+        pos2(place.left() + mark_width + gap, place.center().y),
         Align2::LEFT_CENTER,
-        score,
+        &score.words,
         font,
         on_picture::PRIMARY,
     );

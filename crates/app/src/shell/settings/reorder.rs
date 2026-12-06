@@ -1,22 +1,36 @@
 //! A list of rows to reorder by dragging (Settings → Browsing: the libraries
-//! in the top bar). Each row has a grip at its end; a row picked up by it
-//! follows the pointer, a faint slot shows where it will land, and the
-//! other rows slide out of the way. Each row also has its on/off switch.
+//! in the top bar; Settings → Ratings: the sites shown). Each row has a
+//! grip at its end; a row picked up by it follows the pointer, a faint slot
+//! shows where it will land, and the other rows slide out of the way. Each
+//! row also has its on/off switch.
 
 use eframe::egui::{self, Rect, Sense, Stroke, UiBuilder, Vec2, pos2};
 
 use crate::ui::components::Toggle;
+use crate::ui::components::list_row::Lead;
 use crate::ui::label;
 use crate::ui::motion::{self, Preset};
 use crate::ui::tokens::{Size, color, list, radius};
 use crate::widgets::icon::{self, lucide};
 
-/// One row: what it is called, its icon, and whether it is switched on.
+/// One row: what it is called, what leads it, and its switch.
 pub(super) struct Row<'a> {
     pub(super) id: &'a str,
     pub(super) name: &'a str,
-    pub(super) icon: char,
+    pub(super) icon: Icon<'a>,
     pub(super) on: bool,
+    /// Whether its switch can be turned now (a list may be full).
+    pub(super) open: bool,
+    /// Whether the row can be used at all: one that can't is dimmed, and
+    /// neither moves nor switches.
+    pub(super) enabled: bool,
+}
+
+/// What stands before a row's name.
+pub(super) enum Icon<'a> {
+    Glyph(char),
+    /// A drawing this wide: a logo.
+    Drawn(f32, Lead<'a>),
 }
 
 /// What the user did this frame.
@@ -145,6 +159,9 @@ pub(super) fn show(ui: &mut egui::Ui, rows: &[Row<'_>]) -> Done {
         h.slot = s;
     }
     let mut dropped = false;
+    // Several lists can share a page, and one row is held at a time: only
+    // the list it belongs to looks after it.
+    let mut started = false;
     for index in order_of_drawing {
         let row = &rows[index];
         let is_held = Some(index) == held_index;
@@ -182,52 +199,65 @@ pub(super) fn show(ui: &mut egui::Ui, rows: &[Row<'_>]) -> Done {
                 .id_salt(("settings-reorder-ui", row.id))
                 .max_rect(rect),
         );
-        let mut on = row.on;
-        let _ = super::row(row.name)
-            .icon(row.icon)
-            .show_with(&mut child, |ui| {
-                // From the right: the grip, then the switch.
-                let (grip, response) =
-                    ui.allocate_exact_size(Vec2::splat(Size::Small.height()), Sense::drag());
-                let name = format!("Move {}", row.name);
-                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-                let ink = if response.hovered() || response.dragged() {
-                    color::primary()
+        if !row.enabled {
+            child.disable();
+        }
+        let titled = super::row(row.name);
+        let titled = match row.icon {
+            Icon::Glyph(glyph) => titled.icon(glyph),
+            Icon::Drawn(width, draw) => titled.lead(width, draw),
+        };
+        let _ = titled.show_with(&mut child, |ui| {
+            // From the right: the grip, then the switch.
+            let (grip, response) =
+                ui.allocate_exact_size(Vec2::splat(Size::Small.height()), Sense::drag());
+            let name = format!("Move {}", row.name);
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            let ink = if response.hovered() || response.dragged() {
+                color::primary()
+            } else {
+                color::secondary()
+            };
+            label::draw_centred_ink(
+                ui.painter(),
+                grip.center(),
+                &lucide::GRIP_VERTICAL.to_string(),
+                icon::font(Size::Small.icon()),
+                ink,
+            );
+            if response.hovered() || response.dragged() {
+                ui.ctx().set_cursor_icon(if response.dragged() {
+                    egui::CursorIcon::Grabbing
                 } else {
-                    color::secondary()
-                };
-                label::draw_centred_ink(
-                    ui.painter(),
-                    grip.center(),
-                    &lucide::GRIP_VERTICAL.to_string(),
-                    icon::font(Size::Small.icon()),
-                    ink,
-                );
-                if response.hovered() || response.dragged() {
-                    ui.ctx().set_cursor_icon(if response.dragged() {
-                        egui::CursorIcon::Grabbing
-                    } else {
-                        egui::CursorIcon::Grab
-                    });
-                }
-                if response.drag_started()
-                    && let Some(pointer) = ui.ctx().input(|i| i.pointer.interact_pos())
-                {
-                    next_held = Some(Held {
-                        id: row.id.to_owned(),
-                        grab: pointer.y - rect.top(),
-                        slot: index,
-                    });
-                }
-                if response.drag_stopped() {
-                    dropped = true;
-                }
-                if ui.add(Toggle::new(&mut on, row.name)).changed() {
-                    done.switched = Some((row.id.to_owned(), on));
-                }
-            });
+                    egui::CursorIcon::Grab
+                });
+            }
+            if response.drag_started()
+                && let Some(pointer) = ui.ctx().input(|i| i.pointer.interact_pos())
+            {
+                next_held = Some(Held {
+                    id: row.id.to_owned(),
+                    grab: pointer.y - rect.top(),
+                    slot: index,
+                });
+                started = true;
+            }
+            if response.drag_stopped() {
+                dropped = true;
+            }
+            let mut on = row.on;
+            if ui
+                .add_enabled(row.open, Toggle::new(&mut on, row.name))
+                .changed()
+            {
+                done.switched = Some((row.id.to_owned(), on));
+            }
+        });
     }
 
+    if held_index.is_none() && !started {
+        return done;
+    }
     if dropped || released {
         if held_index.is_some() && shown != (0..rows.len()).collect::<Vec<_>>() {
             done.order = Some(shown.iter().map(|i| rows[*i].id.to_owned()).collect());
@@ -268,8 +298,10 @@ mod tests {
                 .map(|name| Row {
                     id: name,
                     name,
-                    icon: lucide::FILM,
+                    icon: Icon::Glyph(lucide::FILM),
                     on: true,
+                    open: true,
+                    enabled: true,
                 })
                 .collect();
             if let Some(new) = show(ui, &rows).order {

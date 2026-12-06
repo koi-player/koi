@@ -26,4 +26,8 @@ disallowed-methods = [
     { path = "std::fs::read_to_string", reason = "disk I/O; never the UI thread" },
     { path = "std::fs::write", reason = "disk I/O; never the UI thread" },
     { path = "std::fs::copy", reason = "disk I/O; never the UI thread" },
+    # egui's own tooltip looks nothing like the app's, and doesn't hand over
+    # from one control to the next.
+    { path = "egui::Response::on_hover_text", reason = "use koi-ui's Tooltip" },
+    { path = "egui::Response::on_hover_ui", reason = "use koi-ui's Tooltip" },
 ]

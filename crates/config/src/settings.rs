@@ -238,6 +238,40 @@ impl TextSize {
     ];
 }
 
+/// A site whose rating Koi can show: any of them through Koi Enhanced,
+/// and the two the user says Jellyfin's own ratings are from without it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RatingSource {
+    Imdb,
+    /// Rotten Tomatoes' critics (the Tomatometer).
+    Tomatoes,
+    /// Rotten Tomatoes' audience (the Popcornmeter).
+    TomatoesAudience,
+    Metacritic,
+    MetacriticUsers,
+    Letterboxd,
+    Trakt,
+    Tmdb,
+    RogerEbert,
+    MyAnimeList,
+}
+
+impl RatingSource {
+    pub const ALL: [Self; 10] = [
+        Self::Imdb,
+        Self::Tomatoes,
+        Self::TomatoesAudience,
+        Self::Metacritic,
+        Self::MetacriticUsers,
+        Self::Letterboxd,
+        Self::Trakt,
+        Self::Tmdb,
+        Self::RogerEbert,
+        Self::MyAnimeList,
+    ];
+}
+
 /// Dark, light, or Windows' app mode.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

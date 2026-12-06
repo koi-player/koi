@@ -17,7 +17,7 @@ Koi is a native Rust desktop Jellyfin client: egui for the UI, libmpv for video.
 | A release's What's new | the [`whats-new` skill](.claude/skills/whats-new/SKILL.md) |
 | Tests | [testing](docs/testing.md) |
 | Setup, building, scenarios, measuring performance, worktrees | [dev-environment](docs/dev-environment.md) |
-| The Koi Enhanced server plugin | its own repo, `../koi-enhanced-plugin`: `docs/SPEC.md` |
+| The Koi Enhanced server plugin | its own repo, `../koi-enhanced-plugin`: `docs/api.md`; unbuilt features in `koi-local/ideas/koi-enhanced-features.md` |
 
 ## 2. Settled decisions
 

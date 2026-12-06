@@ -34,10 +34,15 @@ pub struct ListRow<'a> {
     avatar: Option<(&'a str, Option<(TextureId, Vec2)>)>,
     /// A mark drawn in the icon's place: another service's logo.
     mark: Option<Mark>,
+    /// A drawing of the caller's in the icon's place, this wide.
+    lead: Option<(f32, Lead<'a>)>,
 }
 
 /// Draws a mark — a service's logo — into a square, at an opacity.
 pub type Mark = fn(&egui::Painter, Rect, f32);
+
+/// Draws into the room it is given, at an opacity.
+pub type Lead<'a> = &'a dyn Fn(&egui::Painter, Rect, f32);
 
 impl<'a> ListRow<'a> {
     pub fn new(title: &'a str) -> Self {
@@ -51,7 +56,16 @@ impl<'a> ListRow<'a> {
             tile: false,
             avatar: None,
             mark: None,
+            lead: None,
         }
+    }
+
+    /// `draw` in the icon's place, `width` wide and as high as a tile: a
+    /// logo that isn't square. Rows that share a width keep their words
+    /// lined up.
+    pub fn lead(mut self, width: f32, draw: Lead<'a>) -> Self {
+        self.lead = Some((width, draw));
+        self
     }
 
     /// Another service's logo where the icon goes, as big as a tile, drawn
@@ -144,52 +158,7 @@ impl<'a> ListRow<'a> {
             ix.focus,
         );
 
-        let mut left = rect.left() + list::PAD_X;
-        if let Some((name, picture)) = self.avatar {
-            let side = text::symbol(list::TILE);
-            let disc = Rect::from_center_size(
-                egui::pos2(left + side * 0.5, rect.center().y),
-                Vec2::splat(side),
-            );
-            super::avatar_button::face(painter, disc, name, picture, opacity);
-            left += side + list::GAP;
-        } else if let Some(mark) = self.mark {
-            let side = text::symbol(list::TILE);
-            mark(
-                painter,
-                Rect::from_center_size(
-                    egui::pos2(left + side * 0.5, rect.center().y),
-                    Vec2::splat(side),
-                ),
-                opacity,
-            );
-            left += side + list::GAP;
-        } else if let (Some(glyph), true) = (self.icon, self.tile) {
-            let side = text::symbol(list::TILE);
-            tile(
-                painter,
-                egui::pos2(left + side * 0.5, rect.center().y),
-                Tile {
-                    side,
-                    radius: list::TILE_RADIUS,
-                    symbol: text::symbol(list::TILE_ICON),
-                },
-                glyph,
-                opacity,
-            );
-            left += side + list::GAP;
-        } else if let Some(glyph) = self.icon {
-            let side = text::symbol(list::ICON);
-            label::draw(
-                painter,
-                egui::pos2(left + side * 0.5, rect.center().y),
-                Align2::CENTER_CENTER,
-                &glyph.to_string(),
-                icon::font(side),
-                color::secondary().gamma_multiply(opacity),
-            );
-            left += side + list::GAP;
-        }
+        let left = self.paint_icon(painter, rect, opacity);
 
         let mut right = rect.right() - list::PAD_X;
         if self.chevron {
@@ -219,6 +188,68 @@ impl<'a> ListRow<'a> {
             egui::pos2(left, rect.top()),
             egui::pos2(right, rect.bottom()),
         )
+    }
+
+    /// Draws whatever stands before the words, and returns where they start.
+    fn paint_icon(&self, painter: &egui::Painter, rect: Rect, opacity: f32) -> f32 {
+        let mut left = rect.left() + list::PAD_X;
+        if let Some((name, picture)) = self.avatar {
+            let side = text::symbol(list::TILE);
+            let disc = Rect::from_center_size(
+                egui::pos2(left + side * 0.5, rect.center().y),
+                Vec2::splat(side),
+            );
+            super::avatar_button::face(painter, disc, name, picture, opacity);
+            left += side + list::GAP;
+        } else if let Some(mark) = self.mark {
+            let side = text::symbol(list::TILE);
+            mark(
+                painter,
+                Rect::from_center_size(
+                    egui::pos2(left + side * 0.5, rect.center().y),
+                    Vec2::splat(side),
+                ),
+                opacity,
+            );
+            left += side + list::GAP;
+        } else if let Some((width, draw)) = self.lead {
+            let side = text::symbol(list::TILE);
+            draw(
+                painter,
+                Rect::from_min_size(
+                    egui::pos2(left, rect.center().y - side * 0.5),
+                    Vec2::new(width, side),
+                ),
+                opacity,
+            );
+            left += width + list::GAP;
+        } else if let (Some(glyph), true) = (self.icon, self.tile) {
+            let side = text::symbol(list::TILE);
+            tile(
+                painter,
+                egui::pos2(left + side * 0.5, rect.center().y),
+                Tile {
+                    side,
+                    radius: list::TILE_RADIUS,
+                    symbol: text::symbol(list::TILE_ICON),
+                },
+                glyph,
+                opacity,
+            );
+            left += side + list::GAP;
+        } else if let Some(glyph) = self.icon {
+            let side = text::symbol(list::ICON);
+            label::draw(
+                painter,
+                egui::pos2(left + side * 0.5, rect.center().y),
+                Align2::CENTER_CENTER,
+                &glyph.to_string(),
+                icon::font(side),
+                color::secondary().gamma_multiply(opacity),
+            );
+            left += side + list::GAP;
+        }
+        left
     }
 
     /// Draws the title (and the line under it) from the left of `room` to

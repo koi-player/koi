@@ -2,8 +2,8 @@
 //! plugin is installed, which of its features are on, and whether the
 //! signed-in user administers the server. Asked once per server, after
 //! signing in, and kept for the session. The plugin and its features are
-//! described in its own repository (`koi-enhanced-plugin/docs/SPEC.md`);
-//! the words here follow that spec.
+//! described in its own repository (`koi-enhanced-plugin/docs/api.md`);
+//! the words here follow that doc.
 
 use api::koi_enhanced::{FeatureState, Info};
 
@@ -140,7 +140,6 @@ impl Enhanced {
     }
 
     /// Whether feature `id` is on, for the parts of the app that use it.
-    #[allow(dead_code, reason = "none of the plugin's features is built yet")]
     pub(crate) fn is_on(&self, id: &str) -> bool {
         self.status(id) == Status::On
     }

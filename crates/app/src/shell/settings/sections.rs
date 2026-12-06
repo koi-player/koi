@@ -226,7 +226,11 @@ pub(super) fn discord(
 /// Koi Enhanced, the companion server plugin: whether this server has it,
 /// then each feature only it adds, what the feature does, and what it is
 /// on this server.
-pub(super) fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced) {
+/// Where Koi Enhanced is got from: none until it is published. Once there
+/// is one, the plugin's page offers it to everyone whose server lacks it.
+const ENHANCED_PAGE: Option<&str> = None;
+
+pub(super) fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced, shown: &mut super::Shown) {
     use crate::enhanced::{Answer, FEATURES, Status};
     // Whether the plugin is there at all, in plain words.
     group(ui, None, |ui| {
@@ -269,14 +273,25 @@ pub(super) fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced) {
             note(ui, &format!("{}: {words}", status.short()));
         }
     }
-    // For the server's admin: how to get it. Its plugin repository isn't
-    // published yet, so there are no steps to give.
-    if enhanced.admin && enhanced.answer == crate::enhanced::Answer::NotInstalled {
-        group(ui, Some("You administer this server"), |ui| {
-            let _ = super::row("Installation")
-                .subtitle("Not published yet")
-                .icon(lucide::DOWNLOAD)
-                .show_with(ui, |_| {});
+    // How to get it, while this server hasn't: its admin installs it.
+    if enhanced.answer == crate::enhanced::Answer::NotInstalled {
+        let line = if enhanced.admin {
+            "You administer this server: install it there"
+        } else {
+            "Your server's admin installs it"
+        };
+        group(ui, Some("Get Koi Enhanced"), |ui| match ENHANCED_PAGE {
+            Some(page) => {
+                if button(ui, "Koi Enhanced", line, lucide::DOWNLOAD, "Open") {
+                    shown.link = Some(page.to_owned());
+                }
+            }
+            None => {
+                let _ = super::row("Koi Enhanced")
+                    .subtitle("Not published yet")
+                    .icon(lucide::DOWNLOAD)
+                    .show_with(ui, |_| {});
+            }
         });
     }
 }

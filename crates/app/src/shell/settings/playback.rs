@@ -5,7 +5,7 @@
 use eframe::egui;
 
 use super::rows::{select, skip_row, toggle};
-use super::{AUTOPLAY, COUNTDOWN, CREDITS_VIEW, ENDS_AT, QUALITY, RATING, group, separator};
+use super::{AUTOPLAY, COUNTDOWN, CREDITS_VIEW, ENDS_AT, QUALITY, group, separator};
 use crate::config::Prefs;
 use crate::quality::{Quality, Resolution, Tier};
 use crate::ui::components::Stepper;
@@ -23,14 +23,6 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs) {
             "Show when the video ends",
             lucide::CLOCK,
             &mut prefs.show_ends_at,
-        );
-        separator(ui);
-        let _ = toggle(
-            ui,
-            RATING,
-            "Show IMDb and Rotten Tomatoes",
-            lucide::STAR,
-            &mut prefs.show_rating,
         );
     });
     quality(ui, prefs);

@@ -1,14 +1,14 @@
 //! A glass pill between the two pills of the controls with the scores and
 //! "Ends at 21:47", the time the video finishes if it plays on from here.
-//! The scores are the community score with IMDb's mark and the critics'
-//! with Rotten Tomatoes'. Each is a switch in Settings → Playback.
+//! The scores are the sites chosen for the main screens (Settings →
+//! Browsing). Each part is a switch in Settings → Playback.
 
-use eframe::egui::{self, Align2, Color32, Rect, Vec2, pos2};
+use eframe::egui::{self, Align2, Rect, Vec2, pos2};
 
 use super::{Shown, cinema, parts};
+use crate::ratings::Badge;
 use crate::ui::components::toolbar::GlassGroup;
 use crate::ui::label;
-use crate::ui::marks::{self, Mark};
 use crate::ui::tokens::{color, home as home_tokens, text};
 
 /// Narrower than this and the pills leave no room between them.
@@ -22,7 +22,7 @@ const MARK_GAP: f32 = 6.0;
 /// One part of the pill.
 enum Part {
     /// A site's mark and a score.
-    Score(Mark, String),
+    Score(Badge, String),
     Words(String),
 }
 
@@ -41,16 +41,8 @@ fn ends_at(shown: &Shown<'_>) -> Option<String> {
 fn parts_of(shown: &Shown<'_>) -> Vec<Part> {
     let mut parts = Vec::new();
     if shown.show_rating {
-        if let Some(score) = shown.community {
-            parts.push(Part::Score(Mark::Imdb, format!("{score:.1}")));
-        }
-        if let Some(score) = shown.critic {
-            let mark = if score >= home_tokens::FRESH_FROM {
-                Mark::Fresh
-            } else {
-                Mark::Rotten
-            };
-            parts.push(Part::Score(mark, format!("{score:.0}%")));
+        for score in &shown.scores {
+            parts.push(Part::Score(score.badge, score.words.clone()));
         }
     }
     if shown.show_ends_at
@@ -76,10 +68,10 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, middle: f32
     let widths: Vec<f32> = parts
         .iter()
         .map(|part| match part {
-            Part::Score(mark, score) => {
-                let mark_w = marks::texture(&ctx, *mark, home_tokens::RATING_MARK)
-                    .map_or(0.0, |(_, size)| size.x + MARK_GAP);
-                mark_w + label::measure(ui, score, font.clone()).x
+            Part::Score(badge, score) => {
+                crate::ratings::badge_width(&ctx, *badge, home_tokens::RATING_MARK)
+                    + MARK_GAP
+                    + label::measure(ui, score, font.clone()).x
             }
             Part::Words(words) => label::measure(ui, words, font.clone()).x,
         })
@@ -101,19 +93,19 @@ pub(super) fn show(ui: &mut egui::Ui, rect: Rect, shown: &Shown<'_>, middle: f32
     let mut x = pill.left() + PAD;
     for (part, width) in parts.iter().zip(&widths) {
         match part {
-            Part::Score(mark, score) => {
-                let mut at = x;
-                if let Some((texture, size)) = marks::texture(&ctx, *mark, home_tokens::RATING_MARK)
-                {
-                    let place = Rect::from_min_size(pos2(at, middle - size.y * 0.5), size);
-                    ui.painter().image(
-                        texture.id(),
-                        place,
-                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        Color32::WHITE.gamma_multiply(shown.seen),
-                    );
-                    at += size.x + MARK_GAP;
-                }
+            Part::Score(badge, score) => {
+                // Fades with the controls.
+                let mut painter = ui.painter().clone();
+                painter.multiply_opacity(shown.seen);
+                let at =
+                    x + crate::ratings::paint_badge(
+                        &ctx,
+                        &painter,
+                        *badge,
+                        x,
+                        middle,
+                        home_tokens::RATING_MARK,
+                    ) + MARK_GAP;
                 let _ = label::draw(
                     ui.painter(),
                     pos2(at, middle),
