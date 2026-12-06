@@ -1,8 +1,9 @@
 //! Toggle: a switch between off and on.
 //!
 //! The knob is solid at rest and lifts into a clear glass lens while it is
-//! held — Apple's description of how toggles and sliders use the material
-//! (only the knob, and only during interaction).
+//! dragged — Apple's description of how toggles and sliders use the
+//! material (only the knob, and only during interaction). A click only
+//! slides it across: a lens on every click made a page of switches busy.
 //!
 //! Click it, press Space or Enter on it, or take the knob and drag it: a
 //! dragged knob follows the pointer and stays on the side it is let go on.
@@ -127,16 +128,25 @@ impl Widget for Toggle<'_> {
             ui.painter()
                 .rect_filled(rect, rect.height() * 0.5, track_fill);
 
-            // Pressed: the knob swells into a lens larger than the track,
+            // Dragged: the knob swells into a lens larger than the track,
             // overhanging its edges. It moves along the track only — never
-            // up or down.
-            let lifted = ix.press.clamp(0.0, 1.0);
+            // up or down. A click only slides it across, solid: a lens that
+            // swells and settles on every click made a page of switches
+            // busy.
+            let lifted = motion::animate(
+                &ctx,
+                id.with("lifted"),
+                if dragging { 1.0 } else { 0.0 },
+                Preset::Press,
+            )
+            .clamp(0.0, 1.0);
             let (left, right) = ends(rect);
             let centre = egui::pos2(left + (right - left) * travel, rect.center().y);
             let grow = 1.0 + (liquid::KNOB_GROW - 1.0) * lifted * elasticity;
             let knob = Rect::from_center_size(centre, KNOB * grow);
             let knob_ix = Interaction {
                 pointer: ix.pointer.map(|p| p - (centre - rect.center())),
+                press: lifted,
                 ..ix
             };
             material::knob_fill(
