@@ -455,7 +455,14 @@ pub(crate) fn show(
                     if section != Section::Profile {
                         navigation::title(ui, section.name());
                     }
-                    section_page(ui, section, seen, &mut changed, &mut shown);
+                    // Each section under an id of its own: a control's id
+                    // comes from its place, so a page opened where another
+                    // was would take over that page's animations, and its
+                    // pills and switches would slide in from that page's
+                    // choices.
+                    ui.push_id(section, |ui| {
+                        section_page(ui, section, seen, &mut changed, &mut shown);
+                    });
                     ui.add_space(tokens::BOTTOM);
                 });
             });
