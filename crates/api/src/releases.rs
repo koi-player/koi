@@ -273,6 +273,14 @@ pub fn newer_release(releases: Vec<Release>, current: &Version) -> Option<Releas
     newer.then_some(newest)
 }
 
+/// A JSON file at `url`, as `get` reads it, for other small published
+/// files (Koi Enhanced's compatibility list).
+pub(crate) async fn get_json<T: serde::de::DeserializeOwned>(
+    url: &str,
+) -> Result<Option<T>, Error> {
+    get(url).await
+}
+
 /// GETs `url` from GitHub's API: `None` on 404.
 async fn get<T: serde::de::DeserializeOwned>(url: &str) -> Result<Option<T>, Error> {
     let response = client(CHECK_TIMEOUT)?

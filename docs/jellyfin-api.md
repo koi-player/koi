@@ -162,7 +162,7 @@ Code: `api::socket` (`Client::open_socket`, `parse`), `crates/app/src/server_eve
 
 ## Koi Enhanced
 
-`GET /KoiEnhanced/Info` (`koi_enhanced`), once per server after signing in. A 404 means the plugin isn't installed; otherwise the answer says which features are on. Unknown fields, feature ids and states are ignored. The plugin's own repository (`../koi-enhanced-plugin`, `docs/SPEC.md`) is the one description of it.
+`GET /KoiEnhanced/Info` (`koi_enhanced`), once per server after signing in. A 404 means the plugin isn't installed; otherwise the answer says which features are on. Unknown fields, feature ids and states are ignored. Its `Koi` field is the range of Koi versions the plugin works with (`>=0.0.3`); `compatibility.json` at this repository's root, served at koi-player.app, can narrow it per plugin version after a release, and wins. When this Koi is outside the range (official builds only) or the plugin is older than `MIN_PLUGIN`, every feature is off and Settings says which side to update. The plugin's own repository (`../koi-enhanced-plugin`, `docs/SPEC.md`) is the one description of it.
 
 ## How the `api` crate is built
 

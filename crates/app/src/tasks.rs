@@ -373,9 +373,36 @@ pub(crate) async fn load_server_version(client: Client) -> AppEvent {
 }
 
 pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
-    use crate::enhanced::{Answer, Enhanced};
+    use crate::enhanced::{Answer, Enhanced, Fit};
+    let mut fit = Fit::Fits;
     let answer = match client.koi_enhanced().await {
-        Ok(Some(info)) => Answer::Installed(info),
+        Ok(Some(info)) => {
+            // The published list can narrow the range after a release; when
+            // it can't be read, the plugin's own word stands.
+            let listed = match api::koi_enhanced::compat(api::koi_enhanced::COMPAT_URL).await {
+                Ok(list) => list,
+                Err(error) => {
+                    tracing::warn!(%error, "couldn't read Koi Enhanced's compatibility list");
+                    None
+                }
+            };
+            let koi = api::releases::Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or(
+                api::releases::Version {
+                    major: 0,
+                    minor: 0,
+                    patch: 0,
+                    commit: None,
+                },
+            );
+            let range = listed
+                .as_ref()
+                .and_then(|list| list.koi_range(&info.version));
+            fit = Fit::of(&info, range, &koi, crate::config::OFFICIAL);
+            if fit != Fit::Fits {
+                tracing::info!(?fit, plugin = %info.version, "koi enhanced: doesn't fit this Koi");
+            }
+            Answer::Installed(info)
+        }
         Ok(None) => Answer::NotInstalled,
         Err(error) => {
             tracing::warn!(%error, "couldn't ask whether Koi Enhanced is installed");
@@ -394,6 +421,7 @@ pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
         admin,
         checked: Some(std::time::Instant::now()),
         asking: false,
+        fit,
     })
 }
 

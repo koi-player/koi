@@ -42,7 +42,14 @@ pub(super) fn show(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
     let enhanced = seen.enhanced;
     header(ui, seen, shown);
     match &enhanced.answer {
-        Answer::Installed(_) => installed(ui, seen, shown),
+        Answer::Installed(_) => {
+            // This Koi and the plugin don't work together: every feature
+            // reads Needs update, and this says which one to update.
+            if let Some(words) = enhanced.fit.explained() {
+                note(ui, &words);
+            }
+            installed(ui, seen, shown);
+        }
         Answer::NotInstalled => {
             upsell(ui);
             get_it(ui, seen, shown);
