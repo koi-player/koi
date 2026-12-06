@@ -39,7 +39,7 @@ pub(crate) fn show(ctx: &egui::Context, images: &ImageStore) {
         .map(|(_, meta)| meta.bytes_used())
         .sum();
     let held = memory.small.1 + memory.large.1;
-    egui::Area::new(egui::Id::unique("dev_memory_readout"))
+    crate::ui::popup::area(egui::Id::unique("dev_memory_readout"))
         .default_pos([16.0, 120.0])
         .order(egui::Order::Tooltip)
         .movable(true)

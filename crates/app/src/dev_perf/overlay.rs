@@ -45,7 +45,7 @@ pub(super) fn show(ctx: &egui::Context, perf: &Perf, with_graph: bool) -> Option
     let corner = perf
         .overlay_at
         .unwrap_or_else(|| ctx.content_rect().right_top() + vec2(-8.0, 8.0));
-    let shown = egui::Area::new(egui::Id::unique("dev_perf_overlay"))
+    let shown = crate::ui::popup::area(egui::Id::unique("dev_perf_overlay"))
         .pivot(egui::Align2::RIGHT_TOP)
         // Placed from the profiler's own record every frame (so the dev
         // menu can put it back); a drag moves that record.

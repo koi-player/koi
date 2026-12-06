@@ -13,9 +13,7 @@
 //! a tinted or prominent kind and the others glass: a dialog's buttons are
 //! glass on glass, never bare words.
 
-use eframe::egui::{
-    self, Align, Area, Color32, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2, pos2,
-};
+use eframe::egui::{self, Align, Color32, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2, pos2};
 
 use super::button::{Button, Kind};
 use crate::ui::label;
@@ -221,7 +219,7 @@ impl<'a> Dialog<'a> {
         };
 
         let mut pressed = None;
-        let area = Area::new(id.with("area"))
+        let area = popup::area(id.with("area"))
             .order(Order::Foreground)
             .fixed_pos(screen.min)
             .interactable(*open)

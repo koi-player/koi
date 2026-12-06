@@ -18,7 +18,7 @@ mod spotlight;
 #[cfg(test)]
 mod tests;
 
-use eframe::egui::{self, Area, Id, Key, Order, Rect, Sense};
+use eframe::egui::{self, Id, Key, Order, Rect, Sense};
 
 use crate::media::MediaCard;
 use crate::ui::material;
@@ -319,7 +319,7 @@ impl Welcome {
         // Over everything else in the foreground, the detail card too —
         // which, opened after the tour, would otherwise come out on top.
         ctx.move_to_top(egui::LayerId::new(Order::Foreground, area));
-        let _ = Area::new(area)
+        let _ = popup::area(area)
             .order(Order::Foreground)
             .fixed_pos(screen.min)
             .interactable(self.open)

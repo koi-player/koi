@@ -12,7 +12,7 @@
 //!
 //! The caller says how big it is: a popover does not measure its content.
 
-use eframe::egui::{self, Area, Id, Key, Layout, Order, Rect, Response, Sense, UiBuilder, Vec2};
+use eframe::egui::{self, Id, Key, Layout, Order, Rect, Response, Sense, UiBuilder, Vec2};
 
 use crate::ui::popup;
 use crate::ui::tokens::popover;
@@ -123,7 +123,7 @@ impl Popover {
                 offset
             });
             let rect = Rect::from_min_size(anchor.rect.min + offset, self.size);
-            let area = Area::new(id.with("popover-area"))
+            let area = popup::area(id.with("popover-area"))
                 .order(Order::Foreground)
                 .fixed_pos(rect.min)
                 .interactable(open)

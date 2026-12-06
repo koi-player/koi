@@ -588,7 +588,7 @@ pub(super) fn preview(ui: &egui::Ui, shown: &Shown<'_>, seconds: f64, x: f32, ba
     };
     let left = (x - size.x * 0.5).clamp(screen.left() + 12.0, screen.right() - 12.0 - size.x);
     let place = Rect::from_min_size(pos2(left, bar_top - PREVIEW_GAP - size.y), size);
-    egui::Area::new(Id::unique("player-preview"))
+    popup::area(Id::unique("player-preview"))
         .order(egui::Order::Tooltip)
         .fixed_pos(place.min)
         .interactable(false)

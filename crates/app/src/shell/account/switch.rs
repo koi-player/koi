@@ -2,7 +2,7 @@
 //! of the account menu's row beside it, as a macOS submenu does. In the
 //! menu itself every account was a tall row, and the menu grew with each.
 
-use eframe::egui::{self, Area, Id, Order, Rect, Sense, UiBuilder, Vec2, pos2};
+use eframe::egui::{self, Id, Order, Rect, Sense, UiBuilder, Vec2, pos2};
 
 use super::row::{Row, line};
 use super::{ADD_ACCOUNT, Ask, Choice, Saved};
@@ -46,7 +46,7 @@ pub(super) fn show(ctx: &egui::Context, id: Id, row: Rect, accounts: &[Saved]) -
     let rect = placed(row, size, ctx.content_rect());
 
     let mut chosen = None;
-    let area = Area::new(id.with("area"))
+    let area = popup::area(id.with("area"))
         .order(Order::Foreground)
         .fixed_pos(rect.min)
         .interactable(open)

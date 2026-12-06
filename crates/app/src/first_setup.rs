@@ -14,7 +14,7 @@
 mod tests;
 
 use eframe::egui::{
-    self, Align, Align2, Area, Color32, Id, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2, pos2,
+    self, Align, Align2, Color32, Id, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2, pos2,
 };
 
 use crate::config::{LANGUAGES, Prefs, SubtitleMode, SubtitleSize};
@@ -196,7 +196,7 @@ impl FirstSetup {
         let rise = motion::animate(ctx, moving.with("height-glide"), height, Preset::Smooth);
         let rect = Rect::from_center_size(screen.center(), Vec2::new(width, rise));
         let mut asked = Asked::default();
-        let _ = Area::new(id.with("area"))
+        let _ = popup::area(id.with("area"))
             .order(Order::Foreground)
             .fixed_pos(rect.min)
             .show(ctx, |ui| {
