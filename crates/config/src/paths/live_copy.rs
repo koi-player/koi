@@ -1,9 +1,11 @@
-//! A dev build runs on a fresh copy of the installed Koi's settings, so it is
+//! A dev build runs on a copy of the installed Koi's settings, so it is
 //! tried on what someone really has: their accounts, their choices and their
 //! file's format, the migrations included. The installed Koi's files are
-//! only read. Each build name has its own copy (`Koi Dev\<name>\`), so builds of
-//! different branches never save over each other, and every start copies
-//! again: what a dev build changed is gone at its next start.
+//! only read. Each build name has its own copy (`Koi Dev\<name>\`), so builds
+//! of different branches never save over each other. The copy is made the
+//! first time a build name starts and kept after that, so what is set up in
+//! a dev build stays for its next start; Reset Koi empties it, and the next
+//! start copies again.
 
 #![expect(
     clippy::disallowed_methods,
@@ -67,44 +69,16 @@ fn safe_name(name: &str) -> String {
     }
 }
 
-/// Claims the copy in `copy` for this process, until it ends: a lock on
-/// `<copy>.lock` beside it. `false` when another Koi of the same build name
-/// holds it: that one is running on the copy, so it is used as it is, not
-/// emptied under it. A lock that can't be taken at all doesn't stop the
-/// copy.
-pub(super) fn claim(copy: &Path) -> bool {
-    static HELD: std::sync::Mutex<Vec<std::fs::File>> = std::sync::Mutex::new(Vec::new());
-    let path = copy.with_extension("lock");
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+/// Makes the copy in `copy` from the settings in `live`, if it has none
+/// yet; one it has is left as it is. `true` when there is a copy to run on;
+/// `false`, touching nothing, when there is none and `live` has no
+/// `config.toml` to make one from: there is no installed Koi here.
+pub(super) fn seed(live: &Path, copy: &Path) -> Result<bool> {
+    if copy.join(super::CONFIG_FILE).is_file() {
+        return Ok(true);
     }
-    let Ok(file) = std::fs::File::create(&path) else {
-        return true;
-    };
-    match file.try_lock() {
-        Ok(()) => {
-            HELD.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(file);
-            true
-        }
-        Err(std::fs::TryLockError::WouldBlock) => false,
-        Err(std::fs::TryLockError::Error(_)) => true,
-    }
-}
-
-/// Empty `copy` and copy the settings in `live` into it, so nothing from an
-/// earlier start is left. `false`, touching nothing, if `live` has no
-/// `config.toml`: there is no installed Koi here.
-pub(super) fn refresh(live: &Path, copy: &Path) -> Result<bool> {
     if !live.join(super::CONFIG_FILE).is_file() {
         return Ok(false);
-    }
-    match std::fs::remove_dir_all(copy) {
-        Err(error) if error.kind() != ErrorKind::NotFound => {
-            return Err(io("couldn't empty", copy)(error));
-        }
-        _ => {}
     }
     std::fs::create_dir_all(copy).map_err(io("couldn't create", copy))?;
     for name in FILES {
@@ -144,29 +118,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_copy_is_the_installed_files_and_nothing_older() {
+    fn the_copy_is_made_once_and_then_kept() {
         let dir = crate::testing::scratch("live-copy");
         let (live, copy) = (dir.join("live"), dir.join("copy"));
         std::fs::create_dir_all(&live).unwrap();
-        assert!(!refresh(&live, &copy).unwrap(), "no installed Koi: no copy");
+        assert!(!seed(&live, &copy).unwrap(), "no installed Koi: no copy");
 
         std::fs::write(live.join("config.toml"), "first").unwrap();
         std::fs::write(live.join("config.toml.bak"), "a copy").unwrap();
         std::fs::write(live.join("accounts.toml"), "them").unwrap();
-        assert!(refresh(&live, &copy).unwrap());
-        std::fs::write(copy.join("config.toml"), "changed by the dev build").unwrap();
-        std::fs::write(copy.join("config.v0.toml"), "kept by a migration").unwrap();
-        std::fs::remove_file(live.join("accounts.toml")).unwrap();
-        assert!(refresh(&live, &copy).unwrap());
-
-        let mut left: Vec<_> = std::fs::read_dir(&copy)
+        assert!(seed(&live, &copy).unwrap());
+        let mut made: Vec<_> = std::fs::read_dir(&copy)
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
-        left.sort();
-        assert_eq!(left, ["config.toml"], "only what the installed Koi has now");
+        made.sort();
+        assert_eq!(made, ["accounts.toml", "config.toml"], "not the backups");
+
+        std::fs::write(copy.join("config.toml"), "changed by the dev build").unwrap();
+        std::fs::write(live.join("config.toml"), "changed by the installed Koi").unwrap();
+        assert!(seed(&live, &copy).unwrap());
         let read = std::fs::read_to_string(copy.join("config.toml")).unwrap();
-        assert_eq!(read, "first");
+        assert_eq!(read, "changed by the dev build", "a second start keeps it");
+
+        std::fs::remove_dir_all(&live).unwrap();
+        assert!(
+            seed(&live, &copy).unwrap(),
+            "the copy outlives the installed Koi"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

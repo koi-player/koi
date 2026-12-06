@@ -604,8 +604,10 @@ impl KoiApp {
         let finished: Vec<String> = reports
             .iter()
             .filter_map(|report| match report {
+                // Not from a dev build, which reports nothing it plays.
                 crate::playstate::Report::Stopped(state)
-                    if crate::playstate::watched_to_the_end(state)
+                    if crate::playstate::REPORTS
+                        && crate::playstate::watched_to_the_end(state)
                         && !crate::watched::is(&self.egui_ctx, &state.item_id, false) =>
                 {
                     Some(state.item_id.clone())
