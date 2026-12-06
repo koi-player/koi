@@ -113,8 +113,10 @@ macOS it's your system's libmpv (`sudo apt install libmpv-dev pkg-config`,
 The first build takes a few minutes. When Koi opens, enter your server's
 address and sign in. A build you make yourself is **Koi Dev**: it keeps its
 own sign-ins and doesn't update itself, so it never touches an installed
-Koi. If one is installed, Koi Dev starts each time from a fresh copy of its
-settings and saved accounts, and changes only that copy. To run it again
+Koi. If one is installed, Koi Dev starts the first time from a copy of its
+settings and saved accounts, and changes only that copy. It never reports
+what it plays to the server, so it moves no one's resume points or watched
+marks. To run it again
 without building, start
 `target\release\koi.exe` (keep `libmpv-2.dll` beside it).
 

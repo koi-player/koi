@@ -79,8 +79,11 @@ Source: "THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Koi"; Filename: "{app}\koi.exe"
-Name: "{autodesktop}\Koi"; Filename: "{app}\koi.exe"; Tasks: desktopicon
+; The application id Koi gives itself (crates/app/src/os_media/win.rs): Windows
+; names an app in its media card by the Start menu shortcut carrying its id, and
+; without one says "Unknown app".
+Name: "{autoprograms}\Koi"; Filename: "{app}\koi.exe"; AppUserModelID: "Koi.Koi"
+Name: "{autodesktop}\Koi"; Filename: "{app}\koi.exe"; Tasks: desktopicon; AppUserModelID: "Koi.Koi"
 
 [Run]
 ; Installed by hand: offer to start Koi on the last page.

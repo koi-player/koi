@@ -137,6 +137,18 @@ windows-sys = { version = "0.61.2", features = [
     # Keeping the computer awake while something plays (`koi-player`'s awake).
     "Win32_System_Power",
 ] }
+# Windows' system media controls (the media card in the volume flyout and on
+# the lock screen, and the keyboard's and headsets' media keys) and the
+# progress on the taskbar button: WinRT and COM, which `windows-sys` lacks.
+windows = { version = "0.101.0", default-features = false, features = [
+    "Foundation",
+    "Media",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_WinRT",
+    "Win32_UI_Shell",
+] }
 
 # --- dev-only ---
 # Async HTTP mocking for reqwest/tokio.

@@ -12,6 +12,12 @@
 use api::playstate::{PlayState, ProgressEvent};
 use tokio::sync::mpsc;
 
+/// Whether this build tells the server anything about what it plays. A dev
+/// build signs in to real accounts (it runs on a copy of the installed
+/// Koi's settings), so a report from it would move someone's resume points,
+/// Continue watching and watched marks while a half-built change is tried.
+pub(crate) const REPORTS: bool = crate::config::OFFICIAL;
+
 /// A progress report at least this often while playing.
 const EVERY_MS: i64 = 10_000;
 /// Further than this from where it should be: a jump, reported at once.
@@ -181,6 +187,9 @@ impl Sender {
     }
 
     pub(crate) fn send(&self, client: api::Client, report: Report) {
+        if !REPORTS {
+            return;
+        }
         // Closed only as the app ends.
         let _ = self.0.send(Message::Report(client, report));
     }

@@ -1,7 +1,7 @@
 //! Where Koi keeps its files: the system's folders for an installed Koi,
 //! the `data` folder beside a portable one, and a folder of
 //! its own for each extra window, and a dev build's copy of
-//! the installed Koi's settings (`live_copy.rs`).
+//! the installed Koi's settings (`live_copy.rs`) and log of its own.
 
 mod live_copy;
 
@@ -88,9 +88,9 @@ impl AppPaths {
 
     /// A dev build's paths on a copy of the installed Koi's settings
     /// (`live_copy.rs`): `Koi Dev\<name>\`, beside its own `config` folder,
-    /// with its own cache and device id. The main window copies the installed
-    /// Koi's files afresh; a window it opens uses that copy. `None` in an
-    /// official build, or with no installed Koi's settings to copy.
+    /// with its own cache and device id. The copy is made at the first start
+    /// of this build name and kept after that. `None` in an official build,
+    /// or with no copy and no installed Koi's settings to make one from.
     ///
     /// # Errors
     /// If there is no home folder, or the copy can't be made.
@@ -106,11 +106,7 @@ impl AppPaths {
         };
         let copies = live_copy::home(dev.config_dir());
         let root = copies.join(live_copy::folder(name));
-        // Another Koi of this build name already running keeps its copy.
-        if window().is_none()
-            && live_copy::claim(&root)
-            && !live_copy::refresh(live.config_dir(), &root)?
-        {
+        if !live_copy::seed(live.config_dir(), &root)? {
             return Ok(None);
         }
         let mut paths = Self::at(root, dev.cache_dir().to_path_buf());
@@ -118,6 +114,27 @@ impl AppPaths {
         // Koi Dev's own settings too, which a reset build runs on (`main.rs`).
         paths.roots.push(dev.config_dir().to_path_buf());
         Ok(Some(paths))
+    }
+
+    /// These paths with the log in a folder of the dev build named `name`:
+    /// `<cache>\builds\<name>\logs`, a window's under `windows\N\`. Builds
+    /// of different checkouts share the cache, and each starts by setting
+    /// the last run's log aside, so in one folder they buried each other's.
+    /// An official build's paths are kept as they are.
+    #[must_use]
+    pub fn with_build_logs(mut self, name: &str) -> Self {
+        if OFFICIAL {
+            return self;
+        }
+        let mut dir = self
+            .shared_cache_dir
+            .join("builds")
+            .join(live_copy::folder(name));
+        if let Some(n) = self.window {
+            dir = dir.join("windows").join(n.to_string());
+        }
+        self.log_dir = dir.join("logs");
+        self
     }
 
     /// The paths for this window with its settings in `config_root` and its

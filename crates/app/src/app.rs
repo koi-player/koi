@@ -23,6 +23,7 @@ use crate::tasks;
 use crate::ui::components::{ButtonKind, Dialog};
 
 mod group;
+mod os_media;
 pub(crate) mod profile;
 mod remote;
 mod stream;
@@ -189,6 +190,8 @@ pub(crate) struct KoiApp {
     splash: crate::splash::Splash,
     /// "Watching …" on the user's Discord profile.
     presence: crate::discord::Presence,
+    /// The system's media controls and the taskbar button's progress.
+    os_media: crate::os_media::OsMedia,
     /// Koi's own updates from GitHub (`update`).
     updater: crate::update::Updater,
     /// Each saved account's picture (the account menu, Settings →
@@ -392,6 +395,7 @@ impl KoiApp {
             dev_menu,
             splash,
             presence,
+            os_media: crate::os_media::OsMedia::default(),
             server_events: None,
             refresh_home_at: None,
             account_pictures: crate::account_pictures::Pictures::default(),
@@ -610,8 +614,10 @@ impl KoiApp {
         let finished: Vec<String> = reports
             .iter()
             .filter_map(|report| match report {
+                // Not from a dev build, which reports nothing it plays.
                 crate::playstate::Report::Stopped(state)
-                    if crate::playstate::watched_to_the_end(state)
+                    if crate::playstate::REPORTS
+                        && crate::playstate::watched_to_the_end(state)
                         && !crate::watched::is(&self.egui_ctx, &state.item_id, false) =>
                 {
                     Some(state.item_id.clone())
@@ -876,6 +882,30 @@ impl KoiApp {
         }
         tracing::info!(from = item_id, to = id, "player: switching episode");
         self.play(id, title);
+    }
+
+    /// The episodes before and after the one playing, by their place in
+    /// its series (`player_screen::episode_steps`); none for a film, or
+    /// before the series' episodes are here.
+    fn episode_steps(&self) -> (Option<usize>, Option<usize>) {
+        let Screen::Connected(view) = &self.screen else {
+            return (None, None);
+        };
+        let Some(item_id) = view.playing.as_ref().map(|p| p.item_id.as_str()) else {
+            return (None, None);
+        };
+        let Some(detail::State::Ready(found)) = self.details.get(item_id) else {
+            return (None, None);
+        };
+        found
+            .card
+            .series_id
+            .as_ref()
+            .and_then(|id| self.series.get(id))
+            .and_then(Option::as_ref)
+            .map_or((None, None), |series| {
+                crate::player_screen::episode_steps(series, item_id)
+            })
     }
 
     /// Does what was done with the player's controls.
@@ -2734,13 +2764,18 @@ impl eframe::App for KoiApp {
         }
     }
 
-    /// What eframe runs instead of `ui` while the window is hidden, covered
-    /// or overdue for a redraw: a scenario asks for its ui to run anyway.
-    #[cfg(debug_assertions)]
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    /// What eframe runs before each `ui`, and instead of it while the window
+    /// is hidden, covered or overdue for a redraw: the system's media keys
+    /// work on a minimised Koi too, and a scenario asks for its ui to run
+    /// anyway.
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.os_media_frame(frame);
+        #[cfg(debug_assertions)]
         if let Some(scenario) = &self.scenario {
             scenario.keep_painting(ctx);
         }
+        #[cfg(not(debug_assertions))]
+        let _ = ctx;
     }
 
     /// The window is closing, by its X as much as by closing the film:

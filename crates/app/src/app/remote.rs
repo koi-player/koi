@@ -91,8 +91,16 @@ impl KoiApp {
                     crate::player::seek(position + JUMP, true);
                 }
             }
-            PlaystateCommand::NextTrack => self.step_episode(1),
-            PlaystateCommand::PreviousTrack => self.step_episode(-1),
+            PlaystateCommand::NextTrack => {
+                if let (_, Some(n)) = self.episode_steps() {
+                    self.play_episode(n);
+                }
+            }
+            PlaystateCommand::PreviousTrack => {
+                if let (Some(n), _) = self.episode_steps() {
+                    self.play_episode(n);
+                }
+            }
         }
     }
 
@@ -155,41 +163,6 @@ impl KoiApp {
             choice.subtitle = at;
         }
         self.player_act(Act::Tracks(choice));
-    }
-
-    /// Plays the episode `delta` places from the one playing, if there is
-    /// one.
-    fn step_episode(&mut self, delta: isize) {
-        let Screen::Connected(view) = &self.screen else {
-            return;
-        };
-        let Some(item_id) = view.playing.as_ref().map(|p| p.item_id.clone()) else {
-            return;
-        };
-        let Some(detail::State::Ready(found)) = self.details.get(&item_id) else {
-            return;
-        };
-        let Some(series) = found
-            .card
-            .series_id
-            .as_ref()
-            .and_then(|id| self.series.get(id))
-            .and_then(Option::as_ref)
-        else {
-            return;
-        };
-        let Some(at) = series.episodes.iter().position(|e| e.id == item_id) else {
-            return;
-        };
-        let target = at.checked_add_signed(delta).filter(|n| {
-            series
-                .episodes
-                .get(*n)
-                .is_some_and(|episode| !episode.upcoming)
-        });
-        if let Some(n) = target {
-            self.play_episode(n);
-        }
     }
 
     /// Asks for the sessions this user may drive, now and then while a film

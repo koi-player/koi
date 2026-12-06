@@ -51,6 +51,7 @@ mod languages;
 mod library;
 mod media;
 mod notice;
+mod os_media;
 mod persist;
 mod player_screen;
 mod playstate;
@@ -135,26 +136,34 @@ fn load_config(paths: &AppPaths) -> Result<Config> {
     Ok(config)
 }
 
-/// Where this Koi keeps its things. A dev build runs on a fresh copy of the
+/// Where this Koi keeps its things. A dev build runs on a copy of the
 /// installed Koi's settings, one per build name, so it is tried on real
 /// accounts and choices without touching them. A portable build, a scenario
 /// (`scripted`, which needs the same state every run), the Koi started by
 /// Reset Koi and a dev build with no installed Koi beside it use their own
-/// folders.
+/// folders. Every dev build but a portable one (whose folder is already its
+/// own) logs to a folder of its build name.
 fn discover_paths(scripted: bool) -> Result<AppPaths> {
     // Read here, before the window exists, for the tag to show it later.
     let name = dev_tag::name().unwrap_or_default();
     let portable = config::portable_data();
-    // Just reset: start empty, not on a fresh copy of the installed Koi's.
+    let installed = portable.is_none();
+    // Just reset: start empty, not on a copy of the installed Koi's.
     let fresh = std::env::var_os(reset::FRESH_VAR).is_some();
-    if portable.is_none()
-        && !scripted
-        && !fresh
-        && let Some(paths) = AppPaths::discover_live_copy(name)?
-    {
-        return Ok(paths);
-    }
-    Ok(AppPaths::discover(portable)?)
+    let copy = if installed && !scripted && !fresh {
+        AppPaths::discover_live_copy(name)?
+    } else {
+        None
+    };
+    let paths = match copy {
+        Some(paths) => paths,
+        None => AppPaths::discover(portable)?,
+    };
+    Ok(if installed {
+        paths.with_build_logs(name)
+    } else {
+        paths
+    })
 }
 
 fn main() -> Result<()> {
@@ -203,13 +212,17 @@ fn main() -> Result<()> {
     if paths.device_id.is_some() {
         tracing::info!(
             config = %paths.config_file.display(),
-            "on a fresh copy of the installed Koi's settings"
+            "on this build's copy of the installed Koi's settings"
         );
     }
 
     let config = load_config(&paths)?;
     #[cfg(debug_assertions)]
     let dev_settings = dev_menu::DevSettings::load(&paths.cache_dir.join(dev_menu::FILE));
+
+    // How Windows names Koi in its media card, set before the window
+    // exists: a window takes the process's id when it is made.
+    os_media::set_app_id();
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

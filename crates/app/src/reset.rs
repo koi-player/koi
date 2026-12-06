@@ -13,7 +13,7 @@ use tracing_appender::non_blocking::WorkerGuard;
 use crate::config::AppPaths;
 
 /// Set on the Koi started after a reset: it starts on its own empty
-/// folders, not a dev build's fresh copy of the installed Koi's settings.
+/// folders, not a dev build's copy of the installed Koi's settings.
 pub(crate) const FRESH_VAR: &str = "KOI_FRESH";
 
 /// The saved accounts whose sign-ins to forget, once a reset is asked for.
