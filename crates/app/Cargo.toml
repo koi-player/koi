@@ -42,6 +42,10 @@ uuid.workspace = true
 # credential manager). Other platforms' stores come with their packaging.
 keyring = { workspace = true, features = ["v1"] }
 
+# The system's media controls and the taskbar button (`os_media/win.rs`).
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
 [dev-dependencies]
 koi-ui = { path = "../ui", features = ["testing"] }
 # Headless UI tests — see the workspace manifest and `src/ui_test.rs`.

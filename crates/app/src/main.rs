@@ -51,6 +51,7 @@ mod languages;
 mod library;
 mod media;
 mod notice;
+mod os_media;
 mod persist;
 mod player_screen;
 mod playstate;
@@ -209,6 +210,10 @@ fn main() -> Result<()> {
     let config = load_config(&paths)?;
     #[cfg(debug_assertions)]
     let dev_settings = dev_menu::DevSettings::load(&paths.cache_dir.join(dev_menu::FILE));
+
+    // How Windows names Koi in its media card, set before the window
+    // exists: a window takes the process's id when it is made.
+    os_media::set_app_id();
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

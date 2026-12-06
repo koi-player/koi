@@ -50,7 +50,7 @@ A Cargo workspace of six crates, plus `koi-glass` and `koi-brand` from their own
 | Start-up and wiring | `main.rs`, `app.rs` (+ `app/`), `session.rs` (the UI ↔ runtime messages), `tasks.rs` (network work), `ui_thread.rs` (the never-wait guard) |
 | Signing in | `setup.rs` (+ `setup/`), `splash.rs` (+ `splash/`), `accounts.rs`, `account_pictures.rs`, `config.rs`, `secrets.rs`, `persist.rs` |
 | Browsing | `shell.rs` (+ `shell/`: tab bar, search, history, settings), `home.rs` (+ `home/`), `library.rs`, `detail.rs`, `series.rs`, `media.rs`, `images.rs`, `blurhash.rs` |
-| Watching | `player_screen.rs` (+ `player_screen/`), `quality.rs`, `tracks.rs`, `languages.rs`, `segments.rs`, `trickplay.rs`, `playstate.rs`, `about.rs` |
+| Watching | `player_screen.rs` (+ `player_screen/`), `quality.rs`, `tracks.rs`, `languages.rs`, `segments.rs`, `trickplay.rs`, `playstate.rs`, `about.rs`, `os_media.rs` (+ `os_media/`: Windows' media card and keys, the taskbar's progress) |
 | Watch together | `server_events.rs` (the live connection), `together.rs` (+ `together/`: clock, machine, driver), `together_ui.rs`, `together_bar.rs`, `notice.rs` |
 | Elsewhere | `discord.rs` (+ `discord/`), `update.rs`, `whats_new.rs` (+ `whats_new/`), `external.rs`, `brand.rs` |
 | Dev builds only | `dev_scenario`, `dev_gallery`, `dev_perf`, `dev_menu`, `dev_net`, `ui_test` (the headless test harness) |
@@ -62,7 +62,7 @@ A Cargo workspace of six crates, plus `koi-glass` and `koi-brand` from their own
 3. **The player's threads**: `koi-player` runs a control thread that sends mpv its commands and an events thread that reads mpv's events. A blocking mpv call from the UI thread can wait on the UI thread itself, which is why the UI thread never calls mpv's client API. Loads and seeks are numbered, so stale ones are dropped and the app can ask "has seek N landed?".
 4. **libmpv's own threads**: decoding and playback, managed by mpv.
 
-Other ordered side effects get one owner thread and a channel too: config and credential writes (`persist.rs`), log output.
+Other ordered side effects get one owner thread and a channel too: config and credential writes (`persist.rs`), log output, and Windows' media controls and taskbar button (`os_media/win.rs`), whose calls go to the shell's process. The media controls' keys come back on a channel the app reads in `logic`, which eframe runs even while the window is minimised.
 
 ## The UI ↔ runtime bridge
 
