@@ -7,6 +7,8 @@
 
 mod demos;
 pub(crate) mod releases;
+#[cfg(test)]
+mod tests;
 
 use eframe::egui::{self, Align, Align2, Id, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2};
 

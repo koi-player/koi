@@ -3,6 +3,9 @@
 //! five highlights, each a title of a few words, one short line, and an
 //! example to try.
 
+use super::demos::Demo;
+use crate::widgets::icon::lucide;
+
 /// One version's notes.
 #[derive(Debug)]
 pub(crate) struct Release {
@@ -24,10 +27,43 @@ pub(crate) struct Highlight {
     pub(crate) demo: super::demos::Demo,
 }
 
-/// Every version's notes, the newest first. Empty until the next
-/// release's notes are written: with none, the card never opens and
-/// Settings → About leaves out its row.
-pub(crate) const RELEASES: &[Release] = &[];
+/// Every version's notes, the newest first. With none, the card never
+/// opens and Settings → About leaves out its row.
+pub(crate) const RELEASES: &[Release] = &[Release {
+    id: "2026-12-ratings",
+    highlights: &[
+        Highlight {
+            icon: lucide::STAR,
+            title: "More ratings",
+            line: "With Koi Enhanced on your server, see scores from many sites and click through.",
+            demo: Demo::Ratings,
+        },
+        Highlight {
+            icon: lucide::TV,
+            title: "Episodes by their own title",
+            line: "An episode shows its own name, with the series and S1E2 under it.",
+            demo: Demo::Episodes,
+        },
+        Highlight {
+            icon: lucide::MONITOR_PLAY,
+            title: "Windows media controls",
+            line: "Play and pause from your keyboard's media keys or Windows' media flyout.",
+            demo: Demo::MediaControls,
+        },
+        Highlight {
+            icon: lucide::SETTINGS,
+            title: "Settings, rebuilt",
+            line: "Your profile picture, servers and accounts, and your own shortcuts, all in Settings.",
+            demo: Demo::Settings,
+        },
+        Highlight {
+            icon: lucide::CHEVRONS_RIGHT,
+            title: "Automatic skips",
+            line: "Set Intros and credits to Skip: they skip themselves after a heads-up.",
+            demo: Demo::Skips,
+        },
+    ],
+}];
 
 /// The newest notes.
 pub(crate) fn latest() -> Option<&'static Release> {
