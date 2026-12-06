@@ -360,7 +360,13 @@ fn words(ui: &mut egui::Ui, rect: Rect, slide: &MediaCard, images: &ImageStore) 
             2,
         );
     }
-    facts_line(&mut ui, slide);
+    // The scores may run past the words' column, across the hero: they are
+    // short, and many sites can be switched on.
+    facts_line(
+        &mut ui,
+        slide,
+        rect.right() - column.left() - tokens::TEXT_BOTTOM,
+    );
     if crate::watched::is(ui.ctx(), &slide.item_id, slide.played) {
         watched_line(&mut ui);
     }
@@ -418,11 +424,11 @@ pub(super) fn facts(slide: &MediaCard) -> String {
     parts.join(" · ")
 }
 
-/// One line: the ratings chosen for Home (`ratings`), each site's mark
-/// and its score, then the facts ([`facts`]). Nothing if there is none of
-/// it.
-pub(super) fn facts_line(ui: &mut egui::Ui, card: &MediaCard) {
-    rated_line(ui, card, &text::caption(), true);
+/// The ratings chosen, each site's mark and its score, on one line up to
+/// `room` wide, then the facts ([`facts`]) on the next. Nothing if there
+/// is none of it.
+pub(super) fn facts_line(ui: &mut egui::Ui, card: &MediaCard, room: f32) {
+    rated_line(ui, card, &text::caption(), true, room);
 }
 
 /// [`facts_line`] in `font`: the ratings, and the facts with `with_facts`.
@@ -431,6 +437,7 @@ pub(super) fn rated_line(
     card: &MediaCard,
     font: &egui::FontId,
     with_facts: bool,
+    room: f32,
 ) {
     let facts = if with_facts {
         facts(card)
@@ -469,7 +476,7 @@ pub(super) fn rated_line(
                 crate::ratings::badge_width(&ctx, badge, tall) + pad
             }) + galley.size().x
         };
-    let room = ui.available_width();
+    let room = room.max(ui.available_width());
     // The scores on one line, as many as fit there; the facts on the next.
     // A score that would start a line of its own is left out rather than
     // sit apart from the rest.
@@ -555,10 +562,16 @@ pub(super) fn title(ui: &mut egui::Ui, slide: &MediaCard, images: &ImageStore) {
     if slide.logo_tag.is_some()
         && let Some(logo) = images.texture(&logo_key(&slide.item_id))
     {
-        let size = logo.size_vec2();
-        let scale = (tokens::LOGO_WIDTH.min(ui.available_width()) / size.x.max(1.0))
-            .min(tokens::LOGO_HEIGHT / size.y.max(1.0))
-            .min(1.0);
+        let size = logo.size_vec2().max(Vec2::splat(1.0));
+        // Every logo covers about the same area, whatever its shape or how
+        // many pixels the server has of it: fitting each to the box alone
+        // left a long, low logo or a small picture tiny beside the others.
+        // Then kept in the box.
+        let area = tokens::LOGO_WIDTH * tokens::LOGO_HEIGHT * tokens::LOGO_FILL;
+        let scale = (area / (size.x * size.y))
+            .sqrt()
+            .min(tokens::LOGO_WIDTH.min(ui.available_width()) / size.x)
+            .min(tokens::LOGO_HEIGHT / size.y);
         let (place, _) = ui.allocate_exact_size(size * scale, Sense::hover());
         ui.painter().image(
             logo.id(),

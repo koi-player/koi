@@ -1122,6 +1122,8 @@ pub mod home {
     /// big.
     pub const LOGO_WIDTH: f32 = 420.0;
     pub const LOGO_HEIGHT: f32 = 120.0;
+    /// How much of that box a logo covers, whatever its shape.
+    pub const LOGO_FILL: f32 = 0.4;
     pub const TITLE: f32 = super::text::size::DISPLAY;
     /// How dark the scrim over the backdrop gets, at the window's left edge.
     pub const SCRIM: f32 = 0.8;
