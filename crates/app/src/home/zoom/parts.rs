@@ -171,7 +171,7 @@ pub(super) fn play_row(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
 fn play_row_on_picture(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
     let card = shown.card;
     let is_series = shown.about.is_some_and(|about| about.series);
-    // A series plays its next episode: "Play S1 E1", "Resume S2 E5".
+    // A series plays its next episode: "Play S1E1", "Resume S2E5".
     let next = shown.series.and_then(crate::series::Series::next_episode);
     let (resume, minutes) = match next {
         Some(episode) => (episode.resume, episode.minutes),
@@ -185,7 +185,7 @@ fn play_row_on_picture(ui: &mut egui::Ui, shown: &Shown<'_>) -> bool {
     // app knows a film's, not an episode's).
     let go = |ui: &egui::Ui, from: Option<f64>| {
         if let Some(episode) = next {
-            let title = format!("{} {}", card.title, episode.code());
+            let title = episode.title(&card.title);
             about::play_instead(ui.ctx(), &card.item_id, (episode.id.clone(), title));
             if let Some(at) = from {
                 about::play_from(ui.ctx(), &episode.id, at);
@@ -888,7 +888,7 @@ fn episode_row(ui: &mut egui::Ui, shown: &Shown<'_>, episode: &crate::series::Ep
     let card = shown.card;
     let pressed = episode_entry(ui, shown.images, episode, false, false);
     if pressed {
-        let title = format!("{} {}", card.title, episode.code());
+        let title = episode.title(&card.title);
         about::play_instead(ui.ctx(), &card.item_id, (episode.id.clone(), title));
         about::play_from(ui.ctx(), &episode.id, episode.resume.unwrap_or(0.0));
     }

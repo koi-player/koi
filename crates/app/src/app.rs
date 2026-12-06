@@ -862,7 +862,7 @@ impl KoiApp {
         else {
             return;
         };
-        let title = format!("{} {}", found.card.title, episode.code());
+        let title = episode.title(&found.card.title);
         let id = episode.id.clone();
         // The tracks playing now go on to the next (`start_playing`).
         if let (Some(series_id), Some(streams)) =

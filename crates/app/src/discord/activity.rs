@@ -36,7 +36,7 @@ const MAX_TEXT: usize = 128;
 pub(crate) struct Watching {
     /// The film, or the series of an episode.
     pub(crate) title: String,
-    /// The year, or `S2 · E1` for an episode; may be empty.
+    /// The year, or `S2E1` for an episode; may be empty.
     pub(crate) subtitle: String,
     pub(crate) clock: Clock,
     /// The poster's address, for Discord to fetch; `None` shows the app icon.
