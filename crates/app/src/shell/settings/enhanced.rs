@@ -452,13 +452,13 @@ fn get_it(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
                         repository(ui);
                         if ui
                             .add(
-                                Button::glass("Open the Dashboard")
+                                Button::glass("Open Repositories")
                                     .icon(lucide::EXTERNAL_LINK)
                                     .size(Size::Small),
                             )
                             .clicked()
                         {
-                            shown.link = Some(dashboard(&seen.server.address));
+                            shown.link = Some(repositories(&seen.server.address));
                         }
                     },
                 );
@@ -584,6 +584,11 @@ fn message() -> String {
 /// The server's Dashboard, where its plugins are.
 fn dashboard(address: &str) -> String {
     format!("{}/web/#/dashboard/plugins", address.trim_end_matches('/'))
+}
+
+/// The Dashboard's list of plugin repositories, where Koi's is added.
+fn repositories(address: &str) -> String {
+    format!("{}/repositories", dashboard(address))
 }
 
 /// Where a feature that is on is used in Koi: the section, the heading it
