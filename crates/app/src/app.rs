@@ -2385,7 +2385,7 @@ impl KoiApp {
             Some(shell::Action::CheckEnhanced) => {
                 if let Some(client) = self.client.clone() {
                     // Asking again: the page says so until the answer.
-                    self.enhanced.answer = crate::enhanced::Answer::Asking;
+                    self.enhanced.asking = true;
                     self.spawn(tasks::load_enhanced(client));
                 }
                 UiAction::None

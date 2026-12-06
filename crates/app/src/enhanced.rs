@@ -30,6 +30,10 @@ pub(crate) struct Enhanced {
     pub(crate) admin: bool,
     /// When the answer came, to say how old it is.
     pub(crate) checked: Option<std::time::Instant>,
+    /// Asked again while the last answer stands: the page keeps showing
+    /// that answer, so it doesn't empty and refill while the server is
+    /// asked.
+    pub(crate) asking: bool,
 }
 
 /// One feature, as Settings lists it: its id in the plugin, its name, its

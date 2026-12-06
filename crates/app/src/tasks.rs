@@ -393,6 +393,7 @@ pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
         answer,
         admin,
         checked: Some(std::time::Instant::now()),
+        asking: false,
     })
 }
 

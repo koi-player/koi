@@ -21,15 +21,15 @@ use crate::widgets::icon::{self, lucide};
 /// Koi Enhanced in the server's plugin catalog.
 const REPOSITORY: &str = "https://koi-player.app/repository.json";
 
-/// The button that copies [`REPOSITORY`].
-const COPY_REPOSITORY: &str = "Copy repository URL";
-
 /// Features the plugin has that Koi doesn't use yet: offered as coming,
 /// never listed as on.
 const COMING: [&str; 2] = ["requests", "upcoming"];
 
 /// The button that asks the server again.
 pub(super) const CHECK_AGAIN: &str = "Check again";
+
+/// How long after an answer the server can be asked again.
+const COOLDOWN: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub(super) fn show(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
     let enhanced = seen.enhanced;
@@ -57,7 +57,7 @@ fn header(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
     } else {
         seen.server.name.as_str()
     };
-    let (title, pill, tone) = match &enhanced.answer {
+    let (title, mut pill, mut tone) = match &enhanced.answer {
         Answer::Installed(info) => (
             format!("Koi Enhanced is on {server}"),
             format!("Installed · version {}", info.version),
@@ -79,6 +79,22 @@ fn header(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
             color::secondary(),
         ),
     };
+    // Asked again, only the pill says so: the rest stays as it was until
+    // the answer comes, so the page doesn't jump.
+    if enhanced.asking {
+        pill = format!("Checking {server}…");
+        tone = color::secondary();
+    }
+    // A check just made can't be made again at once: the server's answer
+    // won't have changed, and each press would reload the page.
+    let resting = enhanced
+        .checked
+        .map(|at| COOLDOWN.saturating_sub(at.elapsed()))
+        .filter(|left| !left.is_zero());
+    if let Some(left) = resting {
+        ui.ctx().request_repaint_after(left);
+    }
+    let can_check = enhanced.answer != Answer::Asking && !enhanced.asking && resting.is_none();
     group(ui, None, |ui| {
         ui.add_space(PAD);
         ui.horizontal(|ui| {
@@ -89,11 +105,10 @@ fn header(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
             // room left of it instead of running under it.
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 ui.add_space(PAD);
-                let asking = enhanced.answer == Answer::Asking;
                 let button = Button::glass(CHECK_AGAIN)
                     .icon(lucide::REFRESH_CW)
                     .size(Size::Small);
-                if ui.add_enabled(!asking, button).clicked() {
+                if ui.add_enabled(can_check, button).clicked() {
                     shown.check_enhanced = true;
                 }
                 ui.add_space(PAD);
@@ -414,29 +429,46 @@ fn get_it(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 10.0;
             if seen.enhanced.admin {
+                ui.spacing_mut().item_spacing.y = STEP_GAP;
                 label::show(
                     ui,
-                    "You run this server, so you can install it. In Jellyfin's \
-                     Dashboard, add Koi's plugin repository under Plugins → \
-                     Repositories, install Koi Enhanced from the Catalog, restart \
-                     the server, then check again here.",
+                    "You run this server, so you can install it in three steps.",
                     text::callout(),
                     color::secondary(),
                 );
-                ui.horizontal(|ui| {
-                    if ui
-                        .add(Button::tinted(COPY_REPOSITORY).icon(lucide::COPY))
-                        .clicked()
-                    {
-                        ui.ctx().copy_text(REPOSITORY.to_owned());
-                    }
-                    if ui
-                        .add(Button::glass("Open the Dashboard").icon(lucide::EXTERNAL_LINK))
-                        .clicked()
-                    {
-                        shown.link = Some(dashboard(&seen.server.address));
-                    }
-                });
+                step(
+                    ui,
+                    1,
+                    "Add Koi's repository",
+                    "In Jellyfin's Dashboard, under Plugins → Repositories.",
+                    |ui| {
+                        repository(ui);
+                        if ui
+                            .add(
+                                Button::glass("Open the Dashboard")
+                                    .icon(lucide::EXTERNAL_LINK)
+                                    .size(Size::Small),
+                            )
+                            .clicked()
+                        {
+                            shown.link = Some(dashboard(&seen.server.address));
+                        }
+                    },
+                );
+                step(
+                    ui,
+                    2,
+                    "Install Koi Enhanced",
+                    "It's in the Catalog, under Plugins.",
+                    |_| {},
+                );
+                step(
+                    ui,
+                    3,
+                    "Restart the server",
+                    "Then press Check again at the top of this page.",
+                    |_| {},
+                );
             } else {
                 label::show(
                     ui,
@@ -460,6 +492,75 @@ fn get_it(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
                     ui.ctx().copy_text(message);
                 }
             }
+        });
+}
+
+/// One numbered step: its number on an accent disc, what to do, where, and
+/// anything it needs under that.
+fn step(ui: &mut egui::Ui, n: u8, what: &str, line: &str, more: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal_top(|ui| {
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(STEP_DISC), Sense::hover());
+        ui.painter()
+            .circle_filled(rect.center(), STEP_DISC * 0.5, color::ACCENT);
+        let _ = label::draw(
+            ui.painter(),
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            &n.to_string(),
+            text::callout_medium(),
+            color::ON_TILE,
+        );
+        ui.add_space(STEP_INDENT - STEP_DISC);
+        ui.with_layout(Layout::top_down(Align::Min), |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            label::show(ui, what, text::headline(), color::primary());
+            label::show(ui, line, text::callout(), color::secondary());
+            ui.spacing_mut().item_spacing.y = 8.0;
+            more(ui);
+        });
+    });
+}
+
+/// The repository's address in a well, with a button that copies it and
+/// says so for a moment after.
+fn repository(ui: &mut egui::Ui) {
+    let id = egui::Id::unique("settings-enhanced-copied");
+    let copied = ui
+        .data(|data| data.get_temp::<f64>(id))
+        .map(|at| ui.input(|input| input.time) - at)
+        .filter(|ago| *ago < COPIED_FOR);
+    egui::Frame::NONE
+        .fill(color::page())
+        .corner_radius(radius::PANEL * 0.5)
+        .inner_margin(egui::Margin::symmetric(CARD_PAD, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let (words, mark) = if copied.is_some() {
+                        ("Copied", lucide::CHECK)
+                    } else {
+                        ("Copy", lucide::COPY)
+                    };
+                    if ui
+                        .add(Button::tinted(words).icon(mark).size(Size::Small))
+                        .clicked()
+                    {
+                        ui.ctx().copy_text(REPOSITORY.to_owned());
+                        let now = ui.input(|input| input.time);
+                        ui.data_mut(|data| data.insert_temp(id, now));
+                    }
+                    if let Some(ago) = copied {
+                        ui.ctx()
+                            .request_repaint_after(std::time::Duration::from_secs_f64(
+                                COPIED_FOR - ago,
+                            ));
+                    }
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                        label::show(ui, REPOSITORY, text::callout(), color::primary());
+                    });
+                });
+            });
         });
 }
 
@@ -576,3 +677,9 @@ const PREVIEW: f32 = 104.0;
 /// Room inside a status pill.
 const PILL_X: f32 = 10.0;
 const PILL_Y: f32 = 3.0;
+/// A step's number disc, where its words start, and the room between steps.
+const STEP_DISC: f32 = 26.0;
+const STEP_INDENT: f32 = 40.0;
+const STEP_GAP: f32 = 16.0;
+/// Seconds the copy button says "Copied".
+const COPIED_FOR: f64 = 2.0;
