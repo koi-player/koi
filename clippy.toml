@@ -26,4 +26,6 @@ disallowed-methods = [
     { path = "std::fs::read_to_string", reason = "disk I/O; never the UI thread" },
     { path = "std::fs::write", reason = "disk I/O; never the UI thread" },
     { path = "std::fs::copy", reason = "disk I/O; never the UI thread" },
+    # Not a wait: floating layers are made in one place, without egui's fade.
+    { path = "egui::Area::new", reason = "use ui::popup::area: egui's own fade-in shows the page sharp through glass" },
 ]

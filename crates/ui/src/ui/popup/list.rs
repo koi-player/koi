@@ -20,8 +20,8 @@
 //! [`Select`]: crate::ui::components::Select
 
 use eframe::egui::{
-    self, Align2, Area, Color32, Event, EventFilter, FontId, Id, Key, Order, Pos2, Rect, Sense,
-    Stroke, Vec2, pos2,
+    self, Align2, Color32, Event, EventFilter, FontId, Id, Key, Order, Pos2, Rect, Sense, Stroke,
+    Vec2, pos2,
 };
 
 use super::item::{Item, Rows};
@@ -686,7 +686,7 @@ fn show_in_force(ui: &egui::Ui, id: Id, anchor: Rect, list: &List<'_>, how: How)
 
     let grown_to = presence.progress.clamp(0.0, 1.0);
     let fade = how.rows(presence, now.open);
-    let area = Area::new(id.with("popup-area"))
+    let area = super::area(id.with("popup-area"))
         .order(Order::Foreground)
         .fixed_pos(rect.min)
         .interactable(now.open)

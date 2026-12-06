@@ -34,7 +34,7 @@
 //! [`TextField::debounce`]: crate::ui::components::TextField::debounce
 
 use eframe::egui::{
-    self, Align2, Area, Color32, Id, Key, Modifiers, Order, Pos2, Rect, Sense, UiBuilder, Vec2,
+    self, Align2, Color32, Id, Key, Modifiers, Order, Pos2, Rect, Sense, UiBuilder, Vec2,
     emath::lerp,
 };
 
@@ -354,7 +354,7 @@ impl Switcher {
         let presence = popup::presence(ctx, id.with("results"), showing);
         let field_alpha = field_shown(grown);
 
-        let area = Area::new(id.with("area"))
+        let area = popup::area(id.with("area"))
             .order(Order::Foreground)
             .fixed_pos(screen.min)
             .interactable(self.open)

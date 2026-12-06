@@ -77,7 +77,7 @@ pub(crate) fn show(ctx: &egui::Context, away: Option<&Away>) -> bool {
     );
 
     let mut rejoin = false;
-    let _ = egui::Area::new(id.with("area"))
+    let _ = crate::ui::popup::area(id.with("area"))
         .order(Order::Middle)
         .fixed_pos(place.min)
         .interactable(away.is_some())

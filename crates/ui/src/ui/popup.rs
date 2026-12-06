@@ -47,9 +47,24 @@ pub fn panel(
         .radius(radius)
         .appear(presence.progress)
         .opacity(presence.opacity)
+        // Dimmed for what is under it only once it has (nearly) arrived:
+        // while it grows across the page, its few reads of what is under
+        // it cross switches and pictures, and the whole panel would flash
+        // darker and back.
+        .adapting(ramp(presence.progress, 0.85, 1.0))
         .shadow(menu::SHADOW)
         .min_frost(menu::MIN_FROST)
         .paint(ui, id, rect, &Interaction::rest())
+}
+
+/// The layer anything floating is drawn on. Always this, never
+/// `Area::new`: egui fades a new area in by itself, and glass under that
+/// fade is drawn half see-through, so for its first frames the page's own
+/// words show sharp through a frosted panel. Everything floating comes and
+/// goes by its own presence instead.
+#[expect(clippy::disallowed_methods, reason = "the one place an area is made")]
+pub fn area(id: Id) -> egui::Area {
+    egui::Area::new(id).fade_in(false)
 }
 
 /// How a floating panel comes and goes: it pops up quickly, and leaves

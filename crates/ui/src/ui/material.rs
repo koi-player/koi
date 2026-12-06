@@ -392,6 +392,7 @@ pub struct Liquid {
     rim: Option<f32>,
     dim: f32,
     min_frost: f32,
+    adapting: f32,
 }
 
 impl Liquid {
@@ -408,7 +409,19 @@ impl Liquid {
             rim: None,
             dim: 0.0,
             min_frost: 0.0,
+            adapting: 1.0,
         }
+    }
+
+    /// How much of the adaptive dim (or light mode's lift) applies, `0.0`
+    /// none to `1.0` all. Glass sweeping across the page passes less: the
+    /// dim is worked out for the whole pane from a few reads of what is
+    /// under it, so as those cross a bright thing — a switch, a poster —
+    /// the whole pane darkens and brightens again from one frame to the
+    /// next. Held off while it moves, the dim comes up once it is still.
+    pub fn adapting(mut self, amount: f32) -> Self {
+        self.adapting = amount.clamp(0.0, 1.0);
+        self
     }
 
     /// Frosts the glass at least this much (`0.0..=1.0`) at the clear end
@@ -547,6 +560,8 @@ impl Liquid {
             style.most_dim *= appear.min(1.0);
             style.most_lift *= appear.min(1.0);
         }
+        style.most_dim *= self.adapting;
+        style.most_lift *= self.adapting;
         style
     }
 

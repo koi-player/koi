@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use eframe::egui::{self, Align2, Area, Order, Rect, Response, Sense, Vec2, pos2};
+use eframe::egui::{self, Align2, Order, Rect, Response, Sense, Vec2, pos2};
 
 use crate::ui::label;
 use crate::ui::motion::{self, Preset};
@@ -94,7 +94,7 @@ impl<'a> Tooltip<'a> {
         } else {
             popup::place_centred(response.rect, size, screen)
         };
-        Area::new(id.with("area"))
+        popup::area(id.with("area"))
             .order(Order::Tooltip)
             .fixed_pos(rect.min)
             .interactable(false)

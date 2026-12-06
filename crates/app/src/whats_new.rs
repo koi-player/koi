@@ -8,9 +8,7 @@
 mod demos;
 pub(crate) mod releases;
 
-use eframe::egui::{
-    self, Align, Align2, Area, Id, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2,
-};
+use eframe::egui::{self, Align, Align2, Id, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2};
 
 use crate::ui::components::{Button, StepDots};
 use crate::ui::label;
@@ -82,7 +80,7 @@ impl WhatsNew {
         let mut asked = Asked::default();
         // One area for the dim and the card: two, and the dim could rise
         // over the card and take its clicks.
-        let _ = Area::new(id.with("area"))
+        let _ = popup::area(id.with("area"))
             .order(Order::Foreground)
             .fixed_pos(screen.min)
             .show(ctx, |ui| {

@@ -313,7 +313,7 @@ pub(super) fn show(
     };
     let radius = (from + (tokens::ZOOM_RADIUS - from) * t) * (1.0 - onward);
 
-    egui::Area::new(key().with("area"))
+    crate::ui::popup::area(key().with("area"))
         .order(egui::Order::Foreground)
         .fixed_pos(window.min)
         .show(ctx, |ui| {
