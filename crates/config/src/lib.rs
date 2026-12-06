@@ -33,9 +33,9 @@ pub use paths::{
     ACCOUNT_VAR, APP_NAME, AppPaths, OFFICIAL, PORTABLE_MARKER, WINDOW_VAR, next_window,
 };
 pub use schema::sections::{
-    AUTOPLAY_DEFAULT, AccountDiscord, AccountPrefs, Appearance, Autoplay, Browsing, Connection,
-    Device, Discord, DiscordPrefs, Edge, Glass, JellyfinRatings, Libraries, Playback, Ratings,
-    Seen, Subtitles, Updates,
+    AUTOPLAY_DEFAULT, AccountDiscord, AccountPrefs, AccountRatings, Appearance, Autoplay, Browsing,
+    Connection, Device, Discord, DiscordPrefs, Edge, Glass, Libraries, Playback, Ratings, Seen,
+    Subtitles, Updates,
 };
 pub use schema::{AUTOPLAY_MAX, AUTOPLAY_STEP, Config};
 pub use settings::{

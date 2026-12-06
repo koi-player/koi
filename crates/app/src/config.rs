@@ -173,6 +173,35 @@ fn kept_channel(channel: api::releases::Channel) -> UpdateChannel {
     }
 }
 
+/// Keeps the ratings Settings shows. The sites go to this account, as its
+/// own, once they differ from what it showed; with no account they are the
+/// default. Asked for everywhere, they become the default and every
+/// account's own are dropped, so all follow it. Nothing unchanged is
+/// written, so an account that never chose keeps following the default.
+fn keep_ratings(config: &mut Config, choice: crate::ratings::Choice) {
+    let sites = choice.sites();
+    if choice.everywhere || config.active().is_none() {
+        config.browsing.ratings = sites;
+        if choice.everywhere {
+            for account in config.account.values_mut() {
+                account.ratings.sites = None;
+            }
+        }
+    } else {
+        let account = &config.account_prefs().ratings;
+        if account.sites.as_ref().unwrap_or(&config.browsing.ratings) != &sites {
+            config.set_account_prefs(|account| account.ratings.sites = Some(sites));
+        }
+    }
+    let account = &config.account_prefs().ratings;
+    if (account.community, account.critic) != (choice.community, choice.critic) {
+        config.set_account_prefs(|account| {
+            account.ratings.community = choice.community;
+            account.ratings.critic = choice.critic;
+        });
+    }
+}
+
 /// What the app reads from and writes to the [`Config`] in its own terms.
 pub(crate) trait ConfigPrefs {
     /// How plain-text subtitles look.
@@ -200,7 +229,7 @@ impl ConfigPrefs for Config {
             item_view: self.browsing.item_view,
             ratings: crate::ratings::Choice::from_config(
                 &self.browsing.ratings,
-                self.account_prefs().ratings,
+                &self.account_prefs().ratings,
             ),
             glass: crate::ui::material::to_u8(look.glass.intensity.clamp(0.0, 1.0) * 100.0),
             skip: playback.skip,
@@ -229,13 +258,7 @@ impl ConfigPrefs for Config {
     fn set_prefs(&mut self, prefs: Prefs) {
         self.browsing.search_button = prefs.search_button;
         self.browsing.item_view = prefs.item_view;
-        let (ratings, jellyfin) = prefs.ratings.to_config();
-        self.browsing.ratings = ratings;
-        // Unchanged it isn't written, so an account that never chose keeps
-        // following the default rather than having it copied in.
-        if jellyfin != self.account_prefs().ratings {
-            self.set_account_prefs(|account| account.ratings = jellyfin);
-        }
+        keep_ratings(self, prefs.ratings);
         self.updates.channel = kept_channel(prefs.updates);
         self.updates.check = prefs.check_updates;
         self.discord.set_prefs(prefs.discord);
@@ -294,5 +317,29 @@ mod tests {
         prefs.glass = 40;
         config.set_prefs(prefs);
         assert_eq!(config.prefs(), prefs);
+    }
+
+    /// A change to the sites is the account's own; "everywhere" makes it
+    /// every account's.
+    #[test]
+    fn ratings_are_per_account_until_made_the_default() {
+        use koi_config::RatingSource::Letterboxd;
+        let mut config = Config::default();
+        config.device.active_account = Some("a".to_owned());
+        config.account.insert("b".to_owned(), koi_config::AccountPrefs::default());
+        let mut prefs = config.prefs();
+        assert!(!prefs.ratings.own);
+        prefs.ratings.toggle(Letterboxd);
+        config.set_prefs(prefs);
+        assert!(config.prefs().ratings.own);
+        assert!(config.prefs().ratings.is_on(Letterboxd));
+        assert!(!config.browsing.ratings.on.contains(&Letterboxd));
+
+        let mut prefs = config.prefs();
+        prefs.ratings.everywhere = true;
+        config.set_prefs(prefs);
+        assert!(config.browsing.ratings.on.contains(&Letterboxd));
+        assert!(config.account.values().all(|a| a.ratings.sites.is_none()));
+        assert!(!config.prefs().ratings.own);
     }
 }

@@ -24,6 +24,8 @@ pub(crate) const COMMUNITY: &str = "Community rating";
 pub(crate) const CRITIC: &str = "Critic rating";
 /// The banner's button, to the plugin's own page.
 const ABOUT_ENHANCED: &str = "About Koi Enhanced";
+/// The button making this server's sites every server's.
+const EVERYWHERE: &str = "Use on all servers";
 
 pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, seen: &Seen<'_>, shown: &mut Shown) {
     let status = seen.enhanced.status(ratings::FEATURE);
@@ -34,6 +36,36 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, seen: &Seen<'_>, shown:
     }
     group(ui, Some(SITES), |ui| {
         sites(ui, &mut prefs.ratings, extended);
+    });
+    // Sites chosen here are this server's; with more than one server, they
+    // can become everyone's starting point.
+    if prefs.ratings.own && seen.accounts.len() > 1 {
+        everywhere(ui, &mut prefs.ratings);
+    }
+}
+
+/// The button that makes this server's sites the default: every other
+/// server then shows them too, those it can give.
+fn everywhere(ui: &mut egui::Ui, choice: &mut Choice) {
+    ui.add_space(tokens::HEADING_GAP);
+    ui.horizontal(|ui| {
+        if ui
+            .add(Button::glass(EVERYWHERE).size(crate::ui::tokens::Size::Small))
+            .clicked()
+        {
+            choice.everywhere = true;
+        }
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(
+                    "These sites are this server's own. Servers without Koi \
+                     Enhanced show the ones they can.",
+                )
+                .font(text::caption())
+                .color(color::secondary()),
+            )
+            .wrap(),
+        );
     });
 }
 

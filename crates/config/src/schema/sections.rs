@@ -77,7 +77,9 @@ pub struct Browsing {
     pub ratings: Ratings,
 }
 
-/// Which sites' ratings show, in this order.
+/// Which sites' ratings show, in this order. In `[browsing.ratings]` it is
+/// the default, for every account that hasn't chosen its own
+/// (`[account."<id>".ratings.sites]`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Ratings {
@@ -86,8 +88,8 @@ pub struct Ratings {
     /// added since) goes at the end.
     pub order: Vec<RatingSource>,
     /// Those switched on, shown on Home, a card or page and the player's
-    /// pause screen. One list for every server: a site the server can't
-    /// give (no Koi Enhanced) just doesn't show there.
+    /// pause screen. A site the server can't give (no Koi Enhanced) just
+    /// doesn't show there.
     pub on: Vec<RatingSource>,
 }
 
@@ -107,27 +109,33 @@ impl Default for Ratings {
     }
 }
 
-/// Which sites Jellyfin's own two ratings are from, `[account."<id>".ratings]`.
-/// Jellyfin doesn't say: each server's metadata sources decide, so this is
-/// kept per account rather than once for all servers. Used without Koi
-/// Enhanced.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Ratings as one account has them, `[account."<id>".ratings]`. Each
+/// server differs: whether it has Koi Enhanced, and which metadata sources
+/// its two Jellyfin ratings come from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct JellyfinRatings {
+pub struct AccountRatings {
+    /// Which sites Jellyfin's own two ratings are from. Jellyfin doesn't
+    /// say: the server's metadata sources decide. Used without Koi
+    /// Enhanced.
     pub community: RatingSource,
     pub critic: RatingSource,
+    /// This account's own sites to show; none follows `[browsing.ratings]`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sites: Option<Ratings>,
 }
 
-impl JellyfinRatings {
+impl AccountRatings {
     /// Jellyfin's own out of the box: TMDB for the community rating, Rotten
-    /// Tomatoes' critics for the critic rating.
+    /// Tomatoes' critics for the critic rating; the default sites.
     pub const DEFAULT: Self = Self {
         community: RatingSource::Tmdb,
         critic: RatingSource::Tomatoes,
+        sites: None,
     };
 }
 
-impl Default for JellyfinRatings {
+impl Default for AccountRatings {
     fn default() -> Self {
         Self::DEFAULT
     }
@@ -283,7 +291,7 @@ pub struct AccountPrefs {
     /// The top bar's libraries.
     pub libraries: Libraries,
     pub discord: AccountDiscord,
-    pub ratings: JellyfinRatings,
+    pub ratings: AccountRatings,
 }
 
 /// Discord, as one account has it.

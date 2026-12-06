@@ -2826,7 +2826,7 @@ impl eframe::App for KoiApp {
             ui.ctx(),
             crate::ratings::Choice::from_config(
                 &self.config.browsing.ratings,
-                self.config.account_prefs().ratings,
+                &self.config.account_prefs().ratings,
             ),
         );
         self.group_frame(ui.ctx());
