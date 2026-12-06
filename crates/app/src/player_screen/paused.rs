@@ -1,7 +1,8 @@
 //! The pause screen: a few seconds after the film is paused with the
 //! pointer still, the picture dims and what is playing comes up at the
 //! left — its name, its facts, every rating chosen for the detail card,
-//! its story, and when it would end if it went on now.
+//! and its story. When it ends is left to the controls' own pill, which
+//! has its own setting.
 //!
 //! Pausing is when people look a film up, so this is where the ratings get
 //! room: all of them, each opening its site. Nowhere else in the player can
@@ -12,11 +13,11 @@
 
 use eframe::egui::{self, Align2, Color32, Id, Mesh, Rect, Sense, Vec2, pos2};
 
-use super::Now;
 use crate::media::MediaCard;
 use crate::ratings::{self, Score};
+use crate::ui::components::Button;
 use crate::ui::label;
-use crate::ui::tokens::{color::on_picture, space, text};
+use crate::ui::tokens::{Size, color::on_picture, space, text};
 
 /// Seconds paused, with the pointer and keys still, before it comes up: a
 /// quick pause to fetch a drink stays a clean picture.
@@ -91,14 +92,10 @@ fn facts(card: &MediaCard) -> String {
     facts.join(" · ")
 }
 
-/// When the rest would be over if it went on now.
-fn ends_at(now: Now) -> Option<String> {
-    if now.duration <= 0.0 {
-        return None;
-    }
-    let speed = if now.speed > 0.0 { now.speed } else { 1.0 };
-    let left = ((now.duration - now.position) / speed).max(0.0);
-    crate::ui::clock::ends_at(left).map(|time| format!("Ends at {time} if you go on now"))
+/// Whether the whole story is open for `item_id`, rather than its first
+/// [`STORY_LINES`].
+fn story_open_id(item_id: &str) -> Id {
+    Id::unique(("player-paused-story-open", item_id))
 }
 
 /// The screen over `rect`, `seen` far in: the dimmed picture and the words.
@@ -107,7 +104,6 @@ pub(super) fn show(
     rect: Rect,
     (title, subtitle): (&str, Option<&str>),
     card: &MediaCard,
-    now: Now,
     seen: f32,
 ) {
     if seen <= 0.0 {
@@ -149,8 +145,21 @@ pub(super) fn show(
     );
     words.set_opacity(seen);
     words.spacing_mut().item_spacing.y = space::S;
+    let open_id = story_open_id(&card.item_id);
+    let open = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+    let story = (!card.overview.is_empty()).then(|| story(&words, &card.overview, width, open));
+    // A story that fits needs no button; one opened keeps it, to close again.
+    let toggle = story.as_ref().is_some_and(|galley| open || galley.elided);
     // Centred on the window's height: laid out once to measure, then placed.
-    let height = block_height(&words, subtitle.is_some(), card, &scores, now, width);
+    let height = block_height(
+        subtitle.is_some(),
+        card,
+        &scores,
+        story.as_ref().map(|galley| galley.size().y),
+        toggle,
+    );
     words.add_space(((rect.height() - height) * 0.5).max(space::XXL));
     label::show(
         &mut words,
@@ -176,37 +185,40 @@ pub(super) fn show(
         });
         words.add_space(space::XS);
     }
-    if !card.overview.is_empty() {
-        let galley = story(&words, &card.overview, width);
+    if let Some(galley) = story {
         let (at, _) = words.allocate_exact_size(galley.size(), Sense::hover());
         words.painter().galley(at.min, galley, on_picture::PRIMARY);
     }
-    if let Some(ends) = ends_at(now) {
-        words.add_space(space::XS);
-        label::show(&mut words, ends, text::caption(), on_picture::SECONDARY);
+    if toggle {
+        let label = if open { "Show less" } else { "Read more" };
+        let button = Button::glass(label).size(Size::Small).named("Story");
+        if words.add(button).clicked() {
+            ui.ctx().data_mut(|d| d.insert_temp(open_id, !open));
+        }
     }
 }
 
-/// The story, wrapped to `width` and cut at [`STORY_LINES`].
-fn story(ui: &egui::Ui, overview: &str, width: f32) -> std::sync::Arc<egui::Galley> {
+/// The story, wrapped to `width`: cut at [`STORY_LINES`] unless `open`.
+fn story(ui: &egui::Ui, overview: &str, width: f32, open: bool) -> std::sync::Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::simple(
         overview.to_owned(),
         text::body(),
         on_picture::PRIMARY,
         width,
     );
-    job.wrap.max_rows = STORY_LINES;
+    if !open {
+        job.wrap.max_rows = STORY_LINES;
+    }
     ui.fonts_mut(|fonts| fonts.layout_job(job))
 }
 
 /// How tall the words are, to centre them.
 fn block_height(
-    ui: &egui::Ui,
     subtitle: bool,
     card: &MediaCard,
     scores: &[Score],
-    now: Now,
-    width: f32,
+    story: Option<f32>,
+    toggle: bool,
 ) -> f32 {
     let line = |font: egui::FontId| text::line_height(font.size);
     let mut rows = vec![line(text::body()), line(text::display())];
@@ -219,11 +231,9 @@ fn block_height(
     if !scores.is_empty() {
         rows.push(MARK.max(line(text::headline())) + 2.0 * space::XS);
     }
-    if !card.overview.is_empty() {
-        rows.push(story(ui, &card.overview, width).size().y);
-    }
-    if ends_at(now).is_some() {
-        rows.push(line(text::caption()) + space::XS);
+    rows.extend(story);
+    if toggle {
+        rows.push(Size::Small.height());
     }
     #[allow(clippy::cast_precision_loss, reason = "a handful of rows")]
     let gaps = rows.len().saturating_sub(1) as f32 * space::S;

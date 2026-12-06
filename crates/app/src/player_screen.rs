@@ -459,14 +459,7 @@ pub(crate) fn show(
     keys(ui, &shown, &mut acts);
     // Under the controls, which come back over it when the pointer moves.
     if let Some(d) = detail {
-        paused::show(
-            ui,
-            rect,
-            (shown.title, shown.subtitle),
-            &d.card,
-            now,
-            rest_seen,
-        );
+        paused::show(ui, rect, (shown.title, shown.subtitle), &d.card, rest_seen);
     }
     let mut floor = cinema::floor(rect, 0.0);
     if seen > 0.0 && credits.shown <= 0.01 {
