@@ -181,34 +181,6 @@ pub(crate) fn words(source: RatingSource, score: u8) -> String {
 pub(crate) enum Badge {
     Mark(Mark),
     Chip(Chip),
-    /// Metacritic's own way: the score itself, in a box coloured by it
-    /// (users' out of 10, in a rounder one). It says the score, so no
-    /// words follow it.
-    Metascore {
-        score: u8,
-        users: bool,
-    },
-}
-
-/// Metacritic's colours: favourable from 61, mixed from 40, else
-/// unfavourable. Users' scores out of 10 split the same way.
-fn metascore_fill(score: u8) -> Color32 {
-    match score {
-        61.. => Color32::from_rgb(0x00, 0xce, 0x7a),
-        40..=60 => Color32::from_rgb(0xff, 0xbd, 0x3f),
-        _ => Color32::from_rgb(0xff, 0x68, 0x74),
-    }
-}
-
-impl Score {
-    /// The words drawn after the badge: none where the badge says the
-    /// score itself.
-    pub(crate) fn drawn_words(&self) -> &str {
-        match self.badge {
-            Badge::Metascore { .. } => "",
-            _ => &self.words,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,20 +191,13 @@ pub(crate) struct Chip {
 }
 
 /// The site's badge as Settings shows it, to pick it by: in its good
-/// form (Rotten Tomatoes' fresh tomato, the full popcorn bucket), and
-/// Metacritic's mark rather than a score.
+/// form (Rotten Tomatoes' fresh tomato, the full popcorn bucket).
 pub(crate) fn logo(source: RatingSource) -> Badge {
-    match source {
-        // Critics and users share Metacritic's mark; the name beside it
-        // tells them apart.
-        RatingSource::Metacritic | RatingSource::MetacriticUsers => Badge::Mark(Mark::Metacritic),
-        _ => badge(source, 90),
-    }
+    badge(source, 90)
 }
 
-/// The site's badge for `score`, which changes with it as on the site:
-/// Rotten Tomatoes' fresh tomato or rotten splat, full bucket or spilled;
-/// Metacritic's score in a green, yellow or red box.
+/// The site's badge for `score`: Rotten Tomatoes' marks change with it,
+/// fresh or rotten, full bucket or spilled.
 fn badge(source: RatingSource, score: u8) -> Badge {
     let fresh = f32::from(score) >= tokens::FRESH_FROM;
     match source {
@@ -241,11 +206,9 @@ fn badge(source: RatingSource, score: u8) -> Badge {
         RatingSource::TomatoesAudience => {
             Badge::Mark(if fresh { Mark::Popcorn } else { Mark::Spilled })
         }
-        RatingSource::Metacritic => Badge::Metascore {
-            score,
-            users: false,
-        },
-        RatingSource::MetacriticUsers => Badge::Metascore { score, users: true },
+        // Critics and users share Metacritic's mark; the name beside it
+        // in Settings and on hover tells them apart.
+        RatingSource::Metacritic | RatingSource::MetacriticUsers => Badge::Mark(Mark::Metacritic),
         RatingSource::Letterboxd => Badge::Mark(Mark::Letterboxd),
         RatingSource::Trakt => Badge::Mark(Mark::Trakt),
         RatingSource::Tmdb => Badge::Mark(Mark::Tmdb),
@@ -377,27 +340,7 @@ pub(crate) fn badge_width(ctx: &egui::Context, badge: Badge, tall: f32) -> f32 {
         Badge::Mark(mark) => fitted(ctx, mark, tall).map_or(0.0, |(_, size)| size.x),
         // A chip is a square: one glyph on it.
         Badge::Chip(_) => tall,
-        Badge::Metascore { score, users } => metascore_width(ctx, score, users, tall),
     }
-}
-
-/// The text in a Metacritic box, and its font.
-fn metascore_text(score: u8, users: bool, tall: f32) -> (String, egui::FontId) {
-    let words = if users {
-        format!("{:.1}", f32::from(score) / 10.0)
-    } else {
-        score.to_string()
-    };
-    // The control face, at the box's own size: the box is a mark, drawn
-    // as tall as the others beside it, not text on the type scale.
-    (words, crate::ui::tokens::text::control(tall * 0.62))
-}
-
-/// A Metacritic box: square for two digits, wider for more.
-fn metascore_width(ctx: &egui::Context, score: u8, users: bool, tall: f32) -> f32 {
-    let (words, font) = metascore_text(score, users, tall);
-    let wide = ctx.fonts_mut(|f| f.layout_no_wrap(words, font, Color32::WHITE).size().x);
-    (wide + tall * 0.36).max(tall)
 }
 
 /// How much wider than high a mark may be. Every mark fills the same box, so
@@ -449,19 +392,6 @@ pub(crate) fn paint_badge(
                 painter.layout_no_wrap(chip.glyph.to_string(), icon::font(tall * 0.7), chip.ink);
             let at = place.center() - galley.size() * 0.5;
             painter.galley(pos2(snap(at.x), snap(at.y)), galley, chip.ink);
-            size.x
-        }
-        Badge::Metascore { score, users } => {
-            let size = Vec2::new(metascore_width(ctx, score, users, tall), tall);
-            let place = Rect::from_min_size(pos2(snap(left), snap(middle - size.y * 0.5)), size);
-            // Critics' in a box, users' in a rounder one, as the site has.
-            let round = if users { 0.5 } else { 0.18 };
-            painter.rect_filled(place, size.y * round, metascore_fill(score));
-            let (words, font) = metascore_text(score, users, tall);
-            let ink = Color32::from_rgb(0x26, 0x26, 0x26);
-            let galley = painter.layout_no_wrap(words, font, ink);
-            let at = place.center() - galley.size() * 0.5;
-            painter.galley(pos2(snap(at.x), snap(at.y)), galley, ink);
             size.x
         }
     }

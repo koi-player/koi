@@ -107,12 +107,8 @@ fn rating(ui: &mut egui::Ui, score: &crate::ratings::Score) {
     let font = text::body();
     let ctx = ui.ctx().clone();
     let mark_width = crate::ratings::badge_width(&ctx, score.badge, tokens::RATING_MARK);
-    let drawn = score.drawn_words();
-    let gap = if drawn.is_empty() {
-        0.0
-    } else {
-        space::XS + 2.0
-    };
+    let drawn = score.words.as_str();
+    let gap = space::XS + 2.0;
     let score_size = label::measure(ui, drawn, font.clone());
     let height = tokens::RATING_MARK.max(text::line_height(font.size));
     let (place, response) = ui.allocate_exact_size(

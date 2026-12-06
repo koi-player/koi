@@ -450,15 +450,13 @@ pub(super) fn rated_line(
         ui.painter()
             .layout_no_wrap(words.to_owned(), font.clone(), ink)
     };
-    // Each score (its badge, then its words), then the facts: placed in
-    // turn, onto a new line where the next doesn't fit, as many scores as
-    // the user switched on may take more than one.
+    // Each score (its badge, then its words), then the facts.
     let mut pieces: Vec<(Option<crate::ratings::Badge>, std::sync::Arc<egui::Galley>)> = scores
         .iter()
         .map(|score| {
             (
                 Some(score.badge),
-                layout(score.drawn_words(), color::on_picture::PRIMARY),
+                layout(&score.words, color::on_picture::PRIMARY),
             )
         })
         .collect();
@@ -467,24 +465,34 @@ pub(super) fn rated_line(
     }
     let width_of =
         |(badge, galley): &(Option<crate::ratings::Badge>, std::sync::Arc<egui::Galley>)| {
-            // No room after a badge that says the score itself.
-            let after = if galley.size().x > 0.0 { pad } else { 0.0 };
             badge.map_or(0.0, |badge| {
-                crate::ratings::badge_width(&ctx, badge, tall) + after
+                crate::ratings::badge_width(&ctx, badge, tall) + pad
             }) + galley.size().x
         };
     let room = ui.available_width();
+    // The scores on one line, as many as fit there; the facts on the next.
+    // A score that would start a line of its own is left out rather than
+    // sit apart from the rest.
     let mut places = Vec::with_capacity(pieces.len());
-    let (mut x, mut line) = (0.0_f32, 0_u16);
-    for piece in &pieces {
+    let mut x = 0.0_f32;
+    let mut fitted = 0;
+    for piece in &pieces[..scores.len()] {
         let wide = width_of(piece);
         if x > 0.0 && x + wide > room {
-            x = 0.0;
-            line += 1;
+            break;
         }
-        places.push((x, line));
+        places.push((x, 0_u16));
         x += wide + tokens::RATING_GAP;
+        fitted += 1;
     }
+    let line = if facts.is_empty() {
+        0
+    } else {
+        let line = u16::from(fitted > 0);
+        places.push((0.0, line));
+        line
+    };
+    pieces.drain(fitted..scores.len());
     let lines = f32::from(line + 1);
     let (area, _) = ui.allocate_exact_size(
         Vec2::new(room, height * lines + space::XS * (lines - 1.0)),
@@ -496,7 +504,7 @@ pub(super) fn rated_line(
         let mut x = area.left() + x;
         // The scores come first: each its own widget, a link to the title's
         // page on its site when the server knows it.
-        if let Some(score) = scores.get(n) {
+        if let Some(score) = scores.get(n).filter(|_| n < fitted) {
             let place = Rect::from_min_size(
                 pos2(x, middle - height * 0.5),
                 Vec2::new(width_of(&(badge, galley.clone())), height),

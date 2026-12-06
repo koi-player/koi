@@ -113,6 +113,9 @@ pub(super) fn show(
     if seen <= 0.0 {
         return;
     }
+    // A film's second line is its year, which the facts line already says.
+    let year = card.year.map(|y| y.to_string());
+    let subtitle = subtitle.filter(|line| Some(*line) != year.as_deref());
     let painter = ui.painter();
     painter.rect_filled(rect, 0.0, Color32::BLACK.gamma_multiply(DIM * seen));
     // Dark at the left, clear by two thirds across: the words read on any
@@ -233,8 +236,8 @@ fn rating(ui: &mut egui::Ui, score: &Score) {
     let font = text::headline();
     let ctx = ui.ctx().clone();
     let mark_width = ratings::badge_width(&ctx, score.badge, MARK);
-    let drawn = score.drawn_words();
-    let gap = if drawn.is_empty() { 0.0 } else { space::S };
+    let drawn = score.words.as_str();
+    let gap = space::S;
     let words = label::measure(ui, drawn, font.clone());
     let height = MARK.max(text::line_height(font.size));
     let (place, response) = ui.allocate_exact_size(
