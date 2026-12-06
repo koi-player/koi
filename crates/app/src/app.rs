@@ -2824,7 +2824,10 @@ impl eframe::App for KoiApp {
         self.drain_events(ui.ctx());
         self.ratings.publish(
             ui.ctx(),
-            crate::ratings::Choice::from_config(&self.config.browsing.ratings),
+            crate::ratings::Choice::from_config(
+                &self.config.browsing.ratings,
+                self.config.account_prefs().ratings,
+            ),
         );
         self.group_frame(ui.ctx());
         self.fill_playing_title();

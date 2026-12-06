@@ -139,6 +139,7 @@ impl Config {
                 order: Vec::new(),
             },
             discord: sections::AccountDiscord { posters: false },
+            ratings: sections::JellyfinRatings::DEFAULT,
         };
         self.active()
             .and_then(|id| self.account.get(id))

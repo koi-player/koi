@@ -41,7 +41,10 @@ pub(crate) struct Choice {
 
 impl Default for Choice {
     fn default() -> Self {
-        Self::from_config(&koi_config::Ratings::default())
+        Self::from_config(
+            &koi_config::Ratings::default(),
+            koi_config::JellyfinRatings::default(),
+        )
     }
 }
 
@@ -54,7 +57,12 @@ fn index(source: RatingSource) -> usize {
 }
 
 impl Choice {
-    pub(crate) fn from_config(kept: &koi_config::Ratings) -> Self {
+    /// The sites chosen for every server, `kept`, with which sites this
+    /// account's server's own two ratings are from, `jellyfin`.
+    pub(crate) fn from_config(
+        kept: &koi_config::Ratings,
+        jellyfin: koi_config::JellyfinRatings,
+    ) -> Self {
         let mut on = [false; RatingSource::ALL.len()];
         for source in &kept.on {
             on[index(*source)] = true;
@@ -62,20 +70,25 @@ impl Choice {
         let mut choice = Self {
             order: RatingSource::ALL,
             on,
-            community: kept.community,
-            critic: kept.critic,
+            community: jellyfin.community,
+            critic: jellyfin.critic,
         };
         choice.set_order(&kept.order);
         choice
     }
 
-    pub(crate) fn to_config(self) -> koi_config::Ratings {
-        koi_config::Ratings {
-            order: self.order.to_vec(),
-            on: self.shown(),
-            community: self.community,
-            critic: self.critic,
-        }
+    /// What is kept for every server, and what for this account.
+    pub(crate) fn to_config(self) -> (koi_config::Ratings, koi_config::JellyfinRatings) {
+        (
+            koi_config::Ratings {
+                order: self.order.to_vec(),
+                on: self.shown(),
+            },
+            koi_config::JellyfinRatings {
+                community: self.community,
+                critic: self.critic,
+            },
+        )
     }
 
     /// Whether `source` can show on this server: any site with Koi
@@ -516,9 +529,8 @@ mod tests {
                 RatingSource::Tmdb,
             ],
             on: vec![RatingSource::Tmdb, RatingSource::Imdb],
-            ..koi_config::Ratings::default()
         };
-        let mut choice = Choice::from_config(&kept);
+        let mut choice = Choice::from_config(&kept, koi_config::JellyfinRatings::default());
         assert_eq!(choice.order().len(), RatingSource::ALL.len());
         assert_eq!(
             choice.order()[..3],
@@ -534,6 +546,7 @@ mod tests {
             choice.shown(),
             [RatingSource::Tmdb, RatingSource::Letterboxd]
         );
-        assert_eq!(Choice::from_config(&choice.to_config()), choice);
+        let (kept, jellyfin) = choice.to_config();
+        assert_eq!(Choice::from_config(&kept, jellyfin), choice);
     }
 }

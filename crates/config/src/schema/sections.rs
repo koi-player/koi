@@ -86,14 +86,9 @@ pub struct Ratings {
     /// added since) goes at the end.
     pub order: Vec<RatingSource>,
     /// Those switched on, shown on Home, a card or page and the player's
-    /// pause screen.
+    /// pause screen. One list for every server: a site the server can't
+    /// give (no Koi Enhanced) just doesn't show there.
     pub on: Vec<RatingSource>,
-    /// Which sites Jellyfin's own two ratings are from. Jellyfin doesn't
-    /// say: the server's metadata sources decide, out of the box TMDB for
-    /// the community rating and Rotten Tomatoes' critics for the critic
-    /// rating. Used without Koi Enhanced.
-    pub community: RatingSource,
-    pub critic: RatingSource,
 }
 
 impl Default for Ratings {
@@ -108,9 +103,33 @@ impl Default for Ratings {
                 RatingSource::TomatoesAudience,
                 RatingSource::Tmdb,
             ],
-            community: RatingSource::Tmdb,
-            critic: RatingSource::Tomatoes,
         }
+    }
+}
+
+/// Which sites Jellyfin's own two ratings are from, `[account."<id>".ratings]`.
+/// Jellyfin doesn't say: each server's metadata sources decide, so this is
+/// kept per account rather than once for all servers. Used without Koi
+/// Enhanced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct JellyfinRatings {
+    pub community: RatingSource,
+    pub critic: RatingSource,
+}
+
+impl JellyfinRatings {
+    /// Jellyfin's own out of the box: TMDB for the community rating, Rotten
+    /// Tomatoes' critics for the critic rating.
+    pub const DEFAULT: Self = Self {
+        community: RatingSource::Tmdb,
+        critic: RatingSource::Tomatoes,
+    };
+}
+
+impl Default for JellyfinRatings {
+    fn default() -> Self {
+        Self::DEFAULT
     }
 }
 
@@ -264,6 +283,7 @@ pub struct AccountPrefs {
     /// The top bar's libraries.
     pub libraries: Libraries,
     pub discord: AccountDiscord,
+    pub ratings: JellyfinRatings,
 }
 
 /// Discord, as one account has it.

@@ -198,7 +198,10 @@ impl ConfigPrefs for Config {
         Prefs {
             search_button: self.browsing.search_button,
             item_view: self.browsing.item_view,
-            ratings: crate::ratings::Choice::from_config(&self.browsing.ratings),
+            ratings: crate::ratings::Choice::from_config(
+                &self.browsing.ratings,
+                self.account_prefs().ratings,
+            ),
             glass: crate::ui::material::to_u8(look.glass.intensity.clamp(0.0, 1.0) * 100.0),
             skip: playback.skip,
             updates: channel(self.updates.channel),
@@ -226,7 +229,13 @@ impl ConfigPrefs for Config {
     fn set_prefs(&mut self, prefs: Prefs) {
         self.browsing.search_button = prefs.search_button;
         self.browsing.item_view = prefs.item_view;
-        self.browsing.ratings = prefs.ratings.to_config();
+        let (ratings, jellyfin) = prefs.ratings.to_config();
+        self.browsing.ratings = ratings;
+        // Unchanged it isn't written, so an account that never chose keeps
+        // following the default rather than having it copied in.
+        if jellyfin != self.account_prefs().ratings {
+            self.set_account_prefs(|account| account.ratings = jellyfin);
+        }
         self.updates.channel = kept_channel(prefs.updates);
         self.updates.check = prefs.check_updates;
         self.discord.set_prefs(prefs.discord);
