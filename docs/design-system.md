@@ -303,6 +303,16 @@ sliders.
 (`dev_gallery/specimens.rs`); the test `every_component_is_in_the_gallery`
 fails otherwise. Adding a component means adding its specimen.
 
+## Settings kept per server
+
+A setting that is each server's own (the top bar's libraries, Discord's
+posters, the ratings) lives in the section it is about, where it is looked
+for, never on the server's page alone. Its group is drawn with
+`scoped::group_for`, whose heading carries an "On <server>" badge. The
+server's page in Settings → Servers lists every such setting with what it is
+set to there, each row opening its section; a new one is a line in
+`scoped::summaries` (`crates/app/src/shell/settings/scoped.rs`).
+
 ## Voice and content
 
 Warm and plain; address the user as "you"; action-first verbs (*Play*,

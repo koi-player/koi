@@ -31,6 +31,7 @@ mod ratings;
 mod reorder;
 mod reset;
 mod rows;
+mod scoped;
 pub(crate) mod search;
 mod sections;
 pub(crate) mod servers;
@@ -478,7 +479,7 @@ fn section_page(
         Section::Playback => playback::show(ui, changed),
         Section::Subtitles => subtitles::show(ui, changed),
         Section::Profile => profile::show(ui, seen, shown),
-        Section::Browsing => sections::browsing(ui, changed, seen),
+        Section::Browsing => sections::browsing(ui, changed, seen, shown),
         Section::Ratings => ratings::show(ui, changed, seen, shown),
         Section::Appearance => sections::appearance(ui, changed),
         Section::Discord => sections::discord(ui, &mut changed.discord, seen, shown),
@@ -497,6 +498,17 @@ fn section_page(
 /// out only once its fill is down); the first frame it guesses, and draws
 /// again.
 fn group(ui: &mut egui::Ui, heading: Option<&str>, add: impl FnOnce(&mut egui::Ui)) {
+    group_on(ui, heading, None, add);
+}
+
+/// [`group`], its heading followed by a badge, `badge`, when there is one:
+/// how a group kept per server says which server ([`scoped`]).
+fn group_on(
+    ui: &mut egui::Ui,
+    heading: Option<&str>,
+    badge: Option<&str>,
+    add: impl FnOnce(&mut egui::Ui),
+) {
     ui.add_space(tokens::GROUP_GAP);
     if let Some(heading) = heading {
         let font = text::section();
@@ -505,7 +517,7 @@ fn group(ui: &mut egui::Ui, heading: Option<&str>, add: impl FnOnce(&mut egui::U
             Sense::hover(),
         );
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, heading));
-        label::draw(
+        let drawn = label::draw(
             ui.painter(),
             egui::pos2(rect.left() + list::PAD_X, rect.center().y),
             Align2::LEFT_CENTER,
@@ -513,6 +525,9 @@ fn group(ui: &mut egui::Ui, heading: Option<&str>, add: impl FnOnce(&mut egui::U
             font,
             color::secondary(),
         );
+        if let Some(badge) = badge {
+            scoped::badge(ui, egui::pos2(drawn.right(), rect.center().y), badge);
+        }
         ui.add_space(tokens::HEADING_GAP);
     }
     let id = ui.next_auto_id().with("settings-group");

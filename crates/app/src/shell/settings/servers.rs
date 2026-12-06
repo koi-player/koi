@@ -1,7 +1,8 @@
 //! Settings → Servers: every server Koi has an account on, and a page for
-//! each: its accounts and, for the account in this window, the libraries
-//! in its top bar and whether Discord shows posters. Those are each
-//! account's own: two people on one server see different libraries.
+//! each: its accounts and, for the account in this window, what it set for
+//! that server alone (the top bar's libraries, Discord's posters, the
+//! ratings), each set in its own section. Those are each account's own:
+//! two people on one server see different libraries.
 
 use eframe::egui;
 
@@ -77,9 +78,8 @@ pub(super) fn list(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
     });
 }
 
-/// The page of the server at `address`: its name, its accounts, its
-/// libraries in the top bar (for the server in this window: Koi knows its
-/// libraries only once signed in to it), and Discord's poster.
+/// The page of the server at `address`: its name, its accounts, and (for
+/// the server in this window) what is set for it alone.
 pub(super) fn page(ui: &mut egui::Ui, address: &str, seen: &Seen<'_>, shown: &mut Shown) {
     let accounts: Vec<&Saved> = seen
         .accounts
@@ -117,31 +117,22 @@ pub(super) fn page(ui: &mut egui::Ui, address: &str, seen: &Seen<'_>, shown: &mu
         }
     });
 
-    // The account in this window's own choices, on its server's page (Koi
-    // knows the libraries only once signed in). The libraries last: the
-    // group is as long as the server has them.
+    // What the account in this window chose for this server alone, each
+    // set in its own section; Koi knows only the signed-in server's.
     if current {
-        discord(ui, address, Some("Discord"), seen, shown);
-        libraries(ui, seen.libraries, seen.hidden, shown);
+        super::scoped::overview(ui, seen, shown);
     }
 }
 
 /// Whether Discord shows posters, for the account in this window on the
-/// server at `address`: on the server's page, and in Settings → Discord
-/// too, where it is looked for.
-pub(super) fn discord(
-    ui: &mut egui::Ui,
-    address: &str,
-    heading: Option<&str>,
-    seen: &Seen<'_>,
-    shown: &mut Shown,
-) {
+/// server at `address`.
+pub(super) fn discord(ui: &mut egui::Ui, address: &str, seen: &Seen<'_>, shown: &mut Shown) {
     // Discord fetches the poster from the server itself, so its address
     // goes to Discord, and only a server on the internet over https can be
     // fetched.
     let https = address.starts_with("https://");
     let mut posters = seen.posters;
-    group(ui, heading, |ui| {
+    super::scoped::group_for(ui, POSTERS, seen, |ui| {
         ui.add_enabled_ui(seen.prefs.discord.on && https, |ui| {
             let _ = toggle(
                 ui,
@@ -193,13 +184,10 @@ fn account_row(ui: &mut egui::Ui, account: &Saved, shown: &mut Shown) {
         });
 }
 
-/// Which libraries the top bar lists, in which order.
-fn libraries(
-    ui: &mut egui::Ui,
-    libraries: &[crate::shell::nav::Library],
-    hidden: &[String],
-    shown: &mut Shown,
-) {
+/// Which libraries the top bar lists, in which order, for the account in
+/// this window (Koi knows a server's libraries only once signed in).
+pub(super) fn libraries(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
+    let (libraries, hidden) = (seen.libraries, seen.hidden);
     if libraries.is_empty() {
         return;
     }
@@ -216,7 +204,7 @@ fn libraries(
         })
         .collect();
     let mut done = super::reorder::Done::default();
-    group(ui, Some(super::NAV_LIBRARIES), |ui| {
+    super::scoped::group_for(ui, super::NAV_LIBRARIES, seen, |ui| {
         done = super::reorder::show(ui, &rows);
     });
     if let Some((id, on)) = done.switched {

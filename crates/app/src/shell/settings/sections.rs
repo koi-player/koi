@@ -9,7 +9,7 @@ use api::releases::Channel;
 use super::rows::{button, choice, glass_row, toggle};
 use super::{
     FILMS, INVITES, ITEM_VIEW, LICENSE_KEY, LOGS, MOTION, MUSIC, PAUSED, SEARCH_BUTTON, SETUP,
-    SHOWS, Seen, TOUR, group, note, preview, separator,
+    SHOWS, Seen, Shown, TOUR, group, note, preview, separator,
 };
 use crate::config::{DiscordPrefs, ItemView, Prefs, SearchButton};
 use crate::enhanced::Enhanced;
@@ -20,8 +20,8 @@ use crate::ui::tokens::{color, settings as tokens, text};
 use crate::widgets::icon::lucide;
 
 /// Finding things: how an item opens, what the search button opens, how
-/// big posters are. (The top bar's libraries are the server's: Servers.)
-pub(super) fn browsing(ui: &mut egui::Ui, prefs: &mut Prefs, seen: &Seen<'_>) {
+/// big posters are, and the top bar's libraries (this server's own).
+pub(super) fn browsing(ui: &mut egui::Ui, prefs: &mut Prefs, seen: &Seen<'_>, shown: &mut Shown) {
     group(ui, None, |ui| {
         let mut chosen = usize::from(prefs.item_view == ItemView::Page);
         if choice(
@@ -76,6 +76,8 @@ pub(super) fn browsing(ui: &mut egui::Ui, prefs: &mut Prefs, seen: &Seen<'_>) {
         separator(ui);
         preview::poster_example(ui, prefs.poster_size, seen.images);
     });
+    // Last: the group is as long as the server has libraries.
+    super::servers::libraries(ui, seen, shown);
 }
 
 pub(super) fn appearance(ui: &mut egui::Ui, prefs: &mut Prefs) {
@@ -208,18 +210,11 @@ pub(super) fn discord(
             );
         });
     });
-    // The poster is each server's own choice (Discord fetches it from that
-    // server): the one in this window's, here where it is looked for; the
-    // others' on their pages in Servers.
+    // The poster is each server's own choice: Discord fetches it from that
+    // server.
     let server = seen.server.address.as_str();
     if !server.is_empty() {
-        let name = if seen.server.name.is_empty() {
-            "this server".to_owned()
-        } else {
-            seen.server.name.clone()
-        };
-        let heading = format!("Posters on {name}");
-        super::servers::discord(ui, server, Some(&heading), seen, shown);
+        super::servers::discord(ui, server, seen, shown);
     }
 }
 

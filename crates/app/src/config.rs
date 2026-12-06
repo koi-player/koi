@@ -326,7 +326,9 @@ mod tests {
         use koi_config::RatingSource::Letterboxd;
         let mut config = Config::default();
         config.device.active_account = Some("a".to_owned());
-        config.account.insert("b".to_owned(), koi_config::AccountPrefs::default());
+        config
+            .account
+            .insert("b".to_owned(), koi_config::AccountPrefs::default());
         let mut prefs = config.prefs();
         assert!(!prefs.ratings.own);
         prefs.ratings.toggle(Letterboxd);

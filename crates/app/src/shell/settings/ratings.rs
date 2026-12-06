@@ -10,7 +10,7 @@ use eframe::egui::{self, Rect, Sense, Stroke, Vec2};
 
 use super::reorder;
 use super::rows::select;
-use super::{Section, Seen, Shown, group, separator};
+use super::{Section, Seen, Shown, group, scoped, separator};
 use crate::config::Prefs;
 use crate::enhanced::Status;
 use crate::ratings::{self, Choice, RatingSource};
@@ -32,11 +32,17 @@ pub(super) fn show(ui: &mut egui::Ui, prefs: &mut Prefs, seen: &Seen<'_>, shown:
     let extended = status == Status::On;
     if !extended {
         banner(ui, status, prefs.ratings, shown);
-        jellyfin(ui, &mut prefs.ratings);
+        jellyfin(ui, &mut prefs.ratings, seen);
     }
-    group(ui, Some(SITES), |ui| {
-        sites(ui, &mut prefs.ratings, extended);
-    });
+    // The sites are this server's only once changed here; until then they
+    // are the default every server follows, and say nothing of a server.
+    let own = prefs.ratings.own;
+    let fill = |ui: &mut egui::Ui| sites(ui, &mut prefs.ratings, extended);
+    if own {
+        scoped::group_for(ui, SITES, seen, fill);
+    } else {
+        group(ui, Some(SITES), fill);
+    }
     // Sites chosen here are this server's; with more than one server, they
     // can become everyone's starting point.
     if prefs.ratings.own && seen.accounts.len() > 1 {
@@ -229,7 +235,7 @@ fn extra_logos(ui: &mut egui::Ui, choice: Choice) {
 
 /// Which sites Jellyfin's own two ratings are from: Jellyfin doesn't say,
 /// so the user picks, from what their admin set up.
-fn jellyfin(ui: &mut egui::Ui, choice: &mut Choice) {
+fn jellyfin(ui: &mut egui::Ui, choice: &mut Choice, seen: &Seen<'_>) {
     let names: Vec<&str> = RatingSource::ALL
         .iter()
         .map(|s| ratings::name(*s))
@@ -241,7 +247,7 @@ fn jellyfin(ui: &mut egui::Ui, choice: &mut Choice) {
          that's up to your server's admin. Out of the box they're TMDB and \
          Rotten Tomatoes' critics.",
     );
-    group(ui, Some("Your server's ratings"), |ui| {
+    scoped::group_for(ui, scoped::JELLYFIN_RATINGS, seen, |ui| {
         let mut community = at(choice.community).unwrap_or(0);
         if select(
             ui,

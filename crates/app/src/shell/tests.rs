@@ -407,6 +407,12 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
 fn every_search_result_names_a_row_on_its_page() {
     let mut harness = shell(WINDOW);
     harness.state_mut().shell.set_accounts(saved_accounts());
+    // Signed in: a server's own settings show only for the server in
+    // this window.
+    harness.state_mut().shell.set_server(&settings::Server {
+        address: HOME.to_owned(),
+        ..settings::Server::default()
+    });
     // Measured, with something to clear.
     harness
         .state_mut()
