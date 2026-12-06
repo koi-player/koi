@@ -1,8 +1,8 @@
-//! Koi Enhanced on this server: whether the companion
-//! plugin is installed, which of its features are on, and whether the
-//! signed-in user administers the server. Asked once per server, after
-//! signing in, and kept for the session; Settings → Koi Enhanced can ask
-//! again (an admin who just installed it shouldn't need a restart). The plugin and its features are
+//! Koi Enhanced on this server: whether the companion plugin is installed,
+//! which of its features are on, and whether the signed-in user administers
+//! the server. Asked once per server, after signing in, and kept for the
+//! session; Settings → Koi Enhanced can ask again (an admin who just
+//! installed it shouldn't need a restart). The plugin and its features are
 //! described in its own repository (`koi-enhanced-plugin/docs/api.md`);
 //! the words here follow that doc.
 
