@@ -593,6 +593,15 @@ fn dashboard(address: &str) -> String {
     format!("{}/web/#/dashboard/plugins", address.trim_end_matches('/'))
 }
 
+/// Koi Enhanced's own settings page in the Dashboard, where its features
+/// are turned on or off.
+fn plugin_settings(address: &str) -> String {
+    format!(
+        "{}/web/#/configurationpage?name=Koi%20Enhanced",
+        address.trim_end_matches('/')
+    )
+}
+
 /// The Dashboard's list of plugin repositories, where Koi's is added.
 fn repositories(address: &str) -> String {
     format!("{}/repositories", dashboard(address))
@@ -663,7 +672,7 @@ fn installed(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
                     .value(status.short())
                     .chevron(fixable);
                 if ui.add(row).clicked() && fixable {
-                    shown.link = Some(dashboard(&seen.server.address));
+                    shown.link = Some(plugin_settings(&seen.server.address));
                 }
             }
         });
@@ -689,7 +698,7 @@ fn installed(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
                 .icon(lucide::SETTINGS)
                 .chevron(true);
             if ui.add(row).clicked() {
-                shown.link = Some(dashboard(&seen.server.address));
+                shown.link = Some(plugin_settings(&seen.server.address));
             }
         });
     }

@@ -445,6 +445,13 @@ impl Ratings {
             .collect()
     }
 
+    /// `ids` count as not asked about: their request failed.
+    pub(crate) fn forget_asked(&mut self, ids: &[String]) {
+        for id in ids {
+            self.asked.remove(id);
+        }
+    }
+
     /// The server's answer.
     pub(crate) fn add(&mut self, found: Vec<(String, Vec<Rating>)>) {
         let known = Arc::make_mut(&mut self.known);

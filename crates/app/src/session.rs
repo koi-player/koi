@@ -72,13 +72,26 @@ pub(crate) enum AppEvent {
     },
     /// What Koi keeps on the disk, measured.
     Storage(crate::storage::Usage),
-    /// Whether Koi Enhanced is on this server.
-    Enhanced(crate::enhanced::Enhanced),
-    /// Ratings from Koi Enhanced, by item.
-    Ratings(Vec<(String, Vec<api::koi_enhanced::Rating>)>),
-    /// The Jellyfin version the server reports, if it said (Settings →
-    /// Server).
-    ServerVersion(Option<String>),
+    /// Whether Koi Enhanced is on the server of `account` (the saved
+    /// account it was asked for: an answer for one switched away from is
+    /// dropped).
+    Enhanced {
+        account: String,
+        enhanced: crate::enhanced::Enhanced,
+    },
+    /// Ratings from Koi Enhanced, by item, for `account`; `failed` are the
+    /// items whose batch couldn't be loaded, to be asked for again.
+    Ratings {
+        account: String,
+        found: Vec<(String, Vec<api::koi_enhanced::Rating>)>,
+        failed: Vec<String>,
+    },
+    /// The Jellyfin version the server of `account` reports, if it said
+    /// (Settings → Server).
+    ServerVersion {
+        account: String,
+        version: Option<String>,
+    },
     /// The server refused to put a mark on an item, or take it off.
     MarkFailed {
         id: String,

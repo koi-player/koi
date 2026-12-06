@@ -1389,17 +1389,30 @@ impl KoiApp {
                 }
             }
             AppEvent::Storage(usage) => self.storage = usage,
-            AppEvent::Enhanced(enhanced) => {
+            AppEvent::Enhanced { account, .. }
+            | AppEvent::Ratings { account, .. }
+            | AppEvent::ServerVersion { account, .. }
+                if self.config.active() != Some(account.as_str()) =>
+            {
+                tracing::debug!("an answer for an account no longer active; dropped");
+            }
+            AppEvent::Enhanced { enhanced, .. } => {
                 tracing::info!(?enhanced, "koi enhanced: asked");
                 self.enhanced = enhanced;
                 // Home may have come first.
                 self.ask_ratings(&home_rated_ids(&self.home));
             }
-            AppEvent::Ratings(found) => {
-                tracing::debug!(items = found.len(), "ratings: from the server");
+            AppEvent::Ratings { found, failed, .. } => {
+                tracing::debug!(
+                    items = found.len(),
+                    failed = failed.len(),
+                    "ratings: from the server"
+                );
                 self.ratings.add(found);
+                // Asked for again where they show next.
+                self.ratings.forget_asked(&failed);
             }
-            AppEvent::ServerVersion(version) => {
+            AppEvent::ServerVersion { version, .. } => {
                 tracing::info!(?version, "server: jellyfin version");
                 self.server_version = version.map_or(
                     crate::shell::settings::Jellyfin::Unknown,
@@ -1600,7 +1613,8 @@ impl KoiApp {
         };
         let ask = self.ratings.unasked(ids.iter().map(String::as_str));
         if !ask.is_empty() {
-            let task = tasks::load_ratings(client.clone(), ask);
+            let account = self.config.active().unwrap_or_default().to_owned();
+            let task = tasks::load_ratings(client.clone(), account, ask);
             self.spawn(task);
         }
     }
@@ -1721,8 +1735,11 @@ impl KoiApp {
                     },
                 ));
                 self.home_loading = true;
-                self.spawn(tasks::load_enhanced(client.clone()));
-                self.spawn(tasks::load_server_version(client.clone()));
+                self.spawn(tasks::load_enhanced(client.clone(), account.id.clone()));
+                self.spawn(tasks::load_server_version(
+                    client.clone(),
+                    account.id.clone(),
+                ));
                 self.spawn(tasks::load_home(client, account.user_id.clone()));
             }
             Err(error) => {
@@ -2386,7 +2403,8 @@ impl KoiApp {
                 if let Some(client) = self.client.clone() {
                     // Asking again: the page says so until the answer.
                     self.enhanced.asking = true;
-                    self.spawn(tasks::load_enhanced(client));
+                    let account = self.config.active().unwrap_or_default().to_owned();
+                    self.spawn(tasks::load_enhanced(client, account));
                 }
                 UiAction::None
             }

@@ -44,20 +44,51 @@ pub(crate) fn open_in_browser(runtime: &Handle, url: &str) -> bool {
     let url = url.to_owned();
     drop(runtime.spawn_blocking(move || {
         crate::ui_thread::must_not_block("starting the browser");
-        let mut command = browser_command();
-        command.arg(&url);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt as _;
-            /// `CREATE_NO_WINDOW`: no console window for the launcher.
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
-        if let Err(error) = command.spawn() {
-            tracing::warn!(%error, "couldn't start the browser");
-        }
+        hand_to_browser(&url);
     }));
     true
+}
+
+/// Windows: the shell opens the link with whatever handles `https`, as a
+/// link clicked anywhere else does. (`explorer.exe <url>` took a link with a
+/// `?` or `#` in it for a path, and opened a folder instead.)
+#[cfg(windows)]
+#[allow(
+    unsafe_code,
+    reason = "ShellExecuteW, the shell's own way to open a link"
+)]
+fn hand_to_browser(url: &str) {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, w};
+    // SAFETY: valid, NUL-terminated wide strings that outlive the call; no
+    // window to own it. It returns a value above 32 when it succeeded.
+    let done = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &HSTRING::from(url),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+    if done.0 as usize <= 32 {
+        tracing::warn!(code = done.0 as usize, "couldn't start the browser");
+    }
+}
+
+/// Elsewhere: the system's opener.
+#[cfg(not(windows))]
+fn hand_to_browser(url: &str) {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    if let Err(error) = std::process::Command::new(opener).arg(url).spawn() {
+        tracing::warn!(%error, "couldn't start the browser");
+    }
 }
 
 /// Opens `folder` in the system's file manager (Settings → About's log
@@ -101,16 +132,6 @@ pub(crate) fn open_window(runtime: &Handle, window: u32, account: Option<String>
             Err(error) => tracing::warn!(%error, "couldn't open another Koi window"),
         }
     }));
-}
-
-fn browser_command() -> std::process::Command {
-    if cfg!(windows) {
-        std::process::Command::new("explorer.exe")
-    } else if cfg!(target_os = "macos") {
-        std::process::Command::new("open")
-    } else {
-        std::process::Command::new("xdg-open")
-    }
 }
 
 #[cfg(test)]

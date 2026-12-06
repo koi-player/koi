@@ -361,7 +361,7 @@ pub(crate) async fn load_sessions(client: Client, user_id: String) -> AppEvent {
 
 /// The server's Jellyfin version (`GET /System/Info/Public`), for Settings
 /// → Server. A failure is logged and shown as unknown.
-pub(crate) async fn load_server_version(client: Client) -> AppEvent {
+pub(crate) async fn load_server_version(client: Client, account: String) -> AppEvent {
     let version = match client.public_system_info().await {
         Ok(info) => info.version,
         Err(error) => {
@@ -369,23 +369,37 @@ pub(crate) async fn load_server_version(client: Client) -> AppEvent {
             None
         }
     };
-    AppEvent::ServerVersion(version)
+    AppEvent::ServerVersion { account, version }
 }
 
-pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
+/// Koi Enhanced's compatibility list, read once a session: it changes
+/// with a plugin release, not from one sign-in to the next. A failure isn't
+/// kept, so the next check tries again.
+static COMPAT: tokio::sync::OnceCell<Option<api::koi_enhanced::Compat>> =
+    tokio::sync::OnceCell::const_new();
+
+async fn compat_list() -> Option<api::koi_enhanced::Compat> {
+    COMPAT
+        .get_or_try_init(|| async {
+            api::koi_enhanced::compat(api::koi_enhanced::COMPAT_URL).await
+        })
+        .await
+        .map_err(|error| tracing::warn!(%error, "couldn't read Koi Enhanced's compatibility list"))
+        .ok()
+        .cloned()
+        .flatten()
+}
+
+pub(crate) async fn load_enhanced(client: Client, account: String) -> AppEvent {
     use crate::enhanced::{Answer, Enhanced, Fit};
     let mut fit = Fit::Fits;
-    let answer = match client.koi_enhanced().await {
+    // Both at once: a slow list doesn't hold up the plugin's answer more
+    // than the slower of the two.
+    let (asked, listed) = tokio::join!(client.koi_enhanced(), compat_list());
+    let answer = match asked {
         Ok(Some(info)) => {
             // The published list can narrow the range after a release; when
             // it can't be read, the plugin's own word stands.
-            let listed = match api::koi_enhanced::compat(api::koi_enhanced::COMPAT_URL).await {
-                Ok(list) => list,
-                Err(error) => {
-                    tracing::warn!(%error, "couldn't read Koi Enhanced's compatibility list");
-                    None
-                }
-            };
             let koi = api::releases::Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or(
                 api::releases::Version {
                     major: 0,
@@ -416,26 +430,38 @@ pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
             false
         }
     };
-    AppEvent::Enhanced(Enhanced {
-        answer,
-        admin,
-        checked: Some(std::time::Instant::now()),
-        asking: false,
-        fit,
-    })
+    AppEvent::Enhanced {
+        account,
+        enhanced: Enhanced {
+            answer,
+            admin,
+            checked: Some(std::time::Instant::now()),
+            asking: false,
+            fit,
+        },
+    }
 }
 
 /// Koi Enhanced's ratings of items `ids`, as many at a time as it takes.
-/// A failed batch is logged and left out: those items show Jellyfin's own.
-pub(crate) async fn load_ratings(client: Client, ids: Vec<String>) -> AppEvent {
+/// A failed batch is logged and handed back as failed: those items show
+/// Jellyfin's own until they are asked for again.
+pub(crate) async fn load_ratings(client: Client, account: String, ids: Vec<String>) -> AppEvent {
     let mut found = Vec::new();
+    let mut failed = Vec::new();
     for batch in ids.chunks(api::koi_enhanced::RATINGS_AT_ONCE) {
         match client.koi_enhanced_ratings(batch).await {
             Ok(mut answered) => found.append(&mut answered),
-            Err(error) => tracing::warn!(%error, "couldn't load ratings from Koi Enhanced"),
+            Err(error) => {
+                tracing::warn!(%error, "couldn't load ratings from Koi Enhanced");
+                failed.extend_from_slice(batch);
+            }
         }
     }
-    AppEvent::Ratings(found)
+    AppEvent::Ratings {
+        account,
+        found,
+        failed,
+    }
 }
 
 /// One item, for its detail page. A failure — gone, no

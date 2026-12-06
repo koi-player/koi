@@ -42,7 +42,8 @@ uuid.workspace = true
 # credential manager). Other platforms' stores come with their packaging.
 keyring = { workspace = true, features = ["v1"] }
 
-# The system's media controls and the taskbar button (`os_media/win.rs`).
+# The system's media controls and the taskbar button (`os_media/win.rs`),
+# and handing links to the default browser (`external.rs`).
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
 

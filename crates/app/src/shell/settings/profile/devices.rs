@@ -278,12 +278,13 @@ fn device_row(
         .subtitle(&line)
         .icon(icon_for(&device.client))
         .show_with(ui, |ui| {
-            if admin
-                && !device.this
-                && ui
-                    .add(Button::plain(SIGN_OUT_DEVICE).named(&name))
-                    .clicked()
-            {
+            if !admin || device.this {
+                return;
+            }
+            let response = ui.add(Button::plain(SIGN_OUT_DEVICE).named(&name));
+            crate::ui::components::Tooltip::new("Signs out everyone on this device")
+                .show(ui, &response);
+            if response.clicked() {
                 leaving.push(device.id.clone());
                 shown.profile = Some(Ask::SignOutDevices(vec![device.id.clone()]));
             }
@@ -339,7 +340,12 @@ fn unused_devices(ui: &mut egui::Ui, known: &Known, list: &mut List, shown: &mut
         ("Cancel", ButtonKind::Glass),
         (SIGN_OUT_INACTIVE, ButtonKind::Prominent),
     ];
-    let message = format!("Not used in {words}. They'll need to sign in again.");
+    // Jellyfin signs a device out for everyone on it, not only this user:
+    // a shared TV's other people, and the other accounts saved in a Koi.
+    let message = format!(
+        "Not used in {words}. Everyone signed in on them is signed out, not only you, \
+         and will need to sign in again."
+    );
     let answer = Dialog::new(&title)
         .id_salt(SIGN_OUT_UNUSED)
         .message(&message)
