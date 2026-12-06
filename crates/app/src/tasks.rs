@@ -389,7 +389,11 @@ pub(crate) async fn load_enhanced(client: Client) -> AppEvent {
             false
         }
     };
-    AppEvent::Enhanced(Enhanced { answer, admin })
+    AppEvent::Enhanced(Enhanced {
+        answer,
+        admin,
+        checked: Some(std::time::Instant::now()),
+    })
 }
 
 /// Koi Enhanced's ratings of items `ids`, as many at a time as it takes.

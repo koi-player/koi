@@ -23,6 +23,7 @@
 //! the setting here.
 
 pub(crate) mod acknowledgements;
+mod enhanced;
 mod navigation;
 mod playback;
 mod preview;
@@ -310,6 +311,8 @@ pub(crate) struct Shown {
     pub(crate) whats_new: bool,
     /// Look for an update now.
     pub(crate) check_updates: bool,
+    /// Ask the server again whether it has Koi Enhanced.
+    pub(crate) check_enhanced: bool,
     /// Take the update on offer.
     pub(crate) install_update: bool,
     /// Open the folder Koi writes its log to.
@@ -492,7 +495,7 @@ fn section_page(
         Section::Discord => sections::discord(ui, &mut changed.discord, seen, shown),
         Section::Shortcuts => shortcuts::show(ui, &mut changed.keys),
         Section::Servers => servers::list(ui, seen, shown),
-        Section::Enhanced => sections::enhanced(ui, seen.enhanced, shown),
+        Section::Enhanced => enhanced::show(ui, seen, shown),
         Section::Storage => storage::show(ui, seen.storage, shown),
         Section::Updates => updates::show(ui, changed, seen.update, shown),
         Section::About => sections::about(ui, seen.prefs, shown),

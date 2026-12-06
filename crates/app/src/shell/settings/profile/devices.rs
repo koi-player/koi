@@ -377,7 +377,7 @@ fn icon_for(client: &str) -> char {
 /// Accounts elsewhere that Koi Enhanced will link: shown already, greyed,
 /// with what they wait for on hover.
 pub(super) fn linked_accounts(ui: &mut egui::Ui) {
-    group(ui, Some("Linked accounts"), |ui| {
+    group(ui, Some(super::LINKED_ACCOUNTS), |ui| {
         let services: [(&str, &str, Mark); 2] = [
             ("Trakt", "Sync what you watch", super::logos::trakt),
             (

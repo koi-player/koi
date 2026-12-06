@@ -73,7 +73,11 @@ const SETTINGS: &[(&str, Section, &str)] = &[
     (DISCORD, Section::Discord, "status presence"),
     (INVITES, Section::Discord, "join"),
     (PAUSED, Section::Discord, "status"),
-    ("Plugin", Section::Enhanced, "koi enhanced server"),
+    (
+        super::enhanced::CHECK_AGAIN,
+        Section::Enhanced,
+        "koi enhanced plugin server installed",
+    ),
     ("Pictures and logs", Section::Storage, "cache clear disk"),
     ("Downloads", Section::Storage, "offline"),
     (

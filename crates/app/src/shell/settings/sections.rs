@@ -12,7 +12,6 @@ use super::{
     SHOWS, Seen, Shown, TOUR, group, note, preview, separator,
 };
 use crate::config::{DiscordPrefs, ItemView, Prefs, SearchButton};
-use crate::enhanced::Enhanced;
 use crate::text_size::TextSize;
 use crate::ui::label;
 use crate::ui::motion::Setting as Motion;
@@ -215,79 +214,6 @@ pub(super) fn discord(
     let server = seen.server.address.as_str();
     if !server.is_empty() {
         super::servers::discord(ui, server, seen, shown);
-    }
-}
-
-/// Koi Enhanced, the companion server plugin: whether this server has it,
-/// then each feature only it adds, what the feature does, and what it is
-/// on this server.
-/// Where Koi Enhanced is got from: none until it is published. Once there
-/// is one, the plugin's page offers it to everyone whose server lacks it.
-const ENHANCED_PAGE: Option<&str> = None;
-
-pub(super) fn enhanced(ui: &mut egui::Ui, enhanced: &Enhanced, shown: &mut super::Shown) {
-    use crate::enhanced::{Answer, FEATURES, Status};
-    // Whether the plugin is there at all, in plain words.
-    group(ui, None, |ui| {
-        let (line, version) = match &enhanced.answer {
-            Answer::Asking => ("Checking this server…", String::new()),
-            Answer::Unreachable => ("Couldn't check this server", String::new()),
-            Answer::NotInstalled => ("Not installed on this server", String::new()),
-            Answer::Installed(info) => ("Installed on this server", info.version.clone()),
-        };
-        let _ = super::row("Plugin")
-            .subtitle(line)
-            .icon(lucide::PLUG)
-            .value(&version)
-            .show_with(ui, |_| {});
-    });
-    group(ui, Some("Features"), |ui| {
-        for (n, feature) in FEATURES.iter().enumerate() {
-            if n > 0 {
-                separator(ui);
-            }
-            let status = enhanced.status(feature.id);
-            let _ = super::row(feature.name)
-                .subtitle(feature.what)
-                .icon(feature.icon)
-                .value(status.short())
-                .show_with(ui, |_| {});
-        }
-    });
-    // What each state that shows here means, once.
-    for status in [
-        Status::NotInstalled,
-        Status::Off,
-        Status::NeedsSetup,
-        Status::Unavailable,
-    ] {
-        let used = FEATURES
-            .iter()
-            .any(|feature| enhanced.status(feature.id) == status);
-        if let (true, Some(words)) = (used, status.explained()) {
-            note(ui, &format!("{}: {words}", status.short()));
-        }
-    }
-    // How to get it, while this server hasn't: its admin installs it.
-    if enhanced.answer == crate::enhanced::Answer::NotInstalled {
-        let line = if enhanced.admin {
-            "You administer this server: install it there"
-        } else {
-            "Your server's admin installs it"
-        };
-        group(ui, Some("Get Koi Enhanced"), |ui| match ENHANCED_PAGE {
-            Some(page) => {
-                if button(ui, "Koi Enhanced", line, lucide::DOWNLOAD, "Open") {
-                    shown.link = Some(page.to_owned());
-                }
-            }
-            None => {
-                let _ = super::row("Koi Enhanced")
-                    .subtitle("Not published yet")
-                    .icon(lucide::DOWNLOAD)
-                    .show_with(ui, |_| {});
-            }
-        });
     }
 }
 

@@ -35,6 +35,8 @@ pub(crate) const CHANGE_PASSWORD_OPEN: &str = "Change password…";
 /// The dialog's own title and the button that goes ahead.
 pub(crate) const CHANGE_PASSWORD: &str = "Change password";
 pub(crate) const SIGN_OUT: &str = "Sign out";
+/// The group of accounts elsewhere, which the Koi Enhanced page leads to.
+pub(crate) const LINKED_ACCOUNTS: &str = "Linked accounts";
 /// The crop dialog's title, its picture, its slider and its go-ahead.
 pub(crate) const CROP: &str = "Choose the picture";
 pub(crate) const CROP_AREA: &str = "Picture to crop";

@@ -91,6 +91,9 @@ pub(crate) enum Action {
     WhatsNew,
     /// Look for an update now (Settings → Updates).
     CheckUpdates,
+    /// Ask the server again whether it has Koi Enhanced (Settings → Koi
+    /// Enhanced).
+    CheckEnhanced,
     /// Download and install the update that was found (Settings →
     /// Updates).
     InstallUpdate,
@@ -358,6 +361,7 @@ impl Shell {
             (shown.setup, Action::Setup),
             (shown.whats_new, Action::WhatsNew),
             (shown.check_updates, Action::CheckUpdates),
+            (shown.check_enhanced, Action::CheckEnhanced),
             (shown.install_update, Action::InstallUpdate),
             (shown.open_logs, Action::OpenLogs),
             (shown.reset, Action::Reset),
