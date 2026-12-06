@@ -94,21 +94,24 @@ thread_local! {
     /// Slices recorded on this thread since the current frame began.
     /// Thread-local on purpose: only the UI thread's time is the frame's
     /// time, and it keeps recording free of locks.
-    #[expect(
+    // `allow`, not `expect`: on the same Rust release clippy flags these
+    // `const { … }` initializers on some machines and not on others, so an
+    // expectation fails wherever the lint stays quiet.
+    #[allow(
         clippy::missing_const_for_thread_local,
-        reason = "already `const { … }`; clippy 1.100 flags it anyway"
+        reason = "already `const { … }`; clippy 1.100 flags it on some machines"
     )]
     static SLICES: RefCell<Vec<Slice>> = const { RefCell::new(Vec::new()) };
     /// When `App::ui` returned for the frame being produced — the start of
     /// the `egui_pre_paint` slice (see [`paint_started`]).
-    #[expect(clippy::missing_const_for_thread_local, reason = "as `SLICES`")]
+    #[allow(clippy::missing_const_for_thread_local, reason = "as `SLICES`")]
     static UI_ENDED: Cell<Option<Instant>> = const { Cell::new(None) };
     /// Whether this thread is inside `App::ui` right now, and the time
     /// recorded in slices while it was not — the paint callbacks' share of
     /// the frame's work (see [`Frame::work`]).
-    #[expect(clippy::missing_const_for_thread_local, reason = "as `SLICES`")]
+    #[allow(clippy::missing_const_for_thread_local, reason = "as `SLICES`")]
     static IN_UI: Cell<bool> = const { Cell::new(false) };
-    #[expect(clippy::missing_const_for_thread_local, reason = "as `SLICES`")]
+    #[allow(clippy::missing_const_for_thread_local, reason = "as `SLICES`")]
     static OUTSIDE_UI: Cell<Duration> = const { Cell::new(Duration::ZERO) };
 }
 
