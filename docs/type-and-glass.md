@@ -114,8 +114,9 @@ WWDC25 219).
 | `Glass::Clear` | Symbols over a picture or video: the player's controls, the play badge and info button on a poster, the zoomed card's corner buttons | 0.5 s | 125 | 0.6 |
 
 - **Floating panels are thicker.** A list, a popover, a tooltip
-  (`popup::panel`) and a dialog start from 0.75 frost (`menu::MIN_FROST`,
-  `dialog::MIN_FROST`), and the setting moves them on from there:
+  (`popup::panel`) and a dialog (`Dialog`, and the cards that stand alone
+  over a scrim: the first setup, What's new) start from 0.75 frost
+  (`menu::MIN_FROST`, `dialog::MIN_FROST`), and the setting moves them on from there:
   0.75 + 0.25 s (`material::floored`), as Apple's slider moves each kind of
   surface from its own start. They lie over other words, and at the clear
   end those read as sharply as the panel's own. 0.25 and 0.5 were tried

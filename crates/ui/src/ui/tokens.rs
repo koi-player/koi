@@ -1297,6 +1297,14 @@ pub mod whats_new {
     /// The example at the top of each step: its height and corner.
     pub const DEMO: f32 = 230.0;
     pub const DEMO_RADIUS: f32 = 16.0;
+    /// The card's heading: an accent tile as a Settings row's, its corner
+    /// and its glyph.
+    pub const TILE: f32 = 28.0;
+    pub const TILE_RADIUS: f32 = 7.0;
+    pub const TILE_ICON: f32 = 16.0;
+    /// A highlight's icon: the disc it sits on, and the glyph.
+    pub const BADGE: f32 = 30.0;
+    pub const BADGE_ICON: f32 = 17.0;
     /// How dark the app goes behind the card.
     pub const SCRIM: f32 = 0.45;
     /// The most highlights a version shows: more and none of them is read.

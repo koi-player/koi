@@ -12,9 +12,7 @@ use eframe::egui::{
 };
 
 use crate::ratings::{self, Badge};
-use crate::ui::components::{
-    Button, IconButton, KeyCombo, ListRow, Segmented, avatar_button::face,
-};
+use crate::ui::components::{Button, IconButton, KeyCombo, ListRow, avatar_button::face};
 use crate::ui::label;
 use crate::ui::marks::Mark;
 use crate::ui::tokens::{Size, color, radius, text};
@@ -25,8 +23,9 @@ use crate::widgets::icon::{self, lucide};
 pub(crate) enum Demo {
     /// A film's scores from several sites, each opening its page.
     Ratings,
-    /// An episode named by its own title, then and now.
-    Episodes,
+    /// Posters that stay when you leave and come back, and a film's art
+    /// loading while you point at it.
+    Pictures,
     /// Windows' media flyout playing and pausing a film.
     MediaControls,
     /// Settings' new sections: profile, servers, shortcuts.
@@ -40,8 +39,10 @@ pub(crate) enum Demo {
 pub(crate) struct State {
     /// The rating chosen, as an index into [`SITES`].
     rating: Option<usize>,
-    /// The episode's names: 0 now, 1 before.
-    names: usize,
+    /// The poster pointed at last, as an index into [`POSTERS`], and when.
+    pointed: Option<(usize, f64)>,
+    /// When the pictures example last came back to Home.
+    returned: Option<f64>,
     playing: bool,
     /// How far the film in the media flyout is, 0 to 1.
     played: f32,
@@ -57,7 +58,8 @@ impl Default for State {
     fn default() -> Self {
         Self {
             rating: None,
-            names: 0,
+            pointed: None,
+            returned: None,
             playing: true,
             played: 0.35,
             section: 0,
@@ -74,7 +76,7 @@ const INSET: f32 = 22.0;
 pub(crate) fn show(ui: &mut egui::Ui, rect: Rect, demo: Demo, state: &mut State) {
     match demo {
         Demo::Ratings => ratings_demo(ui, rect, state),
-        Demo::Episodes => episodes(ui, rect, state),
+        Demo::Pictures => pictures(ui, rect, state),
         Demo::MediaControls => media_controls(ui, rect, state),
         Demo::Settings => settings(ui, rect, state),
         Demo::Skips => skips(ui, rect, state),
@@ -199,7 +201,7 @@ fn ratings_demo(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
                 inner.left(),
                 foot,
                 lucide::EXTERNAL_LINK,
-                &format!("Opens {site}'s page for Dune: Part Two"),
+                &format!("Koi opens {site}'s page for Dune: Part Two"),
                 text::callout(),
                 color::ACCENT,
             );
@@ -217,56 +219,145 @@ fn ratings_demo(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
     }
 }
 
-/// The episode's names, as a row in a season shows them: now its own
-/// title over the series and its number; before, the series over them.
-fn episodes(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
-    let inner = rect.shrink(INSET);
-    let top = Rect::from_min_size(inner.min, Vec2::new(inner.width(), Size::Small.height()));
-    let mut switch = within(ui, top, Layout::top_down(Align::Center));
-    let _ = switch.add(
-        Segmented::new(
-            &mut state.names,
-            &["Now", "Before"],
-            "Example episode names",
-        )
-        .size(Size::Small),
-    );
-    let painter = ui.painter().with_clip_rect(rect);
-    let still = Rect::from_min_size(
-        pos2(inner.left() + 24.0, inner.center().y - 34.0),
-        Vec2::new(160.0, 90.0),
-    );
-    painter.rect_filled(still, radius::FIELD, color::page());
-    let _ = label::draw(
-        &painter,
-        still.center(),
-        Align2::CENTER_CENTER,
-        &lucide::TV.to_string(),
-        icon::font(28.0),
-        color::tertiary(),
-    );
-    let (title, under) = if state.names == 0 {
-        ("Half Loop", "Severance · S1E2")
-    } else {
-        ("Severance", "S1E2 · Half Loop")
+/// The posters on the example's Home: a title and a colour standing in for
+/// its art.
+const POSTERS: [(&str, egui::Color32); 3] = [
+    ("Dune: Part Two", egui::Color32::from_rgb(196, 118, 64)),
+    ("Arrival", egui::Color32::from_rgb(70, 98, 164)),
+    ("Severance", egui::Color32::from_rgb(118, 78, 150)),
+];
+
+/// The button that leaves the example's Home and comes back.
+pub(crate) const COME_BACK: &str = "Leave and come back";
+
+/// How long the art takes to fade in once pointed at, in seconds.
+const FADE_IN: f64 = 0.35;
+
+/// The art of the poster `pointed` at (and since when), fading in as it
+/// arrives: loaded while the pointer rested on it.
+fn art_panel(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    art: Rect,
+    pointed: Option<(usize, f64)>,
+    now: f64,
+) {
+    painter.rect_filled(art, radius::FIELD, color::page());
+    let Some(((title, tone), at)) =
+        pointed.and_then(|(n, at)| POSTERS.get(n).map(|poster| (poster, at)))
+    else {
+        let _ = label::draw(
+            painter,
+            art.center(),
+            Align2::CENTER_CENTER,
+            "Point at a poster",
+            text::callout(),
+            color::tertiary(),
+        );
+        return;
     };
-    let words = pos2(still.right() + 18.0, still.center().y);
+    #[allow(clippy::cast_possible_truncation, reason = "an opacity")]
+    let shown = ((now - at) / FADE_IN).clamp(0.0, 1.0) as f32;
+    if shown < 1.0 {
+        ctx.request_repaint();
+    }
+    painter.rect_filled(art, radius::FIELD, tone.gamma_multiply(0.75 * shown));
     let _ = label::draw(
-        &painter,
-        words - Vec2::new(0.0, 4.0),
+        painter,
+        art.left_bottom() + Vec2::new(10.0, -8.0),
         Align2::LEFT_BOTTOM,
         title,
-        text::title(),
-        color::primary(),
+        text::callout_medium(),
+        egui::Color32::WHITE.gamma_multiply(shown),
     );
     let _ = label::draw(
-        &painter,
-        words + Vec2::new(0.0, 4.0),
-        Align2::LEFT_TOP,
-        under,
-        text::callout(),
+        painter,
+        art.center_bottom() + Vec2::new(0.0, 6.0),
+        Align2::CENTER_TOP,
+        "Ready before you open it",
+        text::caption(),
         color::secondary(),
     );
+}
+
+/// Three posters: point at one and its art is there to the right; leave
+/// and come back and they are all still there, at once.
+fn pictures(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
+    let now = ui.input(|i| i.time);
+    let inner = rect.shrink(INSET);
+    let painter = ui.painter().with_clip_rect(rect);
+    // Back on Home, the posters are there in the next frame: a blink, not
+    // a reload.
+    #[allow(clippy::cast_possible_truncation, reason = "an opacity")]
+    let back = state
+        .returned
+        .map_or(1.0, |at| ((now - at) / 0.12).clamp(0.0, 1.0) as f32);
+    let size = Vec2::new(80.0, 120.0);
+    for (n, (title, tone)) in POSTERS.into_iter().enumerate() {
+        #[allow(clippy::cast_precision_loss, reason = "three posters")]
+        let poster =
+            Rect::from_min_size(inner.min + Vec2::new(n as f32 * (size.x + 12.0), 0.0), size);
+        let response = ui.interact(poster, ui.scope_id().with(("poster", n)), Sense::hover());
+        response.widget_info(|| {
+            WidgetInfo::labeled(egui::Role::Image, true, format!("Example poster: {title}"))
+        });
+        if response.hovered() && state.pointed.is_none_or(|(was, _)| was != n) {
+            state.pointed = Some((n, now));
+        }
+        painter.rect_filled(poster, radius::FIELD, tone.gamma_multiply(back));
+        if state.pointed.is_some_and(|(was, _)| was == n) {
+            painter.rect_stroke(
+                poster,
+                radius::FIELD,
+                egui::Stroke::new(2.0, color::ACCENT),
+                egui::StrokeKind::Outside,
+            );
+        }
+        let _ = label::draw(
+            &painter,
+            poster.center_bottom() + Vec2::new(0.0, 6.0),
+            Align2::CENTER_TOP,
+            title,
+            text::caption(),
+            color::secondary(),
+        );
+    }
+    let art = Rect::from_min_max(
+        pos2(inner.left() + 3.0 * (size.x + 12.0) + 6.0, inner.top()),
+        pos2(inner.right(), inner.top() + size.y),
+    );
+    art_panel(ui.ctx(), &painter, art, state.pointed, now);
+    let foot = Rect::from_min_max(
+        pos2(inner.left(), inner.bottom() - Size::Small.height()),
+        inner.max,
+    );
+    let mut row = within(ui, foot, Layout::left_to_right(Align::Center));
+    row.spacing_mut().item_spacing.x = 12.0;
+    if row
+        .add(
+            Button::glass(COME_BACK)
+                .icon(lucide::UNDO_2)
+                .size(Size::Small),
+        )
+        .clicked()
+    {
+        state.returned = Some(now);
+    }
+    if let Some(at) = state.returned {
+        if now - at < 0.2 {
+            ui.ctx().request_repaint();
+        }
+        let left = row.cursor().left();
+        let _ = icon_line(
+            &painter,
+            left,
+            foot.center().y,
+            lucide::CHECK,
+            "Every poster is still here",
+            text::callout_medium(),
+            color::POSITIVE,
+        );
+    }
 }
 
 /// Windows' media flyout beside the film it plays: play and pause it
@@ -389,7 +480,7 @@ fn settings(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
                 &painter,
                 disc.center_bottom() + Vec2::new(0.0, 40.0),
                 Align2::CENTER_TOP,
-                "Your picture, password and devices",
+                "Change your picture, password and devices",
                 text::caption(),
                 color::secondary(),
             );
@@ -490,7 +581,7 @@ fn skips(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
             &painter,
             corner.left_center(),
             Align2::LEFT_CENTER,
-            "The intro plays",
+            "You're watching the intro",
             text::callout(),
             color::secondary(),
         );
@@ -529,7 +620,7 @@ fn skips(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
             corner.left(),
             corner.center().y,
             lucide::CHECK,
-            "Skipped the intro",
+            "Koi skipped the intro",
             text::callout_medium(),
             color::POSITIVE,
         );

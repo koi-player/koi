@@ -10,7 +10,9 @@ pub(crate) mod releases;
 #[cfg(test)]
 mod tests;
 
-use eframe::egui::{self, Align, Align2, Id, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2};
+use eframe::egui::{
+    self, Align, Align2, Id, Key, Layout, Order, Rect, Sense, UiBuilder, Vec2, pos2,
+};
 
 use crate::ui::components::{Button, StepDots};
 use crate::ui::label;
@@ -24,7 +26,10 @@ use crate::widgets::icon;
 pub(crate) const NEXT: &str = "Next";
 pub(crate) const BACK: &str = "Back";
 pub(crate) const DONE: &str = "Done";
-pub(crate) const CLOSE: &str = "Close";
+/// Closes the card from any step, as seen.
+pub(crate) const SKIP: &str = "Skip";
+/// What Skip is called, for tests and screen readers.
+pub(crate) const SKIP_NAME: &str = "Skip What's new";
 /// What the step dots are called, for tests and screen readers.
 pub(crate) const STEPS: &str = "What's new";
 
@@ -101,6 +106,9 @@ impl WhatsNew {
                     .appear(arrival.progress)
                     .opacity(arrival.opacity)
                     .shadow(crate::ui::tokens::menu::SHADOW)
+                    // A dialog over the app: its words must win over the
+                    // page's, as every dialog's do.
+                    .min_frost(crate::ui::tokens::dialog::MIN_FROST)
                     .paint(ui, id.with("glass"), rect, &Interaction::rest());
                 ui.set_opacity(popup::fade_of(arrival));
                 let inner = rect.shrink(tokens::PAD);
@@ -114,15 +122,8 @@ impl WhatsNew {
                         .layout(Layout::top_down(Align::Min)),
                 );
                 content.spacing_mut().item_spacing.y = space::S;
-                label::draw(
-                    content.painter(),
-                    inner.left_top(),
-                    Align2::LEFT_TOP,
-                    "What's new in Koi",
-                    text::caption(),
-                    color::secondary(),
-                );
-                content.add_space(text::line_height(text::caption().size));
+                masthead(&mut content, self.step, count);
+                content.add_space(space::XS);
 
                 // The step's example, then its words: they come in afresh
                 // at each step.
@@ -195,22 +196,67 @@ struct Asked {
     close: bool,
 }
 
-/// The highlight's icon, in the accent, and its title.
+/// The card's own heading, as a Settings row's: the sparkles on an accent
+/// tile, "What's new in Koi", and how far along the steps are at the right.
+fn masthead(ui: &mut egui::Ui, step: usize, count: usize) {
+    let font = text::headline();
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), tokens::TILE),
+        Sense::hover(),
+    );
+    let painter = ui.painter();
+    let tile = Rect::from_min_size(rect.min, Vec2::splat(tokens::TILE));
+    painter.rect_filled(tile, tokens::TILE_RADIUS, color::TILE);
+    label::draw_centred_ink(
+        painter,
+        tile.center(),
+        &icon::lucide::SPARKLES.to_string(),
+        icon::font(tokens::TILE_ICON),
+        egui::Color32::WHITE,
+    );
+    label::draw(
+        painter,
+        pos2(tile.right() + space::M, rect.center().y),
+        Align2::LEFT_CENTER,
+        "What's new in Koi",
+        font,
+        color::primary(),
+    );
+    label::draw(
+        painter,
+        rect.right_center(),
+        Align2::RIGHT_CENTER,
+        &format!("{} of {count}", step + 1),
+        text::caption(),
+        color::tertiary(),
+    );
+}
+
+/// The highlight's icon, in the accent on a faint accent disc, and its
+/// title.
 fn heading(ui: &mut egui::Ui, glyph: char, title: &str) {
     let font = text::heading();
-    let line = text::line_height(font.size);
+    let line = text::line_height(font.size).max(tokens::BADGE);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), line), Sense::hover());
-    label::draw(
+    let disc = Rect::from_min_size(
+        pos2(rect.left(), rect.center().y - tokens::BADGE * 0.5),
+        Vec2::splat(tokens::BADGE),
+    );
+    ui.painter().circle_filled(
+        disc.center(),
+        tokens::BADGE * 0.5,
+        color::ACCENT.gamma_multiply(0.18),
+    );
+    label::draw_centred_ink(
         ui.painter(),
-        rect.left_center(),
-        Align2::LEFT_CENTER,
+        disc.center(),
         &glyph.to_string(),
-        icon::font(font.size),
+        icon::font(tokens::BADGE_ICON),
         color::ACCENT,
     );
     label::draw(
         ui.painter(),
-        rect.left_center() + Vec2::new(font.size + space::S, 0.0),
+        pos2(disc.right() + space::M, rect.center().y),
         Align2::LEFT_CENTER,
         title,
         font,
@@ -218,7 +264,7 @@ fn heading(ui: &mut egui::Ui, glyph: char, title: &str) {
     );
 }
 
-/// The step dots at the left; Close, Back and Next (Done on the last) at
+/// The step dots at the left; Skip, Back and Next (Done on the last) at
 /// the right.
 fn footer(ui: &mut egui::Ui, step: usize, count: usize) -> Asked {
     let mut asked = Asked::default();
@@ -244,8 +290,10 @@ fn footer(ui: &mut egui::Ui, step: usize, count: usize) -> Asked {
         .clicked();
     if step > 0 {
         asked.back = buttons.add(Button::plain(BACK)).clicked();
-    } else {
-        asked.close = buttons.add(Button::plain(CLOSE)).clicked();
+    }
+    // Leaves the rest unread; on the last step Done does the same.
+    if !last {
+        asked.close = buttons.add(Button::plain(SKIP).named(SKIP_NAME)).clicked();
     }
     asked
 }

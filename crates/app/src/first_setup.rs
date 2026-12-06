@@ -208,6 +208,9 @@ impl FirstSetup {
                     .appear(arrival.progress)
                     .opacity(arrival.opacity * (1.0 - fading))
                     .shadow(crate::ui::tokens::menu::SHADOW)
+                    // A dialog over the app: its words must win over the
+                    // page's, as every dialog's do.
+                    .min_frost(crate::ui::tokens::dialog::MIN_FROST)
                     .paint(ui, id.with("card"), rect, &Interaction::rest());
                 ui.set_opacity(popup::fade_of(arrival) * (1.0 - fading));
                 let inner = rect.shrink(tokens::PAD);

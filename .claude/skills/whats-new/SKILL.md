@@ -6,10 +6,13 @@ description: How to write Koi's "What's new" card for a release — the stepped 
 # What's new — writing a release's highlights
 
 Koi opens a **What's new** card once for each new set of notes: a Liquid Glass
-card over the dimmed app, one step per highlight. Each step has an example at
-the top, then a heading (an accent icon and a title), then one line. Under them
-are the setup's step dots and Back / Next (Done on the last step). It can be
-opened again from Settings → About → What's new.
+card over the dimmed app, frosted as every dialog is, one step per highlight.
+It opens with its own heading (the sparkles on an accent tile, "What's new in
+Koi", and "2 of 5"). Each step has an example at the top, then a heading (the
+icon in the accent on a faint accent disc, and a title), then one line. Under
+them are the setup's step dots and Skip / Back / Next (Done on the last step);
+Skip and Done both mark the notes as seen. It can be opened again from
+Settings → About → What's new.
 
 You write the notes. The card's look is fixed, so every release looks the same.
 Don't restyle the card for one release.
@@ -37,10 +40,12 @@ Don't restyle the card for one release.
 3. **Each highlight has:**
    - `icon`: a `lucide::` glyph. Use the one the feature already uses in the app
      (Settings' tile, the toolbar).
-   - `title`: a few words, sentence case, no full stop. Examples: "Subtitles
-     your way", "A page for each server".
+   - `title`: a few words, sentence case, no full stop, said as something the
+     user does or Koi does: "See every rating", "Let Koi skip intros", not
+     "Ratings are shown".
    - `line`: one sentence of about fifteen words or fewer. Say what the user can
-     now do or where to find it, not how it was built. Plain words, as in the
+     now do or where to find it, not how it was built. Active voice, the user
+     or Koi doing it ("Koi skips them for you"), and plain words, as in the
      rest of Koi: "Open the account menu and point at Switch account."
    - `demo`: the example shown above it (see below).
 4. **Write the reason, never who asked** (AGENTS.md), here as everywhere.
