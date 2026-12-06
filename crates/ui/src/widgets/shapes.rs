@@ -33,40 +33,9 @@ fn continuous_rect_points(rect: Rect, radius: f32) -> Vec<Pos2> {
     corner_rect_points(rect, r, EXPONENT)
 }
 
-/// A continuous corner as glass has it: where it starts
-/// along the edge, and how it curves.
-///
-/// A plain rounded corner is a straight edge that turns into a circle all
-/// at once. A continuous one starts turning earlier and more gently: its
-/// curve takes up `1 + smoothing` times the radius of each edge, and is a
-/// superellipse whose power is chosen so that it passes through the same
-/// point on the diagonal as the circle would — the corner is as round as
-/// its radius says, only softer where it meets the edges. `smoothing` of
-/// `0.6` is close to Apple's own corners (Figma's measurement of them).
-///
-/// There is only so much edge: on a shape whose shorter half-side is
-/// `least_half` the curve never takes more than that. So a capsule, whose
-/// radius already is its half-height, stays the circle it is, and a bar
-/// growing into a panel goes from one to the other without a jump.
-///
-/// Returns the curve's extent along each edge, and its power (`2.0` is a
-/// circle).
-#[must_use]
-pub fn corner(radius: f32, smoothing: f32, least_half: f32) -> (f32, f32) {
-    let radius = radius.max(0.0).min(least_half.max(0.0));
-    if radius < 0.5 || smoothing <= 0.0 {
-        return (radius, 2.0);
-    }
-    let extent = (radius * (1.0 + smoothing.min(1.0))).min(least_half);
-    if extent <= radius * 1.001 {
-        return (radius, 2.0);
-    }
-    // The circle's point on the diagonal is `radius * (1 - 1/sqrt 2)` in
-    // from each edge; the superellipse's is `extent * (1 - 2^(-1/power))`.
-    let inset = (1.0 - std::f32::consts::FRAC_1_SQRT_2) * radius / extent;
-    let power = -std::f32::consts::LN_2 / (1.0 - inset).ln();
-    (extent, power)
-}
+/// A continuous corner as glass has it: the glass's own, so that what
+/// follows a piece of glass's edge matches the shader exactly.
+pub use koi_glass::corner;
 
 /// The outline of `rect` with corners of `radius`, smoothed as [`corner`]
 /// says — the shape the glass shader draws, for what has to follow a

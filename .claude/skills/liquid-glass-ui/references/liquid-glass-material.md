@@ -1,6 +1,6 @@
 # Liquid Glass material — shader math, constants, interaction model
 
-Implemented in `crates/ui/src/widgets/glass.rs`. This file is the "why" and
+Implemented in the `koi-glass` crate (its own repository, `koi-player/koi-glass`): the GLSL in `shaders/`, the Rust around it in `src/`. This file is the "why" and
 "what's sourced vs. not" behind that code. Read the code itself for the current
 implementation.
 
@@ -8,7 +8,7 @@ implementation.
 > - **The numbers are ours, not Apple's.** The structure (distance field, bend along the edge, face colour adjustment, two highlights, bleed) follows what was read out of Apple's system; the constants below called "reverse-engineered" (`MaxLuma`, the highlight clamp, the min-side/200pt scaling, the face values, the Clear column) appear in no source.
 > - **Steps 2, 3, 4 and 6 of the pipeline were replaced:** the edge's exact direction is used for both the bend and the highlight (no smoothed gradient, no separate radial one); there is one refraction band (the outer one never ran); colours part at the edge on every pane, blue bent furthest (`tokens::liquid::DISPERSION`); frost is nine weighted reads, not one mip read.
 > - The exact direction is safe only because the band is never wider than the corner radius. Keep that limit if you touch the profile (see the medial-axis crease below).
-> - **"What it actually is" below describes per-panel capture, which is gone:** all glass reads one window-sized picture of the frame (`widgets/glass/backdrop.rs`), copied into once per group of panels that have nothing drawn under them in between (`widgets/glass/plan.rs`), with blur levels drawn by a dual-filter downsample rather than `glGenerateMipmap`. The chrome's darkening and the edge hairline are in the shader. Never read that picture outside the area copied for the panel.
+> - **"What it actually is" below describes per-panel capture, which is gone:** all glass reads one window-sized picture of the frame (`koi-glass`'s `backdrop.rs`), copied into once per group of panels that have nothing drawn under them in between (its `plan.rs`), with blur levels drawn by a dual-filter downsample rather than `glGenerateMipmap`. The chrome's darkening and the edge hairline are in the shader. Never read that picture outside the area copied for the panel.
 
 ## What it actually is
 

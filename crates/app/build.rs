@@ -109,7 +109,7 @@ fn worktree_env(repo_root: &Path) {
 }
 
 /// Gives the Windows executable the logo as its own icon (what Explorer and
-/// a shortcut show): `assets/brand/koi.ico` as a resource, compiled by
+/// a shortcut show): `assets/brand/icon.ico` as a resource, compiled by
 /// MinGW's `windres` and linked into the program. Without `windres` the
 /// build goes on with a warning and the default icon.
 #[expect(
@@ -122,7 +122,7 @@ fn exe_icon(manifest_dir: &Path, out_dir: &Path) {
     if !windows_gnu {
         return;
     }
-    let ico = manifest_dir.join("assets").join("brand").join("koi.ico");
+    let ico = manifest_dir.join("assets").join("brand").join("icon.ico");
     println!("cargo:rerun-if-changed={}", ico.display());
     let rc = out_dir.join("koi-icon.rc");
     let object = out_dir.join("koi-icon.o");

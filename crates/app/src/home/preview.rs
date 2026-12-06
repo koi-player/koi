@@ -51,10 +51,10 @@ pub(crate) fn data(ctx: &egui::Context, images: &ImageStore) -> HomeData {
         .collect();
 
     let continue_watching: Vec<MediaCard> = [
-        ("Severance", "S2 · E4 · 23 min left", 0.6),
+        ("Woe's Hollow", "Severance · S2E4 · 23 min left", 0.6),
         ("Dune: Part Two", "1h 52m left", 0.3),
-        ("Shōgun", "Next up · S1 · E7", 0.0),
-        ("The Bear", "Next up · S3 · E1", 0.0),
+        ("A Dream of a Dream", "Next up · Shōgun · S1E7", 0.0),
+        ("Tomorrow", "Next up · The Bear · S3E1", 0.0),
     ]
     .iter()
     .enumerate()

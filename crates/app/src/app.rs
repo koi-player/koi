@@ -44,6 +44,9 @@ pub(crate) fn prepare_context(ctx: &egui::Context) {
     // Everything of ours goes through `ui::motion`.
     ctx.all_styles_mut(|style| style.animation_time = crate::ui::tokens::scroll::FADE);
     crate::ui::fonts::install(ctx);
+    // The logo's letters are drawn in its own families; egui panics on a
+    // family it was never given.
+    crate::ui::fonts::add_families(ctx, koi_brand::fonts::add);
     crate::ui::fonts::use_system_for_controls(ctx);
 }
 
@@ -731,13 +734,19 @@ impl KoiApp {
     }
 
     /// Fetches the pictures a screen asked for while it was drawn (the
-    /// detail card's episodes, the player's trickplay).
+    /// detail card's episodes, the player's trickplay), and those it may
+    /// soon show (the detail card of the card under the pointer).
     fn fetch_wanted_images(&self) {
         let wanted = crate::images::ImageStore::take_wanted(&self.egui_ctx);
+        let previews = crate::images::ImageStore::take_previews(&self.egui_ctx);
         if let Some(client) = &self.client {
             for (key, tag) in wanted {
                 self.images
                     .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
+            }
+            for (key, tag) in previews {
+                self.images
+                    .preview(&self.egui_ctx, &self.runtime, client, key, tag);
             }
         }
     }
@@ -856,7 +865,7 @@ impl KoiApp {
         else {
             return;
         };
-        let title = format!("{} {}", found.card.title, episode.code());
+        let title = episode.title(&found.card.title);
         let id = episode.id.clone();
         // The tracks playing now go on to the next (`start_playing`).
         if let (Some(series_id), Some(streams)) =
@@ -2135,7 +2144,14 @@ fn prefetch_home(
     client: &api::Client,
     data: &HomeData,
 ) {
-    for (key, tag) in crate::home::wanted(data) {
+    let wanted = crate::home::wanted(data);
+    // A Continue watching card whose still fails shows its poster instead.
+    let fallbacks = data
+        .continue_watching
+        .iter()
+        .map(|card| crate::home::poster_key(&card.art_id));
+    images.keep_home(wanted.iter().map(|(key, _)| key.clone()).chain(fallbacks));
+    for (key, tag) in wanted {
         images.prefetch(ctx, runtime, client, key, tag);
     }
 }

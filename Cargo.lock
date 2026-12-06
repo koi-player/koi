@@ -2048,11 +2048,11 @@ dependencies = [
  "egui_glow",
  "egui_kittest",
  "glow",
- "glutin",
- "glutin-winit",
  "image",
  "keyring",
+ "koi-brand",
  "koi-config",
+ "koi-glass",
  "koi-perf",
  "koi-player",
  "koi-ui",
@@ -2067,7 +2067,15 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "uuid",
- "winit",
+]
+
+[[package]]
+name = "koi-brand"
+version = "0.1.0"
+source = "git+https://github.com/koi-player/koi-logos?rev=216d9d8c85cbf80f642e02e8a2d94899c0b81aff#216d9d8c85cbf80f642e02e8a2d94899c0b81aff"
+dependencies = [
+ "egui",
+ "koi-glass",
 ]
 
 [[package]]
@@ -2080,6 +2088,23 @@ dependencies = [
  "toml",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "koi-glass"
+version = "0.1.0"
+source = "git+https://github.com/koi-player/koi-glass?rev=ad110f45762be77be8b41d06b7cfeebbc49d1438#ad110f45762be77be8b41d06b7cfeebbc49d1438"
+dependencies = [
+ "egui",
+ "egui_glow",
+ "egui_kittest",
+ "glow",
+ "glutin",
+ "glutin-winit",
+ "image",
+ "thiserror 2.0.21",
+ "tracing",
+ "winit",
 ]
 
 [[package]]
@@ -2106,14 +2131,11 @@ name = "koi-ui"
 version = "0.0.1"
 dependencies = [
  "eframe",
- "egui_glow",
  "epaint",
- "glow",
  "image",
- "koi-perf",
+ "koi-glass",
  "libc",
  "serde",
- "thiserror 2.0.21",
  "tracing",
  "windows-sys 0.61.2",
 ]

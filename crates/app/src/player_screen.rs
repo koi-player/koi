@@ -175,7 +175,7 @@ pub(super) struct Now {
 /// Everything the controls draw from.
 pub(super) struct Shown<'a> {
     pub(super) title: &'a str,
-    /// The line over or under the title: "S1 · E3", the year…
+    /// The line over or under the title: "The Nanny · S1E3", the year…
     pub(super) subtitle: Option<&'a str>,
     pub(super) item_id: &'a str,
     pub(super) images: &'a ImageStore,
@@ -428,9 +428,11 @@ pub(crate) fn show(
         stirred_at,
     ) * (1.0 - credits.shown);
     let shown = Shown {
-        title: &playing.title,
+        // Its own name once its details are here; until then, the name it
+        // was started by.
+        title: detail.map_or(playing.title.as_str(), |d| d.playing_title.0.as_str()),
         subtitle: detail
-            .map(|d| d.card.subtitle.as_str())
+            .and_then(|d| d.playing_title.1.as_deref())
             .filter(|s| !s.is_empty()),
         item_id: &playing.item_id,
         images,

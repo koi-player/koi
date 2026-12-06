@@ -51,9 +51,9 @@ pub(super) fn media_row_live(ui: &mut egui::Ui, demo: &mut Demo) {
     use crate::ui::components::MediaRow;
     ui.allocate_ui(egui::vec2(420.0, 3.0 * MediaRow::height()), |ui| {
         for (title, line) in [
-            ("Good News About Hell", "Severance · S1 · E1"),
-            ("Half Loop", "Severance · S1 · E2"),
-            ("In Perpetuity", "Severance · S1 · E3"),
+            ("Good News About Hell", "Severance · S1E1"),
+            ("Half Loop", "Severance · S1E2"),
+            ("In Perpetuity", "Severance · S1E3"),
         ] {
             if ui
                 .add(

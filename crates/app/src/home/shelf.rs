@@ -298,6 +298,7 @@ fn card_in_scope(
         return None;
     }
     let mut picked = response.clicked().then_some(Picked::Card(art));
+    preview_on_rest(ui.ctx(), row, &response, card);
     // Right-click: its details, and watched or not (not for music).
     if look != Look::Covers {
         let items = [
@@ -349,6 +350,45 @@ fn card_in_scope(
         }
     }
     picked
+}
+
+/// How long the pointer rests on a card, in seconds, before its detail
+/// card's pictures load: running the pointer along a row loads nothing.
+const REST_SECS: f64 = 0.25;
+
+/// Once the pointer has rested on `card` (drawn as `response`), its detail
+/// card's pictures load, so the card opens onto them rather than onto its
+/// poster with the backdrop fading up. Not for a row whose cards open a
+/// page instead.
+fn preview_on_rest(
+    ctx: &egui::Context,
+    row: &Row<'_>,
+    response: &egui::Response,
+    card: &MediaCard,
+) {
+    if row.zoom && response.hovered() && rested_on(ctx, response.id) {
+        ImageStore::want_preview(ctx, super::zoom::pictures(card));
+    }
+}
+
+/// Whether the pointer, on the card `id` this frame, has rested there for
+/// [`REST_SECS`]. One card is under the pointer at a time, so one record
+/// does for all.
+fn rested_on(ctx: &egui::Context, id: egui::Id) -> bool {
+    let now = ctx.input(|i| i.time);
+    let record = egui::Id::unique("home-card-rest");
+    let since = ctx.data_mut(|d| {
+        let entry = d.get_temp_mut_or_insert_with(record, || (id, now));
+        if entry.0 != id {
+            *entry = (id, now);
+        }
+        entry.1
+    });
+    let left = REST_SECS - (now - since);
+    if left > 0.0 {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+    }
+    left <= 0.0
 }
 
 /// The round play mark over a wide card's picture, `seen` of the way in.

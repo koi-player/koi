@@ -18,7 +18,7 @@ mod disk;
 /// How much artwork is kept on the disk at most (Settings → Storage says).
 pub(crate) const DISK_MOST_BYTES: u64 = disk::MOST_BYTES;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -43,13 +43,37 @@ const CONCURRENT_FETCHES: usize = 8;
 /// poster is ~5.5MB).
 const UPLOAD_BUDGET_BYTES: usize = 1024 * 1024;
 
-/// A picture not drawn for this long, in seconds, is let go: its memory and
-/// its texture on the graphics card. Without this, every poster, backdrop
-/// and scrubbing sheet seen in a session stayed until the app closed —
-/// gigabytes in a long one. Asked for again, it comes back from the disk.
-const KEEP_UNDRAWN_SECS: f64 = 60.0;
-/// How often the pictures not drawn for a while are looked for, in seconds.
-const SWEEP_EVERY_SECS: f64 = 5.0;
+/// How much picture data is kept on the graphics card before the ones drawn
+/// longest ago are let go. Keeping every picture of a session grew to
+/// gigabytes in a long one; letting go of pictures by time alone made Home
+/// load its posters again after a minute in Settings. This is about 1,200
+/// posters, or 90 full-width backdrops; under it, pictures go only when out
+/// of sight for a while ([`AWAY_SECS`]). Asked for again, a picture comes
+/// back from the disk.
+const KEEP_BYTES: usize = 768 * 1024 * 1024;
+/// A picture of any page but Home not drawn for this long, in seconds, is
+/// let go whatever the total: a library or item page left behind is seldom
+/// gone back to soon, and its posters would only crowd Home's out.
+const AWAY_SECS: f64 = 120.0;
+/// The same for Home's pictures. Home is where the app is left and
+/// returned to, so a trip to Settings or a page and back finds them still
+/// there; after a long stay elsewhere, they make room.
+const HOME_AWAY_SECS: f64 = 600.0;
+/// A picture this big (a backdrop, a detail poster, a scrubbing sheet) is
+/// let go before the small ones once over [`KEEP_BYTES`], if it has not
+/// been drawn for [`LARGE_GRACE_SECS`]: one of them frees as much as a dozen
+/// posters, and far fewer are shown.
+const LARGE_BYTES: usize = 3 * 1024 * 1024;
+const LARGE_GRACE_SECS: f64 = 30.0;
+/// A picture drawn this lately, in seconds, is on screen: never let go,
+/// even over [`KEEP_BYTES`], or a full screen would load itself forever.
+const ON_SCREEN_SECS: f64 = 2.0;
+/// How long a picture loaded ahead of need ([`ImageStore::preview`]) is
+/// kept, in seconds, if it is not drawn: long enough to decide on a card
+/// under the pointer, short enough not to hoard a row run past.
+const PREVIEW_SECS: f64 = 20.0;
+/// How often the pictures to let go are looked for, in seconds.
+const SWEEP_EVERY_SECS: f64 = 2.0;
 
 /// Which endpoint an image comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -110,7 +134,7 @@ enum Slot {
         /// Its tag, to load it again with once it has been let go.
         tag: Option<String>,
     },
-    /// Let go after a while undrawn; loaded again when next asked for.
+    /// Let go to make room; loaded again when next asked for.
     Gone(Option<String>),
     /// The load failed (missing image, network error, or undecodable bytes).
     Failed,
@@ -141,8 +165,20 @@ struct Inner {
     blur_pass: u64,
     /// The clock's seconds as of this frame's [`ImageStore::upload_ready`].
     now: f64,
-    /// When pictures not drawn for a while were last let go.
+    /// When pictures were last looked over for letting go.
     swept_at: f64,
+    /// Pictures loaded ahead of need, not drawn yet, with when they are let
+    /// go unless drawn first.
+    previews: HashMap<ImageKey, f64>,
+    /// [`KEEP_BYTES`], smaller in tests.
+    keep_bytes: usize,
+    /// Home's pictures: kept [`HOME_AWAY_SECS`] unseen, where any other
+    /// page's go after [`AWAY_SECS`].
+    home: HashSet<ImageKey>,
+    /// How many pictures have been let go, and when the last was: for the
+    /// dev tools' readout.
+    let_go: u64,
+    last_let_go: Option<f64>,
     /// What the last load was made with: to load a picture that was let go
     /// again (and, in a dev build, to load them all again).
     loader: Option<(Context, Handle, Client)>,
@@ -177,6 +213,33 @@ pub(crate) struct ArtCounts {
     pub(crate) placeholders: usize,
 }
 
+/// What the pictures hold on the graphics card, for the dev tools. Each
+/// pair is a count of pictures and their bytes.
+#[cfg(debug_assertions)]
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ArtMemory {
+    /// Under [`LARGE_BYTES`] each: posters, stills, logos.
+    pub(crate) small: (usize, usize),
+    /// Backdrops, detail posters, scrubbing sheets.
+    pub(crate) large: (usize, usize),
+    /// Of those, Home's (kept longer unseen than other pages').
+    pub(crate) home: (usize, usize),
+    /// Of those, the ones drawn in the last couple of seconds.
+    pub(crate) on_screen: (usize, usize),
+    /// Of those, the ones loaded ahead of need and not drawn yet.
+    pub(crate) previews: (usize, usize),
+    pub(crate) placeholders: (usize, usize),
+    /// What is kept before the longest undrawn are let go.
+    pub(crate) keep_bytes: usize,
+    pub(crate) loading: usize,
+    /// Let go, waiting to be asked for again.
+    pub(crate) gone: usize,
+    /// Pictures let go since the app started.
+    pub(crate) let_go: u64,
+    /// Seconds since the last was let go.
+    pub(crate) last_let_go: Option<f64>,
+}
+
 struct Decoded {
     key: ImageKey,
     name: String,
@@ -192,8 +255,12 @@ impl Decoded {
 
 impl ImageStore {
     pub(crate) fn new() -> Self {
+        let inner = Inner {
+            keep_bytes: KEEP_BYTES,
+            ..Inner::default()
+        };
         Self {
-            inner: Arc::new(Mutex::new(Inner::default())),
+            inner: Arc::new(Mutex::new(inner)),
             limiter: Arc::new(Semaphore::new(CONCURRENT_FETCHES)),
             disk: None,
         }
@@ -211,14 +278,18 @@ impl ImageStore {
     }
 
     /// The ready texture for `key`, or `None` while it is loading, on failure, or
-    /// before the first [`ImageStore::prefetch`]. Asking counts as drawing it;
-    /// one let go after a while undrawn starts loading again.
+    /// before the first [`ImageStore::prefetch`]. Asking counts as drawing it
+    /// (a preview drawn is kept like any other picture); one let go to make
+    /// room starts loading again.
     pub(crate) fn texture(&self, key: &ImageKey) -> Option<TextureHandle> {
         let (tag, loader) = {
             let mut inner = self.lock();
             #[cfg(debug_assertions)]
             if inner.dev.hold {
                 return None;
+            }
+            if !inner.previews.is_empty() {
+                inner.previews.remove(key);
             }
             let now = inner.now;
             let loader = inner.loader.clone();
@@ -365,25 +436,80 @@ impl ImageStore {
     }
 
     /// Takes `now` as this frame's time and, every [`SWEEP_EVERY_SECS`],
-    /// lets go of the pictures not drawn in [`KEEP_UNDRAWN_SECS`]. Returns
-    /// their textures, for the caller to drop once the lock is released.
+    /// lets go of the previews whose time is up and, over [`KEEP_BYTES`],
+    /// of the pictures drawn longest ago (big ones first). Returns their
+    /// textures, for the caller to drop once the lock is released.
     fn sweep(&self, now: f64) -> Vec<TextureHandle> {
-        let mut inner = self.lock();
+        let mut guard = self.lock();
+        let inner = &mut *guard;
         inner.now = now;
         if now - inner.swept_at < SWEEP_EVERY_SECS {
             return Vec::new();
         }
         inner.swept_at = now;
         let mut let_go = Vec::new();
-        for slot in inner.slots.values_mut() {
-            if let Slot::Ready { drawn, tag, .. } = slot
-                && now - *drawn > KEEP_UNDRAWN_SECS
-            {
-                let tag = tag.take();
-                if let Slot::Ready { texture, .. } = std::mem::replace(slot, Slot::Gone(tag)) {
-                    let_go.push(texture);
+        // Previews not drawn in time. One still loading waits for its next
+        // look: it is let go once it has arrived.
+        let slots = &mut inner.slots;
+        inner.previews.retain(|key, until| {
+            if now <= *until {
+                return true;
+            }
+            match slots.get_mut(key) {
+                Some(Slot::Loading) => true,
+                Some(slot) => {
+                    let_go_of(slot, &mut let_go);
+                    false
+                }
+                None => false,
+            }
+        });
+        // Pictures out of sight for a while: another page's sooner than
+        // Home's.
+        for (key, slot) in &mut inner.slots {
+            if let Slot::Ready { drawn, .. } = slot {
+                let away = if inner.home.contains(key) {
+                    HOME_AWAY_SECS
+                } else {
+                    AWAY_SECS
+                };
+                if now - *drawn > away {
+                    let_go_of(slot, &mut let_go);
                 }
             }
+        }
+        let mut held = 0;
+        let mut spare = Vec::new();
+        for (key, slot) in &inner.slots {
+            if let Slot::Ready { texture, drawn, .. } = slot {
+                let bytes = texture.byte_size();
+                held += bytes;
+                let age = now - drawn;
+                if age > ON_SCREEN_SECS {
+                    let home = inner.home.contains(key);
+                    let later = !(bytes >= LARGE_BYTES && age > LARGE_GRACE_SECS);
+                    spare.push(((home, later), *drawn, bytes, key.clone()));
+                }
+            }
+        }
+        if held > inner.keep_bytes {
+            // Other pages' pictures before Home's; within each, big ones
+            // out of sight for a while first, then the rest, each the
+            // longest undrawn first.
+            spare.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+            for (_, _, bytes, key) in spare {
+                if held <= inner.keep_bytes {
+                    break;
+                }
+                if let Some(slot) = inner.slots.get_mut(&key) {
+                    let_go_of(slot, &mut let_go);
+                    held -= bytes;
+                }
+            }
+        }
+        if !let_go.is_empty() {
+            inner.let_go += let_go.len() as u64;
+            inner.last_let_go = Some(now);
         }
         let_go
     }
@@ -409,6 +535,59 @@ impl ImageStore {
                 d.get_temp_mut_or_default::<Vec<(ImageKey, Option<String>)>>(wanted_id()),
             )
         })
+    }
+
+    /// Says which pictures are Home's ([`AWAY_SECS`]), in place of those
+    /// said before.
+    pub(crate) fn keep_home(&self, keys: impl IntoIterator<Item = ImageKey>) {
+        self.lock().home = keys.into_iter().collect();
+    }
+
+    /// Like [`want`](Self::want), for pictures that may soon be shown (the
+    /// detail card of the card under the pointer): fetched with
+    /// [`preview`](Self::preview), so they go again if never drawn.
+    pub(crate) fn want_preview(
+        ctx: &Context,
+        wanted: impl IntoIterator<Item = (ImageKey, Option<String>)>,
+    ) {
+        ctx.data_mut(|d| {
+            d.get_temp_mut_or_default::<Vec<(ImageKey, Option<String>)>>(previewed_id())
+                .extend(wanted);
+        });
+    }
+
+    /// The pictures [`want_preview`](Self::want_preview)ed this frame, taken.
+    pub(crate) fn take_previews(ctx: &Context) -> Vec<(ImageKey, Option<String>)> {
+        ctx.data_mut(|d| {
+            std::mem::take(
+                d.get_temp_mut_or_default::<Vec<(ImageKey, Option<String>)>>(previewed_id()),
+            )
+        })
+    }
+
+    /// Loads `key` ahead of need: kept [`PREVIEW_SECS`] from the last time
+    /// it was asked for this way, and let go then unless drawn meanwhile.
+    /// A picture already kept for being drawn stays as it is.
+    pub(crate) fn preview(
+        &self,
+        ctx: &Context,
+        runtime: &Handle,
+        client: &Client,
+        key: ImageKey,
+        tag: Option<String>,
+    ) {
+        {
+            let mut inner = self.lock();
+            let until = inner.now + PREVIEW_SECS;
+            let fresh = matches!(inner.slots.get(&key), None | Some(Slot::Gone(_)));
+            if fresh || inner.previews.contains_key(&key) {
+                inner.previews.insert(key.clone(), until);
+            }
+            if !fresh {
+                return;
+            }
+        }
+        self.prefetch(ctx, runtime, client, key, tag);
     }
 
     /// Ensure `key` is being (or has been) loaded. The first call for a key spawns
@@ -532,6 +711,53 @@ impl ImageStore {
             }
         }
         counts
+    }
+
+    /// What the pictures hold on the graphics card, for the dev tools'
+    /// readout.
+    #[cfg(debug_assertions)]
+    pub(crate) fn memory(&self) -> ArtMemory {
+        let inner = self.lock();
+        let mut memory = ArtMemory {
+            keep_bytes: inner.keep_bytes,
+            let_go: inner.let_go,
+            last_let_go: inner.last_let_go.map(|at| inner.now - at),
+            ..ArtMemory::default()
+        };
+        for (key, slot) in &inner.slots {
+            match slot {
+                Slot::Ready { texture, drawn, .. } => {
+                    let bytes = texture.byte_size();
+                    let group = if bytes >= LARGE_BYTES {
+                        &mut memory.large
+                    } else {
+                        &mut memory.small
+                    };
+                    group.0 += 1;
+                    group.1 += bytes;
+                    if inner.now - drawn <= ON_SCREEN_SECS {
+                        memory.on_screen.0 += 1;
+                        memory.on_screen.1 += bytes;
+                    }
+                    if inner.home.contains(key) {
+                        memory.home.0 += 1;
+                        memory.home.1 += bytes;
+                    }
+                    if inner.previews.contains_key(key) {
+                        memory.previews.0 += 1;
+                        memory.previews.1 += bytes;
+                    }
+                }
+                Slot::Loading => memory.loading += 1,
+                Slot::Gone(_) => memory.gone += 1,
+                Slot::Failed => {}
+            }
+        }
+        for blur in inner.blurs.values().flatten() {
+            memory.placeholders.0 += 1;
+            memory.placeholders.1 += blur.byte_size();
+        }
+        memory
     }
 
     /// Forgets every image loaded from the server and loads them all again
@@ -680,6 +906,21 @@ fn wanted_id() -> eframe::egui::Id {
     eframe::egui::Id::unique("images-wanted")
 }
 
+fn previewed_id() -> eframe::egui::Id {
+    eframe::egui::Id::unique("images-previewed")
+}
+
+/// Lets go of `slot`'s texture into `let_go`, keeping its tag to load it
+/// again with.
+fn let_go_of(slot: &mut Slot, let_go: &mut Vec<TextureHandle>) {
+    if let Slot::Ready { tag, .. } = slot {
+        let tag = tag.take();
+        if let Slot::Ready { texture, .. } = std::mem::replace(slot, Slot::Gone(tag)) {
+            let_go.push(texture);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -699,25 +940,67 @@ mod tests {
         key
     }
 
-    /// A picture drawn lately stays; one not drawn for a while is let go,
-    /// keeping its tag to be loaded again with.
+    fn gone(store: &ImageStore, key: &ImageKey) -> bool {
+        matches!(store.lock().slots.get(key), Some(Slot::Gone(Some(tag))) if tag == "tag")
+    }
+
+    /// Under the limit Home's pictures stay through a stay elsewhere (in
+    /// Settings, say); over it, the longest undrawn goes first and keeps
+    /// its tag to be loaded again with.
     #[test]
-    fn pictures_not_drawn_for_a_while_are_let_go() {
+    fn home_pictures_stay_until_room_is_needed() {
         let ctx = Context::default();
         let store = ImageStore::new();
-        let (seen, unseen) = (queue(&store, "seen", 4), queue(&store, "unseen", 4));
+        let (old, new) = (queue(&store, "old", 4), queue(&store, "new", 4));
+        store.keep_home([old.clone(), new.clone()]);
+        store.upload_ready(&ctx);
+        let _ = store.sweep(10.0);
+        assert!(store.texture(&new).is_some());
+
+        assert!(store.sweep(HOME_AWAY_SECS - 10.0).is_empty());
+
+        let per = store.lock().slots.get(&old).map_or(0, |slot| match slot {
+            Slot::Ready { texture, .. } => texture.byte_size(),
+            _ => 0,
+        });
+        store.lock().keep_bytes = per;
+        assert_eq!(store.sweep(HOME_AWAY_SECS - 5.0).len(), 1);
+        assert!(gone(&store, &old));
+        assert!(!gone(&store, &new));
+    }
+
+    /// Another page's picture goes once out of sight a while, under the
+    /// limit too; Home's stays.
+    #[test]
+    fn other_pages_pictures_go_after_a_while_unseen() {
+        let ctx = Context::default();
+        let store = ImageStore::new();
+        let (home, page) = (queue(&store, "home", 4), queue(&store, "page", 4));
+        store.keep_home([home.clone()]);
         store.upload_ready(&ctx);
 
-        let _ = store.sweep(30.0);
-        assert!(store.texture(&seen).is_some());
-        let let_go = store.sweep(30.0 + KEEP_UNDRAWN_SECS);
+        let _ = store.sweep(AWAY_SECS + SWEEP_EVERY_SECS);
 
-        assert_eq!(let_go.len(), 1);
-        assert!(store.texture(&seen).is_some());
-        assert!(matches!(
-            store.lock().slots.get(&unseen),
-            Some(Slot::Gone(Some(tag))) if tag == "tag"
-        ));
+        assert!(gone(&store, &page));
+        assert!(!gone(&store, &home));
+    }
+
+    /// A preview never drawn goes when its time is up; one drawn stays.
+    #[test]
+    fn a_preview_goes_unless_drawn() {
+        let ctx = Context::default();
+        let store = ImageStore::new();
+        let (passed, opened) = (queue(&store, "passed", 4), queue(&store, "opened", 4));
+        store.upload_ready(&ctx);
+        for key in [&passed, &opened] {
+            store.lock().previews.insert(key.clone(), PREVIEW_SECS);
+        }
+        assert!(store.texture(&opened).is_some());
+
+        let _ = store.sweep(PREVIEW_SECS + SWEEP_EVERY_SECS);
+
+        assert!(gone(&store, &passed));
+        assert!(!gone(&store, &opened));
     }
 
     #[test]

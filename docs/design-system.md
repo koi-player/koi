@@ -41,7 +41,7 @@ The crate root is `crates/ui/src/lib.rs`. Two modules:
 | `ui::components` | The shared components, one file each (below) |
 | `ui::debounce`, `ui::grid_keys`, `ui::marks` | Debounced typing, keyboard movement through result rows, the rating sites' marks |
 | `ui::testing` | Test builds only: plays pointer and key events at a component |
-| `widgets::glass` | The glass shader, the shared backdrop (`backdrop.rs`), the per-frame plan of which panels share a copy (`plan.rs`), and the splash's drops (`drops.rs`) |
+| `widgets::glass` | The `koi-glass` crate, from its own repository: the glass shader (`shaders/`), the shared backdrop (`backdrop.rs`), the per-frame plan of which panels share a copy (`plan.rs`), and the splash's drops (`drops.rs`) |
 | `widgets::shapes` | Continuous ("squircle") corners |
 | `widgets::icon` | Lucide icons (`icon::lucide::PLAY`, …) |
 
@@ -112,14 +112,16 @@ requested). It follows Windows' animation setting by default; the config key
 ## Liquid Glass
 
 `ui::material` (`crates/ui/src/ui/material.rs`) draws every piece of glass,
-with the shader in `widgets::glass`. A component hands over its rectangle and
+with the shader in `koi-glass` (its own repository, `koi-player/koi-glass`;
+`widgets::glass` here). A component hands over its rectangle and
 its `Interaction`; the material decides how the light changes under the
 pointer, how far the body grows when pressed and how strong the lensing is,
 and returns the `Body` the control ended up with so the label can be placed
 on it. All glass panels in a frame share one picture of the window
-(`widgets/glass/backdrop.rs`); `widgets/glass/plan.rs` works out
+(`koi-glass`'s `backdrop.rs`); its `plan.rs` works out
 from the frame's shapes which panels can share a copy — no screen declares
-anything.
+anything. The shaders are files in `koi-glass`'s `shaders/`, which the
+website builds from too: change the glass there, then move Koi's pin.
 
 **Choose glass by what the surface is for:**
 
@@ -137,7 +139,7 @@ settings come on top (`ui/material/system.rs`). Everything has to work in
 
 **The glass rules.** `material.rs`'s module doc is the reference, and tests in it enforce the first three.
 
-1. **Only the material draws glass.** A surface is `ui::material::Liquid`, usually through a component. Nothing else calls `widgets::glass`, builds a `GlassStyle` or writes a blur. The splash's drops (`widgets::glass::drops`) are the one other glass, used only for the splash, the loader and the logo's lens (`brand.rs`).
+1. **Only the material draws glass.** A surface is `ui::material::Liquid`, usually through a component. Nothing else calls `widgets::glass`, builds a `GlassStyle` or writes a blur. The splash's drops (`widgets::glass::drops`) are the one other glass, used only for the splash, the loader and the logo's lens (drawn by `koi-brand`).
 2. **Choose glass by what the surface is for, never by how you want it to look.** `Glass::Regular` carries words; `Glass::Clear` is only for symbols over a picture or video. Glass is only for what floats above the content; content is on the page.
 3. **How frosted and how dim a surface is comes from its glass and the setting** (`Glass::frost_at`, `Glass::held_at`; numbers in `tokens::liquid::{REGULAR,CLEAR}_*`). Blur, tint, colour adjustment, bleed and the adaptive dim all follow from them. Never set any of them for one surface. If something is hard to read, it has the wrong glass.
 4. **The user's setting is theirs:** Settings → Glass (config `glass_intensity`, `material::set_glassiness`). The system's settings come on top (`ui/material/system.rs`): transparency effects off makes glass frosted, and a contrast theme makes it flat. Never branch a layout on any of them.
@@ -165,9 +167,10 @@ already knows.
 - **Segoe UI Regular for control labels** (`fonts::use_system_for_controls`):
   read from Windows' font folder at start-up, never bundled — it is
   Microsoft's. Without it, labels fall back to Inter.
-- The logo has its own face: Nunito Bold, bundled and registered by
-  `ui::fonts` (`LOGO_FAMILY`), drawn by `crates/app/src/brand.rs`.
-  Nothing else uses it.
+- The logo has its own face: Nunito Bold, which comes with `koi-brand`
+  (the logo's drawing, from `koi-player/koi-logos`); the app keeps its
+  families through font changes with `fonts::add_families`. Nothing else
+  uses it.
 
 **Icons are Lucide** (`crates/ui/assets/fonts/lucide.ttf`, registered as its
 own font family so text can never pick up icon glyphs). Use
@@ -235,7 +238,7 @@ file's module doc says when to use it and when to use something else.
 | `StepDots` | A row of dots saying how far along a flow is |
 | `Tooltip` | A few words naming a control the pointer rests on. It also shows on a greyed control, so use it there to say why it can't be used |
 | `Popover` | A small panel of controls that opens from its control |
-| `Dialog` | A centred panel that must be answered first; the page behind is dimmed. `ready(false)` greys the last button, the one that goes ahead, until a sheet has what it needs. `centred(true)` centres its words and content, for a dialog whose content is centred (a code's boxes). It is known by its title; `id_salt` gives one whose title changes while it is open ("Sign out 3 devices?") a fixed identity, so it doesn't arrive again. Content is `dialog::INNER` wide. Its glass is never clearer than `dialog::MIN_FROST` (0.25, `Liquid::min_frost`) whatever the glass setting: it sits over content, and clear glass made its words hard to read |
+| `Dialog` | A centred panel that must be answered first; the page behind is dimmed. `ready(false)` greys the last button, the one that goes ahead, until a sheet has what it needs. `centred(true)` centres its words and content, for a dialog whose content is centred (a code's boxes). It is known by its title; `id_salt` gives one whose title changes while it is open ("Sign out 3 devices?") a fixed identity, so it doesn't arrive again. Content is `dialog::INNER` wide. Its glass starts from `dialog::MIN_FROST` (0.75, `Liquid::min_frost`) and the glass setting frosts it further: it sits over content, and clearer glass made its words hard to read |
 | `ListRow` | One line of a list or settings form: icon, title, second line, value or control. `list_row::flash(ctx, title)` points one out (a search result chosen): the row with that title is scrolled to and lit in the accent for about a second. `tile(true)` puts the icon on a rounded tile of one colour (`color::TILE`, the accent, white glyph); a tiled row's text starts at `list::tiled_inset()`. `avatar(name, picture)` puts a person's round picture (or initial) there instead, tile-sized, for accounts; `mark(fn)` draws another service's logo there, for linking it. In Settings a row's second line never depends on the setting's value: what changes goes on the control |
 | `MediaRow` | A landscape still with a title and a second line (episodes) |
 | `PosterCard` | A poster (or a square cover) with its title and a second line; shows the `BlurHash` while loading |

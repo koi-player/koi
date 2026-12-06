@@ -99,7 +99,7 @@ Behind `cfg(debug_assertions)`: in `dev` and `perf`, never in `release`.
 
 | Key | What it does | Code |
 | --- | --- | --- |
-| **F1** | **The dev menu**: every dev setting, remembered in `dev-tools.toml` in the cache folder (a scenario starts from defaults and saves nothing). *Glass*: off (flat, to see what the shader costs), colour fringes and corner smoothing. *Art loading*: hold art (placeholders only), placeholders on/off, slow fetch, reload art, with counts. *Frame readout*: what it shows; drag it anywhere. | `dev_menu.rs` |
+| **F1** | **The dev menu**: every dev setting, remembered in `dev-tools.toml` in the cache folder (a scenario starts from defaults and saves nothing). *Glass*: off (flat, to see what the shader costs), colour fringes and corner smoothing. *Art loading*: hold art (placeholders only), placeholders on/off, slow fetch, reload art, with counts; a picture memory readout (what the artwork holds on the graphics card against what is kept before the longest undrawn are let go, `dev_memory.rs`). *Frame readout*: what it shows; drag it anywhere. | `dev_menu.rs` |
 | **F2** | **The gallery**: every shared component in every state and every motion preset; no server needed. Its bar acts on the whole app (motion policy, slow motion, pause and step, glass), so set it there and press F2 again to see real screens that way. | `dev_gallery.rs` |
 | **F3** | **The frame readout**: graph → text → off. | `dev_perf.rs` |
 | **F4** | Shows the splash screen, to stay, and sends it away again. | `app.rs`, `splash.rs` |
@@ -234,3 +234,18 @@ Several agents work at once, each in its own git worktree under `.claude/worktre
 - **If a worktree's build fails on items its own source plainly has**, another checkout's crate was linked from the shared folder: set `CARGO_BUILD_BUILD_DIR` and `CARGO_TARGET_DIR` to the worktree's own `target/` for the session.
 - **Cargo doesn't document sharing a build directory between checkouts**, and the layout is internal. If a toolchain update breaks it, delete the `build-dir` line, and everything falls back to per-checkout builds. Two builds at the same moment queue on the directory's lock. `cargo clean` anywhere may empty it for all.
 - **Files shared between worktrees but not in git** (plans, ideas, notes) go in `koi-local` beside the repo ([AGENTS.md](../AGENTS.md#5-koi-local-everything-else)).
+
+## Changing the glass
+
+The glass is `koi-glass`, its own repository (`koi-player/koi-glass`), which Koi pins to a commit in `[workspace.dependencies]`. To work on both at once, clone it beside Koi and point the checkout at it in a `.cargo/config.toml` of the checkout's own (a worktree's adds to the main checkout's):
+
+```toml
+[patch."https://github.com/koi-player/koi-glass"]
+koi-glass = { path = "C:/Users/<you>/Projects/koi-glass" }
+```
+
+Cargo still fetches the pinned commit once to resolve it. When the change is done: commit and push it in `koi-glass`, move Koi's `rev` to it, and drop the patch.
+
+## Changing the logo
+
+The logo is `koi-brand`, in `koi-player/koi-logos`, pinned the same way (patch it with `[patch."https://github.com/koi-player/koi-logos"]`). It pins the same `koi-glass` commit as Koi. The pictures in `crates/app/assets/brand` are a copy of one koi-logos version's Koi pictures, so a change to the logo is: change and publish koi-logos, move Koi's `rev` to that commit, and copy its `docs/vX.Y.Z/koi/` (served at `https://logos.koi-player.app/vX.Y.Z/koi/`) over `crates/app/assets/brand`.

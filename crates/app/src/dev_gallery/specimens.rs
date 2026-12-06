@@ -201,14 +201,14 @@ pub(super) const SPECIMENS: &[Specimen] = &[
                 ui.set_width(360.0);
                 let _ = ui.add(
                     crate::ui::components::MediaRow::new("Good News About Hell", lucide::TV)
-                        .subtitle("Severance · S1 · E1"),
+                        .subtitle("Severance · S1E1"),
                 );
             }),
             ("selected", |ui, _| {
                 ui.set_width(360.0);
                 let _ = ui.add(
                     crate::ui::components::MediaRow::new("Half Loop", lucide::TV)
-                        .subtitle("Severance · S1 · E2")
+                        .subtitle("Severance · S1E2")
                         .selected(true),
                 );
             }),

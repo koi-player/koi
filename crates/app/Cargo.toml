@@ -13,6 +13,8 @@ workspace = true
 [dependencies]
 api = { path = "../api" }
 koi-config = { path = "../config" }
+koi-glass.workspace = true
+koi-brand.workspace = true
 koi-perf = { path = "../perf" }
 koi-player = { path = "../player" }
 koi-ui = { path = "../ui" }
@@ -44,6 +46,4 @@ keyring = { workspace = true, features = ["v1"] }
 koi-ui = { path = "../ui", features = ["testing"] }
 # Headless UI tests — see the workspace manifest and `src/ui_test.rs`.
 egui_kittest.workspace = true
-glutin.workspace = true
-glutin-winit.workspace = true
-winit.workspace = true
+koi-glass = { workspace = true, features = ["offscreen"] }
