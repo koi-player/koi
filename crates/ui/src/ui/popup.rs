@@ -4,7 +4,8 @@
 //! list a [`Menu`] and a [`Select`] drop down.
 //!
 //! **The panel** is [`Glass::Regular`]: it carries words and floats over
-//! other things, so it is never perfectly clear, and it dims what shows
+//! other things, so it is never clearer than `menu::MIN_FROST` (words
+//! behind a clearer list collide with its rows), and it dims what shows
 //! through it as much as the page under it needs.
 //!
 //! **Where it goes.** A panel belongs to the control that opened it (its
@@ -47,6 +48,7 @@ pub fn panel(
         .appear(presence.progress)
         .opacity(presence.opacity)
         .shadow(menu::SHADOW)
+        .min_frost(menu::MIN_FROST)
         .paint(ui, id, rect, &Interaction::rest())
 }
 

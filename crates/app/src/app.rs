@@ -23,6 +23,7 @@ use crate::tasks;
 use crate::ui::components::{ButtonKind, Dialog};
 
 mod group;
+mod os_media;
 pub(crate) mod profile;
 mod remote;
 mod stream;
@@ -44,6 +45,9 @@ pub(crate) fn prepare_context(ctx: &egui::Context) {
     // Everything of ours goes through `ui::motion`.
     ctx.all_styles_mut(|style| style.animation_time = crate::ui::tokens::scroll::FADE);
     crate::ui::fonts::install(ctx);
+    // The logo's letters are drawn in its own families; egui panics on a
+    // family it was never given.
+    crate::ui::fonts::add_families(ctx, koi_brand::fonts::add);
     crate::ui::fonts::use_system_for_controls(ctx);
 }
 
@@ -184,6 +188,8 @@ pub(crate) struct KoiApp {
     splash: crate::splash::Splash,
     /// "Watching …" on the user's Discord profile.
     presence: crate::discord::Presence,
+    /// The system's media controls and the taskbar button's progress.
+    os_media: crate::os_media::OsMedia,
     /// Koi's own updates from GitHub (`update`).
     updater: crate::update::Updater,
     /// Each saved account's picture (the account menu, Settings →
@@ -386,6 +392,7 @@ impl KoiApp {
             dev_menu,
             splash,
             presence,
+            os_media: crate::os_media::OsMedia::default(),
             server_events: None,
             refresh_home_at: None,
             account_pictures: crate::account_pictures::Pictures::default(),
@@ -730,13 +737,19 @@ impl KoiApp {
     }
 
     /// Fetches the pictures a screen asked for while it was drawn (the
-    /// detail card's episodes, the player's trickplay).
+    /// detail card's episodes, the player's trickplay), and those it may
+    /// soon show (the detail card of the card under the pointer).
     fn fetch_wanted_images(&self) {
         let wanted = crate::images::ImageStore::take_wanted(&self.egui_ctx);
+        let previews = crate::images::ImageStore::take_previews(&self.egui_ctx);
         if let Some(client) = &self.client {
             for (key, tag) in wanted {
                 self.images
                     .prefetch(&self.egui_ctx, &self.runtime, client, key, tag);
+            }
+            for (key, tag) in previews {
+                self.images
+                    .preview(&self.egui_ctx, &self.runtime, client, key, tag);
             }
         }
     }
@@ -855,7 +868,7 @@ impl KoiApp {
         else {
             return;
         };
-        let title = format!("{} {}", found.card.title, episode.code());
+        let title = episode.title(&found.card.title);
         let id = episode.id.clone();
         // The tracks playing now go on to the next (`start_playing`).
         if let (Some(series_id), Some(streams)) =
@@ -866,6 +879,30 @@ impl KoiApp {
         }
         tracing::info!(from = item_id, to = id, "player: switching episode");
         self.play(id, title);
+    }
+
+    /// The episodes before and after the one playing, by their place in
+    /// its series (`player_screen::episode_steps`); none for a film, or
+    /// before the series' episodes are here.
+    fn episode_steps(&self) -> (Option<usize>, Option<usize>) {
+        let Screen::Connected(view) = &self.screen else {
+            return (None, None);
+        };
+        let Some(item_id) = view.playing.as_ref().map(|p| p.item_id.as_str()) else {
+            return (None, None);
+        };
+        let Some(detail::State::Ready(found)) = self.details.get(item_id) else {
+            return (None, None);
+        };
+        found
+            .card
+            .series_id
+            .as_ref()
+            .and_then(|id| self.series.get(id))
+            .and_then(Option::as_ref)
+            .map_or((None, None), |series| {
+                crate::player_screen::episode_steps(series, item_id)
+            })
     }
 
     /// Does what was done with the player's controls.
@@ -2097,7 +2134,14 @@ fn prefetch_home(
     client: &api::Client,
     data: &HomeData,
 ) {
-    for (key, tag) in crate::home::wanted(data) {
+    let wanted = crate::home::wanted(data);
+    // A Continue watching card whose still fails shows its poster instead.
+    let fallbacks = data
+        .continue_watching
+        .iter()
+        .map(|card| crate::home::poster_key(&card.art_id));
+    images.keep_home(wanted.iter().map(|(key, _)| key.clone()).chain(fallbacks));
+    for (key, tag) in wanted {
         images.prefetch(ctx, runtime, client, key, tag);
     }
 }
@@ -2673,13 +2717,18 @@ impl eframe::App for KoiApp {
         }
     }
 
-    /// What eframe runs instead of `ui` while the window is hidden, covered
-    /// or overdue for a redraw: a scenario asks for its ui to run anyway.
-    #[cfg(debug_assertions)]
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    /// What eframe runs before each `ui`, and instead of it while the window
+    /// is hidden, covered or overdue for a redraw: the system's media keys
+    /// work on a minimised Koi too, and a scenario asks for its ui to run
+    /// anyway.
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.os_media_frame(frame);
+        #[cfg(debug_assertions)]
         if let Some(scenario) = &self.scenario {
             scenario.keep_painting(ctx);
         }
+        #[cfg(not(debug_assertions))]
+        let _ = ctx;
     }
 
     /// The window is closing, by its X as much as by closing the film:

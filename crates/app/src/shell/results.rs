@@ -109,9 +109,10 @@ impl Hit {
             // The series and the place in it.
             let mut parts = Vec::new();
             parts.extend(item.series_name.clone());
-            if let (Some(season), Some(episode)) = (item.parent_index_number, item.index_number) {
-                parts.push(format!("S{season} · E{episode}"));
-            }
+            parts.extend(crate::media::episode_code(
+                item.parent_index_number,
+                item.index_number,
+            ));
             parts.join(" · ")
         } else {
             let mut parts = vec![kind.word().to_owned()];

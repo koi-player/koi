@@ -197,6 +197,9 @@ struct Installed {
     /// The typeface and weight of control labels, when that is not simply
     /// the UI typeface at [`CONTROL_WEIGHT`].
     controls: Option<(String, Weight)>,
+    /// Families added by others, such as the logo's letters, applied to
+    /// every set of definitions so a change here does not drop them.
+    others: Vec<fn(&mut FontDefinitions)>,
 }
 
 impl Installed {
@@ -297,6 +300,9 @@ impl Installed {
                 }
             }
         }
+        for add in &self.others {
+            add(&mut defs);
+        }
         defs
     }
 }
@@ -335,29 +341,16 @@ pub fn install(ctx: &egui::Context) {
     let inter = bundled();
     update(ctx, |installed| {
         inter.name.clone_into(&mut installed.ui);
-        installed.typefaces = vec![Arc::new(inter), Arc::new(logo())];
+        installed.typefaces = vec![Arc::new(inter)];
     });
 }
 
-/// The logo's typeface: Nunito Bold, for the K and the I of the KOI
-/// wordmark only (`brand.rs`). Drawn with [`LOGO_FAMILY`].
-fn logo() -> Typeface {
-    Typeface {
-        name: "Nunito".to_owned(),
-        weights: [
-            None,
-            None,
-            None,
-            Some(Arc::new(FontData::from_static(include_bytes!(
-                "../../assets/fonts/Nunito-Bold.ttf"
-            )))),
-        ],
-    }
+/// Keeps the families `add` puts into egui's font definitions, such as the
+/// logo's own typefaces, through every later change of fonts. Call it once,
+/// after [`install`].
+pub fn add_families(ctx: &egui::Context, add: fn(&mut FontDefinitions)) {
+    update(ctx, |installed| installed.others.push(add));
 }
-
-/// The egui family the logo's letters are drawn in ([`Typeface::family`]
-/// of [`logo`] at bold).
-pub const LOGO_FAMILY: &str = "face/Nunito/bold";
 
 /// The typeface control labels are drawn in where this PC has it: Windows'
 /// own Segoe UI for buttons, so they read like the system's own, with

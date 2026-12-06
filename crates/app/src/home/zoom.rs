@@ -153,6 +153,11 @@ pub(super) fn open(
         }),
     );
     ctx.request_repaint();
+    pictures(card)
+}
+
+/// The pictures `card`'s detail card shows, with their tags.
+pub(super) fn pictures(card: &MediaCard) -> Vec<(ImageKey, Option<String>)> {
     let mut wanted = Vec::new();
     if let Some(tag) = &card.backdrop_tag {
         wanted.push((backdrop_key(&card.item_id), Some(tag.clone())));
@@ -551,16 +556,28 @@ fn art(ui: &egui::Ui, zoom: &Zoom, rect: Rect, radius: f32, t: f32, images: &Ima
             None => shapes::fill_continuous_rect(painter, rect, radius, color::on_picture::TRACK),
         },
     }
-    if !zoom.from_backdrop
-        && let Some(backdrop) = images.texture(&backdrop_key(&card.item_id))
-    {
+    let backdrop = if zoom.from_backdrop {
+        None
+    } else {
+        images.texture(&backdrop_key(&card.item_id))
+    };
+    // One that arrives after the card opened fades in over what is there,
+    // rather than replacing it in one frame. Already here, it is seen at
+    // once (the first look at this opening starts on its target).
+    let arrived = motion::animate(
+        ui.ctx(),
+        key().with(("backdrop", zoom.session)),
+        if backdrop.is_some() { 1.0 } else { 0.0 },
+        Preset::Fade,
+    );
+    if let Some(backdrop) = backdrop {
         shapes::paint_continuous_texture_cover_tinted(
             painter,
             rect,
             radius,
             backdrop.id(),
             backdrop.aspect_ratio(),
-            Color32::WHITE.gamma_multiply(t),
+            Color32::WHITE.gamma_multiply(t * arrived),
         );
     }
     let (r, g, b) = tokens::ZOOM_FADE;

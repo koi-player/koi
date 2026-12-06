@@ -254,7 +254,7 @@ the single most important structural fact to get right, and it's well-documented
   bleed-through), and keep the main content area as a comparatively flat,
   opaque-ish background (or a much subtler, less saturated glass treatment) so
   the content/chrome distinction reads clearly. This is squarely in scope for
-  `widgets/glass.rs`'s existing `Regular`/`Clear` presets — `Regular` for
+  the glass's existing `Regular`/`Clear` presets — `Regular` for
   sidebar/toolbar chrome, a flatter background for content, rather than glass
   everywhere (glass-everywhere reads as "overdone," not native — genuine Apple
   apps use vibrancy sparingly, confined to chrome layers).

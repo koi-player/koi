@@ -824,7 +824,7 @@ impl Scene {
                 .max_rect(place.logo),
         );
         logo.set_opacity(opacity);
-        crate::brand::koi(&mut logo, place.logo);
+        crate::brand::koi(&logo, place.logo);
         let step = STEPS
             .get(usize::from(self.shown))
             .copied()

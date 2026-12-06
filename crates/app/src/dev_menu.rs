@@ -7,7 +7,8 @@
 //!   costs.
 //! - **Art loading** — hold art (placeholders only), placeholders on/off,
 //!   slow fetch, reload art; counts of pictures loading, shown and failed
-//!   (`images::DevArt`). `KOI_ART` wins for a run (`dev_loading`).
+//!   (`images::DevArt`). `KOI_ART` wins for a run (`dev_loading`). The
+//!   picture memory readout (`dev_memory`).
 //! - **Frame readout** (the F3 meter) — what it shows; and where it is,
 //!   which is set by dragging it.
 //!
@@ -53,6 +54,8 @@ pub(crate) struct DevSettings {
     art_no_placeholders: bool,
     /// Seconds before each picture is fetched.
     art_delay: f32,
+    /// The picture memory readout (`dev_memory`) is shown.
+    art_memory: bool,
     readout: OverlayMode,
     /// The readout's top-right corner, once dragged.
     readout_at: Option<[f32; 2]>,
@@ -173,6 +176,9 @@ impl DevMenu {
         if self.settings.open && !crate::dev_chrome::hidden() {
             self.window(ctx, images);
         }
+        if self.settings.art_memory && !crate::dev_chrome::hidden() {
+            crate::dev_memory::show(ctx, images);
+        }
         // Glass off: drawn flat. Set only when it differs — setting it asks
         // for a frame, and every frame would keep the app drawing.
         let mode = if self.settings.glass_off {
@@ -264,6 +270,7 @@ impl DevMenu {
                     .step_by(0.25),
                 );
                 reload = ui.button("Reload art").clicked();
+                ui.checkbox(&mut settings.art_memory, "Picture memory readout");
                 let counts = images.counts();
                 ui.label(format!(
                     "{} loading · {} shown · {} failed · {} placeholders",

@@ -174,7 +174,7 @@ pub(super) struct Now {
 /// Everything the controls draw from.
 pub(super) struct Shown<'a> {
     pub(super) title: &'a str,
-    /// The line over or under the title: "S1 · E3", the year…
+    /// The line over or under the title: "The Nanny · S1E3", the year…
     pub(super) subtitle: Option<&'a str>,
     pub(super) item_id: &'a str,
     pub(super) images: &'a ImageStore,
@@ -235,6 +235,20 @@ impl Shown<'_> {
     }
 }
 
+/// The places in `series` of the episodes before and after `item_id` that
+/// can be played (an upcoming one has no file yet): what Previous and Next
+/// go to, from the player's buttons, the system's media keys or a remote.
+pub(crate) fn episode_steps(series: &Series, item_id: &str) -> (Option<usize>, Option<usize>) {
+    let Some(at) = series.episodes.iter().position(|e| e.id == item_id) else {
+        return (None, None);
+    };
+    let playable = |&(_, e): &(usize, &crate::series::Episode)| !e.upcoming;
+    let all = || series.episodes.iter().enumerate();
+    let previous = all().take(at).rev().find(playable).map(|(n, _)| n);
+    let next = all().skip(at + 1).find(playable).map(|(n, _)| n);
+    (previous, next)
+}
+
 /// Draws the player screen. Returns what was done, in order.
 #[allow(clippy::too_many_lines, reason = "the player's frame, drawn in order")]
 pub(crate) fn show(
@@ -274,23 +288,7 @@ pub(crate) fn show(
 
     let series = extras.series;
     let episode = series.and_then(|s| s.episodes.iter().position(|e| e.id == playing.item_id));
-    let next = series.zip(episode).and_then(|(s, at)| {
-        s.episodes
-            .iter()
-            .enumerate()
-            .skip(at + 1)
-            .find(|(_, e)| !e.upcoming)
-            .map(|(n, _)| n)
-    });
-    let previous = series.zip(episode).and_then(|(s, at)| {
-        s.episodes
-            .iter()
-            .enumerate()
-            .take(at)
-            .rev()
-            .find(|(_, e)| !e.upcoming)
-            .map(|(n, _)| n)
-    });
+    let (previous, next) = series.map_or((None, None), |s| episode_steps(s, &playing.item_id));
     // A marked credits segment: the picture shrinks and what to watch
     // next comes beside it.
     let chapters = detail.and_then(|d| {
@@ -413,9 +411,11 @@ pub(crate) fn show(
         now.paused || !ready || extras.keep_controls,
     ) * (1.0 - credits.shown);
     let shown = Shown {
-        title: &playing.title,
+        // Its own name once its details are here; until then, the name it
+        // was started by.
+        title: detail.map_or(playing.title.as_str(), |d| d.playing_title.0.as_str()),
         subtitle: detail
-            .map(|d| d.card.subtitle.as_str())
+            .and_then(|d| d.playing_title.1.as_deref())
             .filter(|s| !s.is_empty()),
         item_id: &playing.item_id,
         images,

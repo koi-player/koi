@@ -132,10 +132,12 @@ impl Glass {
         }
     }
 
-    /// The glass's look now, frosted at least `min_frost`.
+    /// The glass's look now, never clearer than `min_frost` and frosted
+    /// further from there by the setting.
     fn style(self, ctx: &egui::Context, min_frost: f32) -> GlassStyle {
-        let mut style = glass::style_from_intensity(self.frost(ctx).max(min_frost));
         let setting = glassiness(ctx);
+        let mut style =
+            glass::style_from_intensity(self.frost(ctx).max(floored(min_frost, setting)));
         match self.lifted_to(setting) {
             Some((grey, most)) if color::appearance() == color::Appearance::Light => {
                 style.held_at = grey;
@@ -226,6 +228,17 @@ pub fn set_glassiness(ctx: &egui::Context, glassiness: f32) {
 #[must_use]
 pub fn glassiness(ctx: &egui::Context) -> f32 {
     settings(ctx).glassiness
+}
+
+/// How frosted glass with a least frost of `floor` is at a glass `setting`:
+/// the setting moves it from its own floor to fully frosted, as Apple's
+/// Clear ↔ Tinted moves every surface from where that kind of surface
+/// starts. With the floor as a plain minimum instead, the slider did
+/// nothing to a thick panel until ordinary glass caught up with it.
+#[must_use]
+pub fn floored(floor: f32, setting: f32) -> f32 {
+    let floor = floor.clamp(0.0, 1.0);
+    floor + (1.0 - floor) * setting.clamp(0.0, 1.0)
 }
 
 /// Overrides how far colours part at the edge of glass (`None`: the token
@@ -398,9 +411,10 @@ impl Liquid {
         }
     }
 
-    /// Frosts the glass at least this much (`0.0..=1.0`), whatever the
-    /// glass setting: for a panel over content whose words must read, such
-    /// as a dialog over a busy page.
+    /// Frosts the glass at least this much (`0.0..=1.0`) at the clear end
+    /// of the glass setting, and more as the setting rises ([`floored`]):
+    /// for a panel over content whose words must read, such as a dialog
+    /// over a busy page.
     pub fn min_frost(mut self, frost: f32) -> Self {
         self.min_frost = frost;
         self
@@ -814,6 +828,17 @@ mod tests {
     }
 
     #[test]
+    fn a_floor_is_where_the_setting_starts_from() {
+        assert!((floored(0.75, 0.0) - 0.75).abs() < 1e-6);
+        assert!((floored(0.75, 0.5) - 0.875).abs() < 1e-6);
+        assert!((floored(0.75, 1.0) - 1.0).abs() < 1e-6);
+        // A floor never makes glass clearer than its own kind would be.
+        for s in [0.0, 0.3, 0.7, 1.0] {
+            assert!(floored(0.75, s) >= Glass::Regular.frost_at(s));
+        }
+    }
+
+    #[test]
     fn hovering_moves_nothing_wherever_the_pointer_is() {
         // Under the pointer the glass changes its light, never its place,
         // so a control never slides away from the pointer about to click it.
@@ -885,8 +910,8 @@ mod tests {
                 .to_string_lossy()
                 .replace('\\', "/");
             let text = std::fs::read_to_string(&path).expect("a readable source file");
-            let the_glass_itself = name.starts_with("widgets/glass") || name == "ui/material.rs";
-            if !the_glass_itself {
+            // The shader itself is the `koi-glass` crate, outside this tree.
+            if name != "ui/material.rs" {
                 for shader_only in ["glass_panel(", "GlassStyle", "style_from_intensity("] {
                     assert!(
                         !text.contains(shader_only),

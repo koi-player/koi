@@ -76,12 +76,18 @@ impl Episode {
         })
     }
 
-    /// "S2 E5", or "E5", or nothing.
+    /// "S2E5", or "E5", or nothing.
     pub(crate) fn code(&self) -> String {
-        match (self.season, self.number) {
-            (Some(s), Some(e)) => format!("S{s} E{e}"),
-            (None, Some(e)) => format!("E{e}"),
-            _ => String::new(),
+        crate::media::episode_code(self.season, self.number).unwrap_or_default()
+    }
+
+    /// What the player calls it before its details are here: its own name,
+    /// as once they are, or `series` and where it is when it has none.
+    pub(crate) fn title(&self, series: &str) -> String {
+        if self.name.trim().is_empty() {
+            format!("{series} {}", self.code())
+        } else {
+            self.name.clone()
         }
     }
 
@@ -326,7 +332,7 @@ mod tests {
         assert_eq!(series.next_season(), 1);
         assert_eq!(
             series.next_episode().map(Episode::code).as_deref(),
-            Some("S2 E1")
+            Some("S2E1")
         );
         assert_eq!(series.in_season(0).count(), 2);
         // Nothing next and nothing watched: the first episode.

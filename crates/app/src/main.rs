@@ -34,6 +34,7 @@ mod dev_art;
 mod dev_chrome;
 mod dev_gallery;
 mod dev_loading;
+mod dev_memory;
 mod dev_menu;
 mod dev_net;
 mod dev_perf;
@@ -50,6 +51,7 @@ mod languages;
 mod library;
 mod media;
 mod notice;
+mod os_media;
 mod persist;
 mod player_screen;
 mod playstate;
@@ -164,10 +166,10 @@ fn discover_paths(scripted: bool) -> Result<AppPaths> {
 }
 
 fn main() -> Result<()> {
-    // The UI and the player time their work through `koi_perf`; the frame
-    // profiler (a dev tool) collects it. A release build has no sink.
+    // The libraries time their work; the frame profiler (a dev tool)
+    // collects it. A release build has no sink.
     #[cfg(debug_assertions)]
-    koi_perf::set_sink(dev_perf::add);
+    dev_perf::listen();
     // First, before anything is set up: a scenario that cannot be run should
     // say so and stop, not open a window.
     #[cfg(debug_assertions)]
@@ -216,6 +218,10 @@ fn main() -> Result<()> {
     let config = load_config(&paths)?;
     #[cfg(debug_assertions)]
     let dev_settings = dev_menu::DevSettings::load(&paths.cache_dir.join(dev_menu::FILE));
+
+    // How Windows names Koi in its media card, set before the window
+    // exists: a window takes the process's id when it is made.
+    os_media::set_app_id();
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -295,8 +301,8 @@ fn main() -> Result<()> {
     ran
 }
 
-/// The app icon (`assets/brand/icon-256.png`, made by `brand.rs`'s
-/// `export_logo`), for the window. `None` if it can't be read — the window
+/// The app icon (`assets/brand/icon-256.png`, from the logo's package),
+/// for the window. `None` if it can't be read — the window
 /// then has the system's default icon.
 fn window_icon() -> Option<std::sync::Arc<eframe::egui::IconData>> {
     let png = include_bytes!("../assets/brand/icon-256.png");

@@ -20,7 +20,7 @@ pub(crate) struct MediaCard {
     pub(crate) item_id: String,
     /// Primary line (movie/series title).
     pub(crate) title: String,
-    /// Secondary line (year, or `S2 · E1` for episodes).
+    /// Secondary line (year, or `S2E1` for episodes).
     pub(crate) subtitle: String,
     /// Whose poster the card shows: the item's own, or — for an episode or
     /// a season — its series'.
@@ -114,7 +114,15 @@ impl MediaCard {
     /// and what is left ("23 min left"), or, for the next episode of a
     /// series, "Next up".
     pub(crate) fn continue_watching(item: &BaseItemDto, next_up: bool) -> Self {
-        let (title, mut subtitle) = title_and_subtitle(item);
+        // An episode by its own name, its series and place under it.
+        let (title, mut subtitle) = match (&item.series_name, &item.name) {
+            (Some(series), Some(name)) if !name.trim().is_empty() => (
+                name.clone(),
+                episode_code(item.parent_index_number, item.index_number)
+                    .map_or_else(|| series.clone(), |code| format!("{series} · {code}")),
+            ),
+            _ => title_and_subtitle(item),
+        };
         let progress = progress_of(item);
         if next_up {
             subtitle = format!("Next up · {subtitle}");
@@ -153,7 +161,7 @@ impl MediaCard {
     /// A poster tile — portrait, with a year under the name. An episode or
     /// a season (what the server lists as newly added to a series library)
     /// shows its series instead: the series' poster and name, with
-    /// "S1 · E3" or "Season 5" under it.
+    /// "S1E3" or "Season 5" under it.
     pub(crate) fn poster(item: &BaseItemDto) -> Self {
         let kind = item.item_type.as_deref();
         let of_series = matches!(kind, Some("Episode" | "Season")) && item.series_name.is_some();
@@ -446,7 +454,7 @@ fn year_str(item: &BaseItemDto) -> String {
     item.production_year.map_or_default(|year| year.to_string())
 }
 
-/// Title/subtitle for an item: series + `S2 · E1` for episodes, else name + year.
+/// Title/subtitle for an item: series + `S2E1` for episodes, else name + year.
 fn title_and_subtitle(item: &BaseItemDto) -> (String, String) {
     if item.series_name.is_some() {
         (
@@ -459,10 +467,17 @@ fn title_and_subtitle(item: &BaseItemDto) -> (String, String) {
 }
 
 fn episode_subtitle(item: &BaseItemDto) -> String {
-    match (item.parent_index_number, item.index_number) {
-        (Some(season), Some(episode)) => format!("S{season} · E{episode}"),
-        (None, Some(episode)) => format!("Episode {episode}"),
-        _ => item.name.clone().unwrap_or_default(),
+    episode_code(item.parent_index_number, item.index_number)
+        .unwrap_or_else(|| item.name.clone().unwrap_or_default())
+}
+
+/// Where an episode is in its series, written the one way Koi writes it
+/// everywhere: "S1E2", or "E2" without a season.
+pub(crate) fn episode_code(season: Option<i32>, episode: Option<i32>) -> Option<String> {
+    match (season, episode) {
+        (Some(season), Some(episode)) => Some(format!("S{season}E{episode}")),
+        (None, Some(episode)) => Some(format!("E{episode}")),
+        _ => None,
     }
 }
 

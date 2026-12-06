@@ -38,8 +38,6 @@
 
 #![cfg(test)]
 
-mod gl;
-
 use std::path::Path;
 
 use eframe::egui;
@@ -90,7 +88,12 @@ pub(crate) fn harness_at<'a, S>(
         .with_pixels_per_point(pixels_per_point)
         .with_step_dt(STEP_DT);
     if !pictures_off() {
-        builder = builder.renderer(gl::GlowRenderer::new());
+        // egui_glow on a hidden GL context, so the glass is in the picture;
+        // cleared to the page, as the app clears its window
+        // (`App::clear_color`).
+        builder = builder.renderer(koi_glass::offscreen::GlowRenderer::new(
+            crate::ui::tokens::color::page(),
+        ));
     }
     builder.build_ui_state(
         move |ui, state| {

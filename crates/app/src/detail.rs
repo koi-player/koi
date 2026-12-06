@@ -64,6 +64,10 @@ pub(crate) struct Detail {
     pub(crate) about: crate::about::About,
     /// The pictures over the player's bar, when the server made them.
     pub(crate) trickplay: Option<crate::trickplay::Trickplay>,
+    /// How the player names it while it plays: an episode by its own name,
+    /// with its series and number under it ("The Nanny · S1E2"); anything
+    /// else by its name, with its year under it.
+    pub(crate) playing_title: (String, Option<String>),
 }
 
 impl Detail {
@@ -83,6 +87,7 @@ impl Detail {
             streams: crate::tracks::Streams::from_item(item),
             about: crate::about::About::from_item(item),
             trickplay: crate::trickplay::Trickplay::from_item(item),
+            playing_title: playing_title(item),
         }
     }
 
@@ -120,6 +125,23 @@ impl Detail {
             ));
         }
         wanted
+    }
+}
+
+/// See [`Detail::playing_title`].
+fn playing_title(item: &BaseItemDto) -> (String, Option<String>) {
+    let name = item.name.clone().filter(|name| !name.is_empty());
+    let Some(series) = item.series_name.clone() else {
+        return (
+            name.unwrap_or_default(),
+            item.production_year.map(|year| year.to_string()),
+        );
+    };
+    let number = crate::media::episode_code(item.parent_index_number, item.index_number);
+    match (name, number) {
+        (Some(name), Some(number)) => (name, Some(format!("{series} · {number}"))),
+        (Some(name), None) => (name, Some(series)),
+        (None, number) => (series, number),
     }
 }
 

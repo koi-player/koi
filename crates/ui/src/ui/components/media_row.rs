@@ -1,5 +1,5 @@
 //! Media row: a landscape picture — an episode's still — with a title and a
-//! second line beside it ("Severance · S1 · E2"), pressed as a whole to
+//! second line beside it ("Severance · S1E2"), pressed as a whole to
 //! open the thing. For things whose picture is wide, not a poster: episodes
 //! in search results, later an episode list. Until the picture arrives an
 //! icon stands in.
@@ -24,7 +24,7 @@ use crate::widgets::icon;
 use crate::widgets::shapes;
 
 /// A media row as wide as there is room for.
-/// `ui.add(MediaRow::new("Good News About Hell", lucide::TV).subtitle("Severance · S1 · E1"))`.
+/// `ui.add(MediaRow::new("Good News About Hell", lucide::TV).subtitle("Severance · S1E1"))`.
 #[must_use = "a MediaRow does nothing until it is added to a Ui"]
 pub struct MediaRow<'a> {
     title: &'a str,

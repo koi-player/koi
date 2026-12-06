@@ -14,8 +14,9 @@ use crate::ui::tokens::text;
 /// - the gallery's typography page shows typefaces and sizes side by side;
 /// - the subtitle previews draw subtitles at the size the player will;
 /// - the splash squeezes the initial into the glass as it lands;
-/// - the performance overlay is a developer's monospace readout.
-const MAY_MAKE_A_FONT: [&str; 8] = [
+/// - the performance overlay and the picture memory readout are a
+///   developer's monospace readouts.
+const MAY_MAKE_A_FONT: [&str; 9] = [
     "ui/src/ui/tokens.rs",
     "ui/src/widgets/icon.rs",
     "app/src/brand.rs",
@@ -24,6 +25,7 @@ const MAY_MAKE_A_FONT: [&str; 8] = [
     "app/src/shell/settings/preview.rs",
     "app/src/splash.rs",
     "app/src/dev_perf/",
+    "app/src/dev_memory.rs",
 ];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
