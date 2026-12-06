@@ -17,9 +17,12 @@ use crate::ui::marks::Mark;
 use crate::ui::tokens::{Size, color, radius, text};
 use crate::widgets::icon::{self, lucide};
 
-/// The plugin's page, once it is published: where the admin gets it, and
-/// what the note to an admin links to.
-const ENHANCED_PAGE: Option<&str> = None;
+/// Koi's plugin repository: added once in Jellyfin's Dashboard, it puts
+/// Koi Enhanced in the server's plugin catalog.
+const REPOSITORY: &str = "https://koi-player.app/repository.json";
+
+/// The button that copies [`REPOSITORY`].
+const COPY_REPOSITORY: &str = "Copy repository URL";
 
 /// Features the plugin has that Koi doesn't use yet: offered as coming,
 /// never listed as on.
@@ -82,26 +85,9 @@ fn header(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
             ui.add_space(PAD);
             mark(ui);
             ui.add_space(PAD);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 6.0;
-                label::show(ui, title, text::headline(), color::primary());
-                if enhanced.answer == Answer::NotInstalled {
-                    label::show(
-                        ui,
-                        "It adds what Jellyfin can't do on its own. Installed once on \
-                         the server, it works for everyone who uses Koi there.",
-                        text::callout(),
-                        color::secondary(),
-                    );
-                }
-                ui.horizontal(|ui| {
-                    status_pill(ui, &pill, tone);
-                    if let Some(at) = enhanced.checked {
-                        label::show(ui, checked(at), text::caption(), color::tertiary());
-                    }
-                });
-            });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // The button first, from the right, so the words wrap in the
+            // room left of it instead of running under it.
+            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 ui.add_space(PAD);
                 let asking = enhanced.answer == Answer::Asking;
                 let button = Button::glass(CHECK_AGAIN)
@@ -110,6 +96,26 @@ fn header(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
                 if ui.add_enabled(!asking, button).clicked() {
                     shown.check_enhanced = true;
                 }
+                ui.add_space(PAD);
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    label::show(ui, title, text::headline(), color::primary());
+                    if enhanced.answer == Answer::NotInstalled {
+                        label::show(
+                            ui,
+                            "It adds what Jellyfin can't do on its own. Installed once on \
+                             the server, it works for everyone who uses Koi there.",
+                            text::callout(),
+                            color::secondary(),
+                        );
+                    }
+                    ui.horizontal(|ui| {
+                        status_pill(ui, &pill, tone);
+                        if let Some(at) = enhanced.checked {
+                            label::show(ui, checked(at), text::caption(), color::tertiary());
+                        }
+                    });
+                });
             });
         });
         ui.add_space(PAD);
@@ -189,20 +195,22 @@ fn upsell(ui: &mut egui::Ui) {
             preview_ratings,
         ),
         (
-            "Who's ready in your group",
-            "Watching together, see who the group is waiting for.",
+            "Improved watch parties",
+            "Watch together and see who's ready and who's still loading, \
+             so everyone starts at the same moment.",
             None,
             preview_group,
         ),
         (
-            "Trakt and Letterboxd",
-            "Link your own accounts, and what you watch is logged there.",
+            "Control where your views sync",
+            "Link Trakt and Letterboxd, and choose what gets logged where.",
             None,
             preview_linked,
         ),
         (
-            "Requests",
-            "Ask for what isn't on the server yet, and follow it until it's there.",
+            "Integration with Seerr",
+            "Request what isn't on the server yet, right from Koi, and follow it \
+             until it's ready to watch.",
             Some("Coming to Koi"),
             preview_request,
         ),
@@ -231,20 +239,26 @@ fn card(
         .inner_margin(egui::Margin::same(CARD_PAD))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 6.0;
-            let (rect, _) =
-                ui.allocate_exact_size(Vec2::new(ui.available_width(), PREVIEW), Sense::hover());
-            ui.painter()
-                .rect_filled(rect, radius::PANEL * 0.75, color::page());
-            preview(ui.painter(), rect.shrink(14.0));
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                label::show(ui, name, text::headline(), color::primary());
-                if let Some(tag) = tag {
-                    status_pill(ui, tag, color::secondary());
-                }
+            // Columns lay out justified, which stretches the gaps between
+            // words of a wrapped line; a card reads ragged-right.
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                let (rect, _) = ui
+                    .allocate_exact_size(Vec2::new(ui.available_width(), PREVIEW), Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, radius::PANEL * 0.75, color::page());
+                let inner = rect.shrink(14.0);
+                // A narrow window would push a preview past its box.
+                preview(&ui.painter().with_clip_rect(inner), inner);
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    label::show(ui, name, text::headline(), color::primary());
+                    if let Some(tag) = tag {
+                        status_pill(ui, tag, color::secondary());
+                    }
+                });
+                label::show(ui, what, text::callout(), color::secondary());
             });
-            label::show(ui, what, text::callout(), color::secondary());
         });
 }
 
@@ -261,10 +275,10 @@ fn preview_ratings(painter: &egui::Painter, rect: Rect) {
     );
     let y = rect.center().y + 10.0;
     let mut left = rect.left();
+    // Three fit a half-width card; the line under it names the rest.
     for (mark, score) in [
         (Mark::Imdb, "8.5"),
         (Mark::Fresh, "92%"),
-        (Mark::Popcorn, "95%"),
         (Mark::Letterboxd, "4.4"),
     ] {
         left += ratings::paint_badge(&ctx, painter, Badge::Mark(mark), left, y, 18.0) + 6.0;
@@ -410,12 +424,11 @@ fn get_it(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
                     color::secondary(),
                 );
                 ui.horizontal(|ui| {
-                    if let Some(page) = ENHANCED_PAGE
-                        && ui
-                            .add(Button::tinted("Get Koi Enhanced").icon(lucide::DOWNLOAD))
-                            .clicked()
+                    if ui
+                        .add(Button::tinted(COPY_REPOSITORY).icon(lucide::COPY))
+                        .clicked()
                     {
-                        shown.link = Some(page.to_owned());
+                        ui.ctx().copy_text(REPOSITORY.to_owned());
                     }
                     if ui
                         .add(Button::glass("Open the Dashboard").icon(lucide::EXTERNAL_LINK))
@@ -448,22 +461,16 @@ fn get_it(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
                 }
             }
         });
-    if ENHANCED_PAGE.is_none() {
-        note(ui, "Koi Enhanced isn't published yet.");
-    }
 }
 
-/// The note for an admin, with the plugin's page once there is one.
+/// The note for an admin, with what they need to install it.
 fn message() -> String {
-    let mut message = "Could you add the Koi Enhanced plugin to our Jellyfin server? It's \
-                       free, and adds every site's ratings, who's ready when we watch \
-                       together, and Trakt and Letterboxd logging."
-        .to_owned();
-    if let Some(page) = ENHANCED_PAGE {
-        message.push(' ');
-        message.push_str(page);
-    }
-    message
+    format!(
+        "Could you add the Koi Enhanced plugin to our Jellyfin server? It's free, and \
+         adds every site's ratings, better watch parties, and Trakt and Letterboxd \
+         syncing. In the Dashboard, add {REPOSITORY} under Plugins → Repositories, \
+         then install Koi Enhanced from the Catalog and restart the server."
+    )
 }
 
 /// The server's Dashboard, where its plugins are.
