@@ -203,12 +203,18 @@ fn jellyfin(ui: &mut egui::Ui, choice: &mut Choice) {
         .map(|s| ratings::name(*s))
         .collect();
     let at = |source: RatingSource| RatingSource::ALL.iter().position(|s| *s == source);
+    notice(
+        ui,
+        "Koi can't tell which sites the two ratings Jellyfin shares come from: \
+         that's up to your server's admin. Out of the box they're TMDB and \
+         Rotten Tomatoes' critics.",
+    );
     group(ui, Some("Your server's ratings"), |ui| {
         let mut community = at(choice.community).unwrap_or(0);
         if select(
             ui,
             COMMUNITY,
-            "The rating out of 10",
+            "Choose where your score out of 10 comes from",
             lucide::USERS,
             &names,
             &mut community,
@@ -221,7 +227,7 @@ fn jellyfin(ui: &mut egui::Ui, choice: &mut Choice) {
         if select(
             ui,
             CRITIC,
-            "The critics' score",
+            "Choose where your critics' score comes from",
             lucide::STAR,
             &names,
             &mut critic,
@@ -230,45 +236,52 @@ fn jellyfin(ui: &mut egui::Ui, choice: &mut Choice) {
             choice.critic = *source;
         }
     });
-    notice(
-        ui,
-        "Koi can't tell which sites the two ratings Jellyfin shares come from: \
-         that's up to your server's admin. Out of the box they're TMDB and \
-         Rotten Tomatoes' critics.",
-    );
 }
 
-/// A small aside under a group: an info mark and a line or two, on a faint
+/// A small aside over a group: an info mark and a line or two, on a faint
 /// panel. Quieter than the plugin's banner, which asks for something; this
 /// only explains.
 fn notice(ui: &mut egui::Ui, words: &str) {
-    ui.add_space(NOTICE_GAP);
+    ui.add_space(tokens::GROUP_GAP);
     egui::Frame::NONE
         .fill(color::primary().gamma_multiply(0.05))
         .corner_radius(radius::PANEL)
         .inner_margin(egui::Margin::symmetric(NOTICE_PAD_X, NOTICE_PAD_Y))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                ui.label(
-                    egui::RichText::new(lucide::INFO.to_string())
-                        .font(icon::font(text::caption().size))
-                        .color(color::secondary()),
-                );
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(words)
-                            .font(text::caption())
-                            .color(color::secondary()),
-                    )
-                    .wrap(),
-                );
-            });
+            let font = text::caption();
+            let mark = font.size;
+            // Laid out by hand, so the mark sits on the first line's middle
+            // whatever the icon font's own metrics are.
+            let job = egui::text::LayoutJob::simple(
+                words.to_owned(),
+                font,
+                color::secondary(),
+                (ui.available_width() - mark - NOTICE_MARK_GAP).max(1.0),
+            );
+            let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+            let first = galley.rows.first().map_or(mark, |row| row.height());
+            let (rect, response) = ui.allocate_exact_size(
+                Vec2::new(ui.available_width(), galley.size().y.max(first)),
+                Sense::hover(),
+            );
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, words));
+            ui.painter().text(
+                egui::pos2(rect.left() + mark * 0.5, rect.top() + first * 0.5),
+                egui::Align2::CENTER_CENTER,
+                lucide::INFO,
+                icon::font(mark),
+                color::secondary(),
+            );
+            ui.painter().galley(
+                egui::pos2(rect.left() + mark + NOTICE_MARK_GAP, rect.top()),
+                galley,
+                color::secondary(),
+            );
         });
 }
 
-/// The notice's room: a little above it, and inside it.
-const NOTICE_GAP: f32 = 8.0;
+/// The notice's room inside, and between its mark and its words.
+const NOTICE_MARK_GAP: f32 = 8.0;
 const NOTICE_PAD_X: i8 = 12;
 const NOTICE_PAD_Y: i8 = 8;
