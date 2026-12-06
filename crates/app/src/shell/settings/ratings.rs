@@ -10,7 +10,7 @@ use eframe::egui::{self, Rect, Sense, Stroke, Vec2};
 
 use super::reorder;
 use super::rows::select;
-use super::{Section, Seen, Shown, group, note, separator};
+use super::{Section, Seen, Shown, group, separator};
 use crate::config::Prefs;
 use crate::enhanced::Status;
 use crate::ratings::{self, Choice, RatingSource};
@@ -230,10 +230,45 @@ fn jellyfin(ui: &mut egui::Ui, choice: &mut Choice) {
             choice.critic = *source;
         }
     });
-    note(
+    notice(
         ui,
-        "Jellyfin gives a community rating and a critic rating, but not which \
-         site each is from: your server's admin decides. Out of the box they \
-         are TMDB and Rotten Tomatoes' critics.",
+        "Koi can't tell which sites the two ratings Jellyfin shares come from: \
+         that's up to your server's admin. Out of the box they're TMDB and \
+         Rotten Tomatoes' critics.",
     );
 }
+
+/// A small aside under a group: an info mark and a line or two, on a faint
+/// panel. Quieter than the plugin's banner, which asks for something; this
+/// only explains.
+fn notice(ui: &mut egui::Ui, words: &str) {
+    ui.add_space(NOTICE_GAP);
+    egui::Frame::NONE
+        .fill(color::primary().gamma_multiply(0.05))
+        .corner_radius(radius::PANEL)
+        .inner_margin(egui::Margin::symmetric(NOTICE_PAD_X, NOTICE_PAD_Y))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.label(
+                    egui::RichText::new(lucide::INFO.to_string())
+                        .font(icon::font(text::caption().size))
+                        .color(color::secondary()),
+                );
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(words)
+                            .font(text::caption())
+                            .color(color::secondary()),
+                    )
+                    .wrap(),
+                );
+            });
+        });
+}
+
+/// The notice's room: a little above it, and inside it.
+const NOTICE_GAP: f32 = 8.0;
+const NOTICE_PAD_X: i8 = 12;
+const NOTICE_PAD_Y: i8 = 8;
