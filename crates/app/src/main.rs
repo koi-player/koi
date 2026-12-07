@@ -142,10 +142,12 @@ fn load_config(paths: &AppPaths) -> Result<Config> {
 /// (`scripted`, which needs the same state every run), the Koi started by
 /// Reset Koi and a dev build with no installed Koi beside it use their own
 /// folders. Every dev build but a portable one (whose folder is already its
-/// own) logs to a folder of its build name.
+/// own) logs to a folder of its build name. Its sign-ins are kept under
+/// its build name too (`secrets.rs`).
 fn discover_paths(scripted: bool) -> Result<AppPaths> {
     // Read here, before the window exists, for the tag to show it later.
     let name = dev_tag::name().unwrap_or_default();
+    secrets::use_service(config::credential_service(name));
     let portable = config::portable_data();
     let installed = portable.is_none();
     // Just reset: start empty, not on a copy of the installed Koi's.

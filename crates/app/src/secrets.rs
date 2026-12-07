@@ -9,12 +9,24 @@
 use anyhow::Result;
 use api::AccessToken;
 
-/// The credential store's name for Koi's entries: "Koi", or "Koi Dev" for a
-/// dev build, so it never signs the installed Koi out (`config::APP_NAME`).
-const SERVICE: &str = crate::config::APP_NAME;
+/// The credential store's name for this build's entries: "Koi", or for a dev
+/// build "Koi Dev" and its build name, so it never signs the installed Koi
+/// or another dev build out (`config::credential_service`). Set once in
+/// `main`, before the window exists.
+static SERVICE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Keeps this build's sign-ins under `service` from now on.
+pub(crate) fn use_service(service: String) {
+    if SERVICE.set(service).is_err() {
+        tracing::warn!("the credential store's name was already set");
+    }
+}
 
 fn entry(account_id: &str) -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new(SERVICE, account_id)
+    let service = SERVICE
+        .get()
+        .map_or(crate::config::APP_NAME, String::as_str);
+    keyring::Entry::new(service, account_id)
 }
 
 /// Store `token` for the account keyed by `account_id`.

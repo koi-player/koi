@@ -8,7 +8,7 @@ use std::path::PathBuf;
 pub(crate) use koi_config::{
     ACCOUNT_VAR, APP_NAME, AUTOPLAY_MAX, AUTOPLAY_STEP, Account, AppPaths, Config, DiscordPrefs,
     ItemView, Motion, OFFICIAL, PORTABLE_MARKER, SearchButton, SubtitleColour, SubtitleEdge,
-    SubtitleMode, SubtitleSize, UpdateChannel, WINDOW_VAR, next_window, now,
+    SubtitleMode, SubtitleSize, UpdateChannel, WINDOW_VAR, credential_service, next_window, now,
 };
 
 /// A portable build's `data` folder (beside the program), or `None` for an
