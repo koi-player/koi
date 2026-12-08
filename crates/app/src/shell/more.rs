@@ -93,9 +93,13 @@ pub(crate) fn show(
     let width = tokens::COLUMNS as f32 * tokens::TILE
         + (tokens::COLUMNS - 1) as f32 * tokens::GAP
         + 2.0 * crate::ui::tokens::popover::PAD;
+    // Lined up with the button, not the bar: beside the whole bar it took
+    // the bar's edge or the window's and seemed to come from nowhere. The
+    // bar's height still, so it opens below the bar, not over its foot.
+    let from = egui::Rect::from_x_y_ranges(button.rect.x_range(), more.bar.y_range());
     let mut chosen = None;
     let _ = Popover::new(Vec2::new(width, height))
-        .around(more.bar)
+        .around(from)
         .show(ui, button, |ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(tokens::GAP);
             // The first line carries the way to edit the bar, at its end:
