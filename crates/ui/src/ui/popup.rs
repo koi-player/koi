@@ -47,11 +47,6 @@ pub fn panel(
         .radius(radius)
         .appear(presence.progress)
         .opacity(presence.opacity)
-        // Dimmed for what is under it only once it has (nearly) arrived:
-        // while it grows across the page, its few reads of what is under
-        // it cross switches and pictures, and the whole panel would flash
-        // darker and back.
-        .adapting(ramp(presence.progress, 0.85, 1.0))
         .shadow(menu::SHADOW)
         .min_frost(menu::MIN_FROST)
         .paint(ui, id, rect, &Interaction::rest())

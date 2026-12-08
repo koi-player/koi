@@ -542,6 +542,7 @@ impl Switcher {
             .appear(presence.progress)
             .opacity(presence.opacity)
             .shadow(menu::SHADOW)
+            .min_frost(menu::MIN_FROST)
             .paint(ui, id.with("results-glass"), body, &Interaction::rest());
         let fade = popup::fade_of(presence);
         if self.searching() {

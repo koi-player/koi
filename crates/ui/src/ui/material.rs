@@ -20,14 +20,14 @@
 //! | [`Glass::Regular`] | `0.2 + 0.8 × setting` | `125 − 45 × setting` | Bars, menus, popovers, the sidebar, the player's panels, controls. Carries words. |
 //! | [`Glass::Clear`] | `0.5 × setting` | `125` | Controls over a picture or video. Symbols only. |
 //!
-//! "Held at" is the adaptive dim: each piece of glass reads how bright the
-//! picture under it is and dims what shows through until it is no brighter
-//! than that grey — none over a dark picture, as much as needed over a
-//! bright one. The shader does it, from the blurred picture it already
-//! reads, so nothing waits on the graphics card. Never mixed, never glass
-//! on glass. A lens (a slider's knob) is clear and undimmed whatever the
-//! setting. With the system's transparency effects off, glass is fully
-//! frosted (Reduce Transparency).
+//! "Held at" is the grey what shows through dark glass levels off at: a
+//! dark picture passes, and the brighter it is the more is held back. The
+//! shader does it point by point, from the blurred picture it already
+//! reads, and adds no light of its own, so dark glass is never brighter
+//! than what is behind it and nothing about a pane changes all at once.
+//! Never mixed, never glass on glass. A lens (a slider's knob) is clear
+//! and undimmed whatever the setting. With the system's transparency
+//! effects off, glass is fully frosted (Reduce Transparency).
 //!
 //! Everything else about the glass — blur, colour adjustment, tint, bleed
 //! — follows from the frost through one function
@@ -136,8 +136,7 @@ impl Glass {
     /// further from there by the setting.
     fn style(self, ctx: &egui::Context, min_frost: f32) -> GlassStyle {
         let setting = glassiness(ctx);
-        let mut style =
-            glass::style_from_intensity(self.frost(ctx).max(floored(min_frost, setting)));
+        let mut style = glass::style_from_intensity(self.frost_from(ctx, min_frost));
         match self.lifted_to(setting) {
             Some((grey, most)) if color::appearance() == color::Appearance::Light => {
                 style.held_at = grey;
@@ -150,9 +149,26 @@ impl Glass {
                 let (grey, most) = self.held_at(setting);
                 style.held_at = grey;
                 style.most_dim = most;
+                // Dark glass only ever takes light away. A lifted black
+                // point, a gain, or the frost's cool tint mixed in each
+                // puts light where the picture behind has none, and a
+                // panel over a dark page then glows grey. The hold is the
+                // only cap: the face's own turned what it capped milky.
+                style.face_white = 1.0;
+                style.face_black = 0.0;
+                style.max_luma = 1.0;
+                style.tint.3 = 0.0;
             }
         }
         style
+    }
+
+    /// How frosted a surface of this glass is right now when it is never
+    /// clearer than `min_frost` ([`floored`]).
+    fn frost_from(self, ctx: &egui::Context, min_frost: f32) -> f32 {
+        self.frost(ctx)
+            .max(floored(min_frost, glassiness(ctx)))
+            .clamp(0.0, 1.0)
     }
 }
 
@@ -392,7 +408,6 @@ pub struct Liquid {
     rim: Option<f32>,
     dim: f32,
     min_frost: f32,
-    adapting: f32,
 }
 
 impl Liquid {
@@ -409,19 +424,7 @@ impl Liquid {
             rim: None,
             dim: 0.0,
             min_frost: 0.0,
-            adapting: 1.0,
         }
-    }
-
-    /// How much of the adaptive dim (or light mode's lift) applies, `0.0`
-    /// none to `1.0` all. Glass sweeping across the page passes less: the
-    /// dim is worked out for the whole pane from a few reads of what is
-    /// under it, so as those cross a bright thing — a switch, a poster —
-    /// the whole pane darkens and brightens again from one frame to the
-    /// next. Held off while it moves, the dim comes up once it is still.
-    pub fn adapting(mut self, amount: f32) -> Self {
-        self.adapting = amount.clamp(0.0, 1.0);
-        self
     }
 
     /// Frosts the glass at least this much (`0.0..=1.0`) at the clear end
@@ -526,11 +529,13 @@ impl Liquid {
             appear * (1.0 + liquid::HOVER_SPECULAR * ix.hover + liquid::PRESS_SPECULAR * press);
         style.bleed_amount *= appear;
         // A lens is seen by its rim and its shadow; a pane needs a faint
-        // lift to be seen at all when it is clear.
+        // lift to be seen at all when it is clear. A frosted one is seen
+        // by its blur, and the lift would only be light added to a dark
+        // page, so it goes as the frost comes.
         let lift = if self.lens.is_some() {
             0.0
         } else {
-            liquid::REST_LIFT
+            liquid::REST_LIFT * (1.0 - self.glass.frost_from(ctx, self.min_frost))
         };
         style.flood = appear
             * (lift
@@ -560,8 +565,6 @@ impl Liquid {
             style.most_dim *= appear.min(1.0);
             style.most_lift *= appear.min(1.0);
         }
-        style.most_dim *= self.adapting;
-        style.most_lift *= self.adapting;
         style
     }
 
@@ -896,7 +899,23 @@ mod tests {
         let style = Glass::Regular.style(&ctx, 0.0);
         let same = glass::style_from_intensity(Glass::Regular.frost_at(0.5));
         assert!(near(style.blur_lod, same.blur_lod));
-        assert!(near(style.tint.3, same.tint.3));
+        assert!(near(style.lets_through, same.lets_through));
+    }
+
+    /// Dark glass adds no light of its own to what is behind it: over a
+    /// black page it stays black.
+    #[test]
+    fn dark_glass_only_takes_light_away() {
+        let ctx = egui::Context::default();
+        for glass in Glass::ALL {
+            for setting in [0.0, 0.5, 1.0] {
+                set_glassiness(&ctx, setting);
+                let style = glass.style(&ctx, 0.75);
+                assert!(style.most_dim > 0.0, "{glass:?} is held");
+                assert!(style.face_black <= 0.0 && style.face_white <= 1.0);
+                assert!(style.tint.3 <= 0.0 && style.lets_through <= 1.0);
+            }
+        }
     }
 
     /// The rule for anyone adding a component: glass is

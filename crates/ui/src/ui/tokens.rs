@@ -1774,8 +1774,8 @@ pub mod liquid {
     /// - Clear glass (controls over video; symbols only) is frosted
     ///   `CLEAR_FROST × setting` and held at `CLEAR_GREY`.
     ///
-    /// The dim follows the picture: none over a dark one, as much as needed
-    /// over a bright one, never more than the `…_MOST_DIM`.
+    /// The dim follows the picture, point by point: little over a dark
+    /// part, more over a bright one, never more than the `…_MOST_DIM`.
     pub const REGULAR_FROST: (f32, f32) = (0.2, 0.8);
     pub const REGULAR_GREY: (f32, f32) = (125.0, 45.0);
     pub const REGULAR_MOST_DIM: f32 = 0.75;
@@ -1788,9 +1788,9 @@ pub mod liquid {
     /// lifted toward white until it is at least as light as a grey of
     /// `REGULAR_LIGHT_GREY.0 + REGULAR_LIGHT_GREY.1 × setting` (of 255),
     /// never more than `REGULAR_MOST_LIFT`. Dark words need a light ground
-    /// as much as white words need a dark one; the darkest part under the
-    /// glass decides. Clear glass stays dark in both modes: it carries
-    /// white symbols over a picture.
+    /// as much as white words need a dark one; each point is lifted by
+    /// what is behind that point. Clear glass stays dark in both modes: it
+    /// carries white symbols over a picture.
     pub const REGULAR_LIGHT_GREY: (f32, f32) = (175.0, 39.0);
     pub const REGULAR_MOST_LIFT: f32 = 0.75;
 

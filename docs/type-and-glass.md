@@ -127,16 +127,21 @@ WWDC25 219).
   screenshots: at Clear (0, the default) the
   glass is clear and the words lean on the dim; at Tinted (1) it is frosted
   and darker.
-- **The dim follows the picture.** The shader reads the backdrop at five
-  points across the shape (at an eighth of its size, as the glass will show
-  it), takes the brightest, and darkens just enough to bring it to the
-  "held at" grey: none over a dark picture, up to the most dim over a bright
-  one. The brightest and not the average, because words may sit over any
-  part of the glass. No GPU readback; nothing is fixed per screen. A thin
-  bright line between the five points can still pass undimmed. The answer
-  is one per piece of glass, so the vertex shader works it out (`adapt` in
-  `GLASS_COMMON`) and hands it to every pixel unchanged: five reads a corner,
-  not five a pixel. On the stress page it costs nothing measurable.
+- **Dark glass only takes light away.** Each point of it shows the blurred
+  picture behind that point along one curve (`held` in koi-glass's
+  `common.glsl`): a dark picture passes, a brighter one is held back more,
+  levelling off at the "held at" grey, with its brightest channel as the
+  measure so a vivid colour cannot shine through. Nothing is added: no
+  lifted black point, no tint mixed in, and a pane's faint resting lift
+  goes as its frost comes. Nothing is decided for the pane as a whole
+  either, so it does not flicker as things move under it or flash as it
+  opens. The more frosted a pane is, the less it lets through
+  (`lets_through`), because its blur spreads bright things into the dark
+  beside them.
+- **Light mode lifts instead**, the same way turned round (`lifted`): each
+  point is lifted toward white along the same curve, a light picture
+  passing and a dark one levelling off at the light grey, never by more
+  than the most lift.
 - **A held knob's lens** is clear and undimmed.
 - **Reduce Transparency** (Windows' transparency effects off) makes every
   glass fully frosted; a contrast theme makes it flat. The app never branches

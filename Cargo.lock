@@ -2073,7 +2073,7 @@ dependencies = [
 [[package]]
 name = "koi-brand"
 version = "0.1.0"
-source = "git+https://github.com/koi-player/koi-logos?rev=216d9d8c85cbf80f642e02e8a2d94899c0b81aff#216d9d8c85cbf80f642e02e8a2d94899c0b81aff"
+source = "git+https://github.com/koi-player/koi-logos?rev=d4bd342e207c9b72cc793fabefe5250dfb5125fe#d4bd342e207c9b72cc793fabefe5250dfb5125fe"
 dependencies = [
  "egui",
  "koi-glass",
@@ -2094,7 +2094,7 @@ dependencies = [
 [[package]]
 name = "koi-glass"
 version = "0.1.0"
-source = "git+https://github.com/koi-player/koi-glass?rev=ad110f45762be77be8b41d06b7cfeebbc49d1438#ad110f45762be77be8b41d06b7cfeebbc49d1438"
+source = "git+https://github.com/koi-player/koi-glass?rev=8d7e0021fddc9b6f205c16d2c2a8b34172cce54c#8d7e0021fddc9b6f205c16d2c2a8b34172cce54c"
 dependencies = [
  "egui",
  "egui_glow",
