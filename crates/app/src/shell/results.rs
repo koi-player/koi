@@ -31,6 +31,9 @@ pub(crate) enum Kind {
     Collection,
     Song,
     Other,
+    /// One of the user's libraries: the quick switcher finds them by name,
+    /// without asking the server.
+    Library,
 }
 
 impl Kind {
@@ -54,10 +57,11 @@ impl Kind {
             Self::Collection => lucide::LIBRARY,
             Self::Song => lucide::MUSIC,
             Self::Other => lucide::FOLDER,
+            Self::Library => lucide::LAYOUT_GRID,
         }
     }
 
-    fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Self::Series => "Series",
             Self::Film => "Film",
@@ -66,6 +70,7 @@ impl Kind {
             Self::Collection => "Collection",
             Self::Song => "Song",
             Self::Other => "Item",
+            Self::Library => "Library",
         }
     }
 
@@ -166,6 +171,13 @@ pub(crate) fn menu_for(
     watched: bool,
     favourite: bool,
 ) -> Vec<(MenuItem<'static>, Option<Act>)> {
+    // A library is only gone to: it has no marks of its own.
+    if kind == Kind::Library {
+        return vec![(
+            MenuItem::new("Open").icon(lucide::LAYOUT_GRID),
+            Some(Act::Open),
+        )];
+    }
     let mut items = Vec::new();
     if kind.playable() {
         items.push((MenuItem::new("Play").icon(lucide::PLAY), Some(Act::Play)));

@@ -241,7 +241,7 @@ file's module doc says when to use it and when to use something else.
 | `Dialog` | A centred panel that must be answered first; the page behind is dimmed. `ready(false)` greys the last button, the one that goes ahead, until a sheet has what it needs. `centred(true)` centres its words and content, for a dialog whose content is centred (a code's boxes). It is known by its title; `id_salt` gives one whose title changes while it is open ("Sign out 3 devices?") a fixed identity, so it doesn't arrive again. Content is `dialog::INNER` wide. Its glass starts from `dialog::MIN_FROST` (0.75, `Liquid::min_frost`) and the glass setting frosts it further: it sits over content, and clearer glass made its words hard to read |
 | `ListRow` | One line of a list or settings form: icon, title, second line, value or control. `list_row::flash(ctx, title)` points one out (a search result chosen): the row with that title is scrolled to and lit in the accent for about a second. `tile(true)` puts the icon on a rounded tile of one colour (`color::TILE`, the accent, white glyph); a tiled row's text starts at `list::tiled_inset()`. `avatar(name, picture)` puts a person's round picture (or initial) there instead, tile-sized, for accounts; `mark(fn)` draws another service's logo there, for linking it. In Settings a row's second line never depends on the setting's value: what changes goes on the control |
 | `MediaRow` | A landscape still with a title and a second line (episodes) |
-| `PosterCard` | A poster (or a square cover) with its title and a second line; shows the `BlurHash` while loading |
+| `PosterCard` | A poster (or a square cover) with its title and a second line; shows the `BlurHash` while loading. Without a picture, `collage` fans out the posters of what it holds (a library's newest) |
 
 **Groups of controls on one piece of glass answer as a whole.** A `Toolbar`'s
 controls are one `GlassGroup` (`components/toolbar.rs`), as Apple's grouped
@@ -255,9 +255,14 @@ controls, close it with `end`, and paint the glass with
 **Tab bars and toolbars** (from the HIG's Tab bars, Toolbars
 and Search fields pages and WWDC25 219 and 310):
 
-- **The tab bar holds places, at most five** (`tab_bar::MOST_TABS`), never
-  an overflow button: the sidebar lists them all, and the button at the
-  bar's start opens it. An action goes on a toolbar, not as a tab.
+- **The tab bar holds places, at most five** (`tab_bar::MOST_TABS`): the
+  sidebar lists them all, and the button at the bar's start opens it. An
+  action goes on a toolbar, not as a tab. The one exception is Koi's own
+  bar, where the libraries can be many: `TabBar::more` drops the limit,
+  shows as many tabs as fit (`TabBar::on_bar` says which places may have
+  one), and puts a button, not a tab, at the bar's end, after a thin line,
+  as iPadOS pins Search there. The caller opens a popover of the rest from
+  it (`More`), and a dot on it says a tab had no room.
 - **One action beside the bar, only for search.** `TabBar::action` keeps
   room for a round piece of Regular glass `tab_bar::ACTION_GAP` after the
   bar, the two centred together; open as a sidebar, the action sits in the

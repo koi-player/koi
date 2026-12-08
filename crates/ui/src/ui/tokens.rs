@@ -749,6 +749,13 @@ pub mod tab_bar {
     /// (`TabBar::action`): close enough to read as the bar's, apart enough
     /// to be its own piece. Chosen.
     pub const ACTION_GAP: f32 = 8.0;
+    /// The button at the bar's end (`TabBar::more`): the gap either side
+    /// of the thin line before it, the line's width and height, and the
+    /// dot that says a tab had no room. Chosen.
+    pub const MORE_GAP: f32 = 4.0;
+    pub const MORE_LINE: f32 = 1.0;
+    pub const MORE_LINE_HEIGHT: f32 = 20.0;
+    pub const MORE_DOT: f32 = 3.5;
     /// How strong the bars' symbols and words are while the window is not
     /// in front. Apple dims them "to reinforce which window is active"
     /// (WWDC26 269) without saying how much; this is the secondary ink's
@@ -1268,6 +1275,14 @@ pub mod popover {
     pub const MARGIN: f32 = 16.0;
 }
 
+/// The popover of libraries from the top bar's end: its tiles' width, how
+/// many to a row, and the gap between them. Ours.
+pub mod libraries_popover {
+    pub const TILE: f32 = 140.0;
+    pub const COLUMNS: usize = 3;
+    pub const GAP: f32 = 10.0;
+}
+
 /// The account menu: a menu of what concerns the user, its rows a
 /// [`menu`]'s, with the saved accounts in a menu of their own beside it.
 /// Ours.
@@ -1331,6 +1346,8 @@ pub mod switcher {
     /// this many to a row at most, this far apart; each row's heading, and
     /// the gap between rows.
     pub const COLUMNS: usize = 7;
+    /// The most libraries found by name, a row each, above the rest.
+    pub const LIBRARIES: usize = 3;
     pub const POSTER_GAP: f32 = 14.0;
     pub const HEADING: f32 = 22.0;
     pub const ROW_GAP: f32 = 12.0;
@@ -1580,6 +1597,40 @@ pub mod media_row {
 }
 
 /// A poster card: a poster with its title, and a second line, under it.
+/// A library's cover as Koi draws it (`PosterCard::collage`): its newest
+/// posters side by side over a dark, blurred likeness of the first, with
+/// the library's kind in the corner. Ours.
+pub mod library_cover {
+    /// The front poster's height, as a part of the cover's, and the
+    /// posters' corners.
+    pub const POSTER_HEIGHT: f32 = 0.8;
+    pub const POSTER_RADIUS: f32 = 4.0;
+    /// The fan: how far apart the posters sit, as a part of the front
+    /// one's width; how much each place back turns (radians, about 6°),
+    /// shrinks, dims and sinks (points).
+    pub const SPREAD: f32 = 0.62;
+    pub const TILT: f32 = 0.1;
+    pub const DEPTH_SCALE: f32 = 0.13;
+    pub const DEPTH_DIM: f32 = 0.16;
+    pub const SINK: f32 = 3.0;
+    /// The soft shadow under each poster: how far down, how far it
+    /// spreads, in how many layers, and how dark in all (of 255).
+    pub const SHADOW_DROP: f32 = 2.5;
+    pub const SHADOW_SPREAD: f32 = 5.0;
+    pub const SHADOW_LAYERS: usize = 4;
+    pub const SHADOW: f32 = 150.0;
+    /// How bright the backdrop is drawn (of 255): the blurred likeness of
+    /// the front poster, or, while that is missing, the poster itself,
+    /// darker so its detail doesn't compete.
+    pub const BACKDROP: f32 = 190.0;
+    pub const BACKDROP_SHARP: f32 = 90.0;
+    /// How dark the backdrop gets at the bottom (of 255).
+    pub const FLOOR: f32 = 170.0;
+    /// The kind's icon: its size, and how far in from the bottom left.
+    pub const ICON: f32 = 14.0;
+    pub const ICON_INSET: f32 = 8.0;
+}
+
 pub mod poster {
     /// Height to width of the poster itself (2:3, as Jellyfin's are), and of
     /// a wide still (16:9).

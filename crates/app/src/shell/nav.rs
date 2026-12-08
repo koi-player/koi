@@ -67,7 +67,35 @@ pub(crate) struct Library {
     pub(crate) name: String,
     pub(crate) kind: Kind,
     /// The library's own artwork (its `Primary` image tag), if it has one.
+    /// Only a picture someone chose: Jellyfin's own collage is dropped
+    /// ([`Library::with_cover`]), and Koi draws the cover from `posters`.
     pub(crate) image_tag: Option<String>,
+    /// The newest few things in it that have a poster, for the cover Koi
+    /// draws when the library has no picture of its own.
+    pub(crate) posters: Vec<Poster>,
+}
+
+/// A poster of something in a library, for its cover.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Poster {
+    pub(crate) id: String,
+    /// The item's `Primary` image tag.
+    pub(crate) tag: String,
+    /// That image's `BlurHash`, for a blurred backdrop behind the posters.
+    pub(crate) blur: Option<String>,
+}
+
+impl Poster {
+    /// The item's poster, if it has one.
+    pub(crate) fn of(item: &BaseItemDto) -> Option<Self> {
+        let id = item.id.clone()?;
+        let tag = item.image_tags.as_ref()?.primary.clone()?;
+        Some(Self {
+            blur: item.primary_blur_hash().map(str::to_owned),
+            id,
+            tag,
+        })
+    }
 }
 
 impl Library {
@@ -88,33 +116,69 @@ impl Library {
                         .image_tags
                         .as_ref()
                         .and_then(|tags| tags.primary.clone()),
+                    posters: Vec::new(),
                 })
             })
             .collect()
     }
+
+    /// With what its cover is drawn from: whether its picture is its own
+    /// (`false`: Jellyfin's collage), and the newest of its `items`, the
+    /// few with a poster. Jellyfin's collage gives way to Koi's only when
+    /// there are posters to draw it from: it is still better than a bare
+    /// icon.
+    pub(crate) fn with_cover(mut self, own: bool, items: &[BaseItemDto]) -> Self {
+        self.posters = items
+            .iter()
+            .filter_map(Poster::of)
+            .take(COVER_POSTERS)
+            .collect();
+        if !own && !self.posters.is_empty() {
+            self.image_tag = None;
+        }
+        self
+    }
 }
+
+/// How many posters a library's cover is drawn from at most.
+pub(crate) const COVER_POSTERS: usize = 5;
 
 /// The name of the first place, and of the sidebar's heading over the
 /// libraries.
 pub(crate) const HOME: &str = "Home";
 pub(crate) const LIBRARIES: &str = "Libraries";
+/// The sidebar's heading over the libraries that aren't on the top bar.
+pub(crate) const MORE_LIBRARIES: &str = "More libraries";
 
-/// The menu's entries: Home, then the libraries under their heading (no
-/// heading when there are none). Place 0 is Home; place `n` is library
-/// `n - 1`.
-pub(crate) fn entries(libraries: &[Library]) -> Vec<SidebarEntry<'_>> {
-    let mut entries = Vec::with_capacity(libraries.len() + 2);
+/// The menu's entries: Home, then the libraries on the top bar (the first
+/// `pinned`) under their heading, then the others under theirs; no heading
+/// over none. Place 0 is Home; place `n` is library `n - 1`.
+pub(crate) fn entries(libraries: &[Library], pinned: usize) -> Vec<SidebarEntry<'_>> {
+    fn item(library: &Library) -> SidebarEntry<'_> {
+        SidebarEntry::Item {
+            icon: library.kind.icon(),
+            label: library.name.as_str(),
+        }
+    }
+    let pinned = pinned.min(libraries.len());
+    let mut entries = Vec::with_capacity(libraries.len() + 3);
     entries.push(SidebarEntry::Item {
         icon: lucide::HOUSE,
         label: HOME,
     });
-    if !libraries.is_empty() {
+    let (on_bar, rest) = libraries.split_at(pinned);
+    if !on_bar.is_empty() {
         entries.push(SidebarEntry::Header(LIBRARIES));
+        entries.extend(on_bar.iter().map(item));
     }
-    entries.extend(libraries.iter().map(|library| SidebarEntry::Item {
-        icon: library.kind.icon(),
-        label: library.name.as_str(),
-    }));
+    if !rest.is_empty() {
+        entries.push(SidebarEntry::Header(if on_bar.is_empty() {
+            LIBRARIES
+        } else {
+            MORE_LIBRARIES
+        }));
+        entries.extend(rest.iter().map(item));
+    }
     entries
 }
 
@@ -287,7 +351,47 @@ mod tests {
             name: id.to_owned(),
             kind,
             image_tag: None,
+            posters: Vec::new(),
         }
+    }
+
+    /// Jellyfin's own collage is dropped for Koi's cover; a picture someone
+    /// chose stays. The cover takes the first few items with a poster.
+    #[test]
+    fn a_library_keeps_only_a_cover_of_its_own() {
+        let item = |id: &str, tag: Option<&str>| -> BaseItemDto {
+            let tags = tag.map_or(
+                serde_json::json!({}),
+                |tag| serde_json::json!({ "Primary": tag }),
+            );
+            serde_json::from_value(serde_json::json!({ "Id": id, "ImageTags": tags }))
+                .expect("an item")
+        };
+        let items = [
+            item("a", Some("ta")),
+            item("none", None),
+            item("b", Some("tb")),
+            item("c", Some("tc")),
+            item("d", Some("td")),
+            item("e", Some("te")),
+            item("f", Some("tf")),
+        ];
+        let mut library = library("films", Kind::Movies);
+        library.image_tag = Some("collage".to_owned());
+
+        let drawn = library.clone().with_cover(false, &items);
+        assert_eq!(drawn.image_tag, None);
+        let ids: Vec<&str> = drawn.posters.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b", "c", "d", "e"]);
+        assert_eq!(
+            library.clone().with_cover(true, &[]).image_tag.as_deref(),
+            Some("collage")
+        );
+        // With no posters to draw from, Jellyfin's collage stays.
+        assert_eq!(
+            library.with_cover(false, &[]).image_tag.as_deref(),
+            Some("collage")
+        );
     }
 
     #[test]

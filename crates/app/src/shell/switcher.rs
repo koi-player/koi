@@ -66,10 +66,26 @@ pub(crate) const QUERIES: [&str; 3] = ["Series", "Movie", "MusicAlbum"];
 
 /// The rows for `query`: the series, the films and the albums the server
 /// found — each row at most [`tokens::COLUMNS`] long, empty rows left out.
-fn results(query: &str, hits: &[Hit]) -> Vec<Line> {
+fn results(query: &str, hits: &[Hit], libraries: &[Card]) -> Vec<Line> {
     if query.trim().is_empty() {
         return Vec::new();
     }
+    // First the libraries whose names have the words in them, found here
+    // rather than by the server, a row each: the way to a library that has
+    // no tab on the top bar.
+    let words = query.trim().to_lowercase();
+    let found: Vec<Line> = libraries
+        .iter()
+        .filter(|library| library.title.to_lowercase().contains(&words))
+        .take(tokens::LIBRARIES)
+        .enumerate()
+        .map(|(number, library)| Line {
+            heading: (number == 0).then_some(LIBRARIES),
+            more: None,
+            look: Look::Rows,
+            cards: vec![library.clone()],
+        })
+        .collect();
     let of = |kind: Kind| -> Vec<Card> {
         hits.iter()
             .filter(|hit| hit.kind == kind)
@@ -90,7 +106,31 @@ fn results(query: &str, hits: &[Hit]) -> Vec<Line> {
         look,
         cards,
     })
-    .collect()
+    .fold(found, |mut lines, line| {
+        lines.push(line);
+        lines
+    })
+}
+
+/// The heading over the libraries found.
+const LIBRARIES: &str = "Libraries";
+
+/// A library as a result of the quick switcher.
+fn library_card(library: &super::nav::Library) -> Card {
+    Card {
+        picture: None,
+        blur: None,
+        icon: library.kind.icon(),
+        title: library.name.clone(),
+        subtitle: Kind::Library.word().to_owned(),
+        chosen: Chosen {
+            id: library.id.clone(),
+            title: library.name.clone(),
+        },
+        kind: Kind::Library,
+        watched: false,
+        favourite: false,
+    }
 }
 
 /// The switcher's state.
@@ -122,6 +162,8 @@ pub(crate) struct Switcher {
     /// again. Without it the button and the flying glass took turns while
     /// the wobble swung through zero (a flash).
     landed: bool,
+    /// The user's libraries, found by name as the words are typed.
+    libraries: Vec<Card>,
 }
 
 /// Where the switcher's button goes: the plain button at `button`, on its
@@ -193,6 +235,11 @@ impl Switcher {
 
     pub(crate) fn close(&mut self) {
         self.open = false;
+    }
+
+    /// The libraries it finds by name.
+    pub(crate) fn set_libraries(&mut self, libraries: &[super::nav::Library]) {
+        self.libraries = libraries.iter().map(library_card).collect();
     }
 
     /// Whether it is waiting — for typing to pause, or for the server.
@@ -340,7 +387,7 @@ impl Switcher {
         images: &ImageStore,
     ) -> Shown {
         let mut shown = Shown::default();
-        let rows = results(&self.query, &self.hits);
+        let rows = results(&self.query, &self.hits, &self.libraries);
 
         // Keys first, before the field sees them.
         let (chosen, see_all) = self.keys(ctx, &rows);

@@ -372,6 +372,7 @@ mod tests {
             name: "Films".to_owned(),
             kind: Kind::Movies,
             image_tag: None,
+            posters: Vec::new(),
         };
         let mut state = State::default();
         state.reset();

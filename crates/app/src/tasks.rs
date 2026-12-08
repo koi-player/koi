@@ -249,18 +249,55 @@ pub(crate) async fn load_home(client: Client, user_id: String) -> AppEvent {
     );
     let libraries = row("libraries", libraries);
 
-    // A shelf for each library of films, series or music, side by side.
+    // A shelf for each library of films, series or music, side by side;
+    // and for every library what its cover is drawn from: whether its
+    // picture is its own, and, with no shelf to take them from, its
+    // newest few posters.
     let mut shelves = tokio::task::JoinSet::new();
+    let mut covers = tokio::task::JoinSet::new();
     for library in crate::shell::nav::Library::from_views(&libraries) {
-        if crate::media::has_shelf(library.kind) {
-            let (client, user_id) = (client.clone(), user_id.clone());
+        let shelf = crate::media::has_shelf(library.kind);
+        if shelf {
+            let (client, user_id, id) = (client.clone(), user_id.clone(), library.id.clone());
             shelves.spawn(async move {
-                let items = row("latest", client.latest_in(&user_id, &library.id, 20).await);
-                (library.id, items)
+                let items = row("latest", client.latest_in(&user_id, &id, 20).await);
+                (id, items)
             });
         }
+        let (client, user_id) = (client.clone(), user_id.clone());
+        covers.spawn(async move {
+            #[allow(clippy::cast_possible_truncation, reason = "a handful of posters")]
+            let few = crate::shell::nav::COVER_POSTERS as u32;
+            let latest = async {
+                if shelf {
+                    return Ok(Vec::new());
+                }
+                // `/Items/Latest` knows nothing of collections or
+                // playlists, so for those libraries their own newest
+                // children are asked for, then anything below them.
+                let latest = client.latest_in(&user_id, &library.id, few).await?;
+                if has_posters(&latest) {
+                    return Ok(latest);
+                }
+                let children = client
+                    .newest_with_posters(&user_id, &library.id, few, false)
+                    .await?;
+                if has_posters(&children) {
+                    return Ok(children);
+                }
+                client
+                    .newest_with_posters(&user_id, &library.id, few, true)
+                    .await
+            };
+            let (own, latest) = tokio::join!(client.library_has_own_cover(&library.id), latest);
+            let own = own.unwrap_or_else(|error| {
+                tracing::warn!(%error, "library cover: couldn't tell whose it is");
+                true
+            });
+            (library.id, own, row("cover", latest))
+        });
     }
-    let shelves = shelves.join_all().await;
+    let (shelves, covers) = tokio::join!(shelves.join_all(), covers.join_all());
 
     let data = HomeData::build(&Loaded {
         featured: row("newest films", featured),
@@ -268,8 +305,16 @@ pub(crate) async fn load_home(client: Client, user_id: String) -> AppEvent {
         next_up: row("next up", next_up),
         libraries,
         shelves,
+        covers,
     });
     AppEvent::HomeData(data)
+}
+
+/// Whether any of `items` has a poster for a library's cover.
+fn has_posters(items: &[api::BaseItemDto]) -> bool {
+    items
+        .iter()
+        .any(|item| crate::shell::nav::Poster::of(item).is_some())
 }
 
 /// Today's date in UTC, `YYYY-MM-DD` — the latest release date Home

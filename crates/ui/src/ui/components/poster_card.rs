@@ -42,7 +42,11 @@ pub struct PosterCard<'a> {
     progress: f32,
     /// Watched: the blue check in the picture's corner.
     watched: bool,
+    /// With no picture, a cover drawn from these posters instead.
+    collage: &'a [(TextureId, Vec2)],
 }
+
+mod collage;
 
 impl<'a> PosterCard<'a> {
     /// A card for `title`, with `icon` in the poster's place until there is
@@ -59,7 +63,17 @@ impl<'a> PosterCard<'a> {
             aspect: poster::ASPECT,
             progress: 0.0,
             watched: false,
+            collage: &[],
         }
+    }
+
+    /// With no picture, a cover drawn from `posters` (texture and size in
+    /// pixels): them side by side on the [placeholder](Self::placeholder),
+    /// with the icon in the corner. For a library, which shows what is in
+    /// it rather than a picture of its own.
+    pub fn collage(mut self, posters: &'a [(TextureId, Vec2)]) -> Self {
+        self.collage = posters;
+        self
     }
 
     /// Whether it has been watched: shows the blue check
@@ -121,6 +135,33 @@ impl<'a> PosterCard<'a> {
     pub fn placeholder(mut self, placeholder: Option<TextureId>) -> Self {
         self.placeholder = placeholder;
         self
+    }
+
+    /// The picture, `shown` of the way in over what waits for it — or,
+    /// with no picture and posters to draw from, the collage.
+    fn paint_art(&self, painter: &egui::Painter, art: Rect, opacity: f32, shown: f32) {
+        if self.picture.is_none() && !self.collage.is_empty() {
+            collage::paint(
+                painter,
+                art,
+                self.placeholder,
+                self.collage,
+                self.icon,
+                opacity,
+            );
+        } else if shown < 1.0 {
+            self.paint_waiting(painter, art, opacity);
+        }
+        if let Some((texture, pixels)) = self.picture {
+            shapes::paint_continuous_texture_cover_tinted(
+                painter,
+                art,
+                poster::RADIUS,
+                texture,
+                pixels.x / pixels.y.max(1.0),
+                Color32::WHITE.gamma_multiply(opacity * shown),
+            );
+        }
     }
 
     /// The poster's place while there is no picture.
@@ -260,19 +301,7 @@ impl Widget for PosterCard<'_> {
                 if self.picture.is_some() { 1.0 } else { 0.0 },
                 Preset::Fade,
             );
-            if shown < 1.0 {
-                self.paint_waiting(painter, art, opacity);
-            }
-            if let Some((texture, pixels)) = self.picture {
-                shapes::paint_continuous_texture_cover_tinted(
-                    painter,
-                    art,
-                    poster::RADIUS,
-                    texture,
-                    pixels.x / pixels.y.max(1.0),
-                    Color32::WHITE.gamma_multiply(opacity * shown),
-                );
-            }
+            self.paint_art(painter, art, opacity, shown);
             if self.progress > 0.0 {
                 let track = Rect::from_min_max(
                     pos2(

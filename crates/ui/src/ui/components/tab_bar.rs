@@ -56,8 +56,10 @@ use crate::widgets::icon::{self, lucide};
 ///
 /// The bar shows at most [`tab_bar::MOST_TABS`] places, fewer when the
 /// window is narrow, the current one always among them; the sidebar lists
-/// them all. There is no overflow button: Apple advises against one, and
-/// the sidebar button at the bar's start already opens the full list.
+/// them all. With [`TabBar::more`] there is no such limit: the bar shows
+/// as many as fit, and a button at its end is the way to the rest (Koi's
+/// libraries, which can be many). Apple advises against an overflow tab;
+/// this is a button, not a tab, pinned at the end as iPadOS pins Search.
 #[must_use = "a TabBar does nothing until it is shown"]
 pub struct TabBar<'a> {
     selected: &'a mut usize,
@@ -73,6 +75,47 @@ pub struct TabBar<'a> {
     /// Room for an action of its own beside the bar (see
     /// [`TabBar::action`]).
     action: bool,
+    /// How many places, from the first, may have a tab (see
+    /// [`TabBar::on_bar`]).
+    on_bar: Option<usize>,
+    /// The button at the bar's end, and what it reports (see
+    /// [`TabBar::more`]).
+    more: Option<(char, &'a str, &'a mut More)>,
+}
+
+/// How the bar fits its window this frame (see `TabBar::fitted`).
+struct Fitted {
+    shown: Vec<usize>,
+    tabs: f32,
+    bar: Rect,
+    side: Rect,
+    allowed: usize,
+    /// The bar is easing to a new width.
+    resizing: bool,
+}
+
+/// What the button at the bar's end ([`TabBar::more`]) leaves for the
+/// caller, who opens what it shows (a popover) from it.
+#[derive(Clone, Debug)]
+pub struct More {
+    /// The button, this frame, while the bar shows it.
+    pub button: Option<egui::Response>,
+    /// The bar it sits on: what a popover should open beside.
+    pub bar: Rect,
+    /// The places that have no tab of their own on the bar, in order: those
+    /// the window has no room for, and those not allowed one. The current
+    /// place may be among them even though the bar shows it for now.
+    pub off_bar: Vec<usize>,
+}
+
+impl Default for More {
+    fn default() -> Self {
+        Self {
+            button: None,
+            bar: Rect::NOTHING,
+            off_bar: Vec::new(),
+        }
+    }
 }
 
 /// Where the bar and the sidebar are in `area`, for a bar `bar_width` wide
@@ -151,7 +194,27 @@ impl<'a> TabBar<'a> {
             reselected: None,
             away: false,
             action: false,
+            on_bar: None,
+            more: None,
         }
+    }
+
+    /// Only the first `count` places get a tab of their own; the others are
+    /// in the sidebar (and behind [`TabBar::more`]'s button). The current
+    /// place always shows on the bar, whichever it is.
+    pub fn on_bar(mut self, count: usize) -> Self {
+        self.on_bar = Some(count);
+        self
+    }
+
+    /// A button at the bar's end, after a thin line, for the places with no
+    /// tab on the bar. The bar then shows as many tabs as fit, with no
+    /// limit of its own; a dot on the button says a place that may have a
+    /// tab has no room for one. The caller opens what the button shows,
+    /// from `more.button` (see [`More`]).
+    pub fn more(mut self, icon: char, label: &'a str, more: &'a mut More) -> Self {
+        self.more = Some((icon, label, more));
+        self
     }
 
     /// Adds one action of its own beside the bar: a round piece of glass a
@@ -219,28 +282,14 @@ impl<'a> TabBar<'a> {
         let font = text::control(tab_bar::TEXT);
         let button = Size::Medium.height();
 
-        let widths: Vec<f32> = self
-            .places()
-            .map(|(_, words)| tab_width(ui, words, &font))
-            .collect();
-        // The action's own round glass, a short gap after the bar; the two
-        // are centred together.
-        let beside = if self.action {
-            tab_bar::ACTION_GAP + tab_bar::HEIGHT
-        } else {
-            0.0
-        };
-        let room =
-            area.width() - 2.0 * (tab_bar::MARGIN + self.reserve + tab_bar::PAD) - button - beside;
-        let shown = fit(&widths, *self.selected, room);
-        let tabs: f32 = shown.iter().map(|&i| widths[i] + tab_bar::GAP).sum();
-        let (mut bar, side) = shapes(
-            area,
-            2.0 * tab_bar::PAD + button + tabs + beside,
-            self.reserve,
-        );
-        bar.max.x = (bar.max.x - beside).max(bar.min.x + 1.0);
-        ctx.data_mut(|d| d.insert_temp(last_rect_id(self.label), bar));
+        let Fitted {
+            shown,
+            tabs,
+            bar,
+            side,
+            allowed,
+            resizing,
+        } = self.fitted(ui, id, area, &font);
         let open = motion::animate(
             &ctx,
             id.with("open"),
@@ -282,12 +331,18 @@ impl<'a> TabBar<'a> {
             // Kept inside the glass while it changes shape. At rest a held
             // lens may swell a little past the bar's edge, as it does past
             // a segmented control's track.
-            let changing = bar_fade < 0.99;
+            let changing = bar_fade < 0.99 || resizing;
             if changing {
                 child.set_clip_rect(clip);
             }
             child.set_opacity(bar_fade * dim);
-            changed |= self.bar_tabs(&mut child, id, &font, &shown, changing);
+            changed |= self.bar_tabs(&mut child, id, &font, &shown, bar_fade < 0.99);
+            // From the glass's end, so the button rides it as it eases.
+            let line_x =
+                body.rect.right() - tab_bar::PAD - button - tab_bar::MORE_GAP - tab_bar::MORE_LINE;
+            let crowded = (0..allowed).any(|place| !shown.contains(&place));
+            let fade = bar_fade * dim;
+            self.more_button(ui, id, (body.rect, clip, changing), line_x, (fade, crowded));
         }
         if side_fade > 0.01 {
             let pad = side_tokens::PAD;
@@ -327,6 +382,120 @@ impl<'a> TabBar<'a> {
             *self.open = !*self.open;
         }
         changed
+    }
+
+    /// Which tabs the bar shows in `area`, how wide they are together,
+    /// where the bar and the sidebar go, and how many places may have a
+    /// tab. Tells the button at the end (if any) what is behind it.
+    fn fitted(&mut self, ui: &egui::Ui, id: Id, area: Rect, font: &FontId) -> Fitted {
+        let button = Size::Medium.height();
+        let widths: Vec<f32> = self
+            .places()
+            .map(|(_, words)| tab_width(ui, words, font))
+            .collect();
+        // The action's own round glass, a short gap after the bar; the two
+        // are centred together.
+        let beside = if self.action {
+            tab_bar::ACTION_GAP + tab_bar::HEIGHT
+        } else {
+            0.0
+        };
+        // The button at the end: a line, then the button, a gap each side.
+        let end = if self.more.is_some() {
+            2.0 * tab_bar::MORE_GAP + tab_bar::MORE_LINE + button
+        } else {
+            0.0
+        };
+        let room = area.width()
+            - 2.0 * (tab_bar::MARGIN + self.reserve + tab_bar::PAD)
+            - button
+            - beside
+            - end;
+        let allowed = self.on_bar.unwrap_or(widths.len()).min(widths.len());
+        let most = if self.more.is_some() {
+            usize::MAX
+        } else {
+            tab_bar::MOST_TABS
+        };
+        let shown = fit_among(&widths, *self.selected, room, allowed, most);
+        let tabs: f32 = shown.iter().map(|&i| widths[i] + tab_bar::GAP).sum();
+        let (mut bar, side) = shapes(
+            area,
+            2.0 * tab_bar::PAD + button + tabs + end + beside,
+            self.reserve,
+        );
+        bar.max.x = (bar.max.x - beside).max(bar.min.x + 1.0);
+        // A tab coming or going (a library put on the bar or taken off,
+        // the window narrowed): the bar eases to its new width about its
+        // middle, and what it gains or loses slides in or out under its
+        // edge.
+        let width = motion::animate(ui.ctx(), id.with("width"), bar.width(), Preset::Smooth);
+        let resizing = (width - bar.width()).abs() > 0.5;
+        let bar = Rect::from_center_size(bar.center(), Vec2::new(width, bar.height()));
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(last_rect_id(self.label), bar));
+        if let Some((_, _, more)) = self.more.as_mut() {
+            more.button = None;
+            more.bar = bar;
+            more.off_bar = (0..widths.len())
+                .filter(|place| *place >= allowed || !shown.contains(place))
+                .collect();
+        }
+        Fitted {
+            shown,
+            tabs,
+            bar,
+            side,
+            allowed,
+            resizing,
+        }
+    }
+
+    /// The button at the bar's end, after its thin line from `line_x`, on
+    /// the glass `body` (clipped to `clip` while it changes shape), seen
+    /// `fade`, with a dot when `crowded`: a place that may have a tab has
+    /// no room for one.
+    fn more_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: Id,
+        (body, clip, changing): (Rect, Rect, bool),
+        line_x: f32,
+        (fade, crowded): (f32, bool),
+    ) {
+        let Some((icon, label, more)) = self.more.as_mut() else {
+            return;
+        };
+        let button = Size::Medium.height();
+        let y = body.center().y;
+        let mut end = ui.new_child(UiBuilder::new().id_salt(id.with("more")).max_rect(
+            Rect::from_min_size(
+                pos2(
+                    line_x + tab_bar::MORE_LINE + tab_bar::MORE_GAP,
+                    y - button * 0.5,
+                ),
+                Vec2::splat(button),
+            ),
+        ));
+        if changing {
+            end.set_clip_rect(clip);
+        }
+        end.set_opacity(fade);
+        let half = tab_bar::MORE_LINE_HEIGHT * 0.5;
+        end.painter().with_clip_rect(clip).line_segment(
+            [pos2(line_x, y - half), pos2(line_x, y + half)],
+            egui::Stroke::new(tab_bar::MORE_LINE, color::separator()),
+        );
+        let response = end.add(IconButton::plain(*icon, label));
+        // As the account button's dot for an update.
+        if crowded {
+            let inset = tab_bar::MORE_DOT + 2.0;
+            let at = response.rect.right_top() + Vec2::new(-inset, inset);
+            let painter = end.painter();
+            painter.circle_filled(at, tab_bar::MORE_DOT + 1.5, color::page());
+            painter.circle_filled(at, tab_bar::MORE_DOT, color::ACCENT);
+        }
+        more.button = Some(response);
     }
 
     /// Where the action's round glass goes, just after `bar`, and its
@@ -501,8 +670,22 @@ pub fn window_dim(ctx: &egui::Context) -> f32 {
 /// and as many as fit, with the current place in place of the last of them
 /// when it would be left off. Never none: a bar too narrow for one tab
 /// still shows the current place.
+#[cfg(test)]
 #[must_use]
 fn fit(widths: &[f32], selected: usize, room: f32) -> Vec<usize> {
+    fit_among(widths, selected, room, widths.len(), tab_bar::MOST_TABS)
+}
+
+/// As [`fit`], with only the first `allowed` places in line for a tab, and
+/// at most `most` tabs. The current place still shows, allowed or not.
+#[must_use]
+fn fit_among(
+    widths: &[f32],
+    selected: usize,
+    room: f32,
+    allowed: usize,
+    most: usize,
+) -> Vec<usize> {
     let width = |places: &[usize]| -> f32 {
         places
             .iter()
@@ -514,7 +697,7 @@ fn fit(widths: &[f32], selected: usize, room: f32) -> Vec<usize> {
         return Vec::new();
     }
     let mut shown: Vec<usize> = Vec::new();
-    for (place, w) in widths.iter().enumerate().take(tab_bar::MOST_TABS) {
+    for (place, w) in widths.iter().enumerate().take(allowed.min(most)) {
         if width(&shown) + w + tab_bar::GAP > room {
             break;
         }
@@ -525,8 +708,7 @@ fn fit(widths: &[f32], selected: usize, room: f32) -> Vec<usize> {
         // Room for it from the end; it goes last, which keeps the order,
         // since every place still shown comes before it.
         let own = widths[selected] + tab_bar::GAP;
-        while !shown.is_empty() && (width(&shown) + own > room || shown.len() >= tab_bar::MOST_TABS)
-        {
+        while !shown.is_empty() && (width(&shown) + own > room || shown.len() >= most) {
             shown.pop();
         }
         shown.push(selected);
@@ -858,6 +1040,24 @@ mod tests {
         let widths = [80.0; 11];
         assert_eq!(fit(&widths, 0, 10_000.0), [0, 1, 2, 3, 4]);
         assert_eq!(fit(&widths, 8, 10_000.0), [0, 1, 2, 3, 8]);
+    }
+
+    #[test]
+    fn with_a_more_button_only_the_allowed_places_get_tabs_and_as_many_as_fit() {
+        let widths = [10.0; 9];
+        let each = 10.0 + tab_bar::GAP;
+        // No limit of five: all six allowed ones fit.
+        assert_eq!(
+            fit_among(&widths, 0, 100.0 * each, 6, usize::MAX),
+            [0, 1, 2, 3, 4, 5]
+        );
+        // The current place shows though it may not have a tab of its own.
+        assert_eq!(
+            fit_among(&widths, 7, 100.0 * each, 3, usize::MAX),
+            [0, 1, 2, 7]
+        );
+        // Narrow: the last ones give way, the current one stays.
+        assert_eq!(fit_among(&widths, 7, 3.0 * each, 6, usize::MAX), [0, 1, 7]);
     }
 
     #[test]

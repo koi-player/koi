@@ -207,6 +207,10 @@ pub(super) fn libraries(ui: &mut egui::Ui, seen: &Seen<'_>, shown: &mut Shown) {
     super::scoped::group_for(ui, super::NAV_LIBRARIES, seen, |ui| {
         done = super::reorder::show(ui, &rows);
     });
+    super::note(
+        ui,
+        "Libraries that are off stay a click away: behind the Libraries button at the top bar's end, and in the sidebar.",
+    );
     if let Some((id, on)) = done.switched {
         now.retain(|hidden_id| *hidden_id != id);
         if !on {

@@ -291,6 +291,10 @@ pub(crate) struct Loaded {
     pub(crate) libraries: Vec<BaseItemDto>,
     /// The latest of each library given a shelf, by library id.
     pub(crate) shelves: Vec<(String, Vec<BaseItemDto>)>,
+    /// Each library's cover, by library id: whether its picture is its
+    /// own, and the latest few of a library with no shelf (a shelf's
+    /// items serve the rest).
+    pub(crate) covers: Vec<(String, bool, Vec<BaseItemDto>)>,
 }
 
 /// The assembled home screen: the hero's slides (the newest
@@ -317,7 +321,20 @@ pub(crate) const SLIDES: usize = 6;
 impl HomeData {
     /// Shapes what the server answered into the screen's rows.
     pub(crate) fn build(loaded: &Loaded) -> Self {
-        let views = crate::shell::nav::Library::from_views(&loaded.libraries);
+        let views: Vec<_> = crate::shell::nav::Library::from_views(&loaded.libraries)
+            .into_iter()
+            .map(|library| {
+                let shelf = loaded.shelves.iter().find(|(id, _)| *id == library.id);
+                let cover = loaded.covers.iter().find(|(id, ..)| *id == library.id);
+                // Unknown (the question failed): the server's picture stays.
+                let own = cover.is_none_or(|(_, own, _)| *own);
+                let items = shelf
+                    .map(|(_, items)| items)
+                    .or(cover.map(|(.., items)| items))
+                    .map_or(&[][..], Vec::as_slice);
+                library.with_cover(own, items)
+            })
+            .collect();
 
         // The hero: the newest films, those with a backdrop to show.
         let featured: Vec<MediaCard> = loaded

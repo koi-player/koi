@@ -17,6 +17,7 @@
 //! [`Shell::show`]'s closure, and acts on the [`Action`] it returns.
 
 pub(crate) mod account;
+mod more;
 pub(crate) mod nav;
 pub(crate) mod refine;
 pub(crate) mod results;
@@ -177,8 +178,12 @@ pub(crate) struct Shell {
     signing_out: u32,
     /// A picture just chosen, shown to be cropped (Settings → Profile).
     cropping: Avatar,
-    /// The libraries the navigation lists (those not hidden).
+    /// The libraries the navigation lists: those on the top bar first
+    /// (the first `pinned`), then the rest — every library has a place.
     libraries: Vec<Library>,
+    pinned: usize,
+    /// The Libraries button at the top bar's end, as the bar left it.
+    more: bar::More,
     /// Every library of the server, and the ids the user hid from the
     /// navigation (Settings → Browsing).
     all_libraries: Vec<Library>,
@@ -249,15 +254,17 @@ impl Shell {
         all
     }
 
-    /// The navigation's libraries: all but the hidden. The place stays on
-    /// its library if that is still listed.
+    /// The navigation's libraries: those on the top bar (not hidden from
+    /// it), then the others. The place stays on its library.
     fn refilter(&mut self) {
-        let shown: Vec<Library> = self
+        let (mut shown, rest): (Vec<Library>, Vec<Library>) = self
             .ordered_all()
             .into_iter()
-            .filter(|library| !self.hidden.contains(&library.id))
-            .collect();
+            .partition(|library| !self.hidden.contains(&library.id));
+        self.pinned = shown.len();
+        shown.extend(rest);
         self.place = nav::keep_place(&self.libraries, &shown, self.place);
+        self.switcher.set_libraries(&shown);
         self.libraries = shown;
     }
 
@@ -538,6 +545,19 @@ impl Shell {
 
     /// Goes to the library `id`'s page — a step in the history, as choosing
     /// its tab is.
+    /// To a place of the menu, as a tab chosen goes: a step in the history.
+    fn go_to_place(&mut self, place: usize) {
+        let to = nav::Location {
+            place,
+            stack: Vec::new(),
+            card: None,
+        };
+        if to != self.here() {
+            self.history.left(self.here());
+            self.go(to);
+        }
+    }
+
     pub(crate) fn go_to_library(&mut self, id: &str) {
         let Some(index) = self.libraries.iter().position(|library| library.id == id) else {
             // Left out of the navigation: its page, on top of the one
@@ -656,6 +676,12 @@ impl Shell {
     /// opened here, or passed on to the app.
     fn acted(&mut self, chosen: results::Chosen, act: results::Act) -> Option<Action> {
         let results::Chosen { id, title } = chosen;
+        // A library found by name: its place, as a tab goes.
+        if self.all_libraries.iter().any(|library| library.id == id) {
+            self.switcher.close();
+            self.go_to_library(&id);
+            return None;
+        }
         match act {
             // As the setting says: the detail card over the page, or the
             // item's own page.
@@ -853,7 +879,7 @@ impl Shell {
                 .map_or(Page::Home, Page::Library),
             top => nav::page(&self.libraries, self.place, top),
         };
-        let entries = nav::entries(&self.libraries);
+        let entries = nav::entries(&self.libraries, self.pinned);
         // Only the settings page lists them all, in the user's order.
         let all_libraries = if matches!(current, Page::Settings(_)) {
             self.ordered_all()
@@ -889,6 +915,10 @@ impl Shell {
         let mut again = false;
         let changed = TabBar::new(&mut self.place, &mut self.sidebar, &entries, MENU_LABEL)
             .reserve(Self::controls_width() + space::S)
+            // Home and the libraries on the top bar have tabs; the rest
+            // are behind the Libraries button at its end.
+            .on_bar(1 + self.pinned)
+            .more(icon::lucide::LAYOUT_GRID, nav::LIBRARIES, &mut self.more)
             .reselected(&mut again)
             // Search's round glass, gone while the button is the search
             // field or on its way there or back: that capsule is this
@@ -929,6 +959,19 @@ impl Shell {
         if changed || (again && !self.stack.is_empty()) {
             self.history.left(before);
             self.stack.clear();
+        }
+        if let Some(place) = more::show(
+            ui,
+            &self.more,
+            &self.libraries,
+            self.pinned,
+            self.place,
+            images,
+        ) {
+            match place {
+                more::Chosen::Place(place) => self.go_to_place(place),
+                more::Chosen::Edit => self.open_settings(settings::Section::Browsing),
+            }
         }
         // Search, in the room the bar left at its end; then the controls at
         // the top right, centred on the bar's line. Before a page's answer
@@ -1216,6 +1259,7 @@ pub(crate) fn preview_libraries() -> Vec<Library> {
         name: name.to_owned(),
         kind,
         image_tag: None,
+        posters: Vec::new(),
     })
     .collect()
 }

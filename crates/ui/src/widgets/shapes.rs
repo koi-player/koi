@@ -128,6 +128,25 @@ pub fn fill_continuous_rect(painter: &Painter, rect: Rect, radius: f32, fill: Co
     painter.add(Shape::convex_polygon(pts, fill, Stroke::NONE));
 }
 
+/// [`fill_continuous_rect`] turned by `angle` (radians, clockwise on
+/// screen) about the rect's centre — for something laid down at a slant,
+/// like the posters fanned on a library's cover.
+pub fn fill_continuous_rect_turned(
+    painter: &Painter,
+    rect: Rect,
+    radius: f32,
+    fill: Color32,
+    angle: f32,
+) {
+    let turn = egui::emath::Rot2::from_angle(angle);
+    let centre = rect.center();
+    let pts = continuous_rect_points(rect, radius)
+        .into_iter()
+        .map(|p| centre + turn * (p - centre))
+        .collect();
+    painter.add(Shape::convex_polygon(pts, fill, Stroke::NONE));
+}
+
 /// A vertical color fade filled into a continuous-corner rect — unlike
 /// stacking plain rects/[`fill_smooth_vertical_fade`] over a card's bottom
 /// portion (which always has square corners, breaking the card's rounded
@@ -212,8 +231,34 @@ pub fn paint_continuous_texture_cover_tinted(
     texture_aspect: f32,
     tint: Color32,
 ) {
+    let uv_rect = cover_uv(rect, texture_aspect);
+    paint_continuous_texture_uv(painter, rect, radius, texture, uv_rect, tint);
+}
+
+/// [`paint_continuous_texture_cover_tinted`] turned by `angle` (radians,
+/// clockwise on screen) about the rect's centre.
+pub fn paint_continuous_texture_cover_turned(
+    painter: &Painter,
+    rect: Rect,
+    radius: f32,
+    texture: TextureId,
+    texture_aspect: f32,
+    tint: Color32,
+    angle: f32,
+) {
+    if let Some(mut mesh) =
+        continuous_texture_mesh(rect, radius, texture, cover_uv(rect, texture_aspect), tint)
+    {
+        mesh.rotate(egui::emath::Rot2::from_angle(angle), rect.center());
+        painter.add(Shape::mesh(mesh));
+    }
+}
+
+/// The part of a picture `texture_aspect` wide for each unit high that
+/// fills `rect` without squeezing it, as texture coordinates.
+fn cover_uv(rect: Rect, texture_aspect: f32) -> Rect {
     let target_aspect = rect.width() / rect.height().max(1.0);
-    let uv_rect = if texture_aspect > target_aspect {
+    if texture_aspect > target_aspect {
         let uv_w = target_aspect / texture_aspect;
         let u0 = (1.0 - uv_w) * 0.5;
         Rect::from_min_max(pos2(u0, 0.0), pos2(u0 + uv_w, 1.0))
@@ -221,8 +266,7 @@ pub fn paint_continuous_texture_cover_tinted(
         let uv_h = texture_aspect / target_aspect.max(1e-4);
         let v0 = (1.0 - uv_h) * 0.5;
         Rect::from_min_max(pos2(0.0, v0), pos2(1.0, v0 + uv_h))
-    };
-    paint_continuous_texture_uv(painter, rect, radius, texture, uv_rect, tint);
+    }
 }
 
 fn paint_continuous_texture_uv(
@@ -233,9 +277,21 @@ fn paint_continuous_texture_uv(
     uv_rect: Rect,
     tint: Color32,
 ) {
+    if let Some(mesh) = continuous_texture_mesh(rect, radius, texture, uv_rect, tint) {
+        painter.add(Shape::mesh(mesh));
+    }
+}
+
+fn continuous_texture_mesh(
+    rect: Rect,
+    radius: f32,
+    texture: TextureId,
+    uv_rect: Rect,
+    tint: Color32,
+) -> Option<Mesh> {
     let pts = continuous_rect_points(rect, radius);
     if pts.len() < 3 {
-        return;
+        return None;
     }
     let uv_of = |p: Pos2| {
         let tx = ((p.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
@@ -261,7 +317,7 @@ fn paint_continuous_texture_uv(
     for i in 1..point_count - 1 {
         mesh.indices.extend_from_slice(&[0, i, i + 1]);
     }
-    painter.add(Shape::mesh(mesh));
+    Some(mesh)
 }
 
 #[allow(
