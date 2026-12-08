@@ -124,16 +124,16 @@ impl Library {
 
     /// With what its cover is drawn from: whether its picture is its own
     /// (`false`: Jellyfin's collage), and the newest of its `items`, the
-    /// few with a poster. Jellyfin's collage gives way to Koi's only when
-    /// there are posters to draw it from: it is still better than a bare
-    /// icon.
+    /// few with a poster. Jellyfin's collage always gives way to Koi's,
+    /// even with no posters to draw it from: an empty library's collage is
+    /// Jellyfin's stock picture, which looks out of place among Koi's own.
     pub(crate) fn with_cover(mut self, own: bool, items: &[BaseItemDto]) -> Self {
         self.posters = items
             .iter()
             .filter_map(Poster::of)
             .take(COVER_POSTERS)
             .collect();
-        if !own && !self.posters.is_empty() {
+        if !own {
             self.image_tag = None;
         }
         self
@@ -387,11 +387,8 @@ mod tests {
             library.clone().with_cover(true, &[]).image_tag.as_deref(),
             Some("collage")
         );
-        // With no posters to draw from, Jellyfin's collage stays.
-        assert_eq!(
-            library.with_cover(false, &[]).image_tag.as_deref(),
-            Some("collage")
-        );
+        // With no posters to draw from, Jellyfin's collage still goes.
+        assert_eq!(library.with_cover(false, &[]).image_tag, None);
     }
 
     #[test]
