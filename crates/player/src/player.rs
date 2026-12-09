@@ -874,8 +874,8 @@ pub fn set_sub_scale(scale: f64) {
     with_control(|control| control.send(Command::SetSubScale(scale.clamp(0.5, 3.0))));
 }
 
-/// How plain-text subtitles (SRT, `WebVTT`) look. Styled (ASS) subtitles
-/// keep their own look.
+/// How subtitles look. Plain-text ones (SRT, `WebVTT`) always look like
+/// this; styled (ASS) ones keep their own look unless `restyle` is set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SubStyle {
     /// The words' colour, `[r, g, b]`.
@@ -885,6 +885,9 @@ pub struct SubStyle {
     /// The outline's, shadow's or box's colour.
     pub edge_color: [u8; 3],
     pub bold: bool,
+    /// Styled (ASS) subtitles take this look too, in place of their own
+    /// (mpv's `sub-ass-override=force`; signs can lose their styling).
+    pub restyle: bool,
 }
 
 /// What sets subtitles off the picture, as TV captions name them.

@@ -468,9 +468,9 @@ fn load(
     mpv.set_property("mute", true)
 }
 
-/// Sets how plain-text subtitles look. mpv draws an outline in
-/// `sub-border-color`, and a shadow or a box in `sub-back-color` (mpv 0.38
-/// joined the shadow's colour into it).
+/// Sets how subtitles look. mpv draws an outline in `sub-border-color`,
+/// and a shadow or a box in `sub-back-color` (mpv 0.38 joined the shadow's
+/// colour into it). Styled (ASS) subtitles take it only when forced.
 fn set_sub_style(mpv: &Mpv, style: super::SubStyle) -> libmpv2::Result<()> {
     use super::SubEdge;
     let hex = |[r, g, b]: [u8; 3]| format!("#{r:02X}{g:02X}{b:02X}");
@@ -494,6 +494,10 @@ fn set_sub_style(mpv: &Mpv, style: super::SubStyle) -> libmpv2::Result<()> {
         .and_then(|()| mpv.set_property("sub-back-color", back))
         .and_then(|()| mpv.set_property("sub-shadow-offset", shadow))
         .and_then(|()| mpv.set_property("sub-bold", style.bold))
+        .and_then(|()| {
+            let ass = if style.restyle { "force" } else { "scale" };
+            mpv.set_property("sub-ass-override", ass)
+        })
 }
 
 /// Switches the tracks of what is playing. A subtitle file is added and

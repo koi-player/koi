@@ -1507,6 +1507,9 @@ pub mod settings {
     /// How far its outline reaches, and its shadow falls.
     pub const SUBTITLE_OUTLINE: f32 = 1.5;
     pub const SUBTITLE_SHADOW: f32 = 2.0;
+    /// The subtitle example's picture: night at the top, lightening to dusk
+    /// behind the words, so a black outline or shadow still shows on it.
+    pub const SUBTITLE_DUSK: Color32 = Color32::from_rgb(84, 96, 132);
     pub const PREVIEW_NIGHT: Color32 = Color32::from_rgb(18, 22, 38);
     pub const PREVIEW_INKS: [Color32; 4] = [
         Color32::from_rgb(232, 116, 59),

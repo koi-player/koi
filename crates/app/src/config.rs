@@ -75,6 +75,9 @@ impl SubtitleLook {
             },
             edge_color: self.edge_colour.rgb(),
             bold: self.bold,
+            // A look of one's own is wanted on every subtitle; the default
+            // leaves styled ones as their authors made them.
+            restyle: self != Self::default(),
         }
     }
 }

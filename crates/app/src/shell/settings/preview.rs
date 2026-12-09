@@ -211,7 +211,7 @@ pub(super) fn poster_example(
 }
 
 /// How subtitles look at the size and in the look chosen: a line over a
-/// dark picture, drawn as the player draws it.
+/// dusky picture, drawn as the player draws it.
 pub(super) fn subtitle_example(ui: &mut egui::Ui, scale: f32, look: crate::config::SubtitleLook) {
     use crate::config::SubtitleEdge;
     let ink = |c: crate::config::SubtitleColour| {
@@ -229,7 +229,7 @@ pub(super) fn subtitle_example(ui: &mut egui::Ui, scale: f32, look: crate::confi
         return;
     }
     let painter = ui.painter();
-    painter.rect_filled(rect, tokens::PREVIEW_RADIUS, tokens::PREVIEW_NIGHT);
+    dusk(painter, rect);
     let size = tokens::SUBTITLE_FONT * scale;
     // As mpv's bold: the interface's bold face.
     let font = if look.bold {
@@ -284,4 +284,36 @@ pub(super) fn subtitle_example(ui: &mut egui::Ui, scale: f32, look: crate::confi
         }
     }
     painter.text(at, Align2::CENTER_BOTTOM, words, font, ink(look.colour));
+}
+
+/// The subtitle example's picture: night fading to dusk towards the bottom,
+/// in `rect` with rounded corners. On night alone a black edge vanishes.
+fn dusk(painter: &egui::Painter, rect: Rect) {
+    const STRIPS: usize = 48;
+    let radius = tokens::PREVIEW_RADIUS.min(rect.height() * 0.5);
+    let mut mesh = egui::Mesh::default();
+    for i in 0..=STRIPS {
+        #[allow(clippy::cast_precision_loss, reason = "a few dozen strips")]
+        let t = i as f32 / STRIPS as f32;
+        let y = egui::lerp(rect.top()..=rect.bottom(), t);
+        // How far in the edge is at this height, to round the corners.
+        let from_edge = (y - rect.top()).min(rect.bottom() - y);
+        let inset = if from_edge < radius {
+            let d = radius - from_edge;
+            radius - (radius * radius - d * d).max(0.0).sqrt()
+        } else {
+            0.0
+        };
+        // Slow at the top, so the night holds above the words.
+        let colour = tokens::PREVIEW_NIGHT.lerp_to_gamma(tokens::SUBTITLE_DUSK, t * t);
+        mesh.colored_vertex(pos2(rect.left() + inset, y), colour);
+        mesh.colored_vertex(pos2(rect.right() - inset, y), colour);
+        if i > 0 {
+            #[allow(clippy::cast_possible_truncation, reason = "under a hundred vertices")]
+            let at = (i * 2) as u32;
+            mesh.add_triangle(at - 2, at - 1, at);
+            mesh.add_triangle(at - 1, at + 1, at);
+        }
+    }
+    painter.add(egui::Shape::mesh(mesh));
 }
