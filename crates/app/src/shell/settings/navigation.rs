@@ -22,6 +22,7 @@ const GROUPS: [(Option<&str>, &[Section]); 5] = [
         Some("Watching"),
         &[
             Section::Playback,
+            Section::Audio,
             Section::Subtitles,
             Section::Browsing,
             Section::Ratings,

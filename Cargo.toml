@@ -140,9 +140,14 @@ windows-sys = { version = "0.61.2", features = [
 # Windows' system media controls (the media card in the volume flyout and on
 # the lock screen, and the keyboard's and headsets' media keys) and the
 # progress on the taskbar button: WinRT and COM, which `windows-sys` lacks.
+# `Media_Audio` and `Media_Devices`: whether Windows' spatial sound (Dolby
+# Atmos for Headphones, Windows Sonic) is on for the output, which loses a
+# film's voices in a Discord screen share (Settings → Audio warns of it).
 windows = { version = "0.101.0", default-features = false, features = [
     "Foundation",
     "Media",
+    "Media_Audio",
+    "Media_Devices",
     "Storage_Streams",
     "Win32_Foundation",
     "Win32_System_Com",

@@ -79,7 +79,7 @@ pub(super) struct Demo {
     /// `KOI_GALLERY_SIDEBAR=held`: the tab bar is drawn as if it were
     /// being held, its pill lifted into a lens — for a screenshot.
     tab_held: bool,
-    countdown: u32,
+    countdown: i32,
     code: String,
     swatch: usize,
 }

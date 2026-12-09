@@ -230,11 +230,17 @@ impl Streams {
     }
 
     /// The chosen tracks of `item_id`; or the server's pick, with the
-    /// subtitles Settings asks for.
+    /// audio language and the subtitles Settings asks for.
     pub(crate) fn chosen(&self, ctx: &egui::Context, item_id: &str) -> Choice {
         let choice = ctx
             .data(|d| d.get_temp::<Choice>(key(item_id)))
-            .unwrap_or_else(|| self.preferred(preference(ctx)));
+            .unwrap_or_else(|| {
+                let choice = self.preferred(preference(ctx));
+                Choice {
+                    audio: self.in_language(audio_language(ctx), choice.audio),
+                    ..choice
+                }
+            });
         Choice {
             audio: choice.audio.min(self.audio.len().saturating_sub(1)),
             subtitle: choice.subtitle.min(self.subtitles.len()),
@@ -405,6 +411,51 @@ impl Streams {
             ..self.default
         }
     }
+}
+
+impl Streams {
+    /// The audio track in `language` (a place in `config::LANGUAGES`): the
+    /// server's pick if it is in it, else the fullest sound in it — never
+    /// commentary or audio description. `pick` when there is none, or no
+    /// language was chosen.
+    fn in_language(&self, language: Option<usize>, pick: usize) -> usize {
+        let Some((_, codes)) = language.and_then(|at| crate::config::LANGUAGES.get(at)) else {
+            return pick;
+        };
+        let speaks = |track: &Track| {
+            !track.extra
+                && track
+                    .language
+                    .as_deref()
+                    .is_some_and(|code| codes.contains(&code.to_ascii_lowercase().as_str()))
+        };
+        if self.audio.get(pick).is_some_and(speaks) {
+            return pick;
+        }
+        self.audio
+            .iter()
+            .enumerate()
+            .filter(|(_, track)| speaks(track))
+            // The first of the fullest: `max_by_key` keeps the last.
+            .rev()
+            .max_by_key(|(_, track)| track.richness())
+            .map_or(pick, |(at, _)| at)
+    }
+}
+
+/// Keeps Settings → Audio's language (a place in `config::LANGUAGES`, or
+/// `None` for the server's pick) where [`Streams::chosen`] reads it.
+pub(crate) fn set_audio_language(ctx: &egui::Context, language: Option<usize>) {
+    ctx.data_mut(|d| d.insert_temp(audio_language_key(), language));
+}
+
+fn audio_language(ctx: &egui::Context) -> Option<usize> {
+    ctx.data(|d| d.get_temp::<Option<usize>>(audio_language_key()))
+        .flatten()
+}
+
+fn audio_language_key() -> egui::Id {
+    egui::Id::unique("tracks-audio-language")
 }
 
 /// Keeps Settings' subtitle preference where [`Streams::chosen`] reads it.

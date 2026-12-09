@@ -39,6 +39,53 @@ const SETTINGS: &[(&str, Section, &str)] = &[
     (CREDITS_VIEW, Section::Playback, "end"),
     (ENDS_AT, Section::Playback, "clock finish"),
     (QUALITY, Section::Playback, "bitrate transcode"),
+    (
+        super::SPEAKERS,
+        Section::Audio,
+        "sound stereo surround 5.1 7.1 channels atmos spatial discord voices",
+    ),
+    (
+        super::EVEN_LOUDNESS,
+        Section::Audio,
+        "sound normalize volume quiet",
+    ),
+    (super::NIGHT_MODE, Section::Audio, "sound compress dialogue"),
+    (
+        super::OUTPUT,
+        Section::Audio,
+        "sound device speakers headphones headset tv",
+    ),
+    (
+        super::PASSTHROUGH,
+        Section::Audio,
+        "sound receiver hdmi spdif bitstream dolby dts atmos truehd",
+    ),
+    (
+        super::CLEARER_VOICES,
+        Section::Audio,
+        "sound dialogue speech centre center",
+    ),
+    (
+        super::EQUALIZER,
+        Section::Audio,
+        "sound eq bass treble vocal tone custom bands",
+    ),
+    (
+        super::TEST_SOUND,
+        Section::Audio,
+        "sound play hear try preview",
+    ),
+    (
+        super::AUDIO_DELAY,
+        Section::Audio,
+        "sound sync lip bluetooth offset lag",
+    ),
+    (LANGUAGE, Section::Audio, "sound audio track dub spoken"),
+    (
+        super::MAX_VOLUME,
+        Section::Audio,
+        "sound boost louder 150 200",
+    ),
     ("Default", Section::Subtitles, "captions off"),
     (LANGUAGE, Section::Subtitles, "captions"),
     (SDH, Section::Subtitles, "sdh deaf"),

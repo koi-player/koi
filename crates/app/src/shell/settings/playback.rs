@@ -41,15 +41,18 @@ fn autoplay(ui: &mut egui::Ui, prefs: &mut Prefs) {
                 .subtitle("Wait once the credits start")
                 .icon(lucide::TIMER)
                 .show_with(ui, |ui| {
+                    let whole = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+                    let mut seconds = whole(prefs.autoplay_seconds);
                     ui.add(
                         Stepper::new(
-                            &mut prefs.autoplay_seconds,
-                            0..=crate::config::AUTOPLAY_MAX,
-                            crate::config::AUTOPLAY_STEP,
+                            &mut seconds,
+                            0..=whole(crate::config::AUTOPLAY_MAX),
+                            whole(crate::config::AUTOPLAY_STEP),
                             COUNTDOWN,
                         )
                         .suffix(" s"),
                     );
+                    prefs.autoplay_seconds = u32::try_from(seconds).unwrap_or(0);
                 });
         });
         separator(ui);

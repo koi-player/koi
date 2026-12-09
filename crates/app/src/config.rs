@@ -7,8 +7,15 @@ use std::path::PathBuf;
 
 pub(crate) use koi_config::{
     ACCOUNT_VAR, APP_NAME, AUTOPLAY_MAX, AUTOPLAY_STEP, Account, AppPaths, Config, DiscordPrefs,
-    ItemView, Motion, OFFICIAL, PORTABLE_MARKER, SearchButton, SubtitleColour, SubtitleEdge,
-    SubtitleMode, SubtitleSize, UpdateChannel, WINDOW_VAR, credential_service, next_window, now,
+    EQ_BANDS, Equalizer, ItemView, Motion, OFFICIAL, PORTABLE_MARKER, SearchButton, Speakers,
+    SubtitleColour, SubtitleEdge, SubtitleMode, SubtitleSize, UpdateChannel, WINDOW_VAR,
+    credential_service, next_window, now,
+};
+
+mod audio;
+
+pub(crate) use audio::{
+    AUDIO_DELAY_MAX, AUDIO_DELAY_STEP, MAX_VOLUMES, band, max_volume, output_name,
 };
 
 /// A portable build's `data` folder (beside the program), or `None` for an
@@ -104,6 +111,29 @@ pub(crate) struct Prefs {
     /// "Ends at 21:47", on a pill between the player's two groups of
     /// controls.
     pub(crate) show_ends_at: bool,
+    /// The channels the player sends to the sound output.
+    pub(crate) speakers: Speakers,
+    /// The sound output by mpv's name for it; empty follows the system.
+    pub(crate) audio_device: &'static str,
+    /// How much later the sound plays than the picture, in milliseconds.
+    pub(crate) audio_delay_ms: i32,
+    /// Dolby and DTS sent untouched, for a receiver.
+    pub(crate) passthrough: bool,
+    /// Dialogue raised in a mix down to stereo.
+    pub(crate) clearer_voices: bool,
+    /// The equalizer's shape, and the custom one's bands (kept while
+    /// another is chosen).
+    pub(crate) equalizer: Equalizer,
+    pub(crate) bands: [i8; EQ_BANDS],
+    /// Films and episodes brought to about the same loudness.
+    pub(crate) even_loudness: bool,
+    /// Loud scenes quieter, quiet ones louder.
+    pub(crate) night_mode: bool,
+    /// The audio language a video starts with (an index into
+    /// [`LANGUAGES`]); `None` for the video's own default track.
+    pub(crate) audio_language: Option<usize>,
+    /// How far the volume goes, one of [`MAX_VOLUMES`].
+    pub(crate) max_volume: u32,
     /// Which subtitles, in which language (an index into [`LANGUAGES`]),
     /// how large.
     pub(crate) subtitles: SubtitleMode,
@@ -242,6 +272,17 @@ impl ConfigPrefs for Config {
             autoplay_seconds: self.autoplay_secs(),
             credits_view: playback.credits_view,
             show_ends_at: playback.show_ends_at,
+            speakers: self.audio.speakers,
+            audio_device: output_name(&self.audio.device),
+            audio_delay_ms: self.audio.delay_ms.clamp(-AUDIO_DELAY_MAX, AUDIO_DELAY_MAX),
+            passthrough: self.audio.passthrough,
+            clearer_voices: self.audio.clearer_voices,
+            equalizer: self.audio.equalizer,
+            bands: self.audio.bands.map(band),
+            even_loudness: self.audio.even_loudness,
+            night_mode: self.audio.night_mode,
+            audio_language: crate::languages::position(&self.audio.language),
+            max_volume: max_volume(self.audio.max_volume),
             subtitles: subtitles.mode,
             subtitle_language: crate::languages::position(&subtitles.language)
                 .unwrap_or_else(crate::languages::english),
@@ -279,6 +320,25 @@ impl ConfigPrefs for Config {
         playback.credits_view = prefs.credits_view;
         playback.show_ends_at = prefs.show_ends_at;
 
+        let audio = &mut self.audio;
+        audio.speakers = prefs.speakers;
+        prefs.audio_device.clone_into(&mut audio.device);
+        audio.delay_ms = prefs
+            .audio_delay_ms
+            .clamp(-AUDIO_DELAY_MAX, AUDIO_DELAY_MAX);
+        audio.passthrough = prefs.passthrough;
+        audio.clearer_voices = prefs.clearer_voices;
+        audio.equalizer = prefs.equalizer;
+        audio.bands = prefs.bands.map(band);
+        audio.even_loudness = prefs.even_loudness;
+        audio.night_mode = prefs.night_mode;
+        prefs
+            .audio_language
+            .and_then(|at| LANGUAGES.get(at))
+            .map_or("", |(_, codes)| codes[0])
+            .clone_into(&mut audio.language);
+        audio.max_volume = max_volume(prefs.max_volume);
+
         let subtitles = &mut self.subtitles;
         subtitles.mode = prefs.subtitles;
         LANGUAGES
@@ -304,6 +364,21 @@ pub(crate) fn device_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A shape plays its own bands; Custom plays the person's, held within
+    /// what the equalizer takes, even when edited by hand past it.
+    #[test]
+    fn the_equalizer_plays_the_shape_or_the_custom_bands_in_range() {
+        let mut prefs = Prefs {
+            bands: [40, -40, 0, 0, 0, 3],
+            ..Prefs::default()
+        };
+        assert_eq!(prefs.gains(), [0; EQ_BANDS], "off is flat");
+        prefs.equalizer = Equalizer::MoreBass;
+        assert_eq!(prefs.gains(), [6, 4, 0, 0, 0, 0]);
+        prefs.equalizer = Equalizer::Custom;
+        assert_eq!(prefs.gains(), [12, -12, 0, 0, 0, 3]);
+    }
 
     /// Every choice Settings makes is kept as it was made, through the
     /// file's own types.

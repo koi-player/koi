@@ -88,6 +88,7 @@ impl Demo {
             quality: crate::player_screen::QualityState::default(),
             group,
             keep_controls: true,
+            max_volume: 100.0,
             picks: &[],
             credits_view: false,
         };

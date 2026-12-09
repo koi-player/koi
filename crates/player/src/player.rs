@@ -43,6 +43,7 @@ pub mod awake;
 mod control;
 pub mod fullscreen;
 mod surface;
+pub mod test_sound;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -756,14 +757,107 @@ pub fn seek(seconds: f64, exact: bool) -> u64 {
 /// Numbers the seeks: see [`seek`].
 static SEEK_NUMBER: AtomicU64 = AtomicU64::new(0);
 
-/// Sets the volume, 0–100, and unmutes.
+/// The furthest the volume goes: above 100 is a boost, with a limiter
+/// holding the peaks.
+pub const MAX_VOLUME: f64 = 200.0;
+
+/// Sets the volume, 0 to [`MAX_VOLUME`], and unmutes.
 pub fn set_volume(volume: f64) {
     with_control(|control| {
-        control.send(Command::SetVolume(volume.clamp(0.0, 100.0)));
+        let volume = volume.clamp(0.0, MAX_VOLUME);
+        control.note_volume(volume);
+        control.send(Command::SetVolume(volume));
         if !FORCE_MUTE.load(Ordering::Relaxed) {
             control.send(Command::SetMute(false));
         }
     });
+}
+
+/// The channels the player sends to Windows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Channels {
+    /// What the device takes (mpv's `auto-safe`).
+    #[default]
+    Auto,
+    Stereo,
+    Surround51,
+    Surround71,
+}
+
+/// How the sound is sent: its channels and what it passes through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
+pub struct AudioSetup {
+    pub channels: Channels,
+    /// Films and episodes brought to about the same loudness.
+    pub even_loudness: bool,
+    /// Loud scenes quieter, quiet ones louder.
+    pub night_mode: bool,
+    /// Dialogue raised against music and effects when surround is mixed
+    /// down to stereo.
+    pub clearer_voices: bool,
+    /// Dolby and DTS sent as they are, for a receiver to decode. Nothing
+    /// else touches that sound then: no filter, no volume, no mix.
+    pub passthrough: bool,
+    /// How much later the sound plays than the picture, in milliseconds;
+    /// below zero, earlier.
+    pub delay_ms: i32,
+    /// The equalizer's bands at [`EQ_FREQUENCIES`], in dB; all 0 is off.
+    pub bands: [i8; EQ_BANDS],
+}
+
+/// How many bands the equalizer has.
+pub const EQ_BANDS: usize = 6;
+/// The equalizer's bands' centres, in Hz: deep bass, bass, low mids,
+/// the middle of speech, presence, air.
+pub const EQ_FREQUENCIES: [u32; EQ_BANDS] = [60, 150, 400, 1000, 4000, 12000];
+/// How far a band goes either way, in dB.
+pub const EQ_MOST: i8 = 12;
+
+/// Sets the channels and filters of the sound, for what plays now and
+/// after.
+pub fn set_audio(setup: AudioSetup) {
+    with_control(|control| control.send(Command::SetAudio(setup)));
+}
+
+/// A sound output: mpv's name for it, and the name people know it by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AudioDevice {
+    pub name: String,
+    pub description: String,
+}
+
+/// Plays the sound through the output mpv calls `name`; empty follows the
+/// system's default.
+pub fn set_audio_device(name: &str) {
+    let name = if name.is_empty() { "auto" } else { name };
+    with_control(|control| control.send(Command::SetAudioDevice(name.to_owned())));
+}
+
+/// Asks mpv for the sound outputs there are; [`audio_devices`] has them
+/// once it has answered. The player's mpv is asked, and wakes the UI;
+/// before the first video there is none, and the test sound's thread asks
+/// an mpv of its own.
+pub fn ask_audio_devices() {
+    let mut asked = false;
+    with_control(|control| {
+        control.send(Command::ListAudioDevices);
+        asked = true;
+    });
+    if !asked {
+        test_sound::list_outputs();
+    }
+}
+
+/// The sound outputs, as last asked for with [`ask_audio_devices`]; empty
+/// before.
+pub fn audio_devices() -> Vec<AudioDevice> {
+    let guard = lock_player();
+    guard
+        .as_ref()
+        .map_or_else(test_sound::listed, |PlayerStateCell(state)| {
+            state.control.audio_devices()
+        })
 }
 
 pub fn set_mute(mute: bool) {

@@ -34,14 +34,15 @@ pub use paths::{
     next_window,
 };
 pub use schema::sections::{
-    AUTOPLAY_DEFAULT, AccountDiscord, AccountPrefs, AccountRatings, Appearance, Autoplay, Browsing,
-    Connection, Device, Discord, DiscordPrefs, Edge, Glass, Libraries, Playback, Ratings, Seen,
-    Subtitles, Updates,
+    AUTOPLAY_DEFAULT, AccountDiscord, AccountPrefs, AccountRatings, Appearance, Audio, Autoplay,
+    Browsing, Connection, Device, Discord, DiscordPrefs, EQ_BANDS, Edge, Glass, Libraries,
+    Playback, Ratings, Seen, Subtitles, Updates,
 };
 pub use schema::{AUTOPLAY_MAX, AUTOPLAY_STEP, Config};
 pub use settings::{
-    ItemView, Motion, NextEpisode, PosterSize, RatingSource, SearchButton, SkipMode,
-    SubtitleColour, SubtitleEdge, SubtitleMode, SubtitleSize, TextSize, Theme, UpdateChannel,
+    Equalizer, ItemView, Motion, NextEpisode, PosterSize, RatingSource, SearchButton, SkipMode,
+    Speakers, SubtitleColour, SubtitleEdge, SubtitleMode, SubtitleSize, TextSize, Theme,
+    UpdateChannel,
 };
 
 /// Which of Koi's files: each has its own fields, so its own migrations.

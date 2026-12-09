@@ -183,14 +183,19 @@ impl KoiApp {
         crate::player_screen::forget_playing(&self.egui_ctx, item_id);
         crate::player::set_sub_scale(self.config.subtitles.size.scale());
         crate::player::set_sub_style(self.config.subtitle_look().player());
+        crate::player::set_audio(self.config.prefs().audio_setup());
+        // The player only reopens the output when this differs from the
+        // last one, so only the first video after a start pays for it.
+        crate::player::set_audio_device(&self.config.audio.device);
         if std::mem::take(&mut self.hold_paused) {
             // A group's item: heard, but paused until the group starts.
             crate::player::unmute_paused();
         } else {
             crate::player::commit_playback();
         }
-        // The volume it was last left at.
-        crate::player::set_volume(self.config.playback.volume);
+        // The volume it was last left at: 100 at most, as only that is
+        // kept, so a boost for a quiet film doesn't blast the next one.
+        crate::player::set_volume(self.config.playback.volume.min(100.0));
     }
 
     /// Stops the server's encoding for what played, if it was a transcode

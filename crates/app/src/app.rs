@@ -285,7 +285,10 @@ impl KoiApp {
         crate::ui::material::system::refresh(!glass.ignores_system);
         crate::ui::material::set_glassiness(&cc.egui_ctx, glassiness(glass.intensity));
         crate::tracks::set_preference(&cc.egui_ctx, config.prefs().subtitle_preference());
+        crate::tracks::set_audio_language(&cc.egui_ctx, config.prefs().audio_language);
         crate::keys::install(&cc.egui_ctx, config.prefs().keys);
+        crate::spatial::follow(&config.audio.device);
+        crate::spatial::watch(&cc.egui_ctx);
         // A scenario starts without the splash unless `KOI_SPLASH` asks
         // for it: it would cover the first seconds of every screenshot and
         // measurement.
@@ -597,7 +600,8 @@ impl KoiApp {
                         duration_ms: (playback.duration * 1_000.0).round() as i64,
                         paused,
                         muted: playback.muted,
-                        volume: playback.volume.round() as i32,
+                        // Jellyfin's volume is 0–100: a boost is full.
+                        volume: playback.volume.min(100.0).round() as i32,
                         audio_index,
                         subtitle_index,
                         // A transcode has the server's own; else the tracker
@@ -931,9 +935,11 @@ impl KoiApp {
                 crate::player::seek(to, exact);
             }
             Act::Volume(volume) => {
-                let volume = volume.clamp(0.0, 100.0);
+                let max = f64::from(crate::config::max_volume(self.config.audio.max_volume));
+                let volume = volume.clamp(0.0, max);
                 crate::player::set_volume(volume);
-                self.config.playback.volume = volume;
+                // Only up to 100 is kept: a boost is for this video.
+                self.config.playback.volume = volume.min(100.0);
                 self.volume_unsaved = true;
             }
             Act::Mute(mute) => crate::player::set_mute(mute),
@@ -1940,6 +1946,22 @@ impl KoiApp {
             crate::player::set_sub_style(prefs.subtitle_look.player());
         }
         crate::tracks::set_preference(&self.egui_ctx, prefs.subtitle_preference());
+        crate::tracks::set_audio_language(&self.egui_ctx, prefs.audio_language);
+        if prefs.audio_setup() != before.audio_setup() {
+            crate::player::set_audio(prefs.audio_setup());
+        }
+        if prefs.audio_device != before.audio_device {
+            crate::player::set_audio_device(prefs.audio_device);
+            crate::spatial::follow(prefs.audio_device);
+        }
+        if prefs.max_volume < before.max_volume {
+            // A boost past the new limit comes down to it.
+            if let Some((now, _)) = crate::player::playback()
+                && now.volume > f64::from(prefs.max_volume)
+            {
+                crate::player::set_volume(f64::from(prefs.max_volume));
+            }
+        }
         crate::keys::install(&self.egui_ctx, prefs.keys);
         if prefs.quality != before.quality {
             // As the player's quality panel does: kept, and what plays
@@ -2927,6 +2949,8 @@ impl eframe::App for KoiApp {
                     extras.devices = &self.cast_devices;
                     extras.casting = self.casting.as_ref().map(|(_, name)| name.as_str());
                     extras.quality = quality_state;
+                    extras.max_volume =
+                        f64::from(crate::config::max_volume(self.config.audio.max_volume));
                     crate::player_screen::show(ui, now, found, &self.images, extras)
                 })
                 .filter(|acts| !acts.is_empty())
@@ -3110,6 +3134,8 @@ fn player_extras<'a>(
         quality: crate::player_screen::QualityState::default(),
         group,
         keep_controls: false,
+        // Filled in by the caller too.
+        max_volume: 100.0,
         credits_view,
         picks: similar
             .get(item_id)

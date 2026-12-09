@@ -66,6 +66,7 @@ mod server_events;
 mod session;
 mod setup;
 mod shell;
+mod spatial;
 mod splash;
 mod storage;
 mod tasks;

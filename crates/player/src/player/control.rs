@@ -36,6 +36,7 @@ use eframe::egui;
 use libmpv2::Mpv;
 use libmpv2::events::{Event, PropertyData};
 
+pub(super) mod audio;
 mod stats;
 
 pub use stats::Stats;
@@ -72,8 +73,14 @@ pub(super) enum Command {
         /// The seek's number: reported back as landed (`seek_landed`).
         number: u64,
     },
-    /// 0–100.
+    /// 0 to [`super::MAX_VOLUME`]: above 100 is a boost.
     SetVolume(f64),
+    /// The channels and filters of the sound.
+    SetAudio(super::AudioSetup),
+    /// The sound output, by mpv's name for it; `"auto"` follows the system.
+    SetAudioDevice(String),
+    /// Reads the sound outputs there are into the shared list.
+    ListAudioDevices,
     SetSpeed(f64),
     /// Where the subtitles sit, as a percentage of the window's height from
     /// its top (100: at the foot).
@@ -112,6 +119,9 @@ impl Command {
             Self::SetMute(_) => "mute",
             Self::Seek { .. } => "seek",
             Self::SetVolume(_) => "volume",
+            Self::SetAudio(_) => "audio",
+            Self::SetAudioDevice(_) => "audio-device",
+            Self::ListAudioDevices => "audio-device-list",
             Self::SetSpeed(_) => "speed",
             Self::SetSubPos(_) => "sub-pos",
             Self::SetSubScale(_) => "sub-scale",
@@ -144,6 +154,9 @@ impl Command {
             | Self::SetTracks { generation, .. } => Some(*generation),
             Self::SetMute(_)
             | Self::SetVolume(_)
+            | Self::SetAudio(_)
+            | Self::SetAudioDevice(_)
+            | Self::ListAudioDevices
             | Self::SetSpeed(_)
             | Self::SetSubPos(_)
             | Self::SetSubScale(_)
@@ -181,6 +194,13 @@ struct Shared {
     /// core, so it only does so while this keeps moving: a panel that is
     /// closed, or a player screen no longer drawn, stops it by itself.
     stats_wanted: AtomicU64,
+    /// The volume asked for when it is a boost (above 100), as `f64` bits;
+    /// 0 for none. mpv's own `volume` stays at 100 then, so it is this
+    /// that [`Playback::volume`] shows.
+    boosted: AtomicU64,
+    /// The sound outputs mpv found, as last asked. Held only to copy it in
+    /// or out.
+    devices: Mutex<Vec<super::AudioDevice>>,
 }
 
 /// Where playback is, as mpv reports it.
@@ -240,12 +260,17 @@ impl Control {
             decoder: Mutex::new(String::new()),
             stats: Mutex::new(Stats::default()),
             stats_wanted: AtomicU64::new(0),
+            boosted: AtomicU64::new(0),
+            devices: Mutex::new(Vec::new()),
         });
         let (tx, rx) = mpsc::channel();
         let for_commands = Arc::clone(&shared);
         std::thread::Builder::new()
             .name("mpv-control".to_owned())
-            .spawn(move || run_commands(mpv, &rx, &for_commands))?;
+            .spawn({
+                let ctx = ctx.clone();
+                move || run_commands(mpv, &rx, &for_commands, &ctx)
+            })?;
         let for_events = Arc::clone(&shared);
         std::thread::Builder::new()
             .name("mpv-events".to_owned())
@@ -271,12 +296,31 @@ impl Control {
 
     /// Where playback is now.
     pub(super) fn playback(&self) -> Playback {
-        *lock(&self.shared.playback)
+        let mut playback = *lock(&self.shared.playback);
+        let boosted = f64::from_bits(self.shared.boosted.load(Ordering::Relaxed));
+        if boosted > 100.0 {
+            playback.volume = boosted;
+        }
+        playback
+    }
+
+    /// Notes the volume asked for, so [`Self::playback`] shows a boost at
+    /// once (mpv only ever reports 100 at most).
+    pub(super) fn note_volume(&self, volume: f64) {
+        let boosted = if volume > 100.0 { volume } else { 0.0 };
+        self.shared
+            .boosted
+            .store(boosted.to_bits(), Ordering::Relaxed);
     }
 
     /// What decodes the picture, as mpv last said; empty until known.
     pub(super) fn decoder(&self) -> String {
         lock(&self.shared.decoder).clone()
+    }
+
+    /// The sound outputs, as last listed.
+    pub(super) fn audio_devices(&self) -> Vec<super::AudioDevice> {
+        lock(&self.shared.devices).clone()
     }
 
     /// The info panel's numbers, as last read.
@@ -320,7 +364,8 @@ impl Control {
     }
 }
 
-fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
+fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared, ctx: &egui::Context) {
+    let mut sound = audio::Sound::default();
     for command in rx {
         if command.is_stale(shared.requested.load(Ordering::SeqCst)) {
             continue;
@@ -353,7 +398,14 @@ fn run_commands(mpv: &Mpv, rx: &mpsc::Receiver<Command>, shared: &Shared) {
                 shared.seek_issued.store(number, Ordering::SeqCst);
                 done
             }
-            Command::SetVolume(volume) => mpv.set_property("volume", volume),
+            Command::SetVolume(volume) => sound.set_volume(mpv, volume),
+            Command::SetAudio(setup) => sound.set_setup(mpv, setup),
+            Command::SetAudioDevice(device) => sound.set_device(mpv, device),
+            Command::ListAudioDevices => {
+                *lock(&shared.devices) = audio::devices(mpv);
+                ctx.request_repaint();
+                Ok(())
+            }
             Command::SetSpeed(speed) => mpv.set_property("speed", speed),
             Command::SetSubPos(pos) => mpv.set_property("sub-pos", pos),
             Command::SetSubScale(scale) => mpv.set_property("sub-scale", scale),

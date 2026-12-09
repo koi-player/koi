@@ -58,6 +58,13 @@ pub mod color {
         pub const TRACK: Color32 = Color32::from_rgba_premultiplied(44, 44, 44, 44);
         /// A track or an empty picture on Clear glass over a picture.
         pub const ON_GLASS_TRACK: Color32 = Color32::from_rgba_premultiplied(56, 56, 56, 56);
+        /// The volume past 100, a boost: caution's orange, as it can
+        /// distort. Its stretch of track before it is reached: the same at
+        /// a quarter.
+        pub const BOOST: Color32 = super::CAUTION;
+        pub const BOOST_TRACK: Color32 = Color32::from_rgba_premultiplied(64, 40, 3, 64);
+        /// The mark at 100 on a track that goes past it.
+        pub const FULL_MARK: Color32 = SECONDARY;
     }
 
     /// A knob (a toggle's, a slider's), and a mark on a coloured disc or

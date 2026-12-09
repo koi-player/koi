@@ -50,7 +50,7 @@ A Cargo workspace of six crates, plus `koi-glass` and `koi-brand` from their own
 | Start-up and wiring | `main.rs`, `app.rs` (+ `app/`), `session.rs` (the UI ↔ runtime messages), `tasks.rs` (network work), `ui_thread.rs` (the never-wait guard) |
 | Signing in | `setup.rs` (+ `setup/`), `splash.rs` (+ `splash/`), `accounts.rs`, `account_pictures.rs`, `config.rs`, `secrets.rs`, `persist.rs` |
 | Browsing | `shell.rs` (+ `shell/`: tab bar, search, history, settings), `home.rs` (+ `home/`), `library.rs`, `detail.rs`, `series.rs`, `media.rs`, `images.rs`, `blurhash.rs` |
-| Watching | `player_screen.rs` (+ `player_screen/`), `quality.rs`, `tracks.rs`, `languages.rs`, `segments.rs`, `trickplay.rs`, `playstate.rs`, `about.rs`, `os_media.rs` (+ `os_media/`: Windows' media card and keys, the taskbar's progress) |
+| Watching | `player_screen.rs` (+ `player_screen/`), `quality.rs`, `tracks.rs`, `languages.rs`, `segments.rs`, `trickplay.rs`, `playstate.rs`, `about.rs`, `os_media.rs` (+ `os_media/`: Windows' media card and keys, the taskbar's progress), `spatial.rs` (+ `spatial/`: whether Windows' spatial sound is on) |
 | Watch together | `server_events.rs` (the live connection), `together.rs` (+ `together/`: clock, machine, driver), `together_ui.rs`, `together_bar.rs`, `notice.rs` |
 | Elsewhere | `discord.rs` (+ `discord/`), `update.rs`, `whats_new.rs` (+ `whats_new/`), `external.rs`, `brand.rs` |
 | Dev builds only | `dev_scenario`, `dev_gallery`, `dev_perf`, `dev_menu`, `dev_net`, `ui_test` (the headless test harness) |

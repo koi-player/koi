@@ -23,6 +23,7 @@
 //! the setting here.
 
 pub(crate) mod acknowledgements;
+pub(crate) mod audio;
 mod enhanced;
 mod navigation;
 mod playback;
@@ -72,6 +73,18 @@ pub(crate) const CREDITS_VIEW: &str = "Credits view";
 pub(crate) const ENDS_AT: &str = "End time";
 pub(crate) const RATINGS: &str = "Ratings";
 pub(crate) const QUALITY: &str = "Streaming quality";
+pub(crate) const AUDIO: &str = "Audio";
+pub(crate) const SPEAKERS: &str = "Sound channels";
+pub(crate) const EVEN_LOUDNESS: &str = "Even out loudness";
+pub(crate) const NIGHT_MODE: &str = "Night mode";
+pub(crate) const MAX_VOLUME: &str = "Maximum volume";
+pub(crate) const OUTPUT: &str = "Output";
+pub(crate) const PASSTHROUGH: &str = "Passthrough";
+pub(crate) const CLEARER_VOICES: &str = "Clearer voices";
+pub(crate) const AUDIO_DELAY: &str = "Audio delay";
+pub(crate) const EQUALIZER: &str = "Equalizer";
+pub(crate) const RESET_BANDS: &str = "Reset bands";
+pub(crate) const TEST_SOUND: &str = "Test sound";
 pub(crate) const SUBTITLES: &str = "Subtitles";
 pub(crate) const LANGUAGE: &str = "Language";
 pub(crate) const SIZE: &str = "Size";
@@ -106,6 +119,9 @@ pub(crate) enum Section {
     /// The player: skipping, autoplay, what shows over a film, quality.
     #[default]
     Playback,
+    /// How it sounds: the channels sent, loudness, night mode, the audio
+    /// language, how far the volume goes.
+    Audio,
     /// Which subtitles a video starts with, and how they look: a page of
     /// their own, as Apple's Accessibility → Subtitles & Captioning is.
     Subtitles,
@@ -135,10 +151,11 @@ pub(crate) enum Section {
 }
 
 impl Section {
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Profile,
         Self::Servers,
         Self::Playback,
+        Self::Audio,
         Self::Subtitles,
         Self::Browsing,
         Self::Ratings,
@@ -155,6 +172,7 @@ impl Section {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Playback => "Playback",
+            Self::Audio => AUDIO,
             Self::Subtitles => SUBTITLES,
             Self::Profile => "Profile",
             Self::Browsing => "Browsing",
@@ -174,6 +192,7 @@ impl Section {
     fn icon(self) -> char {
         match self {
             Self::Playback => lucide::PLAY,
+            Self::Audio => lucide::VOLUME_2,
             Self::Subtitles => lucide::CAPTIONS,
             Self::Profile => lucide::CIRCLE_USER,
             Self::Browsing => lucide::LAYOUT_GRID,
@@ -487,6 +506,7 @@ fn section_page(
 ) {
     match section {
         Section::Playback => playback::show(ui, changed),
+        Section::Audio => audio::show(ui, changed),
         Section::Subtitles => subtitles::show(ui, changed),
         Section::Profile => profile::show(ui, seen, shown),
         Section::Browsing => sections::browsing(ui, changed, seen, shown),

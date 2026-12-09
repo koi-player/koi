@@ -47,6 +47,16 @@ const SKIP: f64 = 10.0;
 /// How much an arrow key changes the volume.
 const VOLUME_STEP: f64 = 5.0;
 
+/// The volume one press up from `volume`: it stops at 100, so a boost (up
+/// to `max`) takes a press from there, never one that started below it.
+fn volume_up(volume: f64, max: f64) -> f64 {
+    if volume < 100.0 {
+        (volume + VOLUME_STEP).min(100.0)
+    } else {
+        (volume + VOLUME_STEP).min(max.max(100.0))
+    }
+}
+
 /// The id under which an item is noted as seen playing (`show`).
 fn seen_playing_id(item_id: &str) -> egui::Id {
     egui::Id::unique(("player-seen-playing", item_id))
@@ -148,6 +158,9 @@ pub(crate) struct Extras<'a> {
     pub(crate) group: &'a crate::together_ui::GroupView,
     /// The controls never hide (the setup's demo).
     pub(crate) keep_controls: bool,
+    /// How far the volume goes (Settings → Audio): 100, or a boost's 150
+    /// or 200.
+    pub(crate) max_volume: f64,
     /// What to watch next, shown over a film's credits.
     pub(crate) picks: &'a [crate::media::MediaCard],
     /// The credits view is on (Settings → Playback).
@@ -200,6 +213,8 @@ pub(super) struct Shown<'a> {
     pub(super) previous: Option<usize>,
     /// What Settings → Playback asks to show on the controls.
     pub(super) show_ends_at: bool,
+    /// How far the volume goes: above 100 is a boost.
+    pub(super) max_volume: f64,
     /// For the Cast button: where it can go, and where it went.
     pub(super) devices: &'a [(String, String)],
     pub(super) casting: Option<&'a str>,
@@ -447,6 +462,7 @@ pub(crate) fn show(
         next,
         previous,
         show_ends_at: extras.show_ends_at,
+        max_volume: extras.max_volume.max(100.0),
         devices: extras.devices,
         casting: extras.casting,
         quality: extras.quality,
@@ -763,7 +779,7 @@ fn keys(ui: &egui::Ui, shown: &Shown<'_>, acts: &mut Vec<Act>) {
         acts.push(Act::Episode(episode));
     }
     if pressed(Command::VolumeUp) {
-        acts.push(Act::Volume(now.volume + VOLUME_STEP));
+        acts.push(Act::Volume(volume_up(now.volume, shown.max_volume)));
     }
     if pressed(Command::VolumeDown) {
         acts.push(Act::Volume(now.volume - VOLUME_STEP));
@@ -819,6 +835,16 @@ mod tests {
     use crate::ui_test::{Queryable as _, Role};
     use eframe::egui::{Event, Modifiers, PointerButton, Pos2};
 
+    #[test]
+    fn volume_up_stops_at_100_before_a_boost() {
+        assert!((volume_up(97.0, 150.0) - 100.0).abs() < f64::EPSILON);
+        // From 100, a press goes on: that is asking for the boost.
+        assert!((volume_up(100.0, 150.0) - 105.0).abs() < f64::EPSILON);
+        assert!((volume_up(148.0, 150.0) - 150.0).abs() < f64::EPSILON);
+        // No boost allowed: it stays at 100.
+        assert!((volume_up(100.0, 100.0) - 100.0).abs() < f64::EPSILON);
+    }
+
     struct State {
         images: ImageStore,
         group: crate::together_ui::GroupView,
@@ -860,6 +886,7 @@ mod tests {
                 quality: QualityState::default(),
                 group: &s.group,
                 keep_controls: false,
+                max_volume: 100.0,
                 picks: &s.picks,
                 credits_view: true,
             };

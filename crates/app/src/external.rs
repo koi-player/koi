@@ -1,9 +1,11 @@
-//! Opening a link outside the app, in the user's own browser (a trailer).
+//! Opening a link outside the app, in the user's own browser (a trailer),
+//! or Windows' sound settings.
 //!
 //! No new dependency: Windows' `explorer.exe`, macOS's `open`, or
 //! `xdg-open` elsewhere, started off the UI thread. The link
 //! comes from the server's metadata, so only a plain `http(s)` address is
-//! passed on — never a file, a program, or another scheme.
+//! passed on — never a file, a program, or another scheme, but for the one
+//! fixed address of the sound settings.
 
 use eframe::egui;
 use tokio::runtime::Handle;
@@ -34,10 +36,16 @@ fn is_web_address(url: &str) -> bool {
             .any(|c| c.is_whitespace() || c.is_control() || c == '"')
 }
 
-/// Opens `url` in the user's browser. Returns whether it was a web
-/// address and was handed on; the browser's own success isn't known.
+/// Windows' sound settings, where spatial sound is turned off: the one
+/// address that isn't a web page Koi opens, written here rather than taken
+/// from anywhere.
+pub(crate) const SOUND_SETTINGS: &str = "ms-settings:sound";
+
+/// Opens `url` in the user's browser (or [`SOUND_SETTINGS`] in Windows'
+/// Settings). Returns whether it was a web address and was handed on; the
+/// browser's own success isn't known.
 pub(crate) fn open_in_browser(runtime: &Handle, url: &str) -> bool {
-    if !is_web_address(url) {
+    if !is_web_address(url) && url != SOUND_SETTINGS {
         tracing::warn!(url, "not a web address; not opening it");
         return false;
     }

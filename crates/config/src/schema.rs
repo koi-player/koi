@@ -19,8 +19,8 @@ use crate::{Kind, Result, now, store};
 pub(crate) mod sections;
 
 use sections::{
-    AccountPrefs, Appearance, Browsing, Connection, Device, Discord, Playback, Seen, Subtitles,
-    Updates,
+    AccountPrefs, Appearance, Audio, Browsing, Connection, Device, Discord, Playback, Seen,
+    Subtitles, Updates,
 };
 
 /// The countdown Settings → Playback offers, in seconds: from none (the
@@ -36,6 +36,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub browsing: Browsing,
     pub playback: Playback,
+    pub audio: Audio,
     pub subtitles: Subtitles,
     pub updates: Updates,
     pub connection: Connection,

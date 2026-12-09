@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::quality::Quality;
 use crate::settings::{
-    ItemView, Motion, NextEpisode, PosterSize, RatingSource, SearchButton, SkipMode,
-    SubtitleColour, SubtitleEdge, SubtitleMode, SubtitleSize, TextSize, Theme, UpdateChannel,
+    Equalizer, ItemView, Motion, NextEpisode, PosterSize, RatingSource, SearchButton, SkipMode,
+    Speakers, SubtitleColour, SubtitleEdge, SubtitleMode, SubtitleSize, TextSize, Theme,
+    UpdateChannel,
 };
 
 /// The countdown when none was chosen, in seconds.
@@ -189,6 +190,62 @@ impl Default for Autoplay {
         Self {
             start: NextEpisode::default(),
             countdown: AUTOPLAY_DEFAULT,
+        }
+    }
+}
+
+/// How the player sounds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[allow(clippy::struct_excessive_bools, reason = "independent on/off settings")]
+pub struct Audio {
+    /// The channels sent to the sound output.
+    pub speakers: Speakers,
+    /// Every film and episode brought to about the same loudness.
+    pub even_loudness: bool,
+    /// Loud scenes quieter and quiet ones louder.
+    pub night_mode: bool,
+    /// The audio language a video starts with: its ISO 639-2 code, or
+    /// empty for the video's own default track.
+    pub language: String,
+    /// How far the volume goes, in percent: 100, 150 or 200. Above 100 is
+    /// a boost that lasts until the next video.
+    pub max_volume: u32,
+    /// The sound output, by mpv's name for it (`audio-device`), or empty
+    /// to follow the system's default.
+    pub device: String,
+    /// How much later the sound plays than the picture, in milliseconds;
+    /// below zero, earlier (Bluetooth headphones lag).
+    pub delay_ms: i32,
+    /// Dolby and DTS sent as they are, for a receiver to decode.
+    pub passthrough: bool,
+    /// Dialogue raised against music and effects when surround is mixed
+    /// down to stereo.
+    pub clearer_voices: bool,
+    /// The equalizer's shape.
+    pub equalizer: Equalizer,
+    /// The custom equalizer's bands, low to high, in dB (-12 to 12): kept
+    /// while another shape is chosen, for when Custom is chosen again.
+    pub bands: [i8; EQ_BANDS],
+}
+
+/// How many bands the equalizer has.
+pub const EQ_BANDS: usize = 6;
+
+impl Default for Audio {
+    fn default() -> Self {
+        Self {
+            speakers: Speakers::Auto,
+            even_loudness: false,
+            night_mode: false,
+            language: String::new(),
+            max_volume: 100,
+            device: String::new(),
+            delay_ms: 0,
+            passthrough: false,
+            clearer_voices: false,
+            equalizer: Equalizer::Off,
+            bands: [0; EQ_BANDS],
         }
     }
 }

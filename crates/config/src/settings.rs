@@ -91,6 +91,59 @@ pub enum SubtitleMode {
     Off,
 }
 
+/// The channels the player sends to the sound output.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Speakers {
+    /// What the device takes: surround on a surround device, else stereo.
+    #[default]
+    Auto,
+    /// Always two channels, surround mixed down with the voices in left
+    /// and right.
+    Stereo,
+    #[serde(rename = "5.1")]
+    Surround51,
+    #[serde(rename = "7.1")]
+    Surround71,
+}
+
+impl Speakers {
+    pub const ALL: [Self; 4] = [Self::Auto, Self::Stereo, Self::Surround51, Self::Surround71];
+}
+
+/// The equalizer: off, one of a few shapes, or the person's own bands.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Equalizer {
+    #[default]
+    Off,
+    /// For thin laptop speakers and earbuds.
+    MoreBass,
+    /// For a booming soundbar, or the neighbours.
+    LessBass,
+    /// Treble lifted, for a muffled mix.
+    Brighter,
+    /// The speech range lifted.
+    Vocal,
+    /// Less of the deep bass small speakers can't play, more of the
+    /// middle, so they sound fuller.
+    SmallSpeakers,
+    /// The bands as the person set them (`Audio::bands`).
+    Custom,
+}
+
+impl Equalizer {
+    pub const ALL: [Self; 7] = [
+        Self::Off,
+        Self::MoreBass,
+        Self::LessBass,
+        Self::Brighter,
+        Self::Vocal,
+        Self::SmallSpeakers,
+        Self::Custom,
+    ];
+}
+
 /// How large subtitles are.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -25,6 +25,9 @@ const CHAPTER_MARK_COLOR: Color32 = Color32::from_gray(130);
 /// the volume's.
 const BAR_KNOB: Vec2 = Vec2::new(30.0, 18.0);
 const VOLUME_KNOB: Vec2 = Vec2::new(24.0, 15.0);
+/// The mark at 100 on a volume that can be boosted past it: a short
+/// upright line, a little taller than the track.
+const VOLUME_MARK: Vec2 = Vec2::new(2.0, 10.0);
 /// The preview's picture width, and the room under it for its words.
 const PREVIEW_W: f32 = 232.0;
 const PREVIEW_WORDS: f32 = 40.0;
@@ -287,9 +290,13 @@ pub(super) fn close(ui: &mut egui::Ui, size: Size, glass: bool, acts: &mut Vec<A
     }
 }
 
-/// The volume: a mute button, and a slider `width` wide beside it.
+/// The volume: a mute button, and a slider `width` wide beside it. With a
+/// boost allowed (`shown.max_volume` past 100) the track goes on past a
+/// mark at 100, in orange; a drag that starts below 100 stops there, and
+/// only a new one from 100 goes on, so a boost is never reached by chance.
 pub(super) fn volume(ui: &mut egui::Ui, shown: &Shown<'_>, width: f32, acts: &mut Vec<Act>) {
     let now = shown.now;
+    let max = shown.max_volume;
     let level = if now.muted { 0.0 } else { now.volume };
     let icon = match level {
         l if l <= 0.0 => lucide::VOLUME_X,
@@ -303,12 +310,24 @@ pub(super) fn volume(ui: &mut egui::Ui, shown: &Shown<'_>, width: f32, acts: &mu
     let (rect, response) =
         ui.allocate_exact_size(vec2(width, Size::Medium.height()), Sense::click_and_drag());
     response.widget_info(|| egui::WidgetInfo::slider(true, level, "Volume"));
-    tip(ui, &response, "Volume");
+    let boosted = level > 100.0;
+    if boosted {
+        tip(ui, &response, &format!("Volume boosted to {level:.0}%"));
+    } else {
+        tip(ui, &response, "Volume");
+    }
+    // Whether this press may go past 100: it started at 100 or above.
+    let may_boost_id = response.id.with("may-boost");
+    if response.drag_started() || (response.clicked() && !response.dragged()) {
+        let from_full = level >= 100.0 - 0.5;
+        ui.data_mut(|d| d.insert_temp(may_boost_id, from_full));
+    }
     if (response.dragged() || response.clicked())
         && let Some(at) = response.interact_pointer_pos()
     {
-        let to = f64::from(((at.x - rect.left()) / rect.width()).clamp(0.0, 1.0)) * 100.0;
-        acts.push(Act::Volume(to));
+        let to = f64::from(((at.x - rect.left()) / rect.width()).clamp(0.0, 1.0)) * max;
+        let may_boost = ui.data(|d| d.get_temp::<bool>(may_boost_id).unwrap_or(false));
+        acts.push(Act::Volume(if may_boost { to } else { to.min(100.0) }));
     }
     let hot = ui.ctx().animate_bool_with_time(
         response.id.with("hot"),
@@ -323,9 +342,26 @@ pub(super) fn volume(ui: &mut egui::Ui, shown: &Shown<'_>, width: f32, acts: &mu
     let track = Rect::from_center_size(rect.center(), vec2(rect.width(), height));
     painter.rect_filled(track, height * 0.5, color::on_picture::TRACK);
     #[allow(clippy::cast_possible_truncation, reason = "a fraction of a point")]
-    let share = (level / 100.0) as f32;
-    let full = Rect::from_min_size(track.min, vec2(track.width() * share, height));
+    let x_of = |volume: f64| track.left() + track.width() * (volume / max) as f32;
+    let at_full = x_of(100.0);
+    if max > 100.0 {
+        let zone = Rect::from_x_y_ranges(at_full..=track.right(), track.y_range());
+        painter.rect_filled(zone, height * 0.5, color::on_picture::BOOST_TRACK);
+    }
+    let full = Rect::from_x_y_ranges(track.left()..=x_of(level.min(100.0)), track.y_range());
     painter.rect_filled(full, height * 0.5, color::on_picture::PRIMARY);
+    if boosted {
+        let boost = Rect::from_x_y_ranges(at_full..=x_of(level), track.y_range());
+        painter.rect_filled(boost, height * 0.5, color::on_picture::BOOST);
+    }
+    if max > 100.0 {
+        let mark = Rect::from_center_size(
+            pos2(at_full, track.center().y),
+            vec2(VOLUME_MARK.x, VOLUME_MARK.y.max(height + 4.0)),
+        );
+        painter.rect_filled(mark, VOLUME_MARK.x * 0.5, color::on_picture::FULL_MARK);
+    }
+    let full = Rect::from_x_y_ranges(track.left()..=x_of(level), track.y_range());
     glass_knob(
         ui,
         response.id.with("knob"),

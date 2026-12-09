@@ -21,15 +21,15 @@ use crate::widgets::icon::{self, lucide};
 /// The label names it for accessibility and tests; it is not drawn.
 #[must_use = "a Stepper does nothing until it is added to a Ui"]
 pub struct Stepper<'a> {
-    value: &'a mut u32,
-    range: RangeInclusive<u32>,
-    step: u32,
+    value: &'a mut i32,
+    range: RangeInclusive<i32>,
+    step: i32,
     label: &'a str,
     suffix: &'a str,
 }
 
 impl<'a> Stepper<'a> {
-    pub fn new(value: &'a mut u32, range: RangeInclusive<u32>, step: u32, label: &'a str) -> Self {
+    pub fn new(value: &'a mut i32, range: RangeInclusive<i32>, step: i32, label: &'a str) -> Self {
         Self {
             value,
             range,
@@ -106,7 +106,7 @@ impl Widget for Stepper<'_> {
             next = value.saturating_sub(self.step).max(least);
         }
         if can_up && (plus.clicked() || key_up) {
-            next = (value + self.step).min(most);
+            next = value.saturating_add(self.step).min(most);
         }
         if next != *self.value {
             *self.value = next;
@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn it_steps_and_stops_at_its_ends() {
         let mut stage = Stage::new();
-        let mut value = 25_u32;
+        let mut value = 25_i32;
         let rect = stage.frame(vec![], |ui| {
             ui.add(Stepper::new(&mut value, 0..=30, 5, "Countdown"))
                 .rect
@@ -226,7 +226,7 @@ mod tests {
         let x = rect.right() - stepper::WIDTH * 0.5;
         let plus = pos2(x, rect.top() + rect.height() * 0.25);
         let minus = pos2(x, rect.bottom() - rect.height() * 0.25);
-        let press = |stage: &mut Stage, value: &mut u32, at| {
+        let press = |stage: &mut Stage, value: &mut i32, at| {
             for events in [
                 vec![moved(at)],
                 vec![button(at, true)],

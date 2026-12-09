@@ -59,6 +59,7 @@ Allowed only at a C or OS boundary, at the smallest scope (`#[allow(unsafe_code,
 | --- | --- |
 | `koi-player` (`player.rs`, `player/surface.rs`, `player/fullscreen.rs`) | libmpv's FFI and render API, the video surface's GL, Windows calls for full screen |
 | `koi-ui` (`ui/material/system.rs`, `ui/motion/policy.rs`) | Windows' contrast, transparency and animation settings |
+| `app` (`spatial/win.rs`) | Starting COM on the thread that asks Windows about spatial sound |
 | `app`, dev builds only (`dev_perf/gpu.rs`, `dev_scenario/capture.rs`) | GPU timers, screen capture |
 
 The glass's raw GL, and the GL of the renderer the headless tests paint with, are in `koi-glass`, under the same rules.
