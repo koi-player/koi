@@ -235,40 +235,38 @@ fn a_pause_cancelled_before_it_is_due_is_not_a_jump() {
     assert!(seeks(&out).is_empty(), "jumped back: {out:?}");
 }
 
-/// Starting a group over a film paused it and
-/// played it again a second later, with nobody else there. It plays on:
-/// ready where the group will start (the queue was set ahead), no pause,
-/// and no jump when the start comes.
+/// A jump of one's own in a group played on at once, then stopped for the
+/// group's jump, then played again. It holds where it lands until the
+/// group's start: pause, then play, and no jump when the start comes.
 #[test]
-fn a_group_started_over_a_film_lets_it_play_on() {
-    let mut machine = Machine::default();
-    machine.step(0, joined());
-    // The queue starts 1 400 ms past where the film is now (10 000).
-    let out = machine.step(100, queue(11_400, false));
-    let Some(Output::Player(Player::Load { load, .. })) = out.first() else {
-        panic!("no load: {out:?}");
+fn ones_own_jump_holds_until_the_group_starts() {
+    let mut machine = playing_group(0);
+    let out = machine.step(20_000, Input::Seek(600_000));
+    assert!(out.contains(&Output::Player(Player::Pause)), "{out:?}");
+    let [(600_000, seek)] = seeks(&out)[..] else {
+        panic!("expected one seek to 600 000: {out:?}");
     };
-    let load = *load;
-    let out = machine.step(
-        150,
-        Input::Kept {
-            load,
-            position: 10_050,
-        },
-    );
-    assert_eq!(out, [ready(150, 11_400, false)]);
-    let out = machine.step(200, command(CommandKind::Unpause, 1_500, 11_400));
-    assert!(out.is_empty(), "stopped or jumped: {out:?}");
     machine.step(
-        1_450,
-        Input::Position {
-            position: 11_350,
-            playing: true,
+        20_300,
+        Input::SeekDone {
+            seek,
+            position: 600_000,
         },
     );
-    let out = machine.step(1_500, Input::Tick);
+    let out = machine.step(20_400, Input::Tick);
+    assert!(
+        out.contains(&Output::Server(Request::Seek(600_000))),
+        "{out:?}"
+    );
+    // The group's jump: already there, so only Ready, and still paused.
+    let out = machine.step(20_900, command(CommandKind::Seek, 20_900, 600_000));
+    assert!(seeks(&out).is_empty(), "{out:?}");
+    assert!(!out.contains(&Output::Player(Player::Play)), "{out:?}");
+    assert!(has_ready(&out), "{out:?}");
+    machine.step(21_000, command(CommandKind::Unpause, 22_000, 600_000));
+    let out = machine.step(22_000, Input::Tick);
+    assert!(out.contains(&Output::Player(Player::Play)), "{out:?}");
     assert!(seeks(&out).is_empty(), "jumped: {out:?}");
-    assert!(!out.contains(&Output::Player(Player::Pause)));
 }
 
 #[test]

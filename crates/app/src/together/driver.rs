@@ -64,23 +64,6 @@ impl Together {
         out
     }
 
-    /// The film the machine asked to load is the one playing here, and is
-    /// kept playing (`Input::Kept`).
-    pub(crate) fn kept(&mut self) -> Vec<Output> {
-        let Some(load) = self.loading.take() else {
-            return Vec::new();
-        };
-        let position = crate::player::playback().map_or(0, |(playback, _)| ms(playback.position));
-        self.step(Input::Kept { load, position })
-    }
-
-    /// How far ahead of the film a group started over it should be set:
-    /// the server starts it twice our ping from now (at least half a
-    /// second), and the queue and our Ready take a moment to go round.
-    pub(crate) fn start_lead(&self) -> i64 {
-        (2 * self.clock.ping().unwrap_or(250)).max(500) + 150
-    }
-
     /// The user chose other tracks, which the player reports done as its
     /// seek `number`.
     pub(crate) fn tracks_changed(&mut self, number: u64) -> Vec<Output> {

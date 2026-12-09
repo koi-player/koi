@@ -68,10 +68,12 @@ impl KoiApp {
                         status.state == api::syncplay::GroupState::Idle
                     }) =>
             {
-                // Already playing here (a group started over it): kept, and
-                // playing on into the group's start (`Input::Kept`).
-                let out = self.together.kept();
-                self.group_run(out);
+                // Already here, paused where the group starts it (a group
+                // started over it): not loaded again. Its first frame is
+                // here already, so the next frame reports it loaded. And
+                // the group stays paused until someone presses play: the
+                // server would otherwise start it as soon as all are ready.
+                self.group_request(Request::Pause);
             }
             Player::Load { item_id, start, .. } => {
                 // The group's item, where the group is, paused until the
@@ -81,8 +83,14 @@ impl KoiApp {
                 self.hold_paused = true;
                 let title = self.title_of(&item_id);
                 // Out of the card it was played from here, held full window
-                // meanwhile; else out of the middle of the window.
-                if crate::home::zoom::waiting_for_player(&self.egui_ctx) {
+                // meanwhile; straight in when the player is already open;
+                // else out of the middle of the window. Never a card grown
+                // under an open player: the pages (and the card) aren't drawn
+                // then, so it froze halfway and played the film once the
+                // player closed, after the group was left.
+                let player_open = matches!(&self.screen,
+                    Screen::Connected(view) if view.playing.is_some());
+                if player_open || crate::home::zoom::waiting_for_player(&self.egui_ctx) {
                     self.play_here(item_id, title);
                 } else {
                     let card = self.card_of(&item_id, &title);
@@ -247,23 +255,26 @@ impl KoiApp {
                     || "Watch together".to_owned(),
                     |a| format!("{}'s group", a.user_name),
                 );
-                // A film playing goes on, as the group's, from where it is
-                // (starting a group used to stop it).
+                // A film playing becomes the group's, from where it is. It
+                // is paused there first, and the group starts it from that
+                // spot: playing on while the group set itself up ended in
+                // a jump when the group's start came, which was never quite
+                // where the film had got to.
                 let playing = match &self.screen {
                     Screen::Connected(view) => view.playing.as_ref().map(|p| p.item_id.clone()),
                     _ => None,
                 };
-                let lead = self.together.start_lead();
+                if playing.is_some() {
+                    crate::player::set_paused(true);
+                }
                 drop(self.runtime.spawn(async move {
                     if let Err(error) = client.syncplay_new(&name).await {
                         tracing::warn!(%error, "together: couldn't start a group");
                         return;
                     }
-                    // Where the film will be when the group starts it: it
-                    // plays on meanwhile, so there is nothing to see.
                     #[allow(clippy::cast_possible_truncation, reason = "a position in ms")]
                     let at = crate::player::playback().map_or(0, |(playback, _)| {
-                        (playback.position * 1_000.0).round() as i64 + lead
+                        (playback.position * 1_000.0).round() as i64
                     });
                     if let Some(item) = playing
                         && let Err(error) = client.syncplay_set_queue(&[item], 0, at).await

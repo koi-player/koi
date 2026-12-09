@@ -71,10 +71,6 @@ pub(crate) enum Input {
     Command(Command),
     /// The player showed the first frame of load `load`, `position` ms in.
     Loaded { load: u64, position: i64 },
-    /// Load `load` was the film already playing here, kept playing (a group
-    /// started over it), `position` ms in: ready, and it plays on into the
-    /// group's start rather than stopping for it.
-    Kept { load: u64, position: i64 },
     /// The player finished seek `seek`, at `position` ms.
     SeekDone { seek: u64, position: i64 },
     /// Where the player is now, and whether it is playing.
@@ -367,7 +363,6 @@ impl Machine {
             Input::Update(update) => self.on_update(now, update, &mut out),
             Input::Command(command) => self.on_command(now, &command, &mut out),
             Input::Loaded { load, position } => self.on_loaded(now, load, position, &mut out),
-            Input::Kept { load, position } => self.on_kept(now, load, position, &mut out),
             Input::SeekDone { seek, position } => self.on_seek_done(now, seek, position, &mut out),
             Input::Position { position, playing } => {
                 self.local = Some(Local {
@@ -551,34 +546,6 @@ impl Machine {
             start: queue.start_ms,
             load,
         }));
-    }
-
-    /// Our film, still playing: ready where the group will start it (its
-    /// queue was set ahead, to where the film will have got to by then:
-    /// `group_ask`), and left playing. The start then finds it there, so
-    /// nobody sees it stop (it paused and played again
-    /// with nobody else in the group yet).
-    fn on_kept(&mut self, now: UnixMs, load: u64, position: i64, out: &mut Vec<Output>) {
-        let Some(group) = &mut self.group else {
-            return;
-        };
-        let Phase::Loading { load: ours, start } = group.phase else {
-            return;
-        };
-        if ours != load {
-            return;
-        }
-        group.phase = Phase::Ready;
-        self.local = Some(Local {
-            position,
-            at: now,
-            playing: true,
-        });
-        if let Some(current) = &group.current {
-            out.push(Output::Server(Request::Ready(report(
-                now, start, false, current,
-            ))));
-        }
     }
 
     fn on_loaded(&mut self, now: UnixMs, load: u64, position: i64, out: &mut Vec<Output>) {
@@ -829,6 +796,17 @@ impl Machine {
         group.anchor = None;
         group.user_seek = Some((to, now));
         set_speed(group, 1.0, out);
+        // Held where it lands until the group's start: the group's jump
+        // pauses everyone anyway, so playing on meanwhile only played a
+        // moment, stopped, and played again.
+        out.push(Output::Player(Player::Pause));
+        if let Some(local) = &mut self.local {
+            *local = Local {
+                position: to,
+                at: now,
+                playing: false,
+            };
+        }
         out.push(Output::Player(Player::Seek { to, seek }));
     }
 }
