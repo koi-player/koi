@@ -19,11 +19,12 @@ use uuid::Uuid;
 
 use crate::{Error, Result, accounts};
 
-/// Where a copy's device id is kept, in the copy's folder.
+/// Where the copies' device id is kept, in [`home`].
 const DEVICE_FILE: &str = "device-id";
 
-/// The folder that holds the copies, one per build name: Koi Dev's own
-/// folder (`%APPDATA%\Koi Dev`), beside its `config` folder. Where the system puts the settings straight in the
+/// The folder that holds the copies, one per build name, and the device id
+/// they share: Koi Dev's own folder (`%APPDATA%\Koi Dev`), beside its
+/// `config` folder. Where the system puts the settings straight in the
 /// app's folder (`~/.config/koidev`), that folder.
 pub(super) fn home(config_dir: &Path) -> PathBuf {
     match config_dir.parent() {
@@ -90,10 +91,10 @@ pub(super) fn seed(live: &Path, copy: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// The device id a copy signs in with, kept in its folder `dir` and made the
-/// first time. Never the installed Koi's, and never another copy's:
-/// Jellyfin ends a device's other sign-ins when it signs in again, so two
-/// builds sharing one would keep signing each other out.
+/// The device id every copy signs in with, kept in `dir` and made the first
+/// time. Never the installed Koi's: Jellyfin ends a device's other sign-ins
+/// when it signs in again, so a copy using it would sign the installed Koi
+/// out.
 pub(super) fn device_id(dir: &Path) -> Result<String> {
     let file = dir.join(DEVICE_FILE);
     match std::fs::read_to_string(&file) {
@@ -149,14 +150,10 @@ mod tests {
     }
 
     #[test]
-    fn every_copy_signs_in_as_a_device_of_its_own() {
+    fn every_copy_signs_in_as_one_device_of_its_own() {
         let dir = crate::testing::scratch("live-device");
-        let (one, two) = (dir.join("one"), dir.join("two"));
-        std::fs::create_dir_all(&one).unwrap();
-        std::fs::create_dir_all(&two).unwrap();
-        let id = device_id(&one).unwrap();
-        assert_eq!(device_id(&one).unwrap(), id, "kept across starts");
-        assert_ne!(device_id(&two).unwrap(), id, "another build's is its own");
+        let id = device_id(&dir).unwrap();
+        assert_eq!(device_id(&dir).unwrap(), id);
         assert_eq!(folder(" Toolbar: redesign/2 "), "Toolbar- redesign-2");
         assert_eq!(folder(""), "unnamed");
         assert_eq!(folder("Config"), "Config build", "never Koi Dev's own");

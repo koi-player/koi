@@ -74,6 +74,14 @@ pub(crate) fn after_window(paths: &AppPaths, log_guards: Vec<WorkerGuard>) {
 /// that drew the window is still the UI thread to the credential store's
 /// guard, though nothing is drawn any more.
 fn forget_sign_ins(accounts: &[String], paths: &AppPaths) {
+    // A dev build on a copy of the installed Koi's settings shares its
+    // sign-ins with every other dev build: resetting one mustn't sign the
+    // others out. Its copy is erased; the sign-ins are found again by the
+    // next copy's accounts.
+    if paths.device_id.is_some() {
+        tracing::info!("resetting Koi; the dev builds' shared sign-ins are kept");
+        return;
+    }
     let mut ids = accounts.to_vec();
     std::thread::scope(|scope| {
         scope.spawn(|| {

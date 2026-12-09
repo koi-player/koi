@@ -9,7 +9,7 @@ pub(crate) use koi_config::{
     ACCOUNT_VAR, APP_NAME, AUTOPLAY_MAX, AUTOPLAY_STEP, Account, AppPaths, Config, DiscordPrefs,
     EQ_BANDS, Equalizer, ItemView, Motion, OFFICIAL, PORTABLE_MARKER, SearchButton, Speakers,
     SubtitleColour, SubtitleEdge, SubtitleMode, SubtitleSize, UpdateChannel, WINDOW_VAR,
-    credential_service, next_window, now,
+    next_window, now,
 };
 
 mod audio;

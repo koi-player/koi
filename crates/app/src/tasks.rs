@@ -167,9 +167,6 @@ fn server_message(error: &api::Error) -> String {
     }
 }
 
-/// Validate a saved token against `server` to restore a session without a fresh
-/// login. A 401 means the token expired (so it's cleared); any other failure
-/// keeps it and simply falls back to the login form.
 /// The saved accounts, read again from the file all windows share
 /// Nothing if it can't be read: the list in memory stays.
 pub(crate) async fn reload_accounts(path: std::path::PathBuf) -> Option<AppEvent> {
@@ -204,11 +201,29 @@ pub(crate) async fn end_session(server: String, account_id: String, auth_base: A
     }
 }
 
+/// How long to wait before asking an unreachable server again, by how many
+/// tries have failed (the last step repeating): soon at first, for a blip
+/// or a server still starting, then no more than twice a minute.
+const RESTORE_BACKOFF: [Duration; 5] = [
+    Duration::from_secs(2),
+    Duration::from_secs(5),
+    Duration::from_secs(10),
+    Duration::from_secs(20),
+    Duration::from_secs(30),
+];
+
+/// Restores account `account_id`'s session on `server` with its saved token,
+/// without a fresh sign-in. Only the server refusing the token (401) signs
+/// out: it is deleted, so it isn't tried again. Any other failure — the
+/// server down, the network gone, a server error — says so once
+/// ([`AppEvent::Offline`], the user stays signed in) and tries again with
+/// [`RESTORE_BACKOFF`] until it gets an answer, or the app aborts it.
 pub(crate) async fn restore(
     server: String,
     account_id: String,
     auth_base: AuthContext,
-) -> AppEvent {
+    sink: Sink,
+) {
     // The credential store is a blocking OS call: not for an async worker.
     let lookup_id = account_id.clone();
     let Some(token) = tokio::task::spawn_blocking(move || secrets::load_token(&lookup_id))
@@ -216,20 +231,47 @@ pub(crate) async fn restore(
         .ok()
         .flatten()
     else {
-        return AppEvent::RestoreFailed;
+        sink.send(AppEvent::RestoreFailed);
+        return;
     };
-    let auth = auth_base.with_token(token.clone());
-    let Ok(client) = Client::new(&server, auth) else {
-        return AppEvent::RestoreFailed;
+    let Ok(client) = Client::new(&server, auth_base.with_token(token.clone())) else {
+        sink.send(AppEvent::RestoreFailed);
+        return;
     };
-    match client.current_user().await {
-        Ok(user) => connected_event(server, None, Some(user), token),
-        Err(api::Error::Unauthorized) => {
-            // Token is stale — drop it so we don't keep retrying with it.
-            let _ = tokio::task::spawn_blocking(move || secrets::delete_token(&account_id)).await;
-            AppEvent::RestoreFailed
+    let mut failures = 0usize;
+    loop {
+        let answer = client.current_user().await;
+        match answer {
+            Ok(user) => {
+                if failures > 0 {
+                    tracing::info!(failures, "restore: the server is back");
+                }
+                sink.send(connected_event(server, None, Some(user), token));
+                return;
+            }
+            Err(api::Error::Unauthorized) => {
+                tracing::info!("restore: the server refused the saved token; signing out");
+                // Dev builds share their sign-ins: another may have saved a
+                // fresh one since, which must not go with this stale one.
+                let _ = tokio::task::spawn_blocking(move || {
+                    secrets::delete_token_if(&account_id, &token)
+                })
+                .await;
+                sink.send(AppEvent::RestoreFailed);
+                return;
+            }
+            Err(error) => {
+                let wait = RESTORE_BACKOFF[failures.min(RESTORE_BACKOFF.len() - 1)];
+                tracing::warn!(%error, failures, ?wait, "restore: can't reach the server; trying again");
+                if failures == 0 {
+                    sink.send(AppEvent::Offline {
+                        account_id: account_id.clone(),
+                    });
+                }
+                failures += 1;
+                tokio::time::sleep(wait).await;
+            }
         }
-        Err(_) => AppEvent::RestoreFailed,
     }
 }
 

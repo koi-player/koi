@@ -161,6 +161,13 @@ pub(crate) struct KoiApp {
     /// The Quick Connect request being waited on, if any — aborted when the
     /// user leaves that step.
     quick_connect: Option<tokio::task::JoinHandle<()>>,
+    /// Restoring the active account's saved session, which keeps trying
+    /// while its server can't be reached — aborted when the window leaves
+    /// that account.
+    restoring: Option<tokio::task::JoinHandle<()>>,
+    /// Signed in, but the server couldn't be reached yet: its name, for
+    /// saying so. Home stays empty until `restoring` gets through.
+    offline: Option<String>,
     /// The signed-in screen, set aside while another account is added: Back
     /// returns to it as it was, and only a sign-in to the new account lets
     /// it go.
@@ -385,6 +392,8 @@ impl KoiApp {
             volume_unsaved: false,
             waiting_to_play: None,
             quick_connect: None,
+            restoring: None,
+            offline: None,
             parked: None,
             #[cfg(debug_assertions)]
             perf,
@@ -1019,7 +1028,7 @@ impl KoiApp {
         if let Some(account) = self.config.active_account() {
             let server = account.server_url.clone();
             let id = account.id.clone();
-            self.spawn(tasks::restore(server, id, self.base_auth()));
+            self.start_restore(server, id);
         } else if self.config.accounts.is_empty() {
             self.screen = Screen::Setup(Box::new(Setup::new()));
         } else {
@@ -1179,6 +1188,7 @@ impl KoiApp {
     /// client, the live connection, and what was loaded with them. The
     /// account itself (and its token) stays saved.
     fn leave_session(&mut self) {
+        self.stop_restore();
         crate::player::stop();
         // What was playing has stopped: say so while there is a client to
         // say it with.
@@ -1221,7 +1231,72 @@ impl KoiApp {
         let (server, id) = (account.server_url.clone(), account.id.clone());
         tracing::info!(account = %id, "accounts: signing in with the saved token");
         self.screen = Screen::Connecting;
-        self.spawn(tasks::restore(server, id, self.base_auth()));
+        self.start_restore(server, id);
+    }
+
+    /// Restores account `id`'s session on `server`, in place of any restore
+    /// still trying.
+    fn start_restore(&mut self, server: String, id: String) {
+        self.stop_restore();
+        let sink = Sink {
+            events: self.events_tx.clone(),
+            ctx: self.egui_ctx.clone(),
+        };
+        self.restoring =
+            Some(
+                self.runtime
+                    .spawn(tasks::restore(server, id, self.base_auth(), sink)),
+            );
+    }
+
+    /// Stops a restore that is still trying, and forgets being offline.
+    fn stop_restore(&mut self) {
+        if let Some(task) = self.restoring.take() {
+            task.abort();
+        }
+        self.offline = None;
+    }
+
+    /// The server of the account being restored couldn't be reached: the
+    /// user stays signed in to it — their name, picture and window, with
+    /// no client yet, so nothing asks the server — while the restore keeps
+    /// trying. Only the server refusing the token signs out.
+    fn on_offline(&mut self, account_id: &str) {
+        if !matches!(self.screen, Screen::Connecting) {
+            return;
+        }
+        let Some(account) = self
+            .config
+            .active_account()
+            .filter(|account| account.id == account_id)
+            .cloned()
+        else {
+            return;
+        };
+        self.offline = Some(
+            account
+                .server_name
+                .clone()
+                .unwrap_or_else(|| tasks::host_of(&account.server_url)),
+        );
+        self.shell.set_prefs(self.config.prefs());
+        self.egui_ctx
+            .send_viewport_cmd(egui::ViewportCommand::Title(window_title(
+                &account.user_name,
+                self.paths.window,
+            )));
+        self.shell.set_avatar(Avatar::load(
+            &self.runtime,
+            &self.paths.shared_cache_dir,
+            None,
+            &account.user_id,
+            account.avatar_tag.as_deref(),
+            &self.egui_ctx,
+        ));
+        self.screen = Screen::Connected(ConnectedView {
+            account,
+            playing: None,
+        });
     }
 
     /// Switches this window to the saved account `id`.
@@ -1284,6 +1359,9 @@ impl KoiApp {
             None => (Setup::adding(), None),
         };
         match std::mem::replace(&mut self.screen, Screen::Setup(Box::new(setup))) {
+            // Its restore still trying would sign it back in mid-setup:
+            // Back restores it again instead.
+            Screen::Connected(_) if self.offline.is_some() => self.leave_session(),
             Screen::Connected(mut view) => {
                 if view.playing.take().is_some() {
                     crate::player::stop();
@@ -1334,7 +1412,9 @@ impl KoiApp {
                     setup.on_event(event);
                 }
             }
+            AppEvent::Offline { account_id } => self.on_offline(&account_id),
             AppEvent::RestoreFailed => {
+                self.stop_restore();
                 let (server, username) = self.config.active_account().map_or_default(|account| {
                     (account.server_url.clone(), account.user_name.clone())
                 });
@@ -1635,6 +1715,7 @@ impl KoiApp {
         token: &AccessToken,
     ) {
         self.stop_quick_connect();
+        self.stop_restore();
         // Signed in from the setup screen, not a session restored at start:
         // the splash comes back over the setup's wall.
         let from_setup = matches!(self.screen, Screen::Setup(_));
@@ -2272,14 +2353,21 @@ impl KoiApp {
             &mut self.library_pages,
         );
         let zoom = self.config.browsing.item_view == crate::config::ItemView::Card;
+        let offline = self.offline.as_deref();
         self.shell.set_quiet(self.asking || self.welcome.is_open());
 
         let asked = self
             .shell
             .show(ui, user_name, images, |ui, page| match page {
-                shell::Page::Home => {
-                    from_home = crate::home::show(ui, home, images, zoom);
-                }
+                shell::Page::Home => match offline {
+                    Some(server) => shell::placeholder(
+                        ui,
+                        crate::widgets::icon::lucide::WIFI_OFF,
+                        &format!("Can't reach {server}"),
+                        "You're still signed in. Koi keeps trying, and your library comes back as soon as the server does.",
+                    ),
+                    None => from_home = crate::home::show(ui, home, images, zoom),
+                },
                 shell::Page::Library(library) => {
                     let state = library_pages.entry(library.id.clone()).or_default();
                     let shown = crate::library::show(ui, library, state, images, zoom);

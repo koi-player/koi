@@ -30,8 +30,7 @@ pub mod store;
 
 pub use accounts::{Account, Change};
 pub use paths::{
-    ACCOUNT_VAR, APP_NAME, AppPaths, OFFICIAL, PORTABLE_MARKER, WINDOW_VAR, credential_service,
-    next_window,
+    ACCOUNT_VAR, APP_NAME, AppPaths, OFFICIAL, PORTABLE_MARKER, WINDOW_VAR, next_window,
 };
 pub use schema::sections::{
     AUTOPLAY_DEFAULT, AccountDiscord, AccountPrefs, AccountRatings, Appearance, Audio, Autoplay,

@@ -138,6 +138,9 @@ pub(crate) enum AppEvent {
     /// Session restore didn't succeed; fall back to the setup, from the
     /// saved server.
     RestoreFailed,
+    /// Restoring account `account_id`'s session couldn't reach its server:
+    /// the user stays signed in while it tries again.
+    Offline { account_id: String },
     /// The home screen's rows finished loading (best-effort — empty rows are
     /// normal). Carries the assembled view-model.
     HomeData(crate::media::HomeData),

@@ -9,24 +9,12 @@
 use anyhow::Result;
 use api::AccessToken;
 
-/// The credential store's name for this build's entries: "Koi", or for a dev
-/// build "Koi Dev" and its build name, so it never signs the installed Koi
-/// or another dev build out (`config::credential_service`). Set once in
-/// `main`, before the window exists.
-static SERVICE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-/// Keeps this build's sign-ins under `service` from now on.
-pub(crate) fn use_service(service: String) {
-    if SERVICE.set(service).is_err() {
-        tracing::warn!("the credential store's name was already set");
-    }
-}
+/// The credential store's name for Koi's entries: "Koi", or "Koi Dev" for a
+/// dev build, so it never signs the installed Koi out (`config::APP_NAME`).
+const SERVICE: &str = crate::config::APP_NAME;
 
 fn entry(account_id: &str) -> keyring::Result<keyring::Entry> {
-    let service = SERVICE
-        .get()
-        .map_or(crate::config::APP_NAME, String::as_str);
-    keyring::Entry::new(service, account_id)
+    keyring::Entry::new(SERVICE, account_id)
 }
 
 /// Store `token` for the account keyed by `account_id`.
@@ -47,6 +35,16 @@ pub(crate) fn load_token(account_id: &str) -> Option<AccessToken> {
             None
         }
     }
+}
+
+/// Delete `account_id`'s token only if it is still `stale`, the one the
+/// server refused: dev builds share their sign-ins, and another build may
+/// have saved a fresh one since.
+pub(crate) fn delete_token_if(account_id: &str, stale: &AccessToken) -> Result<()> {
+    if load_token(account_id).is_some_and(|saved| saved.expose_secret() == stale.expose_secret()) {
+        delete_token(account_id)?;
+    }
+    Ok(())
 }
 
 /// Delete `account_id`'s token (on logout). An already-absent token is success.

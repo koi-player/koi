@@ -28,19 +28,6 @@ pub const APP_NAME: &str = if OFFICIAL { "Koi" } else { "Koi Dev" };
 /// it keeps goes in a `data` folder beside it.
 pub const PORTABLE_MARKER: &str = "portable";
 
-/// The name the credential store keeps this build's sign-ins under: "Koi"
-/// for an official build, and for a dev build "Koi Dev" and its build name
-/// (`Koi Dev/glass hold`). Builds of different checkouts each keep their
-/// own, so signing in, signing out or resetting one never touches another's.
-#[must_use]
-pub fn credential_service(build_name: &str) -> String {
-    if OFFICIAL {
-        APP_NAME.to_owned()
-    } else {
-        format!("{APP_NAME}/{}", live_copy::folder(build_name))
-    }
-}
-
 /// Set by Koi on a window it opens: which window it is.
 pub const WINDOW_VAR: &str = "KOI_WINDOW";
 /// Set by Koi on a window it opens: the saved account it signs in as.
@@ -101,7 +88,7 @@ impl AppPaths {
 
     /// A dev build's paths on a copy of the installed Koi's settings
     /// (`live_copy.rs`): `Koi Dev\<name>\`, beside its own `config` folder,
-    /// with its own device id and the shared cache. The copy is made at the first start
+    /// with its own cache and device id. The copy is made at the first start
     /// of this build name and kept after that. `None` in an official build,
     /// or with no copy and no installed Koi's settings to make one from.
     ///
@@ -117,12 +104,13 @@ impl AppPaths {
         ) else {
             return Err(Error::NoHome);
         };
-        let root = live_copy::home(dev.config_dir()).join(live_copy::folder(name));
+        let copies = live_copy::home(dev.config_dir());
+        let root = copies.join(live_copy::folder(name));
         if !live_copy::seed(live.config_dir(), &root)? {
             return Ok(None);
         }
-        let mut paths = Self::at(root.clone(), dev.cache_dir().to_path_buf());
-        paths.device_id = Some(live_copy::device_id(&root)?);
+        let mut paths = Self::at(root, dev.cache_dir().to_path_buf());
+        paths.device_id = Some(live_copy::device_id(&copies)?);
         // Koi Dev's own settings too, which a reset build runs on (`main.rs`).
         paths.roots.push(dev.config_dir().to_path_buf());
         Ok(Some(paths))

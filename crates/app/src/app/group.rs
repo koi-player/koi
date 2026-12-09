@@ -384,6 +384,12 @@ impl KoiApp {
         if let Some(notice) = self.update_notice_now(ctx) {
             return Some(notice);
         }
+        if let Some(server) = &self.offline {
+            return Some(crate::notice::Notice {
+                icon: crate::widgets::icon::lucide::WIFI_OFF,
+                words: format!("Can't reach {server} · Reconnecting…"),
+            });
+        }
         let status = self.together.status()?;
         // The connection is gone: still in the group here, back in it
         // once the connection is (`Input::Reconnected`).
