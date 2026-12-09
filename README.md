@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="crates/app/assets/brand/wordmark-dark-1280.png" alt="Koi" width="520">
+  <img src="https://logos.koi-player.app/koi/wordmark-dark-1280.png" alt="Koi" width="520">
 </p>
 
 <p align="center">
@@ -188,7 +188,7 @@ the settings files and their migrations, and `crates/app` is Koi itself.
 
 ## The logo
 
-<img src="crates/app/assets/brand/icon-128.png" alt="Koi app icon" width="64" align="right">
+<img src="https://logos.koi-player.app/koi/icon-128.png" alt="Koi app icon" width="64" align="right">
 
 **KOI** spells out a projector:
 
@@ -198,8 +198,9 @@ the settings files and their migrations, and `crates/app` is Koi itself.
 
 The app draws the logo itself, so even the lens bends what's behind it.
 The drawing lives in [koi-logos](https://github.com/koi-player/koi-logos), which
-also renders every picture of it from the real glass: `crates/app/assets/brand/`
-holds its Koi package (the icons at 16–1024 px, `icon.ico` and the wordmarks).
+also renders every picture of it from the real glass, published at
+[logos.koi-player.app](https://logos.koi-player.app) (the icons at 16–1024 px,
+`icon.ico` and the wordmarks).
 The letters are set in Nunito.
 
 ## Credits

@@ -2,8 +2,9 @@
 //! app's clearest glass with a play on it, the I the screen.
 //!
 //! The drawing is `koi-brand`'s, from Koi's logo repository, which renders
-//! the logo's shipped pictures (the icons in `assets/brand/`) from the same
-//! code: the logo on screen and the one in the taskbar are one drawing.
+//! the logo's pictures (the app icon in `koi-brand-icons` among them) from
+//! the same code: the logo on screen and the one in the taskbar are one
+//! drawing.
 //! This module only fits it to the app: the play on the lens, and the ink of
 //! the letters.
 

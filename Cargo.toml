@@ -71,10 +71,12 @@ eframe = { version = "0.37.0", default-features = false, features = ["glow", "cl
 # local checkout, patch it in the checkout's own `.cargo/config.toml`
 # (docs/dev-environment.md).
 koi-glass = { git = "https://github.com/koi-player/koi-glass", rev = "8d7e0021fddc9b6f205c16d2c2a8b34172cce54c" }
-# Koi's logo, drawn live with the glass: the same code renders the logo's
-# pictures (the icons in `crates/app/assets/brand`), so the two never drift.
-# Pinned like the glass, and to the same glass commit.
-koi-brand = { git = "https://github.com/koi-player/koi-logos", rev = "d4bd342e207c9b72cc793fabefe5250dfb5125fe" }
+# Koi's logo, drawn live with the glass, and its app icon as pictures (for
+# the .exe and the window, where nothing can draw yet), from the same commit
+# of the logo's repository, so the two never drift. Pinned like the glass,
+# and to the same glass commit.
+koi-brand = { git = "https://github.com/koi-player/koi-logos", rev = "6e7203733352ddda3dc37549f4f76f865b3fae07" }
+koi-brand-icons = { git = "https://github.com/koi-player/koi-logos", rev = "6e7203733352ddda3dc37549f4f76f865b3fae07" }
 # Raw access to eframe's glow (OpenGL) context from inside egui's own render
 # pass, via `egui::PaintCallback` — what the Liquid Glass material
 # (`koi-glass`) and the video use to draw with their own shaders. `glow` is pinned to

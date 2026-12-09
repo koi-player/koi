@@ -1,7 +1,10 @@
 ; Koi's Windows installer, built with Inno Setup 6 by
 ; .github/workflows/release.yml:
 ;
-;   iscc /DAppVersion=0.1.0 /DSourceDir=<folder with koi.exe and libmpv-2.dll> packaging\windows\koi.iss
+;   iscc /DAppVersion=0.1.0 /DSourceDir=<folder with koi.exe, libmpv-2.dll and koi.ico> packaging\windows\koi.iss
+;
+; The build puts all three there; koi.ico is the logo's own, and the
+; installer's icon.
 ;
 ; Installs for the current user only (no admin prompt), into
 ; %LOCALAPPDATA%\Programs\Koi, with a Start menu shortcut and, if chosen, one
@@ -55,7 +58,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#OutputDir}
 OutputBaseFilename=Koi-Setup-{#AppVersion}-{#Arch}
-SetupIconFile=..\..\crates\app\assets\brand\icon.ico
+SetupIconFile={#SourceDir}\koi.ico
 UninstallDisplayIcon={app}\koi.exe
 UninstallDisplayName=Koi
 WizardStyle=modern

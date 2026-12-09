@@ -15,6 +15,7 @@ api = { path = "../api" }
 koi-config = { path = "../config" }
 koi-glass.workspace = true
 koi-brand.workspace = true
+koi-brand-icons.workspace = true
 koi-perf = { path = "../perf" }
 koi-player = { path = "../player" }
 koi-ui = { path = "../ui" }
@@ -46,6 +47,10 @@ keyring = { workspace = true, features = ["v1"] }
 # and handing links to the default browser (`external.rs`).
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
+
+# The app icon for the .exe and the installer (`build.rs`).
+[build-dependencies]
+koi-brand-icons.workspace = true
 
 [dev-dependencies]
 koi-ui = { path = "../ui", features = ["testing"] }

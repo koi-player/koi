@@ -1977,6 +1977,7 @@ dependencies = [
  "image",
  "keyring",
  "koi-brand",
+ "koi-brand-icons",
  "koi-config",
  "koi-glass",
  "koi-perf",
@@ -1999,11 +2000,16 @@ dependencies = [
 [[package]]
 name = "koi-brand"
 version = "0.1.0"
-source = "git+https://github.com/koi-player/koi-logos?rev=d4bd342e207c9b72cc793fabefe5250dfb5125fe#d4bd342e207c9b72cc793fabefe5250dfb5125fe"
+source = "git+https://github.com/koi-player/koi-logos?rev=6e7203733352ddda3dc37549f4f76f865b3fae07#6e7203733352ddda3dc37549f4f76f865b3fae07"
 dependencies = [
  "egui",
  "koi-glass",
 ]
+
+[[package]]
+name = "koi-brand-icons"
+version = "0.1.0"
+source = "git+https://github.com/koi-player/koi-logos?rev=6e7203733352ddda3dc37549f4f76f865b3fae07#6e7203733352ddda3dc37549f4f76f865b3fae07"
 
 [[package]]
 name = "koi-config"

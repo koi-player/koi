@@ -43,7 +43,7 @@ fn main() {
         return;
     };
     if let Some(out_dir) = out_dir.as_deref() {
-        exe_icon(&manifest_dir, out_dir);
+        exe_icon(out_dir);
     }
     // crates/app -> repo root
     let Some(repo_root) = manifest_dir.ancestors().nth(2) else {
@@ -83,6 +83,7 @@ fn main() {
     let exe_dir = target_dir.join(profile);
     if std::fs::create_dir_all(&exe_dir).is_ok() {
         copy_if_changed(&dll, &exe_dir.join(DLL));
+        installer_icon(&exe_dir);
     }
     // Run again when that copy is missing. This script's last run is shared
     // by every worktree, so without this it copied the DLL for whichever
@@ -109,24 +110,22 @@ fn worktree_env(repo_root: &Path) {
 }
 
 /// Gives the Windows executable the logo as its own icon (what Explorer and
-/// a shortcut show): `assets/brand/icon.ico` as a resource, compiled by
-/// MinGW's `windres` and linked into the program. Without `windres` the
-/// build goes on with a warning and the default icon.
+/// a shortcut show): the logo's `icon.ico`, from its own crate, as a
+/// resource, compiled by MinGW's `windres` and linked into the program.
+/// Without `windres` the build goes on with a warning and the default icon.
 #[expect(
     clippy::disallowed_methods,
     reason = "a build script, run by cargo: there is no UI thread here"
 )]
-fn exe_icon(manifest_dir: &Path, out_dir: &Path) {
+fn exe_icon(out_dir: &Path) {
     let windows_gnu = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows")
         && std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "gnu");
     if !windows_gnu {
         return;
     }
-    let ico = manifest_dir.join("assets").join("brand").join("icon.ico");
-    println!("cargo:rerun-if-changed={}", ico.display());
     let rc = out_dir.join("koi-icon.rc");
     let object = out_dir.join("koi-icon.o");
-    let path = ico.display().to_string().replace('\\', "/");
+    let path = koi_brand_icons::KOI_ICO_PATH.replace('\\', "/");
     if std::fs::write(&rc, format!("1 ICON \"{path}\"\n")).is_err() {
         return;
     }
@@ -142,6 +141,20 @@ fn exe_icon(manifest_dir: &Path, out_dir: &Path) {
         _ => println!(
             "cargo:warning=windres could not compile the app icon; the .exe keeps the default icon"
         ),
+    }
+}
+
+/// Writes the logo's `icon.ico` beside the program as `koi.ico`: the
+/// installer's own icon, which Inno Setup takes only as a file, from the
+/// folder it installs from.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a build script, run by cargo: there is no UI thread here"
+)]
+fn installer_icon(exe_dir: &Path) {
+    let ico = exe_dir.join("koi.ico");
+    if std::fs::read(&ico).ok().as_deref() != Some(koi_brand_icons::KOI_ICO) {
+        let _ = std::fs::write(&ico, koi_brand_icons::KOI_ICO);
     }
 }
 
