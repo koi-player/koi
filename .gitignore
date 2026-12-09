@@ -55,8 +55,3 @@ desktop.ini
 # Other agent sessions' checkouts — local state, not project content.
 .claude/worktrees/
 
-# Headless UI tests (crates/app/src/ui_test.rs): what a failing screenshot
-# comparison leaves beside the stored PNG. Only `<name>.png` is kept.
-**/tests/snapshots/**/*.new.png
-**/tests/snapshots/**/*.diff.png
-**/tests/snapshots/**/*.old.png

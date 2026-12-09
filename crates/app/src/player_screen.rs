@@ -929,7 +929,6 @@ mod tests {
         .collect();
         let mut harness = player_with(vec![credits], picks);
         harness.run_steps(60);
-        crate::ui_test::snapshot(&mut harness, "player_credits");
 
         harness
             .get_by_role_and_label(Role::Button, credits::PLAY_PICK)

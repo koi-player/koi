@@ -14,13 +14,13 @@ Read this before writing a test or a scenario. It covers what Koi tests, how, an
   - config loading, saving and migrating (`crates/config`: every release's files in `crates/config/fixtures/<release>/` are migrated and read),
   - and logic of that kind: tick/time conversion, URL and header building, parsers.
 - **Core components:** the design system's building blocks and the player's state, where a mistake would show on every screen.
-- **A few key flows** headless, with a stored screenshot where the look is what is being protected: the shell, sign-in, the detail page, search, watch together.
+- **A few key flows** headless, clicked by name and checked by their state: the shell, sign-in, the detail page, search, watch together. How a screen looks is checked by eye in the real app or a scenario, not against stored pictures.
 
 **Not tested:** every UI element or page, every state of a component, every visual tweak, trivial getters and `#[derive]`d code, the same behaviour again at another layer. A behaviour gets a representative case and its real edge cases, not twenty near-copies: one line of code never needs 20 tests. If two tests can only ever fail together, keep one.
 
 **Tests an agent writes to check its own work are fine — and are deleted before it finishes** unless they test the core as above. A test stays only if it protects something that matters and could break.
 
-**When to run the full checks:** `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test` and accepting screenshots are for when a change is **about to be merged** ([AGENTS.md](../AGENTS.md#7-done)). While iterating, `cargo check` and launching the build is enough.
+**When to run the full checks:** `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings` and `cargo test` are for when a change is **about to be merged** ([AGENTS.md](../AGENTS.md#7-done)). While iterating, `cargo check` and launching the build is enough.
 
 When fixing a bug in core logic, write the failing test first.
 
@@ -35,7 +35,7 @@ When fixing a bug in core logic, write the failing test first.
 
 Unit tests exist in each crate: `api` (auth header, server URL, time, socket and SyncPlay messages), `koi-ui` (motion, layout, the material's frost rules, a few components), `koi-player` (the control thread, the render surface), and `koi` (the logic listed above, plus the dev tools' own parsers). `koi-perf` has none.
 
-`app` is a binary crate, so nothing outside it can test its internals; its tests are all unit tests inside the crate (`crates/app/tests/` holds only the scenario wrapper and the stored screenshots).
+`app` is a binary crate, so nothing outside it can test its internals; its tests are all unit tests inside the crate (`crates/app/tests/` holds only the scenario wrapper).
 
 ## The API client — `wiremock`
 
@@ -48,26 +48,18 @@ Unit tests exist in each crate: `api` (auth header, server URL, time, socket and
 
 ## Headless UI tests
 
-`crates/app/src/ui_test.rs` is the harness (on `egui_kittest`) and its module doc is the reference; `crates/app/src/shell/tests.rs` is the worked example. It runs under plain `cargo test` and needs a GPU with OpenGL — no server, no login. With `KOI_UI_TEST_NO_GL` set, the tests run without comparing screenshots: CI does that, because GitHub's Windows runners have no OpenGL 2.0. So a changed picture is only caught on a developer's machine.
+`crates/app/src/ui_test.rs` is the harness (on `egui_kittest`) and its module doc is the reference; `crates/app/src/shell/tests.rs` is the worked example. It runs under plain `cargo test`, on CI too: nothing is drawn, so it needs no GPU, no server and no login.
 
 ```rust
 let mut harness = ui_test::harness([1000.0, 700.0], state, |ui, s| my_screen(ui, s));
 harness.get_by_role_and_label(Role::Button, "Play").click();
 harness.run_steps(10);
 assert!(harness.state().play_requested);
-ui_test::snapshot(&mut harness, "my_screen_playing");
 ```
 
 - **A widget is findable when it says what it is.** Stock egui widgets do. A custom-painted one (`ui.interact` + a painter) calls `response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Play"))`. The same name is what a scenario clicks and what a screen reader reads — so every interactive widget gets one.
 - **Time only moves when the harness steps** (`ui_test::STEP_DT` per step), so animations are deterministic. A screen that repaints forever never settles: use `run_steps` or `ui_test::settle`, not `Harness::run`.
-- **Screenshots** live in `crates/app/tests/snapshots/<name>.png`, drawn by the app's own `egui_glow` painter, glass included. When a frame differs, the test fails and leaves `<name>.new.png` and `<name>.diff.png` beside it: **look at both.** If the new picture is right, accept it with
-
-  ```
-  cargo test -p koi accept_new_snapshots -- --ignored
-  ```
-
-  and commit the PNG. Never accept a picture you have not looked at.
-- One test per behaviour that matters ("a result opens the detail page"), and a screenshot only where the look itself is being protected — not one per state.
+- One test per behaviour that matters ("a result opens the detail page"), not one per state.
 
 ## Scenarios — the real app
 
@@ -115,6 +107,6 @@ Results go to `target/scenario-runs/<name>/` — read `summary.txt` first. Exit 
 3. Full checks before a merge, not after every edit.
 4. A behaviour gets a small set of tests — representative case plus true edge cases.
 5. HTTP is mocked with `wiremock`; real server JSON lives in `crates/api/tests/fixtures/`.
-6. Every interactive widget names itself with `widget_info`. Look at a changed screenshot before accepting it.
+6. Every interactive widget names itself with `widget_info`.
 7. Headless tests for what made-up data can show; scenarios for what only the running app has.
 8. `cargo test` is hermetic and deterministic: no network, no window, time passed in.

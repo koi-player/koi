@@ -1007,54 +1007,6 @@ mod tests {
         assert_eq!(stage.glass, Vec::<Rect>::new());
     }
 
-    /// A poster in one flat colour, and a stand-in avatar wider than tall.
-    fn poster(hue: u8) -> egui::ColorImage {
-        egui::ColorImage::new(
-            [24, 36],
-            vec![Color32::from_rgb(hue, 255 - hue, 128); 24 * 36],
-        )
-    }
-    fn avatar_picture() -> egui::ColorImage {
-        let (width, height) = (80_usize, 56_usize);
-        let mut pixels = Vec::with_capacity(width * height);
-        for y in 0..height {
-            for x in 0..width {
-                #[allow(clippy::cast_precision_loss, reason = "a tiny test picture")]
-                let (dx, dy) = (x as f32 - 40.0, y as f32 - 28.0);
-                pixels.push(if dx.hypot(dy) < 12.0 {
-                    Color32::from_rgb(240, 225, 200)
-                } else if y < height / 2 {
-                    Color32::from_rgb(214, 120, 64)
-                } else {
-                    Color32::from_rgb(52, 92, 160)
-                });
-            }
-        }
-        egui::ColorImage::new([width, height], pixels)
-    }
-
-    /// After signing in: twelve posters on their way, greeted, an avatar.
-    fn signed_in(ctx: &egui::Context) -> Splash {
-        let pictures: Vec<_> = (0..12).map(|n| poster(n * 20)).collect();
-        let mut it = Splash::after_sign_in(Posters::from_pictures(ctx, &pictures), ctx);
-        it.greet("Welcome, Alex".to_owned(), Avatar::ready(avatar_picture()));
-        it
-    }
-
-    /// What it looks like part-way: posters popping in, the greeting in the
-    /// name's place, the avatar in the badge, the loader under the words.
-    #[test]
-    fn after_signing_in_it_greets_the_user() {
-        use crate::ui_test;
-        let mut harness = ui_test::harness([1100.0, 720.0], None::<Splash>, |ui, it| {
-            let ctx = ui.ctx().clone();
-            it.get_or_insert_with(|| signed_in(&ctx))
-                .show(&ctx, STEP_COUNT);
-        });
-        ui_test::settle(&mut harness, 0.55);
-        ui_test::snapshot(&mut harness, "splash_after_sign_in");
-    }
-
     /// An avatar that never comes — the fetch failed — holds nothing up.
     #[test]
     fn a_failed_avatar_holds_nothing_up() {

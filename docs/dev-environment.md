@@ -116,8 +116,7 @@ Dev builds start **muted**. A build CI didn't make checks for updates only with 
 
 | I want to… | Command | Then read |
 | --- | --- | --- |
-| run every test, the headless UI ones included | `cargo test` | on a screenshot mismatch, `crates/app/tests/snapshots/<name>.new.png` and `.diff.png` |
-| accept changed screenshots (after looking at them) | `cargo test -p koi accept_new_snapshots -- --ignored` | — |
+| run every test, the headless UI ones included | `cargo test` | the failing test's message |
 | see and click the real app, no server needed | `cargo run -p koi -- --scenario smoke` | `target/scenario-runs/smoke/summary.txt`, then the PNGs |
 | measure performance | `cargo run -p koi --profile perf -- --scenario perf-standard` | `target/scenario-runs/perf-standard/summary.txt` |
 | try something of my own in the real app | write a scenario file, `cargo run -p koi -- --scenario path/to/it.toml` | `target/scenario-runs/<its name>/` |

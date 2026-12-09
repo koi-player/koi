@@ -154,16 +154,11 @@ windows = { version = "0.101.0", default-features = false, features = [
 # --- dev-only ---
 # Async HTTP mocking for reqwest/tokio.
 wiremock = "0.6.5"
-# Headless UI tests: find widgets by label, click
-# and type through egui's own input path, and compare rendered frames with
-# stored PNGs. Versioned with egui. `snapshot` adds the image comparison
-# (`dify`); the `wgpu` feature — kittest's only built-in renderer — is
-# deliberately NOT enabled: it would add wgpu's whole stack and still could
-# not run our glow paint callbacks (the glass material, video). The tests
-# render with `egui_glow` instead, through `koi-glass`'s `offscreen`
-# renderer, on a hidden GL context made with crates eframe already
-# compiles, so they cost nothing new.
-egui_kittest = { version = "0.37.0", default-features = false, features = ["snapshot"] }
+# Headless UI tests: find widgets by label, click and type through egui's
+# own input path, and check what happened. Versioned with egui. No renderer
+# feature: the tests check behaviour, not pixels, so they need no GPU and
+# run the same on CI as on a developer's machine.
+egui_kittest = { version = "0.37.0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "warn"                  # allowed only where a C/OS interface needs it, with justification

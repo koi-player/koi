@@ -95,7 +95,6 @@ fn the_menu_is_the_users_libraries_and_a_row_opens_one() {
     ui_test::settle(&mut harness, 0.5);
     harness.get_by_role_and_label(Role::Button, switcher::LABEL);
     harness.get_by_role_and_label(Role::Button, account::LABEL);
-    ui_test::snapshot(&mut harness, "shell_home");
 
     harness
         .get_by_role_and_label(Role::Button, "Show sidebar")
@@ -105,7 +104,6 @@ fn the_menu_is_the_users_libraries_and_a_row_opens_one() {
     for library in preview_libraries() {
         harness.get_by_role_and_label(Role::Button, &library.name);
     }
-    ui_test::snapshot(&mut harness, "shell_sidebar");
 
     harness
         .get_by_role_and_label(Role::Button, "Photos")
@@ -206,7 +204,6 @@ fn a_results_right_click_menu_plays_and_marks_it() {
     harness.step();
     harness.event(right(false));
     ui_test::settle(&mut harness, 0.5);
-    ui_test::snapshot(&mut harness, "shell_switcher_menu");
     harness.key_press(Key::ArrowDown);
     harness.step();
     harness.key_press(Key::Enter);
@@ -238,7 +235,6 @@ fn the_detail_page_plays_opens_the_trailer_and_goes_back() {
         title: "Dune".to_owned(),
     });
     ui_test::settle(&mut harness, 0.5);
-    ui_test::snapshot(&mut harness, "detail_page");
 
     harness
         .get_by_role_and_label(Role::Button, detail::RESUME_LABEL)
@@ -320,7 +316,6 @@ fn the_account_menu_switches_accounts_and_opens_settings() {
         .get_by_role_and_label(Role::Button, account::SWITCH)
         .click();
     ui_test::settle(&mut harness, 0.5);
-    ui_test::snapshot(&mut harness, "account_menu");
     harness.get_by_role_and_label(Role::Button, "Sam").click();
     harness.step();
     assert_eq!(
@@ -384,7 +379,6 @@ fn settings_switch_discord_off_and_show_the_tour_again() {
     harness.step();
     choose_from_account_menu(&mut harness, account::SETTINGS);
     assert_eq!(page_name(&harness), "Settings: Playback");
-    ui_test::snapshot(&mut harness, "settings_page");
     go_to(&mut harness, settings::Section::Discord);
 
     harness
@@ -498,16 +492,4 @@ fn a_detail_card_is_a_step_in_the_history() {
     shell.card_seen(Seen::Closed);
     assert!(!shell.history.can_go_back());
     assert!(shell.history.can_go_forward());
-}
-
-/// The account menu opens under the avatar in the toolbar, not over it.
-#[test]
-fn the_account_menu_opens_under_the_avatar() {
-    let mut harness = shell(WINDOW);
-    harness.step();
-    harness
-        .get_by_role_and_label(Role::Button, account::LABEL)
-        .click();
-    ui_test::settle(&mut harness, 0.6);
-    ui_test::snapshot(&mut harness, "shell_account_menu");
 }

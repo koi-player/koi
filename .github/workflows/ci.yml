@@ -45,12 +45,7 @@ jobs:
       - name: Clippy (release)
         run: cargo clippy --release -p koi -- -D warnings
 
-      # GitHub's Windows runners have no OpenGL 2.0 (only Windows' own 1.1),
-      # so the UI tests run without their screenshot comparison here; the
-      # pictures are checked on a developer's machine.
       - name: Test
-        env:
-          KOI_UI_TEST_NO_GL: "1"
         run: cargo test --workspace
 
   # Koi ships for Windows today; macOS and Linux are the goal. These

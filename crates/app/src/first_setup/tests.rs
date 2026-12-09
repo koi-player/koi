@@ -48,7 +48,6 @@ fn choices_are_settings_and_done_ends_it() {
     assert_eq!(harness.state().prefs.skip, SkipMode::Auto);
 
     next(&mut harness);
-    ui_test::snapshot(&mut harness, "first_setup_subtitles");
     next(&mut harness);
     next(&mut harness);
     harness
@@ -62,12 +61,10 @@ fn choices_are_settings_and_done_ends_it() {
     harness.get_by_role_and_label(Role::Button, DONE).click();
     harness.run_steps(120);
     assert!(harness.state().setup.is_open(), "the finale is playing");
-    ui_test::snapshot(&mut harness, "first_setup_finale");
     harness.run_steps(40);
     assert_eq!(harness.state().outcomes.last(), Some(&Outcome::Done));
     // The end: the logo's O grows into the glass that opens onto Home.
     harness.run_steps(10);
-    ui_test::snapshot(&mut harness, "first_setup_opening");
     assert!(!harness.state().setup.is_open());
 }
 

@@ -22,7 +22,6 @@ fn next_steps_through_every_highlight_and_done_closes() {
     let site = demos::rating_name("IMDb");
     harness.get_by_role_and_label(Role::Button, &site).click();
     ui_test::settle(&mut harness, 0.5);
-    ui_test::snapshot(&mut harness, "whats_new_ratings");
 
     let count = releases::latest().map_or(0, |r| r.highlights.len());
     for _ in 1..count {

@@ -192,17 +192,6 @@ impl Avatar {
         self.texture.is_some()
     }
 
-    /// An avatar that is already here — for tests.
-    #[cfg(test)]
-    pub(crate) fn ready(picture: ColorImage) -> Self {
-        let (to, incoming) = channel();
-        let _ = to.send(picture);
-        Self {
-            incoming: Some(incoming),
-            texture: None,
-        }
-    }
-
     /// Whether a picture is on its way and hasn't arrived yet.
     pub(crate) fn pending(&self) -> bool {
         self.incoming.is_some() && self.texture.is_none()

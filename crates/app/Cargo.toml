@@ -51,4 +51,3 @@ windows.workspace = true
 koi-ui = { path = "../ui", features = ["testing"] }
 # Headless UI tests — see the workspace manifest and `src/ui_test.rs`.
 egui_kittest.workspace = true
-koi-glass = { workspace = true, features = ["offscreen"] }

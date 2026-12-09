@@ -390,23 +390,6 @@ impl Posters {
         self.finished.load(Ordering::Acquire) && self.total.load(Ordering::Relaxed) == 0
     }
 
-    /// Posters made from `pictures`, all there already — for tests.
-    #[cfg(test)]
-    pub(crate) fn from_pictures(ctx: &Context, pictures: &[ColorImage]) -> Self {
-        let (to, incoming) = channel();
-        for picture in pictures {
-            let _ = to.send((greyed(picture), picture.clone()));
-        }
-        let posters = Self {
-            total: Arc::new(AtomicUsize::new(pictures.len())),
-            finished: Arc::new(AtomicBool::new(true)),
-            incoming: Some(incoming),
-            ready: Vec::new(),
-        };
-        ctx.request_repaint();
-        posters
-    }
-
     /// Hands one more decoded poster to egui, if one has arrived — one a
     /// frame, which keeps the upload inside a frame — and returns the wall
     /// as it now stands.

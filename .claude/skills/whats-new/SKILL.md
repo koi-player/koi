@@ -70,9 +70,9 @@ Each step must have an example, of one of two kinds.
   popping in.
 
 **A generated screenshot (when a mock-up would be too much).**
-- A picture of the real screen, made by the app's own headless rendering (a
-  snapshot test in `crates/app/src/shell/tests.rs` or similar, with example
-  data). Never a capture of someone's real library.
+- A picture of the real screen, taken with a scenario's `screenshot` step
+  in the dev build with example data (`--scenario`, see dev-environment).
+  Never a capture of someone's real library.
 - Crop it to the part that changed, save it under
   `crates/app/assets/whats_new/<id>-<n>.png`, include it with
   `include_bytes!`, and draw it in a `Demo` variant at the stage's size,
@@ -98,12 +98,10 @@ positions.
 - **The flow test**, which you add with the notes (`whats_new/tests.rs`, and
   `#[cfg(test)] mod tests;` in `whats_new.rs`): with `ui_test::harness`, open
   the card, press Next through every step and check that Done closes it.
-  Take one snapshot of a step whose example is live (`ui_test::snapshot`),
-  and find one of its named controls. It isn't kept while `RELEASES` is
-  empty, because it would test nothing.
-- Regenerate snapshots with `$env:UPDATE_SNAPSHOTS="1"; cargo test -p koi`,
-  then look at the picture. Adding the first notes also brings back the
-  What's new row in Settings → About; look at it in the dev build.
+  Find one named control of a step whose example is live. It isn't kept
+  while `RELEASES` is empty, because it would test nothing.
+- Look at every step in the dev build. Adding the first notes also brings
+  back the What's new row in Settings → About.
 - In the real app: Settings → About → What's new → Show steps through it. To
   see it open by itself, clear `whats_new_seen` in the config file.
 - Someone new never sees it: finishing the welcome tour marks the newest notes

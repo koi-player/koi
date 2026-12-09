@@ -68,7 +68,6 @@ fn the_tour_lights_each_part_and_opens_the_film() {
         current(harness.state().welcome.shown).spot,
         Some(Spot::Libraries)
     );
-    ui_test::snapshot(&mut harness, "welcome_spotlight");
 
     let mut order = Vec::new();
     for _ in 0..3 {

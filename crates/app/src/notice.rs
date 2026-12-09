@@ -192,30 +192,3 @@ pub(crate) fn show(ctx: &egui::Context, now: Option<&Notice>, below: f32) {
         );
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A notice falls in as a drop, then opens into a capsule with its
-    /// words — the two moments, as pictures.
-    #[test]
-    fn a_notice_falls_as_a_drop_then_opens() {
-        let mut harness = crate::ui_test::harness([700.0, 160.0], (), |ui, ()| {
-            ui.painter()
-                .rect_filled(ui.max_rect(), 0.0, egui::Color32::from_rgb(40, 60, 90));
-            show(
-                ui.ctx(),
-                Some(&Notice {
-                    icon: crate::widgets::icon::lucide::USER_PLUS,
-                    words: "TestUser joined".to_owned(),
-                }),
-                0.0,
-            );
-        });
-        crate::ui_test::settle(&mut harness, 0.15);
-        crate::ui_test::snapshot(&mut harness, "notice_falling");
-        crate::ui_test::settle(&mut harness, 1.2);
-        crate::ui_test::snapshot(&mut harness, "notice_open");
-    }
-}

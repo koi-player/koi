@@ -363,39 +363,6 @@ mod tests {
             .collect()
     }
 
-    /// The page as it looks: the name and the count, the toolbar and the
-    /// posters in a grid.
-    #[test]
-    fn a_library_page_shows_its_filters_and_a_grid_of_posters() {
-        let library = Library {
-            id: "films".to_owned(),
-            name: "Films".to_owned(),
-            kind: Kind::Movies,
-            image_tag: None,
-            posters: Vec::new(),
-        };
-        let mut state = State::default();
-        state.reset();
-        let cards = (0..40)
-            .map(|n| {
-                let mut card = MediaCard::bare(&format!("film-{n}"), &format!("Film {n}"));
-                card.subtitle = "2021".to_owned();
-                card.played = n % 3 == 0;
-                card
-            })
-            .collect();
-        let attempt = state.attempt;
-        state.add(attempt, 0, cards, 400);
-        state.refine.genres = vec!["Drama".to_owned()];
-        state.refine.favourites = true;
-        let images = ImageStore::new();
-        let mut harness = crate::ui_test::harness([1100.0, 700.0], state, move |ui, state| {
-            let _ = show(ui, &library, state, &images, true);
-        });
-        crate::ui_test::settle(&mut harness, 0.5);
-        crate::ui_test::snapshot(&mut harness, "library_page");
-    }
-
     /// Pages append in order; an answer to a request from before the
     /// filters changed, or out of place, is dropped; and what was shown
     /// stays until the new first page replaces it.
